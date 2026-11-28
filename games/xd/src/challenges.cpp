@@ -655,6 +655,8 @@ const std::vector<Rule>& Rules() {
        "Scrappy...) and the new effects of moves such as U-turn and Trick Room."); }},
       {"gen_numbers", [] { return Tr("The rule set's own numbers"); },
        [] { return Tr("Base stats, move power, accuracy and PP and the types are the ones of the rule set's generation."); }},
+      {"gen_learnsets", [] { return Tr("The rule set's own level-up moves"); },
+       [] { return Tr("The Pokemon of Gen 1 to 4 learn their moves by level as in the rule set's generation (the moves the game has)."); }},
       {"gen5_rules", [] { return Tr("Gen 5 rules"); }, [] { return Tr("The Black / White rules for battles, on top of the Gen 4 rules."); }},
       {"gen6_rules", [] { return Tr("Gen 6 rules"); }, [] { return Tr("The X / Y rules for battles, on top of the Gen 4 rules: critical hits and the Fairy type chart."); }},
       {"gen7_rules", [] { return Tr("Gen 7 rules"); }, [] { return Tr("The Sun / Moon rules for battles, on top of the Gen 6 rules: paralysis and burn are milder."); }},
@@ -684,7 +686,7 @@ const Rule* Find(const std::string& id) {
 const char* Requires(const std::string& id) {
   if (id == "gen4_rules" || id == "gen4_spots" || id == "gen57_pokemon") return "gen4_pokemon";
   if (id == "mega_evolution") return "gen57_pokemon";
-  if (id == "gen5_rules" || id == "gen6_rules" || id == "gen7_rules" || id == "gen_numbers") return "gen4_rules";
+  if (id == "gen5_rules" || id == "gen6_rules" || id == "gen7_rules" || id == "gen_numbers" || id == "gen_learnsets") return "gen4_rules";
   return nullptr;
 }
 

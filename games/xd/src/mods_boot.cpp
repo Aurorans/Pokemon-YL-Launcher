@@ -82,6 +82,7 @@ bool BootGen4Spots();
 bool BootGen57();
 int BootMaxGen();
 int BootRuleGen();
+int BootLearnsetGen();
 bool BootModernTypes();
 bool BootLooks(engine::rulesets::Looks& out);
 void LooksMissing(const std::string& names);
@@ -128,7 +129,7 @@ bool MakeMoreShadows(const engine::mods::DataCatalog& catalog, const engine::mod
     });
   }
   engine::randomizer::ModOutput mod;
-  if (!xr::GenerateMoreShadows(catalog, read, plan, rando, gen4, mod, error, gen57)) return false;
+  if (!xr::GenerateMoreShadows(catalog, read, plan, rando, gen4, mod, error, gen57, nullptr, xd::rulegen::LearnsetsLoaded() >= 5 ? xd::rulegen::LearnsetsLoaded() : 0)) return false;
   if (const auto ti = mod.tables.find("darkpokemon_shadow"); ti != mod.tables.end()) for (const auto& e : ti->second) takenRows.insert(e.first);
   {
     const std::vector<xd::randomizer::ExtraShadowRow> extra = xd::randomizer::TakeExtraShadowRows(mod);
@@ -519,6 +520,7 @@ extern "C" bool PortXD_LoadMods(void) {
   }
   xd::modern::Prepare(xd::pt::BootModernTypes(), xd::gen4::Loaded(), gen4Files);
   xd::rulegen::PrepareNumbers(xd::gen4::Loaded() ? xd::pt::BootRuleGen() : 3, gen4Files);
+  xd::rulegen::PrepareLearnsets(xd::gen4::Loaded() ? xd::pt::BootLearnsetGen() : 3, gen4Files);
   {
     std::string layers = "base disc";
     if (std::strcmp(xd::languages::Active()->id, "us") != 0) layers += std::string(" > Languages (") + xd::languages::Active()->name + ")";
@@ -530,6 +532,7 @@ extern "C" bool PortXD_LoadMods(void) {
       if (const xd::rulesets::SourceFolder* f = xd::rulesets::SourceLayer(id)) layers += std::string(" > ") + f->name;
     }
     if (xd::modern::Loaded()) layers += " > Modern types (Fairy)";
+    if (xd::rulegen::LearnsetsLoaded() >= 5) layers += " > Level-up moves (Gen " + std::to_string(xd::rulegen::LearnsetsLoaded()) + ")";
     if (!randomizerCode.empty()) layers += " > Randomizer " + randomizerCode;
     std::fprintf(stderr, "[mods] built-in layers: %s (user mods are applied before them; conflicts are reported only for user mods)\n",
                  layers.c_str());
@@ -547,6 +550,23 @@ extern "C" bool PortXD_LoadMods(void) {
         for (em::DataModFile& f : packFiles) out.push_back(std::move(f));
       } else {
         for (const em::DataModFile& f : gen4Files) out.push_back(f);
+      }
+      {
+        const int own = xd::rulegen::LearnsetsLoaded(), coded = randomizerCode.empty() ? 0 : xr::CodeLearnsetGen(randomizerCode);
+        const int want = coded != 0 ? coded : own;
+        xr::SetLearnsets(0, {});
+        if (want >= 5) {
+          xd::learnsets::Lists lists;
+          std::string why;
+          if (!xd::rulegen::LoadLearnsets(want, lists, &why)) {
+            if (coded != 0) {
+              error = "this randomizer code takes the Gen " + std::to_string(coded) + " level-up moves, but " + why;
+              return false;
+            }
+          } else {
+            xr::SetLearnsets(want, std::move(lists));
+          }
+        }
       }
       if (randomizerCode.empty()) return MakeLater(catalog, read, moreShadowsText, nullptr, editorShadows, out, error);
       engine::randomizer::Settings s;
@@ -619,6 +639,7 @@ extern "C" bool PortXD_LoadMods(void) {
   }
   for (const em::DataChange& c : result.dataChanges) {
     if (c.mod == xd::randomizer::kModId) continue;
+    if (c.mod == "gen_learnsets") continue;
     std::fprintf(stderr, "[mods] data: %s #%u%s%s%s %s = %u (was %u; %s, %s)\n", c.table.c_str(), c.entry,
                  c.entryName.empty() ? "" : " (", c.entryName.c_str(), c.entryName.empty() ? "" : ")", c.field.c_str(), c.after,
                  c.before, c.mod.c_str(), c.where.c_str());

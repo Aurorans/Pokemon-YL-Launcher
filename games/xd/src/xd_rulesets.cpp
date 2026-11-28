@@ -65,7 +65,7 @@ std::string Lower(std::string s) {
   return s;
 }
 
-const char* const kOwned[] = {"models_br", "models_usum", "gen4_pokemon", "gen4_rules", "modern_types", "gen4_spots", "gen57_pokemon", "gen_numbers", "mega_evolution", "gen5_rules", "gen6_rules", "gen7_rules"};
+const char* const kOwned[] = {"models_br", "models_usum", "gen4_pokemon", "gen4_rules", "modern_types", "gen4_spots", "gen57_pokemon", "gen_numbers", "gen_learnsets", "mega_evolution", "gen5_rules", "gen6_rules", "gen7_rules"};
 
 bool Has(const std::vector<std::string>& v, const char* id) { return std::find(v.begin(), v.end(), id) != v.end(); }
 
@@ -93,6 +93,7 @@ er::Choice FromLegacy(const std::vector<std::string>& challenges, const std::str
   if (rules) c.mechanics[kSplit] = "player";
   (void)split;
   if (Has(challenges, "modern_types")) c.mechanics[kModernTypes] = "on";
+  if (later != 0 && Has(challenges, "gen_learnsets")) c.mechanics[kLearnsets] = "on";
   if (pokemon && Has(challenges, "gen4_spots")) c.pokemonOptions.push_back(kOptionSpots);
   if (Has(challenges, "models_usum")) {
     c.looks.sources = {"usum", "xd"};
@@ -116,6 +117,7 @@ std::vector<std::string> LegacyIds(const er::Choice& c) {
   if (c.HasGen(5)) ids.push_back("gen57_pokemon");
   if (c.MechanicOn(reg, kGen4Rules)) ids.push_back("gen4_rules");
   if (c.ruleSet != "xd" && c.MechanicOn(reg, kNumbers)) ids.push_back("gen_numbers");
+  if ((c.ruleSet == "gen5" || c.ruleSet == "gen6" || c.ruleSet == "gen7") && c.MechanicOn(reg, kLearnsets)) ids.push_back("gen_learnsets");
   if (c.HasGen(5) && c.MechanicOn(reg, kMegaEvolution)) ids.push_back("mega_evolution");
   if (c.ruleSet == "gen5" || c.ruleSet == "gen6" || c.ruleSet == "gen7") ids.push_back(c.ruleSet + "_rules");
   if (c.MechanicOn(reg, kModernTypes)) ids.push_back("modern_types");
@@ -164,6 +166,12 @@ void Apply(engine::playthrough::Setup& s, const er::Choice& choice) {
   SetOwned(s, LegacyIds(s.rules));
   const std::string split = s.rules.Mechanic(Registry(), kSplit);
   if (split == "on" || split == "off") s.split = split;
+}
+
+void NewPlaythroughDefaults(er::Choice& c) {
+  const bool later = c.ruleSet == "gen5" || c.ruleSet == "gen6" || c.ruleSet == "gen7";
+  if (!later || c.mechanics.count(kLearnsets) != 0) return;
+  c.mechanics[kLearnsets] = "on";
 }
 
 er::Choice LauncherDefaults(bool gen4Ready) {

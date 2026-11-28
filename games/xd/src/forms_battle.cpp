@@ -175,9 +175,9 @@ void Say(uint32_t id, void* mon, const uint16_t* word = nullptr) {
 }
 
 bool SwapTo(void* fop, const xd::forms::Form& form, uint32_t messageId, bool runAppear = true) {
-  if (!IsFormed(fop)) {
+  if (!IsFormed(fop) || !fightOutPokemonIsUseHensinBuff(fop)) {
     if (!fightOutPokemonUseHensinBuff(fop)) return false;
-    if (sFormedCount < 16) sFormed[sFormedCount++] = fop;
+    if (!IsFormed(fop) && sFormedCount < 16) sFormed[sFormedCount++] = fop;
   }
   void* p = fightOutPokemonGetPokemonPtr(fop);
   const uint16_t hpBefore = pokemon_GetHp(p);
@@ -218,6 +218,26 @@ void Mark(void* fop, bool mine) {
   sPending[s] = fop;
   sChoiceMega[s] = mine;
 }
+}
+
+namespace xd::forms {
+bool HoldsForm(void* pokemon) {
+  if (pokemon == nullptr) return false;
+  for (int i = 0; i < sFormedCount; i++) {
+    void* fop = sFormed[i];
+    if (fightOutPokemonIsUseHensinBuff(fop) && fightOutPokemonGetPokemonPtr(fop) == pokemon) return true;
+  }
+  return false;
+}
+}
+extern "C" void pokemonBiosSetPokemonDataId(void* pokemon, uint16_t id);
+extern "C" void PortXD_XgHensinSpecies(void* pokemon, uint16_t id) {
+  if (id == 0 && xd::forms::HoldsForm(pokemon)) {
+    static bool said = false;
+    if (!said) { said = true; std::fprintf(stderr, "[forms] XG: a Mega / battle form keeps its species at the attack message (said once)\n"); }
+    return;
+  }
+  pokemonBiosSetPokemonDataId(pokemon, id);
 }
 
 extern "C" void* PortXD_RealActionWaza(void* fop, int32_t a, int32_t kind, int32_t c, void* data, int32_t waza, uint16_t target, int8_t banme, uint8_t autoMake);

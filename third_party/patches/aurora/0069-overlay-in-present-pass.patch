@@ -1,0 +1,46 @@
+diff --git a/lib/gfx/present_target.cpp b/lib/gfx/present_target.cpp
+--- a/lib/gfx/present_target.cpp
++++ b/lib/gfx/present_target.cpp
+@@ -381,6 +381,16 @@
+     pass.SetBindGroup(0, request.rmlBindGroup);
+     pass.Draw(3);
+   }
++  // (patch 0069) The overlay (ImGui) is drawn in this same pass, after the picture: it used to get a pass of its own
++  // (Load + Store of the whole window), which on a phone's tile GPU is a full trip of the picture through memory every
++  // picture (3 ms of the Adreno 740's frame in the playtest log). The same draws land on the same pixels in the same
++  // order; only the pass boundary is gone. Nothing to draw: nothing is set up.
++  const bool drawOverlay = request.primary && !imgui::is_empty(request.imguiDrawData);
++  if (drawOverlay) {
++    pass.SetViewport(0.f, 0.f, static_cast<float>(width), static_cast<float>(height), 0.f, 1.f);
++    pass.SetScissorRect(0, 0, width, height);
++    imgui::render(pass, request.imguiDrawData);
++  }
+   pass.End();
+ 
+   if (request.primary) {
+@@ -389,25 +399,6 @@
+       g_overlayPresents.fetch_add(1, std::memory_order_relaxed);
+     }
+   }
+-  if (request.primary && request.imguiDrawData) {
+-    const wgpu::RenderPassColorAttachment imguiAttachment{
+-        .view = view,
+-        .loadOp = wgpu::LoadOp::Load,
+-        .storeOp = wgpu::StoreOp::Store,
+-    };
+-    const wgpu::RenderPassDescriptor imguiPassDesc{
+-        .label = "ImGui render pass",
+-        .colorAttachmentCount = 1,
+-        .colorAttachments = &imguiAttachment,
+-        .timestampWrites = webgpu::gpu_prof::pass_writes("ImGui"),
+-    };
+-    const auto imguiPass = encoder.BeginRenderPass(&imguiPassDesc);
+-    imguiPass.SetViewport(0.f, 0.f, static_cast<float>(width), static_cast<float>(height), 0.f, 1.f);
+-    imguiPass.SetScissorRect(0, 0, width, height);
+-    imgui::render(imguiPass, request.imguiDrawData);
+-    imguiPass.End();
+-  }
+-
+   const auto bufferLabel = target.label + " command buffer";
+   const wgpu::CommandBufferDescriptor bufferDesc{
+       .label = bufferLabel.c_str(),

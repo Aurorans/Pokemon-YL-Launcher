@@ -84,9 +84,10 @@ void Register(es::Registry& registry) {
                    .ForGames({kGameId})
                    .Implemented());
   registry.Add(D::Bool("system.dev_menu", C::System, "Developer menu (cheats)",
-                       "F9 opens a menu of the developers' own debug tools left in the game: go to any place, any "
-                       "point of the story, set story flags, start battles, get items and Pokemon. For testing; "
-                       "runs that used it are marked in their recording and bug reports.",
+                       "For mod makers and testing only. F9 opens a menu of the developers' own debug tools left in the game: go to any place, any "
+                       "point of the story, set story flags, start battles, get items and Pokemon. A cheat: runs that used it are marked as "
+                       "cheats used in their recording and bug reports. It can only be turned on here in the launcher, never in the game's own "
+                       "SETTINGS page. Takes effect the next time the game starts. Never in Original.",
                        false, false)
                    .ForGames({kGameId})
                    .Implemented());

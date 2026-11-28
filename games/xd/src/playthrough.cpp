@@ -778,6 +778,14 @@ int BootRuleGen() {
   return g;
 }
 
+int BootLearnsetGen() {
+  if (EnvIs("XD_REQUIRE_ORIGINAL", "1") || xd::xg::On()) return 3;
+  int g = xd::rulegen::LearnsetsOfIds(xd::challenges::TestSwitch());
+  if (sRestarted) g = std::max(g, xd::rulegen::LearnsetsOfIds(sRestartSetup.challenges));
+  else if (sCardState == CardState::Setup) g = std::max(g, xd::rulegen::LearnsetsOfIds(sCardSetup.challenges));
+  return g;
+}
+
 int BootMaxGen() {
   if (const char* v = std::getenv("XD_SPOTS_MAXGEN")) {
     const int g = std::atoi(v);
@@ -853,6 +861,10 @@ bool NeedsRestart(const ep::Setup& setup) {
   if (!EnvIs("XD_MODS", "0") && xd::gen4::Loaded() &&
       std::max(xd::rulegen::NumbersOfIds(setup.challenges), xd::rulegen::NumbersOfIds(xd::challenges::TestSwitch())) != xd::rulegen::NumbersLoaded()) {
     return true;
+  }
+  {
+    const int want = std::max(xd::rulegen::LearnsetsOfIds(setup.challenges), xd::rulegen::LearnsetsOfIds(xd::challenges::TestSwitch()));
+    if (!EnvIs("XD_MODS", "0") && xd::gen4::Loaded() && want != xd::rulegen::LearnsetsLoaded() && (want < 5 || xd::rulegen::LearnsetsAvailable(want))) return true;
   }
   if (MoreShadowsOf(setup) != sLoadedMoreShadows) return true;
   if ((HasGen4(setup.challenges) || HasGen4(xd::challenges::TestSwitch())) && xd::gen4::PackPresent() != xd::gen4::Loaded()) return true;

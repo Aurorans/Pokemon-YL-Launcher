@@ -17,6 +17,7 @@ inline constexpr const char* kSplit = "split";
 inline constexpr const char* kMegaEvolution = "mega_evolution";
 inline constexpr const char* kNumbers = "numbers";
 inline constexpr const char* kModernTypes = "modern_types";
+inline constexpr const char* kLearnsets = "learnsets";
 inline constexpr const char* kOptionSpots = "spots";
 
 bool IsOwnedId(const std::string& id);
@@ -35,6 +36,8 @@ struct TestChoice {
 };
 TestChoice Test();
 std::vector<std::string> TestLegacyIds();
+
+void NewPlaythroughDefaults(engine::rulesets::Choice& choice);
 
 engine::rulesets::Choice LauncherDefaults(bool gen4Ready = true);
 

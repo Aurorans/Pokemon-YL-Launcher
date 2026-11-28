@@ -2,6 +2,7 @@
 #define XD_GEN_RULES_H
 
 #include <mods.h>
+#include <xd_learnsets.h>
 
 #include <cstdint>
 #include <string>
@@ -16,6 +17,12 @@ int NumbersOfIds(const std::vector<std::string>& ids);
 
 int NumbersLoaded();
 void PrepareNumbers(int gen, std::vector<engine::mods::DataModFile>& dataFiles);
+
+int LearnsetsOfIds(const std::vector<std::string>& ids);
+int LearnsetsLoaded();
+bool LearnsetsAvailable(int gen, std::string* why = nullptr);
+bool LoadLearnsets(int gen, xd::learnsets::Lists& out, std::string* why = nullptr);
+void PrepareLearnsets(int gen, std::vector<engine::mods::DataModFile>& dataFiles);
 
 uint32_t ParalysisSpeed(void* fop, uint32_t speed);
 int32_t DamageRules(void* attacker, void* defender, uint16_t waza, uint16_t type, int32_t damage);

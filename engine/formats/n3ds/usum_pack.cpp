@@ -330,6 +330,37 @@ bool write_pack_sounds(const RomFs& r, const std::string& pack_dir, std::string*
   return true;
 }
 
+std::string learnsets_gen7_text(Usum& u) {
+  std::map<int, int> evo;
+  for (int n = 1; n <= LAST; n++) {
+    for (const EvoRec& e : u.evolutions(n)) {
+      static const std::set<int> kNotByLevel = {1, 2, 3, 5, 6, 7, 8, 16, 17, 18, 19, 20, 21};
+      if (kNotByLevel.count(e.method)) continue;
+      if (e.species < 1 || e.species > 493 || (e.form != 0 && e.form != 255) || e.level <= 0 || evo.count(e.species)) continue;
+      evo[e.species] = e.level;
+    }
+  }
+  std::string t = "format 1\n# made from the player's own dump: game data, never in the repository\n"
+                  "# <national> <evolution level> <level>:<move> ... (Ultra Sun / Ultra Moon level-up lists, level 0 = when evolving)\n";
+  for (int n = 1; n <= 493; n++) {
+    t += std::to_string(n) + " " + std::to_string(evo.count(n) ? evo[n] : 0);
+    for (auto& lm : u.levelup(n)) t += " " + std::to_string(lm.first) + ":" + std::to_string(lm.second);
+    t += "\n";
+  }
+  return t;
+}
+
+bool write_pack_learnsets(const std::string& rom, const std::string& pack_dir, std::string* why) {
+  try {
+    Usum u(rom);
+    PackFiles{pack_dir, false}.write("learnsets_gen7.txt", learnsets_gen7_text(u), true);
+    return true;
+  } catch (const std::exception& e) {
+    if (why) *why = e.what();
+    return false;
+  }
+}
+
 RowBridge build_row_bridge(Usum& u, const Json& tables, const XdTablesCache& xd, const std::set<int>& pre, int nat, int record, int pkx_row, int standin) {
   Ctx c{u, tables, xd, pre};
   RowOut r = build_row(c, nat, standin, record, pkx_row, nullptr);
@@ -786,6 +817,7 @@ void make_gen57_data(const DataOptions& o, const Plan& plan, const ModelResults&
     }
     pf.write("gen57.json", g.dump(1, true));
   }
+  pf.write("learnsets_gen7.txt", learnsets_gen7_text(u), true);
   {
     std::string why;
     if (write_pack_sounds(u.rom(), tmp, &why)) log("sound/mega_evolution.wav written");

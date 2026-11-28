@@ -213,7 +213,7 @@ extern "C" bool PortXD_LanguageMenuTable(void) {
   const std::filesystem::path file = xd::languages::TableFile(xd::languages::LoadedPack(), "menu_layout");
   std::ifstream in(file, std::ios::binary);
   const std::vector<char> rec((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-  size_t used = 0;
+  size_t used = 0, nextKept = 0;
   for (size_t at = 0; at + 20 <= rec.size(); at += 20) {
     const uint8_t* r = reinterpret_cast<const uint8_t*>(rec.data()) + at;
     const unsigned t = r[0], row = static_cast<unsigned>(r[2]) << 8 | r[3];
@@ -222,10 +222,16 @@ extern "C" bool PortXD_LanguageMenuTable(void) {
     d[1] = r[4];
     std::memcpy(d + 6, r + 6, 8);
     if (r[14] != 0 || r[15] != 0 || r[16] != 0 || r[17] != 0) std::memcpy(d + 0x10, r + 14, 4);
-    std::memcpy(d + 0x18, r + 18, 2);
+    const unsigned next = static_cast<unsigned>(r[18]) << 8 | r[19];
+    if (next * 28u + 28u <= kBytes[t]) {
+      std::memcpy(d + 0x18, r + 18, 2);
+    } else {
+      nextKept++;
+    }
     used++;
   }
-  std::fprintf(stderr, "[languages] menu layout: %zu rows of the European game's used\n", used);
+  std::fprintf(stderr, "[languages] menu layout: %zu rows of the European game's used (%zu kept the USA's next: the European row is not in the USA table)\n",
+               used, nextKept);
   std::ifstream pin(xd::languages::TableFile(xd::languages::LoadedPack(), "menu_images"), std::ios::binary);
   const std::vector<char> pics((std::istreambuf_iterator<char>(pin)), std::istreambuf_iterator<char>());
   size_t at = 0, changed = 0;

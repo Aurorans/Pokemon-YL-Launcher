@@ -4856,6 +4856,9 @@
 = Gen 5-7 Pokemon
 > 第5〜7世代のポケモン
 
+= It was made by an older version of the converter. It still works (the Gen 7 level-up moves then come from the built-in table, the same lists); press Make to make it again.
+> 古いバージョンの変換ツールで作られています: 第7世代のレベルアップわざがありません(第7世代のルールセットの新しい冒険では、XD自身のレベルアップわざのままになります)。このままでも使えます。作り直すには「作成」を押してください。
+
 = There are a lot of assets to unpack and convert for the Gen 5, 6 and 7 Pokemon. This may take a while (often 45 minutes to 1.5 hours, longer on slower PCs). You can keep using the launcher or play while it works; the launcher stays open until it is done. If you close it, it continues where it stopped next time.
 > 第5・第6・第7世代のポケモン用に、展開して変換するデータがとてもたくさんあります。時間がかかることがあります（たいてい45分〜1時間半、遅いPCではもっと）。作業中もランチャーを使ったり、ゲームを遊んだりできます。終わるまでランチャーは開いたままです。閉じた場合は、次回、止まったところから続けます。
 
@@ -6259,6 +6262,12 @@
 
 = Base stats, move power, accuracy and PP and the types are the ones of the rule set's generation.
 > 種族値、わざの威力・命中・PP、タイプは、そのルールセットの世代のものになります。
+
+= The rule set's own level-up moves
+> ルールセット独自のレベルアップわざ
+
+= The Pokemon of Gen 1 to 4 learn their moves by level as in the rule set's generation (the moves the game has).
+> 第1〜4世代のポケモンが、ルールセットの世代と同じようにレベルでわざを覚えます(ゲームにあるわざのみ)。
 
 = Gen 5 rules
 > 第5世代のルール
@@ -9212,6 +9221,9 @@
 = Faithful, no mods: exactly the GameCube game. Starts at once.
 > 忠実、MODなし: ゲームキューブのゲームそのまま。すぐに始まります。
 
+= The Pokemon also learn their moves by level as in that generation.
+> ポケモンはその世代と同じようにレベルでわざも覚えます。
+
 = A: open the list and its detail rows.
 > A: リストと詳細の行を開く。
 
@@ -9974,8 +9986,8 @@
 = Developer menu (cheats)
 > 開発者メニュー(チート)
 
-= F9 opens a menu of the developers' own debug tools left in the game: go to any place, any point of the story, set story flags, start battles, get items and Pokemon. For testing; runs that used it are marked in their recording and bug reports.
-> F9で、ゲームに残された開発者自身のデバッグツールのメニューが開きます: 好きな場所やストーリーの時点へ行く、ストーリーのフラグを設定する、戦闘を始める、どうぐやポケモンを手に入れる。テスト用です。これを使ったプレイは、記録とバグレポートに印がつきます。
+= For mod makers and testing only. F9 opens a menu of the developers' own debug tools left in the game: go to any place, any point of the story, set story flags, start battles, get items and Pokemon. A cheat: runs that used it are marked as cheats used in their recording and bug reports. It can only be turned on here in the launcher, never in the game's own SETTINGS page. Takes effect the next time the game starts. Never in Original.
+> MOD制作者とテスト専用。F9で、ゲームに残された開発者自身のデバッグツールのメニューが開きます: 好きな場所やストーリーの時点へ行く、ストーリーのフラグを設定する、戦闘を始める、どうぐやポケモンを手に入れる。チートです。使った実行は記録とバグ報告にチート使用として印が付きます。ランチャーでのみオンにでき、ゲーム内の設定ページからはできません。次回のゲーム起動から有効。Originalでは常にオフ。
 
 = Experimental (tested on Windows and Linux; not yet tested on the Mac). Lets you save the whole game at any moment and put it back: in the field menu a SAVE STATES entry under SETTINGS opens a small menu with four slots, each showing a picture, when and where, with Save here and Load. The key F1 (changeable on the Controls page) opens it too; in a battle it is the only way for now. The states are files in the save states folder of the data folder, kept for each playthrough. Using it marks the playthrough as one that used a cheat does (it can't join competitive online rooms, and a speedrun with it is invalid). It is refused with mods, while a speedrun timer runs or online. Takes effect the next time the game starts. Never in Original.
 > 実験的機能（WindowsとLinuxで確認済み、Macではまだ未確認）。いつでもゲーム全体を保存して元に戻せます。フィールドメニューの「せってい」の下にある「セーブステート」の項目から、4つのスロットがある小さなメニューが開きます。各スロットに画像・日時・場所が表示され、「ここに保存」「読み込む」が選べます。F1キー（操作ページで変更可）でも開けます。バトル中は今のところこれだけです。ステートはデータフォルダの「savestates」フォルダにプレイデータごとのファイルとして保存されます。使うとそのプレイデータはチートを使ったものとして記録されます（対戦ルームのオンライン参加不可、スピードランも無効）。MOD使用中、スピードランのタイマー動作中、オンライン中は使えません。次回のゲーム起動から有効です。オリジナルでは使えません。

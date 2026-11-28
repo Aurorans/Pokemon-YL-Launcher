@@ -13,7 +13,7 @@ This repository contains **no game assets, ROMs, ISOs or executables**, and none
 You need your own legally obtained copy of the game (USA, `GXXE01`); the port reads everything from your disc
 image while it runs.
 
-## Status: public beta — version 0.8.3
+## Status: public beta — version 0.8.4
 
 **Playable from New Game into the story, with known bugs.** It is not finished: expect crashes, stalls and
 graphics differences, and keep backups of saves you care about. Downloads are on the [Releases](../../releases)
@@ -159,6 +159,15 @@ Saves, settings, mods, logs and bug reports live in one data folder (`%APPDATA%\
 - Launcher, Save page, "Where your data is kept": "Open data folder"; "Move my data..." (user folder <-> portable: it
   copies everything, checks the copy, switches, and puts the old folder in the recycle bin / trash so nothing is lost; the
   launcher then starts again); "Remove all game data..." (asks first, names the folder, offers to export your saves first).
+
+### New in 0.8.4
+
+- Fixed: a crash when opening a Pokemon's summary with a UK, German, French, Italian or Spanish language pack in use (the ribbon page).
+- Pokemon XG: Mega Evolution and battle forms work properly in battle now. A battle no longer crashes when a Pokemon is sent out after a Mega Evolution, the moves aimed at a Mega later in the turn are no longer lost, and a trainer no longer sends out the same Pokemon a second time.
+- The Gen 5, Gen 6 and Gen 7 rule sets: a new playthrough now learns moves by level as in that generation (Pokemon 1 to 493). Playthroughs started before keep the moves they had. The Ultra Sun / Ultra Moon pack maker offers to make the Gen 5-7 pack again (it then holds the Gen 7 lists); without that the port's own copy of the lists is used.
+- The menus and buttons drawn over the game take one drawing step less per picture. This is meant for phones and tablets; on a PC you will not notice a difference.
+- Online: 0.8.4 plays with 0.8.4 only. Older versions are turned away with a clear message on both sides.
+- Thank you to everyone who sent bug reports and crash reports.
 
 ### New in 0.8.3
 

@@ -4857,6 +4857,9 @@
 = Gen 5-7 Pokemon
 > Pokémon delle gen. 5-7
 
+= It was made by an older version of the converter. It still works (the Gen 7 level-up moves then come from the built-in table, the same lists); press Make to make it again.
+> È stato creato da una versione precedente del convertitore. Funziona ancora (le mosse per livello della 7ª generazione vengono allora dalla tabella integrata, le stesse liste); premi Crea per rifarlo.
+
 = There are a lot of assets to unpack and convert for the Gen 5, 6 and 7 Pokemon. This may take a while (often 45 minutes to 1.5 hours, longer on slower PCs). You can keep using the launcher or play while it works; the launcher stays open until it is done. If you close it, it continues where it stopped next time.
 > Ci sono moltissime risorse da estrarre e convertire per i Pokémon delle generazioni 5, 6 e 7. Può volerci del tempo (spesso 45 minuti - 1 ora e mezza, di più su PC lenti). Puoi continuare a usare il launcher o giocare mentre lavora; il launcher resta aperto finché non ha finito. Se lo chiudi, la prossima volta riprende da dove si era fermato.
 
@@ -6260,6 +6263,12 @@
 
 = Base stats, move power, accuracy and PP and the types are the ones of the rule set's generation.
 > Statistiche di base, potenza, precisione e PP delle mosse e i tipi sono quelli della generazione del set di regole.
+
+= The rule set's own level-up moves
+> Le mosse per livello delle regole
+
+= The Pokemon of Gen 1 to 4 learn their moves by level as in the rule set's generation (the moves the game has).
+> I Pokémon delle generazioni 1-4 imparano le mosse per livello come nella generazione delle regole (le mosse che il gioco ha).
 
 = Gen 5 rules
 > Regole della 5ª generazione
@@ -9213,6 +9222,9 @@
 = Faithful, no mods: exactly the GameCube game. Starts at once.
 > Fedele, senza mod: esattamente il gioco GameCube. Parte subito.
 
+= The Pokemon also learn their moves by level as in that generation.
+> I Pokémon imparano anche le mosse per livello come in quella generazione.
+
 = A: open the list and its detail rows.
 > A: apri l'elenco e le sue righe di dettaglio.
 
@@ -9975,8 +9987,8 @@
 = Developer menu (cheats)
 > Menu sviluppatore (trucchi)
 
-= F9 opens a menu of the developers' own debug tools left in the game: go to any place, any point of the story, set story flags, start battles, get items and Pokemon. For testing; runs that used it are marked in their recording and bug reports.
-> F9 apre un menu degli strumenti di debug degli sviluppatori rimasti nel gioco: vai in un luogo qualsiasi, in un punto qualsiasi della storia, imposta i flag della storia, avvia lotte, ottieni strumenti e Pokémon. Per le prove; le partite che l'hanno usato sono segnate nella loro registrazione e nelle segnalazioni.
+= For mod makers and testing only. F9 opens a menu of the developers' own debug tools left in the game: go to any place, any point of the story, set story flags, start battles, get items and Pokemon. A cheat: runs that used it are marked as cheats used in their recording and bug reports. It can only be turned on here in the launcher, never in the game's own SETTINGS page. Takes effect the next time the game starts. Never in Original.
+> Solo per chi crea mod e per i test. F9 apre un menu degli strumenti di debug degli sviluppatori rimasti nel gioco: vai in un luogo qualsiasi, in un punto qualsiasi della storia, imposta i flag della storia, avvia lotte, ottieni strumenti e Pokémon. Un cheat: le partite che l'hanno usato sono segnate come con cheat nella registrazione e nelle segnalazioni di errori. Si attiva solo qui, nel launcher, mai dalla pagina IMPOSTAZIONI del gioco. Vale dal prossimo avvio del gioco. Mai in Originale.
 
 = Experimental (tested on Windows and Linux; not yet tested on the Mac). Lets you save the whole game at any moment and put it back: in the field menu a SAVE STATES entry under SETTINGS opens a small menu with four slots, each showing a picture, when and where, with Save here and Load. The key F1 (changeable on the Controls page) opens it too; in a battle it is the only way for now. The states are files in the save states folder of the data folder, kept for each playthrough. Using it marks the playthrough as one that used a cheat does (it can't join competitive online rooms, and a speedrun with it is invalid). It is refused with mods, while a speedrun timer runs or online. Takes effect the next time the game starts. Never in Original.
 > Sperimentale (provato su Windows e Linux, non ancora su Mac). Permette di salvare tutto il gioco in qualsiasi momento e di rimetterlo com'era: nel menu sul campo una voce STATI DI SALVATAGGIO sotto IMPOSTAZIONI apre un piccolo menu con quattro slot, ognuno con un'immagine, quando e dove, con Salva qui e Carica. Si apre anche con il tasto F1 (si cambia nella pagina Comandi); in battaglia per ora è l'unico modo. Gli stati sono file nella cartella « savestates » della cartella dei dati, tenuti per ogni partita. Usarli segna la partita come una in cui si è barato (non può entrare nelle stanze online competitive, e uno speedrun con essi non è valido). Viene rifiutato con le mod, mentre un cronometro da speedrun è in funzione o online. Ha effetto al prossimo avvio del gioco. Mai in Original.

@@ -246,6 +246,46 @@ int main(int argc, char** argv) {
   {
     const auto has = [](const std::vector<std::string>& v, const char* id) { return std::find(v.begin(), v.end(), id) != v.end(); };
     for (int g = 5; g <= 7; g++) {
+      const std::string id = "gen" + std::to_string(g);
+      er::Choice old;
+      old.ruleSet = id;
+      old = er::Normalize(old, xr::Registry());
+      check(!old.MechanicOn(xr::Registry(), xr::kLearnsets) && !has(xr::LegacyIds(old), "gen_learnsets"), id + ": a playthrough from before keeps the game's own lists");
+      check(!has(xr::LegacyIds(xr::FromLegacy({"gen4_pokemon", "gen4_rules", "gen_numbers", (id + "_rules")}, "")), "gen_learnsets"), id + ": ...also one with only the old ids");
+      er::Choice fresh;
+      fresh.ruleSet = id;
+      xr::NewPlaythroughDefaults(fresh);
+      fresh = er::Normalize(fresh, xr::Registry());
+      const std::vector<std::string> ids = xr::LegacyIds(fresh);
+      check(fresh.MechanicOn(xr::Registry(), xr::kLearnsets) && has(ids, "gen_learnsets"), id + ": a new playthrough gets its generation's level-up moves");
+      check(xr::FromLegacy(ids, "").MechanicOn(xr::Registry(), xr::kLearnsets), id + ": the old ids mean them again");
+      ep::Setup s, back;
+      xr::Apply(s, fresh);
+      std::string err;
+      check(ep::FromJson(ep::ToJson(s), back, err) && has(back.challenges, "gen_learnsets") && xr::ChoiceOf(back).MechanicOn(xr::Registry(), xr::kLearnsets),
+            id + ": written to the setup file and read back");
+      er::Choice noPack;
+      noPack.ruleSet = id;
+      xr::NewPlaythroughDefaults(noPack);
+      check(noPack.MechanicOn(xr::Registry(), xr::kLearnsets), id + ": the level-up lists are built in (Gen 7 too: no pack needed for a new playthrough)");
+      er::Choice off;
+      off.ruleSet = id;
+      off.mechanics[xr::kLearnsets] = "off";
+      xr::NewPlaythroughDefaults(off);
+      check(!off.MechanicOn(xr::Registry(), xr::kLearnsets), id + ": an explicit off stays off");
+    }
+    for (const char* id : {"xd", "gen4"}) {
+      er::Choice c;
+      c.ruleSet = id;
+      xr::NewPlaythroughDefaults(c);
+      c = er::Normalize(c, xr::Registry());
+      check(!has(xr::LegacyIds(c), "gen_learnsets"), std::string(id) + ": never the later lists (XD original untouched; Gen 4 keeps its own)");
+    }
+  }
+
+  {
+    const auto has = [](const std::vector<std::string>& v, const char* id) { return std::find(v.begin(), v.end(), id) != v.end(); };
+    for (int g = 5; g <= 7; g++) {
       er::Choice c;
       c.ruleSet = "gen" + std::to_string(g);
       c.gens = {3, 4, 5, 6, 7};

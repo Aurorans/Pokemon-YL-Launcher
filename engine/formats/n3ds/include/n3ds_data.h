@@ -116,6 +116,7 @@ std::map<int, DumpCry> dump_cries(Usum& u, const std::string& data_dir, const st
 
 Bytes mega_jingle_wav(const RomFs& r, std::string* why = nullptr);
 bool write_pack_sounds(const RomFs& r, const std::string& pack_dir, std::string* why = nullptr);
+bool write_pack_learnsets(const std::string& rom, const std::string& pack_dir, std::string* why = nullptr);
 Bytes mega_fx_bin(const RomFs& r, std::string* why = nullptr);
 
 }

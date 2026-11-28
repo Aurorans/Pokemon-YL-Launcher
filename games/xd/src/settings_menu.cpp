@@ -16,6 +16,7 @@
 #include "xd_pc_boxes.h"
 #include "xd_gen4.h"
 #include "xd_gen57.h"
+#include "xd_gen_rules.h"
 #include "xd_languages.h"
 #include "xd_randomizer.h"
 #include "xd_starter.h"
@@ -2700,6 +2701,7 @@ void BuildRows() {
       if (swId == "gens_4" && rs.Get(schema, "gen4") == 0) continue;
       if (swId == "abilities.all" && rs.Get(schema, "gen4") == 0) continue;
       if (swId == "abilities.rules") continue;
+      if (swId == "learnsets") continue;
       if ((swId == "gens_5" || swId == "gens_6" || swId == "gens_7") && rs.Get(schema, "gen57") == 0) continue;
       if ((swId == "battle_similar" || swId == "battle_moves") && rs.Get(schema, "battles_mt") + rs.Get(schema, "battles_colosseum") == 0) {
         continue;
@@ -2751,7 +2753,18 @@ engine::playthrough::Setup Chosen() {
     engine::rulesets::Choice c = s.choice;
     if (s.rStyle != 0 && xd::xg::Off(xd::xg::Feature::Gen4Pokemon) == nullptr && xd::randomizer::CodeIncludesGen4(s.rCode) && !c.HasGen(4)) c.gens = {3, 4};
     c.present = true;
+    xd::rulesets::NewPlaythroughDefaults(c);
     xd::rulesets::Apply(setup, c);
+  }
+  if (!setup.randomizer.empty()) {
+    const auto& schema = xd::randomizer::GetSchema();
+    engine::randomizer::Settings rs = CodeSettings(setup.randomizer);
+    const int lg = xd::rulegen::LearnsetsOfIds(setup.challenges);
+    const uint32_t want = lg >= 5 ? static_cast<uint32_t>(lg - 4) : 0;
+    if (rs.Get(schema, "learnsets") != want) {
+      rs.Set(schema, "learnsets", want);
+      setup.randomizer = engine::randomizer::EncodeCode(schema, rs);
+    }
   }
   if (!setup.randomizer.empty()) {
     const auto& schema = xd::randomizer::GetSchema();
@@ -2868,7 +2881,12 @@ std::string RowInfo(const SRow& r) {
     return xd::pt::NeedsRestart(xd::pt::SetupOf(engine::playthrough::Engine::Faithful, {}))
                ? Tr("Faithful, no mods: exactly the GameCube game. Starts at once (the game first starts again without the mods it has loaded).")
                : Tr("Faithful, no mods: exactly the GameCube game. Starts at once.");
-  case Kind::RuleSet: return std::string(rp::tx::RuleSetInfo(s.choice.ruleSet)) + " " + Tr("A: open the list and its detail rows.");
+  case Kind::RuleSet:
+    return std::string(rp::tx::RuleSetInfo(s.choice.ruleSet)) + " " +
+           (s.choice.ruleSet == "gen5" || s.choice.ruleSet == "gen6" || s.choice.ruleSet == "gen7"
+                ? std::string(Tr("The Pokemon also learn their moves by level as in that generation.")) + " "
+                : std::string()) +
+           Tr("A: open the list and its detail rows.");
   case Kind::Pokemon: return std::string(rp::tx::PokemonInfo(rp::TopGen())) + (rp::FitNote().empty() ? "" : " " + rp::FitNote());
   case Kind::Looks: return rp::YouWillSee() + ". " + Tr("Only pictures change, never a battle. A: open the Looks page.");
   case Kind::Engine:

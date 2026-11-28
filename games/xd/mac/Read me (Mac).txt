@@ -200,6 +200,21 @@ Saves, settings, mods, logs and bug reports live in one data folder: ~/Library/A
   copies everything, checks the copy, switches, and puts the old folder in the Trash so nothing is lost; the launcher then
   starts again); "Remove all game data..." (asks first, names the folder, offers to export your saves first).
 
+New in 0.8.4
+------------
+- Fixed: a crash when opening a Pokemon's summary with a UK, German, French, Italian or Spanish language pack in use
+  (the ribbon page).
+- Pokemon XG: Mega Evolution and battle forms work properly in battle now. A battle no longer crashes when a Pokemon
+  is sent out after a Mega Evolution, the moves aimed at a Mega later in the turn are no longer lost, and a trainer no
+  longer sends out the same Pokemon a second time.
+- The Gen 5, Gen 6 and Gen 7 rule sets: a new playthrough now learns moves by level as in that generation (Pokemon 1
+  to 493). Playthroughs started before keep the moves they had. The Ultra Sun / Ultra Moon pack maker offers to make
+  the Gen 5-7 pack again (it then holds the Gen 7 lists); without that the port's own copy of the lists is used.
+- The menus and buttons drawn over the game take one drawing step less per picture. This is meant for phones and
+  tablets; on a PC you will not notice a difference.
+- Online: 0.8.4 plays with 0.8.4 only. Older versions are turned away with a clear message on both sides.
+- Thank you to everyone who sent bug reports and crash reports.
+
 New in 0.8.3
 ------------
 - Fixed: a crash in battle when a trainer's Shadow Pokemon had more Shadow moves than normal moves (the New Game

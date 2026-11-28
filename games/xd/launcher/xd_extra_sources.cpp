@@ -140,8 +140,8 @@ const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
     usum.thirdManifestId = "ultra-sun-moon-gen57";
     usum.thirdProvides = Tr("Gen 5-7 Pokemon");
     usum.thirdVersion = 1;
-    usum.thirdRecipe = 7;
-    usum.thirdRecipeReason = Tr("It was made by an older version of the converter: the Gen 4 and Gen 5-7 Pokemon lack their own box pictures, and the cries from the 3DS games are not matched to the game's volume yet (some crackle). It still works; press Make to make it again.");
+    usum.thirdRecipe = 11;
+    usum.thirdRecipeReason = Tr("It was made by an older version of the converter. It still works (the Gen 7 level-up moves then come from the built-in table, the same lists); press Make to make it again.");
     usum.thirdWarning = Tr("There are a lot of assets to unpack and convert for the Gen 5, 6 and 7 Pokemon. This may take a while "
                            "(often 45 minutes to 1.5 hours, longer on slower PCs). You can keep using the launcher or play while it works; "
                            "the launcher stays open until it is done. If you close it, it continues where it stopped next time.");

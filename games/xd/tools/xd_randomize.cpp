@@ -1599,6 +1599,7 @@ int main(int argc, char** argv) {
   er::Settings s;
   xr::ApplyStyle(s, xr::Style::Custom);
   std::string out, moreShadows;
+  std::filesystem::path learnsetsPack;
   for (int i = 2; i < argc; i++) {
     const std::string a = argv[i];
     const char* v = i + 1 < argc ? argv[i + 1] : nullptr;
@@ -1634,6 +1635,9 @@ int main(int argc, char** argv) {
       i++;
     } else if ((a == "--gen4" || a == "--gen57") && v) {
       i++;
+    } else if (a == "--learnsets-pack" && v) {
+      learnsetsPack = v;
+      i++;
     } else if (a == "--gen4-spots") {
       sGen4Spots = true;
     } else if (a == "--out" && v) {
@@ -1647,6 +1651,25 @@ int main(int argc, char** argv) {
   if (out.empty()) {
     std::fprintf(stderr, "--out <folder> is needed\n");
     return 2;
+  }
+  if (const uint32_t ls = s.Get(sc, "learnsets"); ls >= 1 && ls <= 3) {
+    std::vector<xd::learnsets::Raw> raw;
+    if (ls == 3) {
+      const std::filesystem::path pack = !learnsetsPack.empty() ? learnsetsPack : sGen57Pack;
+      std::ifstream in(pack / "learnsets_gen7.txt", std::ios::binary);
+      const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      std::string source = "the pack's learnsets_gen7.txt";
+      const bool noFile = pack.empty() || (!in.good() && text.empty());
+      if (noFile || !xd::learnsets::ParseGen7(text, raw, error)) {
+        source = "the built-in Gen 7 table (" + std::string(noFile ? "no pack file" : error) + ")";
+        xd::learnsets::BuiltIn(7, raw);
+      }
+      std::printf("Gen 7 level-up lists from %s\n", source.c_str());
+    } else {
+      xd::learnsets::BuiltIn(static_cast<int>(ls) + 4, raw);
+    }
+    xr::SetLearnsets(static_cast<int>(ls) + 4, xd::learnsets::BuildAll(raw, {!sGen4Pack.empty(), !sGen57Pack.empty()}));
+    std::printf("level-up moves: Gen %u lists (%zu species)\n", ls + 4, raw.size());
   }
   xr::Result r;
   if (!xr::Generate(cat, read_disc_entry, s, r, error) || !xr::WriteMod(r, s, out, error)) {

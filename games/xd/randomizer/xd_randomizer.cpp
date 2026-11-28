@@ -1,4 +1,5 @@
 #include "xd_randomizer.h"
+#include "xd_learnsets.h"
 #include "xd_spare.h"
 
 #include <algorithm>
@@ -44,7 +45,7 @@ constexpr uint32_t kLevelsByStrength = 5;
 er::Schema MakeSchema() {
   er::Schema s;
   s.prefix = "XDR";
-  s.version = 9;
+  s.version = 10;
   const std::vector<std::string> onOff = {"off", "on"};
   s.switches = {
       {"wild", "Randomize Poke Spot Pokemon", onOff},
@@ -90,6 +91,7 @@ er::Schema MakeSchema() {
       {"gens_7", "Generation 7 Pokemon", {"used", "left out"}, 9},
       {"abilities.all", "Abilities: the Gen 4-7 Pokemon too", {"disc Pokemon only", "every Pokemon"}, 9},
       {"abilities.rules", "Abilities: newer ones only with their rules", {"original rules only", "+ Gen 4 abilities", "+ Gen 4-7 abilities"}, 9},
+      {"learnsets", "Level-up moves", {"the game's own", "Gen 5", "Gen 6", "Gen 7"}, 10},
   };
   return s;
 }
@@ -121,6 +123,7 @@ public:
   void UseGen4(const std::vector<Gen4Species>* g, uint32_t nationalLast = kNationalLastGen4) { gen4_ = g; nationalLast_ = nationalLast; }
   uint32_t NationalLast() const { return gen4_ != nullptr ? nationalLast_ : kNationalLast; }
   void SetXG(bool xg) { xg_ = xg; }
+  void UseLearnsets(const xd::learnsets::Lists* l) { learnsets_ = l; }
   bool XG() const { return xg_; }
   bool Gen4() const { return gen4_ != nullptr; }
   uint32_t DiscCount(const std::string& table) const {
@@ -144,6 +147,16 @@ public:
     return t != nullptr ? t->count : 0;
   }
   uint32_t Get(const std::string& table, uint32_t entry, const std::string& field, uint32_t element = 0) const {
+    if (learnsets_ != nullptr && table == "pokemon_data" && (field == "waza.level" || field == "waza.dataId")) {
+      const uint32_t national = Get(table, entry, "numPokemon");
+      const auto it = learnsets_->find(national);
+      const em::DataTable* pt = T(table);
+      const bool discRow = pt != nullptr && entry < pt->count;
+      if (it != learnsets_->end() && (!discRow || xd::learnsets::GameRow(static_cast<uint16_t>(national)) == entry)) {
+        if (element >= it->second.size()) return 0;
+        return field == "waza.level" ? it->second[element].first : it->second[element].second;
+      }
+    }
     const em::DataTable* t = T(table);
     if (t != nullptr && entry >= t->count) {
       if (const Gen4Species* g = Virtual(table, entry)) {
@@ -203,6 +216,7 @@ private:
   const std::vector<Gen4Species>* gen4_ = nullptr;
   uint32_t nationalLast_ = kNationalLastGen4;
   bool xg_ = false;
+  const xd::learnsets::Lists* learnsets_ = nullptr;
   const em::DataCatalog& cat_;
   const em::EntryReader& read_;
   mutable std::map<std::pair<std::string, std::string>, std::vector<uint8_t>> cache_;
@@ -1667,9 +1681,25 @@ namespace {
 std::vector<Gen4Species> sGen4;
 std::vector<Gen4Species> sGen57;
 std::vector<Gen4Species> sGenAll;
+int sLearnsetGen = 0;
+xd::learnsets::Lists sLearnsets;
 }
 
 void SetGen4Species(std::vector<Gen4Species> species) { sGen4 = std::move(species); }
+
+void SetLearnsets(int gen, xd::learnsets::Lists lists) {
+  sLearnsetGen = gen;
+  sLearnsets = std::move(lists);
+}
+
+int CodeLearnsetGen(const std::string& code) {
+  er::Settings s;
+  bool seedOnly = false;
+  std::string error;
+  if (!er::DecodeCode(GetSchema(), code, s, seedOnly, error) || seedOnly) return 0;
+  const uint32_t v = s.Get(GetSchema(), "learnsets");
+  return v >= 1 && v <= 3 ? static_cast<int>(v) + 4 : 0;
+}
 
 bool LoadSpeciesFile(const std::filesystem::path& file, std::vector<Gen4Species>& outAll, size_t minCount, std::string& error) {
   std::ifstream in(file);
@@ -1837,6 +1867,14 @@ bool Generate(const em::DataCatalog& catalog, const em::EntryReader& read, const
     sGenAll = sGen4;
     sGenAll.insert(sGenAll.end(), sGen57.begin(), sGen57.end());
     t.UseGen4(&sGenAll, kNationalLastGen57);
+  }
+  if (const uint32_t ls = s.Get(sc, "learnsets"); ls >= 1 && ls <= 3) {
+    if (sLearnsetGen != static_cast<int>(ls) + 4) {
+      error = "this randomizer code takes the Gen " + std::to_string(ls + 4) + " level-up moves, but they are not available" +
+              (ls == 3 ? std::string(" (they come from your Ultra Sun / Ultra Moon files: make them again in the launcher)") : std::string());
+      return false;
+    }
+    t.UseLearnsets(&sLearnsets);
   }
   Species sp;
   if (!ReadSpecies(t, sp, error)) return false;
@@ -2073,10 +2111,11 @@ std::string PersonOf(const std::string& name) {
 }
 
 bool GenerateMoreShadows(const em::DataCatalog& catalog, const em::EntryReader& read, const MoreShadowsPlan& plan, const Result* rando,
-                         bool gen4, er::ModOutput& out, std::string& error, bool gen57, MoreShadowsCapacity* capacity) {
+                         bool gen4, er::ModOutput& out, std::string& error, bool gen57, MoreShadowsCapacity* capacity, int learnsetGen) {
   out = er::ModOutput{};
   if (plan.amount < 1) return true;
   Tables t(catalog, read);
+  if (learnsetGen != 0 && learnsetGen == sLearnsetGen) t.UseLearnsets(&sLearnsets);
   if (gen4) {
     if (sGen4.empty()) {
       error = "More Shadow Pokemon with the Gen 4 Pokemon: the Gen 4 files are not made";

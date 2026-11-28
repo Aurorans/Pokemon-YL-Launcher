@@ -197,6 +197,23 @@ Saves, settings, mods, logs and bug reports live in one data folder: {p['data']}
 """
 
 
+NEW_084 = """New in 0.8.4
+------------
+- Fixed: a crash when opening a Pokemon's summary with a UK, German, French, Italian or Spanish language pack in use
+  (the ribbon page).
+- Pokemon XG: Mega Evolution and battle forms work properly in battle now. A battle no longer crashes when a Pokemon
+  is sent out after a Mega Evolution, the moves aimed at a Mega later in the turn are no longer lost, and a trainer no
+  longer sends out the same Pokemon a second time.
+- The Gen 5, Gen 6 and Gen 7 rule sets: a new playthrough now learns moves by level as in that generation (Pokemon 1
+  to 493). Playthroughs started before keep the moves they had. The Ultra Sun / Ultra Moon pack maker offers to make
+  the Gen 5-7 pack again (it then holds the Gen 7 lists); without that the port's own copy of the lists is used.
+- The menus and buttons drawn over the game take one drawing step less per picture. This is meant for phones and
+  tablets; on a PC you will not notice a difference.
+- Online: 0.8.4 plays with 0.8.4 only. Older versions are turned away with a clear message on both sides.
+- Thank you to everyone who sent bug reports and crash reports.
+"""
+
+
 NEW_083 = """New in 0.8.3
 ------------
 - Fixed: a crash in battle when a trainer's Shadow Pokemon had more Shadow moves than normal moves (the New Game
@@ -723,7 +740,7 @@ The full history is on the GitHub releases page: """ + RELEASES_URL + """
 
 
 def new_in():
-    return NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
+    return NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
 
 
 def known_issues(system):

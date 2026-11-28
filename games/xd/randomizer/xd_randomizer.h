@@ -4,6 +4,7 @@
 #include <data_mods.h>
 #include <randomizer.h>
 #include <xd_shadow_orders.h>
+#include "xd_learnsets.h"
 
 #include <filesystem>
 #include <functional>
@@ -79,6 +80,8 @@ void TranslateGen57Species(const std::function<void(Gen4Species&)>& fix);
 bool CodeIncludesGen4(const std::string& code);
 bool LoadGen57Species(const std::filesystem::path& randomizerTxt, std::string& error);
 bool CodeIncludesGen57(const std::string& code);
+void SetLearnsets(int gen, xd::learnsets::Lists lists);
+int CodeLearnsetGen(const std::string& code);
 
 Style StyleOf(const engine::randomizer::Settings& s);
 uint32_t CodeVersionOf(const std::string& code);
@@ -100,7 +103,7 @@ std::string MoreShadowsText(int amount, uint64_t seed, int percent = 0);
 uint32_t MoreShadowsRows();
 bool GenerateMoreShadows(const engine::mods::DataCatalog& catalog, const engine::mods::EntryReader& read, const MoreShadowsPlan& plan,
                          const Result* rando, bool gen4, engine::randomizer::ModOutput& out, std::string& error, bool gen57 = false,
-                         MoreShadowsCapacity* capacity = nullptr);
+                         MoreShadowsCapacity* capacity = nullptr, int learnsetGen = 0);
 
 constexpr uint32_t kFirstExtraShadowRow = 128;
 struct ExtraShadowRow {

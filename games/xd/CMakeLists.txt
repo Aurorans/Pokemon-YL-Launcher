@@ -546,6 +546,7 @@ foreach (_src ${XD_GAME_SOURCES})
   if (_src MATCHES "/fightSeq/fightSeqBasis\\.cpp$")
     list(APPEND _defs "WS_DAMAGE_LOSS=PortXD_RealWsDamageLoss" "WS_DAMAGE_LOSS_ONLY=PortXD_RealWsDamageLossOnly")
     list(APPEND _defs "WS_TYPE_CHECK=PortXD_RealWsTypeCheck")
+    list(APPEND _defs "pokemonBiosSetPokemonDataId=PortXD_XgHensinSpecies")
     list(APPEND _defs "zokuseiGetWazaJoutai=PortXD_Gen4TypeJoutai" "wazaDB_GetAvg=PortXD_Gen4GetAvg"
       "fightOutPokemonGetZokuseiDataId=PortXD_Gen4GetType" "fightWaza_SetCritical=PortXD_Gen4SetCritical"
       "fightOutPokemonIsZokuseiDataId=PortXD_ModIsType"
@@ -876,11 +877,14 @@ if (TARGET pbr_models)
   target_compile_definitions(pbr_models PRIVATE PBR_WITH_XD_TABLES=1)
 endif ()
 
-add_library(xd_randomizer STATIC randomizer/xd_randomizer.cpp)
+add_library(xd_randomizer STATIC randomizer/xd_randomizer.cpp randomizer/xd_learnsets.cpp)
 target_include_directories(xd_randomizer PUBLIC randomizer save/include) # (save/include: xd_shadow_orders.h, header only)
 target_link_libraries(xd_randomizer PUBLIC engine_randomizer engine_mods)
 add_executable(xd_randomizer_styles_test randomizer/tests/xd_randomizer_styles_test.cpp)
 target_link_libraries(xd_randomizer_styles_test PRIVATE xd_randomizer)
+add_executable(xd_learnsets_test randomizer/tests/xd_learnsets_test.cpp)
+target_link_libraries(xd_learnsets_test PRIVATE xd_randomizer)
+add_test(NAME xd_learnsets_test COMMAND xd_learnsets_test)
 
 add_executable(xd_randomize tools/xd_randomize.cpp)
 target_link_libraries(xd_randomize PRIVATE xd_randomizer xd_datamods)
