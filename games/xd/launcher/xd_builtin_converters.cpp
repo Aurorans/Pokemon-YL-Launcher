@@ -130,11 +130,14 @@ int Run(const std::string& name, const std::vector<std::string>& arguments, cons
   std::vector<std::string> args = arguments;
   std::vector<int> openFds;
   for (size_t i = 0; i + 1 < args.size(); i++) {
-    if (args[i] == "--rom" && args[i + 1].compare(0, 10, "content://") == 0) {
+    if (args[i].compare(0, 2, "--") == 0 && args[i + 1].compare(0, 10, "content://") == 0) {
       int fd = -1;
       const std::string real = PortAndroid_ResolveContent(args[i + 1], fd);
       if (real.empty()) {
-        std::ofstream(outputFile, std::ios::binary | std::ios::trunc) << "error The dump file can't be opened (the file window's permission is gone: choose it again).\n";
+        for (int held : openFds) PortAndroid_CloseResolved(held);
+        std::ofstream(outputFile, std::ios::binary | std::ios::trunc)
+            << (args[i] == "--rom" ? "error The dump file can't be opened (the file window's permission is gone: choose it again).\n"
+                                   : "error A disc image can't be opened (the file window's permission is gone: choose it again).\n");
         return 1;
       }
       args[i + 1] = real;

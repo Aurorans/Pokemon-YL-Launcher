@@ -13,7 +13,7 @@ This repository contains **no game assets, ROMs, ISOs or executables**, and none
 You need your own legally obtained copy of the game (USA, `GXXE01`); the port reads everything from your disc
 image while it runs.
 
-## Status: public beta — version 0.8.2
+## Status: public beta — version 0.8.3
 
 **Playable from New Game into the story, with known bugs.** It is not finished: expect crashes, stalls and
 graphics differences, and keep backups of saves you care about. Downloads are on the [Releases](../../releases)
@@ -159,6 +159,18 @@ Saves, settings, mods, logs and bug reports live in one data folder (`%APPDATA%\
 - Launcher, Save page, "Where your data is kept": "Open data folder"; "Move my data..." (user folder <-> portable: it
   copies everything, checks the copy, switches, and puts the old folder in the recycle bin / trash so nothing is lost; the
   launcher then starts again); "Remove all game data..." (asks first, names the folder, offers to export your saves first).
+
+### New in 0.8.3
+
+- Fixed: a crash in battle when a trainer's Shadow Pokemon had more Shadow moves than normal moves (the New Game choice "More Shadow Pokemon").
+- Fixed: a stop in battle ("Game data used GameCube address ...") when a move that lowers stats was used on a Pokemon that was protecting itself (Protect, Detect).
+- Android (beta): the Battle Revolution, Colosseum, language and Ultra Sun / Ultra Moon makers now work with a disc picked in the phone's file picker (they stopped with "disc image not found").
+- The port's own Gen 4 and Gen 5-7 packs no longer open a mods window at every start when some of their pictures are missing; it is one line in the log instead.
+- Enhanced: the Mega Evolution light show is now on by default (Original: off, as before).
+- Android (beta): "Match the window" draws at twice the GameCube's size at most, which runs smoother on phones; the bigger sizes can still be picked by hand.
+- Touch buttons are finished and work on every system, also on PC touch screens (they show once you touch the screen): X and Y sit round A, an option to vibrate on each press (Android), rows on the game's SETTINGS page, the Purify Chamber's L, R and Z in the "few buttons" layout, and a Touch buttons tab on the launcher's Controls page. On Android one back gesture is now one back (the pause list no longer opens and closes at once).
+- Online: 0.8.3 plays with 0.8.3 only. Older versions are turned away with a clear message on both sides.
+- Thank you to everyone who sent bug reports and crash reports.
 
 ### New in 0.8.2
 

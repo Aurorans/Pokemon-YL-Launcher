@@ -60,7 +60,7 @@ void test_presets() {
 
   check(sWarnings.empty(), "standard settings register without warnings");
   if (r.Count() != 68) std::printf("     (%zu registered)\n", r.Count());
-  check(r.Count() == 76, "74 standard settings + 2 test ones registered");
+  check(r.Count() == 86, "84 standard settings + 2 test ones registered");
   check(widescreen.Valid() && aa.Valid() && music.Valid(), "handles found");
   check(!r.Bool("video.anti_aliasing").Valid() && !r.Bool("no.such").Valid(), "wrong type / unknown id: no handle");
   check(!r.Bool("no.such").Get(), "an invalid handle reads as off");
@@ -347,6 +347,8 @@ void test_rules() {
             r.Enum("gameplay.text_speed").Get() == r.ChoiceIndex("gameplay.text_speed", "original") &&
             r.Int("video.resolution_scale").Get() == 1,
         "Original: GameCube disc timing, original text speed, native resolution");
+  check(!r.Bool("video.mega_effect").Get(), "Original: Mega Evolution light show off");
+  { Registry e; setup(e); e.ApplyPreset(Preset::Enhanced); check(e.Bool("video.mega_effect").Get(), "Enhanced: Mega Evolution light show on"); }
 
   Registry bad;
   bad.SetWarningSink([](const std::string&) {});

@@ -1263,8 +1263,8 @@
 = Show the touch buttons
 > Touch-Tasten anzeigen
 
-= Auto: hidden as soon as a controller or a keyboard is used, shown again when you touch the screen. Always / Never.
-> Auto: ausgeblendet, sobald ein Controller oder eine Tastatur benutzt wird, wieder da, wenn du den Bildschirm berührst. Immer / Nie.
+= Auto: hidden as soon as a controller or a keyboard is used, shown again when you touch the screen. Always / Never. On a PC they only ever appear once its touch screen (a tablet, the Steam Deck) is touched.
+> Auto: ausgeblendet, sobald ein Controller oder eine Tastatur benutzt wird, wieder da, wenn du den Bildschirm berührst. Immer / Nie. Auf einem PC erscheinen sie erst, wenn sein Touchscreen (ein Tablet, das Steam Deck) berührt wurde.
 
 = Always
 > Immer
@@ -1295,6 +1295,12 @@
 
 = Follows your thumb
 > Folgt dem Daumen
+
+= Vibrate on press
+> Beim Drücken vibrieren
+
+= A short buzz when an on-screen button is pressed (phones with a vibrator).
+> Ein kurzes Vibrieren, wenn eine Taste auf dem Bildschirm gedrückt wird (Handys mit Vibration).
 
 = Touch fast-forward button
 > Touch-Vorspul-Taste
@@ -1646,6 +1652,9 @@
 
 = Fast-forward
 > Vorspulen
+
+= Touch buttons
+> Touch-Tasten
 
 = Controller %d
 > Controller %d
@@ -2366,6 +2375,9 @@
 
 = It only looks. If there is a newer version, the launcher shows what's new and asks you first: nothing is ever downloaded or installed without your yes. Your saves, settings and mods are never touched by an update.
 > Es wird nur nachgesehen. Gibt es eine neuere Version, zeigt der Launcher, was neu ist, und fragt vorher: Ohne ein Ja wird nie etwas heruntergeladen oder installiert. Spielstände, Einstellungen und Mods bleiben von einem Update unberührt.
+
+= On a phone there is no going back to an older version after an update: Android does not allow it. An older version can only be installed after removing the app, which deletes its saves, so export them first (Save page).
+> Auf einem Handy gibt es nach einem Update kein Zurück zu einer älteren Version: Android erlaubt es nicht. Eine ältere Version lässt sich nur nach dem Entfernen der App installieren, und das löscht ihre Spielstände: exportiere sie vorher (Seite Spielstand).
 
 = Checking...
 > Suche läuft...
@@ -3246,14 +3258,14 @@
 = Notes about your settings file
 > Hinweise zur Einstellungsdatei
 
-= Which PC controller and which keys play each of the four GameCube controllers. Controls are yours in every preset, Original too: they change how you press the buttons, never what the game does with them.
-> Welcher PC-Controller und welche Tasten die vier GameCube-Controller spielen. Die Steuerung gehört in jeder Vorlage dir, auch bei Original: Sie ändert, wie du die Tasten drückst, nie, was das Spiel damit tut.
-
-= Touch buttons
-> Touch-Tasten
-
 = The on-screen GameCube buttons. To move or resize a button, open the game's pause menu (the two bars) and choose BUTTONS.
 > Die GameCube-Tasten auf dem Bildschirm. Um eine Taste zu verschieben oder zu vergrößern, öffnen Sie das Pausemenü des Spiels (die zwei Balken) und wählen Sie TASTEN.
+
+= On a PC they appear only while you play with its touch screen; a controller or the keyboard hides them again.
+> Auf einem PC erscheinen sie nur, während du mit seinem Touchscreen spielst; ein Controller oder die Tastatur blendet sie wieder aus.
+
+= Which PC controller and which keys play each of the four GameCube controllers. Controls are yours in every preset, Original too: they change how you press the buttons, never what the game does with them.
+> Welcher PC-Controller und welche Tasten die vier GameCube-Controller spielen. Die Steuerung gehört in jeder Vorlage dir, auch bei Original: Sie ändert, wie du die Tasten drückst, nie, was das Spiel damit tut.
 
 = Controller %s
 > Controller %s
@@ -8562,6 +8574,18 @@
 = Cries
 > Rufe
 
+= Show buttons
+> Tasten anzeigen
+
+= Button size
+> Tastengröße
+
+= See-through
+> Transparenz
+
+= Fast-forward button
+> Vorspul-Taste
+
 = Language
 > Sprache
 
@@ -8642,6 +8666,9 @@
 
 = No loads
 > Ohne Laden
+
+= Follows thumb
+> Folgt Daumen
 
 = EXIT
 > ZURÜCK
@@ -10074,20 +10101,8 @@
 = Layout
 > Layout
 
-= Show buttons
-> Tasten anzeigen
-
-= Button size
-> Tastengröße
-
-= See-through
-> Transparenz
-
 = Stick
 > Stick
-
-= Fast-forward button
-> Vorspul-Taste
 
 = Move the buttons...
 > Tasten verschieben...

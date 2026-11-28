@@ -192,14 +192,12 @@ static void reset_shutdown(void) {
   aurora_shutdown();
 }
 extern void PortXD_BattleReplayHandleEvent(const void* sdlEvent);
-#ifdef __ANDROID__
 extern void PortTouchPad_HandleEvent(const void* sdlEvent);
 extern int PortTouchPad_IsOwnKey(const void* sdlEvent);
 extern void PortTouchPad_Pump(void);
 extern void PortTouchPad_Init(void (*saveSettings)(void));
 extern void PortTouchPad_SetContext(uint32_t (*fn)(void));
 extern uint32_t PortXD_TouchContext(void);
-#endif
 static void handle_events(void) {
   if (sBugReportAt != 0 && VIGetRetraceCount() >= sBugReportAt) {
     sBugReportAt = 0;
@@ -216,10 +214,8 @@ static void handle_events(void) {
       PortPhoto_HandleEvent(&event->sdl);
       PortXD_BattleReplayHandleEvent(&event->sdl);
       PortSpeedups_HandleEvent(&event->sdl);
-#ifdef __ANDROID__
       PortTouchPad_HandleEvent(&event->sdl);
       if (!PortTouchPad_IsOwnKey(&event->sdl))
-#endif
       PortInput_ControlsHandleEvent(&event->sdl);
     }
     if (event->type == AURORA_SDL_EVENT && event->sdl.type == SDL_EVENT_KEY_DOWN && !event->sdl.key.repeat &&
@@ -245,9 +241,7 @@ static void handle_events(void) {
       PortXD_ModReloadKey();
     }
   }
-#ifdef __ANDROID__
   PortTouchPad_Pump();
-#endif
   PortXD_BugReportPoll();
   PortXD_TestCrashPoll();
   PortInput_UpdateControls();
@@ -352,9 +346,7 @@ static void frame_hook(void) {
   PortGX_EndOfFrame();
   PortXD_SettingsMenuOverlay();
   PortFps_Frame(PortVI_GetFlipCount(), VIGetRetraceCount());
-#ifdef __ANDROID__
   { extern void PortTouchPad_Frame(void); PortTouchPad_Frame(); }
-#endif
   PortSpeedrun_Draw();
   const bool overlayHold = overlay_hold_wanted();
   if (overlayHold) aurora_hold_overlay(true);
@@ -1144,10 +1136,8 @@ int aurora_main(int argc, char** argv) {
   {
     extern void PortXD_SaveSettings(void);
     PortVideo_SetSettingsSaver(PortXD_SaveSettings);
-#ifdef __ANDROID__
     PortTouchPad_Init(PortXD_SaveSettings);
     PortTouchPad_SetContext(PortXD_TouchContext);
-#endif
   }
   {
     char icon[1024];

@@ -1262,8 +1262,8 @@
 = Show the touch buttons
 > タッチボタンを表示
 
-= Auto: hidden as soon as a controller or a keyboard is used, shown again when you touch the screen. Always / Never.
-> 自動:コントローラーやキーボードを使うと隠れ、画面に触れるとまた表示されます。常に/しない。
+= Auto: hidden as soon as a controller or a keyboard is used, shown again when you touch the screen. Always / Never. On a PC they only ever appear once its touch screen (a tablet, the Steam Deck) is touched.
+> 自動:コントローラーやキーボードを使うと隠れ、画面に触れるとまた表示されます。常に/しない。 PCでは、タッチスクリーン(タブレット、Steam Deck)に触れたときだけ表示されます。
 
 = Always
 > かならず
@@ -1294,6 +1294,12 @@
 
 = Follows your thumb
 > 親指に追従
+
+= Vibrate on press
+> 押すと振動
+
+= A short buzz when an on-screen button is pressed (phones with a vibrator).
+> 画面のボタンを押すと短く振動します(振動機能のあるスマートフォン)。
 
 = Touch fast-forward button
 > タッチの早送りボタン
@@ -1645,6 +1651,9 @@
 
 = Fast-forward
 > 早送り
+
+= Touch buttons
+> タッチボタン
 
 = Controller %d
 > コントローラー %d
@@ -2365,6 +2374,9 @@
 
 = It only looks. If there is a newer version, the launcher shows what's new and asks you first: nothing is ever downloaded or installed without your yes. Your saves, settings and mods are never touched by an update.
 > 確認するだけです。新しいバージョンがあれば、新しい内容を表示して先にたずねます。あなたが「はい」と言うまで、何もダウンロードもインストールもされません。セーブ、設定、MODはアップデートで変更されません。
+
+= On a phone there is no going back to an older version after an update: Android does not allow it. An older version can only be installed after removing the app, which deletes its saves, so export them first (Save page).
+> スマートフォンでは、更新後に古いバージョンへ戻すことはできません(Androidが許可しません)。古いバージョンはアプリを削除した後にしかインストールできず、セーブデータも消えます。先にエクスポートしてください(セーブのページ)。
 
 = Checking...
 > 確認中...
@@ -3245,14 +3257,14 @@
 = Notes about your settings file
 > 設定ファイルについてのメモ
 
-= Which PC controller and which keys play each of the four GameCube controllers. Controls are yours in every preset, Original too: they change how you press the buttons, never what the game does with them.
-> ゲームキューブの4つのコントローラーを、どのPCコントローラーとどのキーで操作するか。操作はどのプリセット(オリジナルも)でもあなたのものです: ボタンの押しかたが変わるだけで、ゲームがそれをどう扱うかは変わりません。
-
-= Touch buttons
-> タッチボタン
-
 = The on-screen GameCube buttons. To move or resize a button, open the game's pause menu (the two bars) and choose BUTTONS.
 > 画面上のゲームキューブのボタンです。ボタンを動かしたり大きさを変えたりするには、ゲームのポーズメニュー(2本線)を開いて「ボタン」を選んでください。
+
+= On a PC they appear only while you play with its touch screen; a controller or the keyboard hides them again.
+> PCでは、タッチスクリーンで遊んでいる間だけ表示されます。コントローラーやキーボードを使うとまた隠れます。
+
+= Which PC controller and which keys play each of the four GameCube controllers. Controls are yours in every preset, Original too: they change how you press the buttons, never what the game does with them.
+> ゲームキューブの4つのコントローラーを、どのPCコントローラーとどのキーで操作するか。操作はどのプリセット(オリジナルも)でもあなたのものです: ボタンの押しかたが変わるだけで、ゲームがそれをどう扱うかは変わりません。
 
 = Controller %s
 > コントローラー %s
@@ -8561,6 +8573,18 @@
 = Cries
 > なきごえ
 
+= Show buttons
+> ボタンを表示
+
+= Button size
+> ボタンの大きさ
+
+= See-through
+> 透明度
+
+= Fast-forward button
+> 早送りボタン
+
 = Language
 > 言語
 
@@ -8641,6 +8665,9 @@
 
 = No loads
 > ロード除外
+
+= Follows thumb
+> 親指に追従
 
 = EXIT
 > とじる
@@ -10073,20 +10100,8 @@
 = Layout
 > レイアウト
 
-= Show buttons
-> ボタンを表示
-
-= Button size
-> ボタンの大きさ
-
-= See-through
-> 透明度
-
 = Stick
 > スティック
-
-= Fast-forward button
-> 早送りボタン
 
 = Move the buttons...
 > ボタンを動かす...

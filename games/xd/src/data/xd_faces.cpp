@@ -215,12 +215,30 @@ static void ShareWithCopies(std::vector<em::AddedRow>& rows, const std::vector<s
 
 void SetFaceRowsTaken(uint32_t count) { sFaceRowsTaken = count; }
 
+namespace {
+struct PackMissing {
+  const em::RowsJob& job;
+  const char* kind;
+  std::map<std::string, int> count;
+  ~PackMissing() {
+    for (const auto& [mod, n] : count) {
+      if (job.say) {
+        job.say(em::Message::Level::Info, "the port's pack \"" + mod + "\" names " + std::to_string(n) + " " + kind + " picture(s) it does not hold (the pack was made without them); those species keep the " +
+                                              kind + " of the one they copy. Making the pack again on a PC gives them.");
+      }
+    }
+  }
+};
+}
+
 void BuildFaces(em::RowsJob& job) {
   if (job.rows == nullptr) return;
   std::vector<em::AddedRow>& rows = *job.rows;
   const auto say = [&](em::Message::Level level, const std::string& text) {
     if (job.say) job.say(level, text);
   };
+  PackMissing missingNote{job, "face", {}};
+  std::map<std::string, int>& packMissing = missingNote.count;
   std::vector<size_t> wanting;
   for (size_t i = 0; i < rows.size(); i++) {
     if (rows[i].table == "pokemon_data" && rows[i].assets.count("face") != 0) wanting.push_back(i);
@@ -303,6 +321,7 @@ void BuildFaces(em::RowsJob& job) {
       const auto folder = job.modFolders.find(row.mod);
       fs::path file;
       if (folder == job.modFolders.end() || !em::ResolveLayoutFile(folder->second, job.gameId, spec, file)) {
+        if (job.builtInMods.count(row.mod) != 0) { packMissing[row.mod]++; continue; }
         say(em::Message::Level::Problem, what + ": there is no picture " + spec + " in the mod; the species keeps the face of the one it copies.");
         continue;
       }
@@ -490,6 +509,8 @@ void BuildBoxIcons(em::RowsJob& job) {
   const auto say = [&](em::Message::Level level, const std::string& text) {
     if (job.say) job.say(level, text);
   };
+  PackMissing missingNote{job, "icon", {}};
+  std::map<std::string, int>& packMissing = missingNote.count;
   std::vector<size_t> wanting;
   for (size_t i = 0; i < rows.size(); i++) {
     if (rows[i].table == "pokemon_data" && rows[i].assets.count("icon") != 0) wanting.push_back(i);
@@ -558,6 +579,7 @@ void BuildBoxIcons(em::RowsJob& job) {
     const auto folder = job.modFolders.find(row.mod);
     fs::path file;
     if (!EndsWith(spec, ".png") || folder == job.modFolders.end() || !em::ResolveLayoutFile(folder->second, job.gameId, spec, file)) {
+      if (job.builtInMods.count(row.mod) != 0 && EndsWith(spec, ".png")) { packMissing[row.mod]++; continue; }
       say(em::Message::Level::Problem, what + ": there is no picture " + spec + " in the mod; the species keeps the icon of the one it copies.");
       continue;
     }

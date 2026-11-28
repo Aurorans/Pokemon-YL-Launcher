@@ -126,7 +126,7 @@ std::vector<Definition> StandardSettings() {
               "When a Pokemon Mega Evolves in battle, its Mega Stone glows, a rainbow helix and lights gather round it "
               "and a burst of light covers the change. Only painted over the picture: the battle plays out the same "
               "and takes the same time.",
-              false, false)
+              false, true)
           .Implemented(),
       D::Bool("video.hd_textures", C::Video, "HD textures",
               "Uses the HD texture packs that are on in the mod list (the pictures you made with Make HD textures on the "
@@ -481,7 +481,6 @@ std::vector<Definition> StandardSettings() {
               "gamecube", "auto")
           .Implemented(),
 
-#ifdef __ANDROID__
       D::Enum("touch.layout", C::Controls, "Touch layout",
               "Where the on-screen buttons sit. Classic pad: the whole GameCube controller over the picture. Side bars: "
               "the picture stays 4:3 and every button sits in the black bars beside it (with Widescreen on they sit over "
@@ -492,7 +491,7 @@ std::vector<Definition> StandardSettings() {
           .Implemented(),
       D::Enum("touch.show", C::Controls, "Show the touch buttons",
               "Auto: hidden as soon as a controller or a keyboard is used, shown again when you touch the screen. "
-              "Always / Never.",
+              "Always / Never. On a PC they only ever appear once its touch screen (a tablet, the Steam Deck) is touched.",
               {{"auto", "Auto"}, {"always", "Always"}, {"never", "Never"}}, "auto", "auto")
           .Preference()
           .Implemented(),
@@ -507,6 +506,10 @@ std::vector<Definition> StandardSettings() {
       D::Enum("touch.stick", C::Controls, "Touch stick",
               "Stays put: the stick is where it is drawn. Follows your thumb: its middle is where the thumb lands.",
               {{"fixed", "Stays put"}, {"floating", "Follows your thumb"}}, "fixed", "fixed")
+          .Preference()
+          .Implemented(),
+      D::Bool("touch.haptics", C::Controls, "Vibrate on press",
+              "A short buzz when an on-screen button is pressed (phones with a vibrator).", true, true)
           .Preference()
           .Implemented(),
       D::Bool("touch.ff_button", C::Controls, "Touch fast-forward button",
@@ -526,7 +529,6 @@ std::vector<Definition> StandardSettings() {
               "Moved and resized buttons of this layout, written by \"Move the buttons\".", "", "")
           .Preference()
           .Implemented(),
-#endif
 
       D::Int("audio.master_volume", C::Audio, "Volume", "Volume of all the game's sound, in percent.", 0, 100, 100,
              100)

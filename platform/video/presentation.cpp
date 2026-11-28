@@ -183,6 +183,9 @@ constexpr float kPerformanceScale = 0.75f;
 float resolution_scale() {
   if (sWindowResolution) return 0.f;
   if (sChoices.performance) return kPerformanceScale;
+#ifdef __ANDROID__
+  if (sChoices.resolutionScale == 0) return 2.f;
+#endif
   return static_cast<float>(std::max<int32_t>(0, sChoices.resolutionScale));
 }
 

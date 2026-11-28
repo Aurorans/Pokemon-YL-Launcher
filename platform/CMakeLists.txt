@@ -28,10 +28,8 @@ target_link_libraries(platform_audio PRIVATE platform_dsp engine_settings ${AURO
 add_library(platform_input STATIC input/keyboard_defaults.cpp input/input_script.cpp input/input_record.cpp
   input/input_record_format.cpp input/input_anchors.cpp input/controls_apply.cpp input/speedups.cpp input/gc_adapter_log.cpp)
 target_include_directories(platform_input PUBLIC input/include)
-if (ANDROID)
-  target_sources(platform_input PRIVATE input/touch_pad_android.cpp)
-  target_link_libraries(platform_input PRIVATE ${AURORA_SDL3_TARGET} aurora::core)
-endif ()
+target_sources(platform_input PRIVATE input/touch_pad.cpp)
+target_link_libraries(platform_input PRIVATE ${AURORA_SDL3_TARGET} aurora::core)
 target_link_libraries(platform_input PUBLIC engine_controls PRIVATE aurora::pad aurora::si platform_os)
 target_link_libraries(platform_input PRIVATE aurora::core platform_video platform_audio)
 

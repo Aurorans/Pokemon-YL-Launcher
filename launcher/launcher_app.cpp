@@ -1157,6 +1157,8 @@ class App {
   void DrawPresetPage();
   void DrawSettingsPage();
   void DrawControlsPage();
+  void DrawTouchCard();
+  bool PcTouchScreen() const;
   void UpdatePads();
   void LookAtAdapter();
   uint64_t adapterLookedAt_ = 0;
@@ -2610,6 +2612,12 @@ void App::DrawUpdateCard() {
   }
   Dim(Tr("It only looks. If there is a newer version, the launcher shows what's new and asks you first: nothing is ever "
          "downloaded or installed without your yes. Your saves, settings and mods are never touched by an update."));
+#if defined(__ANDROID__)
+  if (touch_) {
+    Dim(Tr("On a phone there is no going back to an older version after an update: Android does not allow it. An older version can only be "
+           "installed after removing the app, which deletes its saves, so export them first (Save page)."));
+  }
+#endif
   UpdateWork::Phase phase;
   std::string message, available;
   {
@@ -6669,8 +6677,49 @@ void App::FeedLiveInputs() {
   controls_.SetLiveInputs(raw);
 }
 
-void App::DrawControlsPage() {
-  {
+bool App::PcTouchScreen() const {
+  int n = 0;
+  SDL_TouchID* ids = SDL_GetTouchDevices(&n);
+  bool any = false;
+  for (int i = 0; ids != nullptr && i < n; i++) {
+    if (SDL_GetTouchDeviceType(ids[i]) == SDL_TOUCH_DEVICE_DIRECT) any = true;
+  }
+  SDL_free(ids);
+  return any;
+}
+
+void App::DrawTouchCard() {
+  std::vector<size_t> rows;
+  for (const char* id : {"touch.layout", "touch.show", "touch.size", "touch.opacity", "touch.haptics", "touch.stick", "touch.ff_button"}) {
+#if !defined(__ANDROID__)
+    if (std::string(id) == "touch.haptics") continue;
+#endif
+    const size_t at = registry_.Find(id);
+    if (at != es::kNoSetting) rows.push_back(at);
+  }
+  if (rows.empty()) return;
+  if (BeginCard("##ctl_touch")) {
+    Heading(Tr("Touch buttons"));
+    Dim(Tr("The on-screen GameCube buttons. To move or resize a button, open the game's pause menu (the two bars) and choose BUTTONS."));
+#if !defined(__ANDROID__)
+    Dim(Tr("On a PC they appear only while you play with its touch screen; a controller or the keyboard hides them again."));
+#endif
+    const bool oneColumn = LAUNCHER_PHONE(portrait_);
+    if (ImGui::BeginTable("##touchrows", oneColumn ? 1 : 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_PadOuterX)) {
+      if (!oneColumn) {
+        ImGui::TableSetupColumn("what", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+        ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch, 1.4f);
+      } else {
+        ImGui::TableSetupColumn("all", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+      }
+      for (size_t at : rows) ui::DrawSettingRow(registry_, at, options_);
+      ImGui::EndTable();
+    }
+  }
+  EndCard();
+}
+
+void App::DrawControlsPage() {  {
     unsigned setupId = 0;
     std::string forget;
     if (controls_.TakeSetupRequest(&setupId)) {
@@ -6697,43 +6746,24 @@ void App::DrawControlsPage() {
 #endif
   LookAtAdapter();
   FeedLiveInputs();
+  bool touchShown = false;
 #if defined(__ANDROID__)
   if (!touch_) {
-    controls_.DrawPortTabs(registry_, options_);
+    touchShown = controls_.DrawPortTabs(registry_, options_, PcTouchScreen() ? 2 : 0);
   }
 #else
-  controls_.DrawPortTabs(registry_, options_);
+  touchShown = controls_.DrawPortTabs(registry_, options_, PcTouchScreen() ? 2 : 0);
 #endif
   ImGui::BeginChild("##scroll", ImVec2(0, 0), ImGuiChildFlags_NavFlattened);
   const std::string n = std::to_string(controls_.Port() + 1);
 #if defined(__ANDROID__)
-  if (touch_) {
-    std::vector<size_t> rows;
-    for (const char* id : {"touch.layout", "touch.show", "touch.size", "touch.opacity", "touch.stick", "touch.ff_button"}) {
-      const size_t at = registry_.Find(id);
-      if (at != es::kNoSetting) rows.push_back(at);
-    }
-    if (!rows.empty()) {
-      if (BeginCard("##ctl_touch")) {
-        Heading(Tr("Touch buttons"));
-        Dim(Tr("The on-screen GameCube buttons. To move or resize a button, open the game's pause menu (the two bars) and choose BUTTONS."));
-        if (ImGui::BeginTable("##touchrows", portrait_ ? 1 : 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_PadOuterX)) {
-          if (!portrait_) {
-            ImGui::TableSetupColumn("what", ImGuiTableColumnFlags_WidthStretch, 3.0f);
-            ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch, 1.4f);
-          } else {
-            ImGui::TableSetupColumn("all", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-          }
-          for (size_t at : rows) ui::DrawSettingRow(registry_, at, options_);
-          ImGui::EndTable();
-        }
-      }
-      EndCard();
-    }
-    controls_.DrawPortTabs(registry_, options_);
-  }
+  if (touch_) touchShown = controls_.DrawPortTabs(registry_, options_, 1);
 #endif
-  if (BeginCard("##ctl_pc")) {
+  if (touchShown) {
+    DrawTouchCard();
+    ImGui::EndChild();
+    return;
+  }  if (BeginCard("##ctl_pc")) {
     Heading(Fmt(Tr("Controller %s"), n.c_str()).c_str());
     controls_.DrawController(registry_, options_);
   }
@@ -6757,10 +6787,7 @@ void App::DrawControlsPage() {
   }
   EndCard();
   ui::Options generic = options_;
-  generic.hiddenPrefixes = {"keyboard", "gamepad"};
-#if defined(__ANDROID__)
-  if (touch_) generic.hiddenPrefixes.push_back("touch.");
-#endif
+  generic.hiddenPrefixes = {"keyboard", "gamepad", "touch."};
   if (!ui::VisibleSettings(registry_, es::Category::Controls, generic).empty()) {
     ImGui::Spacing();
     if (BeginCard("##ctl_all")) {

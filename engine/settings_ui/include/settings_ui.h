@@ -115,7 +115,7 @@ class ControlsPanel {
   }
 
   bool Draw(settings::Registry& registry, int port, const Options& options);
-  bool DrawPortTabs(settings::Registry& registry, const Options& options);
+  bool DrawPortTabs(settings::Registry& registry, const Options& options, int touchTab = 0);
   bool DrawController(settings::Registry& registry, const Options& options);
   bool DrawMapping(settings::Registry& registry, const Options& options);
   bool DrawSticks(settings::Registry& registry, const Options& options);

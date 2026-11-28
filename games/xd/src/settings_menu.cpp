@@ -32,6 +32,7 @@
 #include "trainer_card_game.h"
 #include <xd_trade.h>
 #include <net_connection.h>
+#include <atomic>
 #include <fstream>
 #include <thread>
 #include <filesystem>
@@ -1022,6 +1023,13 @@ const Row kRows[] = {
     {"audio.cry_volume", [] { return Tr("Cries"); }, 10, false, "%"},
     {"audio.menu_music", [] { return Tr("Music in menus"); }, 0, false, ""},
     {"controls.button_icons", [] { return Tr("Button pictures"); }, 0, false, ""},
+    {"touch.layout", [] { return Tr("Touch layout"); }, 0, false, ""},
+    {"touch.show", [] { return Tr("Show buttons"); }, 0, false, ""},
+    {"touch.size", [] { return Tr("Button size"); }, 10, false, "%"},
+    {"touch.opacity", [] { return Tr("See-through"); }, 10, false, "%"},
+    {"touch.haptics", [] { return Tr("Vibrate on press"); }, 0, false, ""},
+    {"touch.stick", [] { return Tr("Touch stick"); }, 0, false, ""},
+    {"touch.ff_button", [] { return Tr("Fast-forward button"); }, 0, false, ""},
     {"system.language", [] { return Tr("Language"); }, 0, false, ""},
     {"language.restart_now", [] { return Tr("Restart now"); }, 0, false, ""},
     {"language.next_start", [] { return Tr("Next start"); }, 0, false, ""},
@@ -1082,7 +1090,7 @@ int SectionOf(const Row& r) {
   if (id.rfind("audio.ff_", 0) == 0) return 2;
   if (id.rfind("audio.", 0) == 0) return 1;
   if (id.rfind("gameplay.", 0) == 0) return 2;
-  if (id.rfind("controls.", 0) == 0) return 3;
+  if (id.rfind("controls.", 0) == 0 || id.rfind("touch.", 0) == 0) return 3;
   return 4;
 }
 
@@ -1212,6 +1220,7 @@ bool LanguagePending() {
   return (LanguageInGame(want) ? want : std::string("us")) != xd::languages::Active()->id;
 }
 
+extern "C" bool PortTouchPad_InUse(void);
 bool RowShown(const Row& r) {
   if (r.id == nullptr) return true;
   if (IsTimerRow(r)) return true;
@@ -1223,6 +1232,12 @@ bool RowShown(const Row& r) {
     if (m != es::kNoSetting && es::Global().ValueText(m) != "realtime") return false;
   }
   if (std::strcmp(r.id, "gameplay.physical_special_split") == 0) return false;
+  if (std::strncmp(r.id, "touch.", 6) == 0) {
+    if (!PortTouchPad_InUse()) return false;
+#ifndef __ANDROID__
+    if (std::strcmp(r.id, "touch.haptics") == 0) return false;
+#endif
+  }
   const es::Registry& reg = es::Global();
   const size_t i = reg.Find(r.id);
   if (i == es::kNoSetting || !reg.Get(i).implemented) return false;
@@ -1613,6 +1628,7 @@ std::string ShortOf(const char* english) {
   if (e == "Black before cinematic") return Tr("Black, pre-film");
   if (e == "Black after last text") return Tr("Black, last text");
   if (e == "Without loads") return Tr("No loads");
+  if (e == "Follows your thumb") return Tr("Follows thumb");
   return "";
 }
 
@@ -5256,7 +5272,6 @@ extern "C" bool PortXD_OpenCheatMenu(void) {
   return PortMenu_Open(&cm::kPage);
 }
 
-#ifdef __ANDROID__
 extern "C" bool PortXD_OpenSettingsPageForTouch(void) {
   sPageFromTitle = false;
   return PortMenu_Open(&kPage);
@@ -5264,6 +5279,14 @@ extern "C" bool PortXD_OpenSettingsPageForTouch(void) {
 
 extern "C" int menuPcBoxPeekCursor(int* box, int* place, int* state, int* holding, int* quick, void** under);
 int32_t windowGetActiveID(void);
+struct CMenuGlobalState;
+void menuReliveHallExecFromPcBox(CMenuGlobalState&);
+static std::atomic<int> sPurifyOpen{0};
+void PortXD_ReliveHallExec(CMenuGlobalState& s) {
+  sPurifyOpen.fetch_add(1);
+  menuReliveHallExecFromPcBox(s);
+  sPurifyOpen.fetch_sub(1);
+}
 extern "C" uint32_t PortXD_TouchContext(void) {
   constexpr uint32_t kDpadBit = 1u << 1, kXBit = 1u << 4, kZBit = 1u << 6, kLBit = 1u << 7, kRBit = 1u << 8;
   static int32_t sLastId = -2;
@@ -5277,9 +5300,9 @@ extern "C" uint32_t PortXD_TouchContext(void) {
   int box = 0, place = 0, state = 0, holding = 0, quick = 0;
   void* under = nullptr;
   if (menuPcBoxPeekCursor(&box, &place, &state, &holding, &quick, &under) != 0) return kLBit | kRBit | kZBit;
+  if (sPurifyOpen.load() > 0) return kLBit | kRBit | kZBit;
   return 0;
 }
-#endif
 
 extern "C" bool PortXD_LandingCoverActive(void) { return ls::CoverActive(); }
 void PortXD_ShowNote(const std::string& text, float seconds) {

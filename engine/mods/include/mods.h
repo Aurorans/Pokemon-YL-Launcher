@@ -124,6 +124,7 @@ struct AppliesVerdict {
 struct RowsJob {
   std::vector<AddedRow>* rows = nullptr;
   std::map<std::string, std::filesystem::path> modFolders;
+  std::set<std::string> builtInMods;
   std::string gameId;
   std::function<bool(const std::string& path, std::vector<uint8_t>& out)> readFile;
   EntryReader readEntry;

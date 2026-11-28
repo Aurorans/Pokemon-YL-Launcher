@@ -854,7 +854,10 @@ private:
     job.editedAssets = mEditedAssets;
     job.gameId = mOpt.disc.gameId;
     for (const FoundMod* m : on) job.modFolders[m->manifest.id] = m->folder;
-    for (const auto& [id, folder] : mOpt.builtInFolders) job.modFolders[id] = folder;
+    for (const auto& [id, folder] : mOpt.builtInFolders) {
+      job.modFolders[id] = folder;
+      job.builtInMods.insert(id);
+    }
     job.discFiles = mOpt.disc.files;
     job.catalog = mResult.catalog.get();
     job.checkEntry = mOpt.checkEntry;

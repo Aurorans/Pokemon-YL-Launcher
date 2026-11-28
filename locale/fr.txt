@@ -1263,8 +1263,8 @@
 = Show the touch buttons
 > Afficher les boutons tactiles
 
-= Auto: hidden as soon as a controller or a keyboard is used, shown again when you touch the screen. Always / Never.
-> Auto : cachés dès qu'une manette ou un clavier est utilisé, affichés de nouveau quand vous touchez l'écran. Toujours / Jamais.
+= Auto: hidden as soon as a controller or a keyboard is used, shown again when you touch the screen. Always / Never. On a PC they only ever appear once its touch screen (a tablet, the Steam Deck) is touched.
+> Auto : cachés dès qu'une manette ou un clavier est utilisé, affichés de nouveau quand vous touchez l'écran. Toujours / Jamais. Sur un PC, ils n'apparaissent qu'une fois son écran tactile (une tablette, le Steam Deck) touché.
 
 = Always
 > Toujours
@@ -1295,6 +1295,12 @@
 
 = Follows your thumb
 > Suit le pouce
+
+= Vibrate on press
+> Vibrer à chaque appui
+
+= A short buzz when an on-screen button is pressed (phones with a vibrator).
+> Une courte vibration quand un bouton à l'écran est pressé (téléphones avec vibreur).
 
 = Touch fast-forward button
 > Bouton d'avance rapide tactile
@@ -1646,6 +1652,9 @@
 
 = Fast-forward
 > Avance rapide
+
+= Touch buttons
+> Boutons tactiles
 
 = Controller %d
 > Manette %d
@@ -2366,6 +2375,9 @@
 
 = It only looks. If there is a newer version, the launcher shows what's new and asks you first: nothing is ever downloaded or installed without your yes. Your saves, settings and mods are never touched by an update.
 > Il se contente de regarder. S'il y a une version plus récente, le lanceur montre les nouveautés et vous demande d'abord: rien n'est jamais téléchargé ni installé sans votre accord. Vos sauvegardes, paramètres et mods ne sont jamais touchés par une mise à jour.
+
+= On a phone there is no going back to an older version after an update: Android does not allow it. An older version can only be installed after removing the app, which deletes its saves, so export them first (Save page).
+> Sur un téléphone, impossible de revenir à une version plus ancienne après une mise à jour : Android ne le permet pas. Une version plus ancienne ne peut être installée qu'après avoir supprimé l'appli, ce qui efface ses sauvegardes : exportez-les d'abord (page Sauvegarde).
 
 = Checking...
 > Vérification...
@@ -3246,14 +3258,14 @@
 = Notes about your settings file
 > Remarques sur votre fichier de paramètres
 
-= Which PC controller and which keys play each of the four GameCube controllers. Controls are yours in every preset, Original too: they change how you press the buttons, never what the game does with them.
-> Quelle manette PC et quelles touches jouent chacune des quatre manettes GameCube. Les commandes sont à vous dans tous les préréglages, Original compris: elles changent la façon d'appuyer sur les boutons, jamais ce que le jeu en fait.
-
-= Touch buttons
-> Boutons tactiles
-
 = The on-screen GameCube buttons. To move or resize a button, open the game's pause menu (the two bars) and choose BUTTONS.
 > Les boutons GameCube à l'écran. Pour déplacer ou redimensionner un bouton, ouvrez le menu pause du jeu (les deux barres) et choisissez BOUTONS.
+
+= On a PC they appear only while you play with its touch screen; a controller or the keyboard hides them again.
+> Sur un PC, ils n'apparaissent que quand vous jouez avec son écran tactile ; une manette ou le clavier les cache de nouveau.
+
+= Which PC controller and which keys play each of the four GameCube controllers. Controls are yours in every preset, Original too: they change how you press the buttons, never what the game does with them.
+> Quelle manette PC et quelles touches jouent chacune des quatre manettes GameCube. Les commandes sont à vous dans tous les préréglages, Original compris: elles changent la façon d'appuyer sur les boutons, jamais ce que le jeu en fait.
 
 = Controller %s
 > Manette %s
@@ -8562,6 +8574,18 @@
 = Cries
 > Cris
 
+= Show buttons
+> Afficher les boutons
+
+= Button size
+> Taille des boutons
+
+= See-through
+> Transparence
+
+= Fast-forward button
+> Bouton d'avance rapide
+
 = Language
 > Langue
 
@@ -8642,6 +8666,9 @@
 
 = No loads
 > Sans charg.
+
+= Follows thumb
+> Suit le pouce
 
 = EXIT
 > QUITTER
@@ -10074,20 +10101,8 @@
 = Layout
 > Disposition
 
-= Show buttons
-> Afficher les boutons
-
-= Button size
-> Taille des boutons
-
-= See-through
-> Transparence
-
 = Stick
 > Stick
-
-= Fast-forward button
-> Bouton d'avance rapide
 
 = Move the buttons...
 > Déplacer les boutons...

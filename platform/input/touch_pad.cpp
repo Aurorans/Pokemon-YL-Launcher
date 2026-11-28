@@ -1,8 +1,8 @@
-#ifdef __ANDROID__
-
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_haptic.h>
 #include <SDL3/SDL_hints.h>
+#include <SDL3/SDL_init.h>
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_touch.h>
@@ -161,10 +161,17 @@ struct Cfg {
   int layout = kSideBars;
   int show = 0;
   float size = 1, see = 0.3f;
-  bool floating = false, ffButton = true;
+  bool floating = false, ffButton = true, haptics = true;
   uint32_t changes = ~0u;
 };
 Cfg sCfg;
+
+#ifdef __ANDROID__
+constexpr bool kPhone = true;
+#else
+constexpr bool kPhone = false;
+#endif
+bool sTouchScreenSeen = kPhone;
 
 void ParseMoves(int layout, const std::string& text) {
   for (Move& m : sMoves[layout]) m = Move();
@@ -212,6 +219,7 @@ void Refresh() {
   sCfg.see = static_cast<float>(r.Int("touch.opacity").Get()) / 100.f;
   sCfg.floating = r.ValueText(r.Find("touch.stick")) == "floating";
   sCfg.ffButton = r.Bool("touch.ff_button").Get();
+  sCfg.haptics = r.Find("touch.haptics") != es::kNoSetting && r.Bool("touch.haptics").Get();
   for (int l = 0; l < kLayouts; l++) ParseMoves(l, r.Text(std::string("touch.positions_") + kLayoutId[l]));
 }
 
@@ -372,6 +380,31 @@ void Arc(ImDrawList* dl, ImVec2 c, float rad, float a0, float a1, float thick, I
   dl->PathStroke(col, 0, thick);
 }
 
+void Kidney(ImDrawList* dl, ImVec2 mid, float rad, float a0, float a1, float thick, ImU32 col) {
+  const float h = thick * 0.5f;
+  const float pi = 3.14159265f;
+  const ImVec2 e0(mid.x + std::cos(a0) * rad, mid.y + std::sin(a0) * rad), e1(mid.x + std::cos(a1) * rad, mid.y + std::sin(a1) * rad);
+  ImVec2 pts[24 + 1 + 9 + 24 + 1 + 9];
+  int n = 0;
+  constexpr int kArc = 24, kCap = 10;
+  for (int i = 0; i <= kArc; i++) {
+    const float a = a0 + (a1 - a0) * static_cast<float>(i) / kArc;
+    pts[n++] = ImVec2(mid.x + std::cos(a) * (rad + h), mid.y + std::sin(a) * (rad + h));
+  }
+  for (int i = 1; i < kCap; i++) {
+    const float a = a1 + pi * static_cast<float>(i) / kCap;
+    pts[n++] = ImVec2(e1.x + std::cos(a) * h, e1.y + std::sin(a) * h);
+  }
+  for (int i = 0; i <= kArc; i++) {
+    const float a = a1 + (a0 - a1) * static_cast<float>(i) / kArc;
+    pts[n++] = ImVec2(mid.x + std::cos(a) * (rad - h), mid.y + std::sin(a) * (rad - h));
+  }
+  for (int i = 1; i < kCap; i++) {
+    const float a = a0 + pi + pi * static_cast<float>(i) / kCap;
+    pts[n++] = ImVec2(e0.x + std::cos(a) * h, e0.y + std::sin(a) * h);
+  }
+  dl->AddConcavePolyFilled(pts, n, col);
+}
 void Pill(ImDrawList* dl, const Rect& r, ImU32 fill, ImU32 edge, float rounding) {
   dl->AddRectFilled(ImVec2(r.cx - r.hw, r.cy - r.hh), ImVec2(r.cx + r.hw, r.cy + r.hh), fill, rounding);
   dl->AddRect(ImVec2(r.cx - r.hw, r.cy - r.hh), ImVec2(r.cx + r.hw, r.cy + r.hh), edge, rounding, 0, std::max(1.5f, r.hh * 0.08f));
@@ -437,22 +470,33 @@ void DrawControl(ImDrawList* dl, int c, bool edit) {
     break;
   }
   case kX: case kY: {
-    const float len = c == kX ? r.hh : r.hw;
-    const float thick = (c == kX ? r.hw : r.hh) * 1.25f;
+    const bool isX = c == kX;
+    const float len = isX ? r.hh : r.hw;
+    const float thick = (isX ? r.hw : r.hh) * 1.55f;
     const ImU32 fill = down ? Col(190, 190, 196, 1.f) : Col(130, 130, 136, 1.f);
-    const float rad = len * 1.5f;
-    if (c == kX) {
-      const ImVec2 mid(ctr.x - rad + r.hw, ctr.y);
-      dl->AddRect(ImVec2(0, 0), ImVec2(0, 0), 0);
-      Arc(dl, mid, rad, -0.72f, 0.72f, thick, Col(0, 0, 0, 0.45f));
-      Arc(dl, mid, rad, -0.72f, 0.72f, thick * 0.86f, fill);
-      Glyph(dl, ImVec2(ctr.x + r.hw * 0.3f, ctr.y), thick * 0.9f, "X", Col(255, 255, 255, 0.97f));
+    const ImU32 shade = Col(0, 0, 0, 0.45f);
+    ImVec2 mid;
+    float rad, ang;
+    const Rect a = Place(kA);
+    const float dx = r.cx - a.cx, dy = r.cy - a.cy, dist = std::sqrt(dx * dx + dy * dy);
+    if (Wanted(kA) && dist > a.hw * 1.1f && dist < a.hw * 3.f) {
+      mid = ImVec2(a.cx, a.cy);
+      rad = dist;
+      ang = std::atan2(dy, dx);
     } else {
-      const ImVec2 mid(ctr.x, ctr.y + rad - r.hh);
-      Arc(dl, mid, rad, -2.42f, -0.72f, thick, Col(0, 0, 0, 0.45f));
-      Arc(dl, mid, rad, -2.42f, -0.72f, thick * 0.86f, fill);
-      Glyph(dl, ImVec2(ctr.x, ctr.y - r.hh * 0.1f), thick * 0.9f, "Y", Col(255, 255, 255, 0.97f));
+      rad = len * 1.5f;
+      ang = isX ? 0.f : -1.5707963f;
+      mid = ImVec2(ctr.x - std::cos(ang) * rad, ctr.y - std::sin(ang) * rad);
     }
+    const float half = std::min(1.2f, len / rad);
+    const ImVec2 e0(mid.x + std::cos(ang - half) * rad, mid.y + std::sin(ang - half) * rad);
+    const ImVec2 e1(mid.x + std::cos(ang + half) * rad, mid.y + std::sin(ang + half) * rad);
+    (void)e0;
+    (void)e1;
+    Kidney(dl, ImVec2(mid.x, mid.y + thick * 0.06f), rad, ang - half, ang + half, thick, shade);
+    Kidney(dl, mid, rad, ang - half, ang + half, thick * 0.84f, fill);
+    const ImVec2 at(mid.x + std::cos(ang) * rad, mid.y + std::sin(ang) * rad);
+    Glyph(dl, at, thick * 1.05f, isX ? "X" : "Y", Col(255, 255, 255, 0.97f));
     break;
   }
   case kZ: {
@@ -599,7 +643,7 @@ bool SettingsPage(void*, const PortMenuInput* in) {
   const float px0 = sc.x * 0.5f - panelW * 0.5f, px1 = px0 + panelW;
   dl->AddRectFilled(ImVec2(px0 - H * 0.02f, H * 0.03f), ImVec2(px1 + H * 0.02f, H * 0.985f), IM_COL32(8, 10, 12, 215), H * 0.02f);
   dl->AddText(ImGui::GetFont(), H * 0.05f, ImVec2(px0, H * 0.045f), IM_COL32(255, 255, 255, 255), Tr("TOUCH BUTTONS"));
-  const float rowH = H * 0.078f, gap = H * 0.0105f;
+  const float rowH = H * (kPhone ? 0.071f : 0.078f), gap = H * (kPhone ? 0.0095f : 0.0105f);
   float y = H * 0.115f;
   struct Item { int id; std::string label, value; bool arrows; };
   std::vector<Item> items = {
@@ -607,12 +651,14 @@ bool SettingsPage(void*, const PortMenuInput* in) {
       {1, Tr("Show buttons"), Tr(Choice(sCfg.show, "Auto", "Always", "Never")), true},
       {2, Tr("Button size"), std::to_string(static_cast<int>(sCfg.size * 100.f + 0.5f)) + "%", true},
       {3, Tr("See-through"), std::to_string(static_cast<int>(sCfg.see * 100.f + 0.5f)) + "%", true},
+      {9, Tr("Vibrate on press"), Tr(sCfg.haptics ? "On" : "Off"), true},
       {4, Tr("Stick"), Tr(sCfg.floating ? "Follows your thumb" : "Stays put"), true},
       {5, Tr("Fast-forward button"), Tr(sCfg.ffButton ? "On" : "Off"), true},
       {6, Tr("Move the buttons..."), "", false},
       {7, Tr("Back to the defaults"), "", false},
       {8, Tr("DONE"), "", false},
   };
+  if (!kPhone) items.erase(items.begin() + 4);
   float tx, ty;
   const bool tapped = TakeTap(&tx, &ty);
   const int sel = tapped ? RowAt(tx, ty) : -1;
@@ -630,9 +676,10 @@ bool SettingsPage(void*, const PortMenuInput* in) {
   case 3: SetInt("touch.opacity", std::clamp(static_cast<int>(sCfg.see * 100.f + 0.5f) + dirStep * 10, 0, 90)); break;
   case 4: SetEnum("touch.stick", sCfg.floating ? "fixed" : "floating"); break;
   case 5: es::Global().SetBool("touch.ff_button", !sCfg.ffButton); if (sSave != nullptr) sSave(); break;
+  case 9: es::Global().SetBool("touch.haptics", !sCfg.haptics); if (sSave != nullptr) sSave(); break;
   case 6: sAfterPage = kOpenEdit; return false;
   case 7:
-    for (const char* id : {"touch.layout", "touch.show", "touch.size", "touch.opacity", "touch.stick", "touch.ff_button", "touch.positions_classic",
+    for (const char* id : {"touch.layout", "touch.show", "touch.size", "touch.opacity", "touch.stick", "touch.ff_button", "touch.haptics", "touch.positions_classic",
                            "touch.positions_sidebars", "touch.positions_few"}) {
       const size_t i = es::Global().Find(id);
       if (i != es::kNoSetting) es::Global().Set(i, es::Global().DefaultOf(i, es::Preset::Original));
@@ -658,7 +705,7 @@ bool EditPage(void*, const PortMenuInput* in) {
   const float H = sc.y;
   dl->AddRectFilled(ImVec2(0, 0), sc, IM_COL32(0, 0, 0, 120));
   DrawOverlayOnly(dl, true);
-  const const std::string hint = Tr("Drag a button to move it. Pull the dot at its corner to make it bigger or smaller.");
+  const std::string hint = Tr("Drag a button to move it. Pull the dot at its corner to make it bigger or smaller.");
   dl->AddText(ImGui::GetFont(), H * 0.036f, ImVec2(sc.x * 0.5f - H * 0.62f, H * 0.2f), IM_COL32(255, 255, 255, 255), hint.c_str(), nullptr, H * 1.25f);
   const float bh = H * 0.075f, bw = H * 0.36f;
   DrawRow(dl, sc.x * 0.5f - bw - H * 0.01f, H * 0.36f, sc.x * 0.5f - H * 0.01f, H * 0.36f + bh, Tr("DEFAULTS"), "", true, false, 1);
@@ -721,7 +768,7 @@ bool ControllerConnected() {
 }
 
 bool Visible() {
-  if (Mode() == 0) return false;
+  if (Mode() == 0 || !sTouchScreenSeen) return false;
   Refresh();
   if (!sShownInit) {
     sShownInit = true;
@@ -834,7 +881,46 @@ void CStickTo(Finger& f) {
   sCY = -dy;
 }
 
+void Buzz() {
+#ifdef __ANDROID__
+  if (!sCfg.haptics) return;
+  static SDL_Haptic* haptic = nullptr;
+  static bool tried = false;
+  if (!tried) {
+    tried = true;
+    if (SDL_InitSubSystem(SDL_INIT_HAPTIC)) {
+      int n = 0;
+      SDL_HapticID* ids = SDL_GetHaptics(&n);
+      for (int i = 0; ids != nullptr && i < n && haptic == nullptr; i++) {
+        SDL_Haptic* h = SDL_OpenHaptic(ids[i]);
+        if (h != nullptr && SDL_InitHapticRumble(h)) {
+          haptic = h;
+          const char* name = SDL_GetHapticName(h);
+          std::fprintf(stderr, "[touch pad] vibrate on press: %s\n", name != nullptr ? name : "(no name)");
+        } else if (h != nullptr) {
+          SDL_CloseHaptic(h);
+        }
+      }
+      SDL_free(ids);
+    }
+    if (haptic == nullptr) std::fprintf(stderr, "[touch pad] vibrate on press: this device has no vibrator SDL can use (%s)\n", SDL_GetError());
+  }
+  if (haptic != nullptr) SDL_PlayHapticRumble(haptic, 0.55f, 16);
+#endif
+}
+
+bool IsTouchScreen(SDL_TouchID id) {
+  if (id == kTestTouch) return true;
+  if (kPhone) return true;
+  return SDL_GetTouchDeviceType(id) == SDL_TOUCH_DEVICE_DIRECT;
+}
+
 void FingerDown(const SDL_TouchFingerEvent& t) {
+  if (!IsTouchScreen(t.touchID)) return;
+  if (!sTouchScreenSeen) {
+    sTouchScreenSeen = true;
+    std::fprintf(stderr, "[touch pad] a touch screen was touched: the touch buttons are available (touch.show decides)\n");
+  }
   Finger* f = nullptr;
   for (Finger& x : sFinger) {
     if (!x.used) { f = &x; break; }
@@ -888,6 +974,7 @@ void FingerDown(const SDL_TouchFingerEvent& t) {
   f->ctl = c;
   sDown[c] = 1;
   sHold[c] = sPump + 3;
+  if (c != kStick && c != kC) Buzz();
   if (c == kStick) {
     const Rect r = Place(kStick);
     sStickLive = true;
@@ -976,7 +1063,12 @@ void PortTouchPad_HandleEvent(const void* sdlEvent) {
   case SDL_EVENT_FINGER_CANCELED: FingerUp(e->tfinger, true); break;
   case SDL_EVENT_KEY_DOWN:
     if (e->key.which == kSyntheticKeyboard) break;
-    if (e->key.scancode == SDL_SCANCODE_AC_BACK) {
+    if (kPhone && e->key.scancode == SDL_SCANCODE_AC_BACK) {
+      static Uint64 lastBack = 0;
+      const Uint64 now = SDL_GetTicks();
+      if (e->key.repeat || (lastBack != 0 && now - lastBack < 600)) break;
+      lastBack = now;
+      std::fprintf(stderr, "[touch pad] back gesture: %s\n", sMine != 0 ? "back on the open page" : "the pause list");
       if (sMine != 0) sBack = true;
       else if (!PortMenu_Active() && sAction == kNone) sAction = kOpenPause;
       break;
@@ -1000,8 +1092,12 @@ void PortTouchPad_SetContext(uint32_t (*fn)(void)) { sContext = fn; }
 
 void PortTouchPad_Init(void (*saveSettings)(void)) {
   sSave = saveSettings;
+#ifdef __ANDROID__
   SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+#endif
 }
+
+bool PortTouchPad_InUse(void) { return Mode() != 0 && sTouchScreenSeen; }
 
 }
 
@@ -1191,6 +1287,10 @@ void RunScript() {
       std::_Exit(0);
     } else if (s.op == "mark") {
       std::fprintf(stderr, "[touch pad] test script: mark %s (pump %u, frame %u)\n", s.a.c_str(), sPump, PortVI_GetFlipCount());
+    } else if (s.op == "shot") {
+      std::fprintf(stderr, "[touch pad] test script: shot %s (pump %u, frame %u)\n", s.a.c_str(), sPump, PortVI_GetFlipCount());
+      PushKey(SDL_SCANCODE_F12, true);
+      PushKey(SDL_SCANCODE_F12, false);
     }
     sScriptAt++;
     if (s.op == "tap" || s.op == "tapxy" || s.op == "row" || s.op == "drag") {
@@ -1307,5 +1407,3 @@ void PortTouchPad_Frame(void) {
 }
 
 }
-
-#endif

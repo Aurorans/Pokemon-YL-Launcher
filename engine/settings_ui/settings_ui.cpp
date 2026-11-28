@@ -629,11 +629,17 @@ ec::PadReading ControlsPanel::LiveReading(const es::Registry& registry) const {
   return ec::Evaluate(bindings, raw_);
 }
 
-bool ControlsPanel::DrawPortTabs(es::Registry& registry, const Options& options) {
+bool ControlsPanel::DrawPortTabs(es::Registry& registry, const Options& options, int touchTab) {
   (void)registry;
   (void)options;
   if (!ImGui::BeginTabBar("##ports")) {
     return false;
+  }
+  bool touchShown = false;
+  const std::string touchLabel = std::string(Tr("Touch buttons")) + "##touchtab";
+  if (touchTab == 1 && ImGui::BeginTabItem(touchLabel.c_str())) {
+    touchShown = true;
+    ImGui::EndTabItem();
   }
   for (int p = 0; p < ec::kPorts; p++) {
     const std::string label = Fmt(Tr("Controller %d"), p + 1) + "##Controller " + std::to_string(p + 1);
@@ -650,8 +656,12 @@ bool ControlsPanel::DrawPortTabs(es::Registry& registry, const Options& options)
       ImGui::EndTabItem();
     }
   }
+  if (touchTab == 2 && ImGui::BeginTabItem(touchLabel.c_str())) {
+    touchShown = true;
+    ImGui::EndTabItem();
+  }
   ImGui::EndTabBar();
-  return false;
+  return touchShown;
 }
 
 bool ControlsPanel::DrawController(es::Registry& registry, const Options& options) {
