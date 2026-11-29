@@ -37,6 +37,13 @@ struct Gen57PkxEntry {
 };
 extern Gen57PkxEntry pokemon_pkx_data[];
 extern uint32_t pokemon_pkx_data_number;
+struct Gen57RareEntry {
+  uint16_t id;
+  uint8_t pad[2];
+  uint32_t a, b;
+};
+extern Gen57RareEntry rare_pokemon_pkx_data[];
+extern uint32_t rare_pokemon_pkx_data_number;
 extern void* pokemon_nakigoe_data[];
 extern uint32_t pokemon_nakigoe_data_number;
 extern uint8_t pokemon_tokusei_data[];
@@ -75,6 +82,7 @@ bool sOwnCries = false;
 uint32_t sReserved = 0, sPadSndFile = 0, sPadSndData = 0, sPadWaves = 0;
 xd::pack::PackTables sTables;
 std::vector<xd::pack::RowSpec> sRowsAll;
+std::vector<xd::pack::PkxRow> sShiny;
 
 struct AbilityRow {
   uint32_t id = 0;
@@ -509,6 +517,20 @@ void Prepare(bool wanted, bool spots, engine::mods::LoadOptions& options, std::v
     sTables = {};
     return;
   }
+  sShiny.clear();
+  {
+    std::string st;
+    if (ReadText(pack / L"shiny_models.txt", st)) {
+      std::istringstream in(st);
+      std::string line;
+      while (std::getline(in, line)) {
+        std::istringstream ls(line);
+        std::string key;
+        xd::pack::PkxRow r{};
+        if ((ls >> key) && key == "shiny" && (ls >> r.row >> r.group >> r.res) && r.group != 0 && r.res != 0) sShiny.push_back(r);
+      }
+    }
+  }
   const xd::packmatch::Gen57Pack info = xd::packmatch::ReadGen57(pack);
   sOwnCries = info.ownCries;
   sReserved = info.reserved != 0 ? info.reserved : xd::packmatch::kReservedCries;
@@ -752,6 +774,33 @@ void AfterLoad(const engine::mods::LoadResult& result) {
   std::fprintf(stderr, "[gen57] %zu species numbered, added to the PDA's sort list\n", all.size());
 }
 
+void ApplyShinyModels() {
+  if (sShiny.empty()) return;
+  constexpr uint32_t kRareRows = XD_RARE_PKX_ROWS;
+  if (kRareRows <= 35) {
+    std::fprintf(stderr, "[gen57] %zu own shiny models not used: this build's shiny-model table has no spare rows (the colour tables are)\n", sShiny.size());
+    return;
+  }
+  const uint32_t first = rare_pokemon_pkx_data_number;
+  uint32_t n = first, skipped = 0;
+  for (const auto& r : sShiny) {
+    bool taken = false;
+    for (uint32_t i = 0; i < n; i++) taken = taken || rare_pokemon_pkx_data[i].id == r.row;
+    if (taken || r.row >= pokemon_pkx_data_number || r.row > 0xFFFF || pokemon_pkx_data[r.row].a == 0 || n >= kRareRows) {
+      skipped++;
+      continue;
+    }
+    const auto moved = xd::pack::TocGroupRemap().find(r.group);
+    rare_pokemon_pkx_data[n].id = static_cast<uint16_t>(r.row);
+    rare_pokemon_pkx_data[n].pad[0] = rare_pokemon_pkx_data[n].pad[1] = 0;
+    rare_pokemon_pkx_data[n].a = moved != xd::pack::TocGroupRemap().end() ? moved->second : r.group;
+    rare_pokemon_pkx_data[n].b = r.res;
+    n++;
+  }
+  rare_pokemon_pkx_data_number = n;
+  std::fprintf(stderr, "[gen57] own shiny models: rare_pokemon_pkx_data %u -> %u rows (%u left out)\n", first, n, skipped);
+}
+
 void ApplyMainTables() {
   if (!sLoaded) return;
   if (!sTables.waves.empty()) {
@@ -786,6 +835,7 @@ void ApplyMainTables() {
   }
   pokemon_pkx_data_number = last;
   std::fprintf(stderr, "[gen57] pokemon_pkx_data grown: %u -> %u rows\n", old, last);
+  ApplyShinyModels();
 }
 
 const char* AbilityName(uint32_t id) {

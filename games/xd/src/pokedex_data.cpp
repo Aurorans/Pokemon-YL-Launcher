@@ -567,6 +567,10 @@ bool RefreshPlayer() {
   return changed;
 }
 
+void MarkCaught(uint16_t species) {
+  if (species != 0 && sCaught.insert(species).second) sChanged++;
+}
+
 std::string CaughtText() { return ep::ListToText(sCaught); }
 std::string ShinyText() { return ep::ListToText(sShiny); }
 void SetLists(const std::string& caught, const std::string& shiny, bool kept) {

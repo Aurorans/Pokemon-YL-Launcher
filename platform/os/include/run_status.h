@@ -17,6 +17,10 @@ void PortRunStatus_SetWaitingForPlayer(bool waiting);
 
 void PortRunStatus_MessageWindow(bool open);
 
+#ifdef __ANDROID__
+void PortRunStatus_NotePreviousExits(const char* appFolder);
+#endif
+
 #ifdef __cplusplus
 }
 #endif

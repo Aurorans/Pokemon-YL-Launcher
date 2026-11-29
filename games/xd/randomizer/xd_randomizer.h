@@ -83,6 +83,20 @@ bool CodeIncludesGen57(const std::string& code);
 void SetLearnsets(int gen, xd::learnsets::Lists lists);
 int CodeLearnsetGen(const std::string& code);
 
+struct MoveKindCount {
+  uint32_t tmDamaging = 0, tmStatus = 0, tmOhko = 0, tutorDamaging = 0, tutorStatus = 0, tutorOhko = 0;
+};
+MoveKindCount CountMoveKinds(const engine::mods::DataCatalog& catalog, const engine::mods::EntryReader& read, const Result& r);
+
+bool MoveKindsFixCode(const std::string& code, std::string& fixed);
+struct MoveKindsFixDiff {
+  bool ok = false;
+  uint32_t tmMoves = 0, tmDocs = 0, tutorMoves = 0, texts = 0;
+  uint32_t same = 0;
+  std::vector<std::string> others;
+};
+MoveKindsFixDiff CompareMoveKindsFix(const Result& before, const Result& after);
+
 Style StyleOf(const engine::randomizer::Settings& s);
 uint32_t CodeVersionOf(const std::string& code);
 std::string CodeFor(Style style, uint64_t seed);

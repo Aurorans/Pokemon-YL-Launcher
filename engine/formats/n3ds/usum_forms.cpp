@@ -182,6 +182,7 @@ void make_gen57_forms_data(const DataOptions& o, const Plan& plan, const ModelRe
   }
   std::vector<std::pair<uint32_t, std::string>> toc_rows;
   std::vector<std::string> pkx_new;
+  std::vector<std::string> shiny_new;
   std::map<std::string, Json> mreport;
   for (auto& p : prepared) {
     const std::string nm = "n3f_" + std::to_string(p.nat) + "_" + std::to_string(p.form);
@@ -194,6 +195,11 @@ void make_gen57_forms_data(const DataOptions& o, const Plan& plan, const ModelRe
     if (st == "ok") {
       toc_rows.push_back({gid, "pkx_" + nm});
       pkx_new.push_back("pkx " + std::to_string((int)jget(p.row, "pkxDataId").i) + " " + std::to_string(gid) + " " + std::to_string(PKX_RES_ID));
+      if (info.find("shiny_model") && !o.models_dir.empty() && fs::exists(fs::path(o.models_dir) / "gen57" / "files" / ("pkx_" + nm + "_s.fsys"))) {
+        toc_rows.push_back({gid + SHINY_GID_SHIFT, "pkx_" + nm + "_s"});
+        shiny_new.push_back("shiny " + std::to_string((int)jget(p.row, "pkxDataId").i) + " " + std::to_string(gid + SHINY_GID_SHIFT) + " " +
+                            std::to_string(PKX_RES_ID));
+      }
       Json mi = Json::object();
       for (const char* k : {"tris", "size", "group"}) if (const Json* v = info.find(k)) mi.set(k, *v);
       mreport[p.key] = mi;
@@ -372,6 +378,15 @@ void make_gen57_forms_data(const DataOptions& o, const Plan& plan, const ModelRe
     for (auto& l : pkx_new) if (!ends_with(l, " 0 0") || !mr.present) t += "\n" + l;
     for (auto& l : other) t += "\n" + l;
     pf.write("tables.txt", t + "\n", false, true);
+  }
+  if (!shiny_new.empty()) {
+    const std::string sp_path = pack + "/shiny_models.txt";
+    std::vector<std::string> lines = fs::exists(sp_path) ? split_lines(slurp_lines_lf(sp_path)) : std::vector<std::string>{"# the own shiny models (rare_pokemon_pkx_data rows)"};
+    std::set<std::string> have(lines.begin(), lines.end());
+    std::string t;
+    for (auto& l : lines) if (!l.empty()) t += l + "\n";
+    for (auto& l : shiny_new) if (!have.count(l)) t += l + "\n";
+    pf.write("shiny_models.txt", t, false, true);
   }
   if (mr.present && !o.models_dir.empty()) {
     for (auto& r : toc_rows) {

@@ -432,11 +432,22 @@ void make_gen57_data(const DataOptions& o, const Plan& plan, const ModelResults&
       if (fs::exists(src)) fs::copy_file(src, fs::path(tmp) / "files" / src.filename(), fs::copy_options::overwrite_existing);
     }
   }
+  std::vector<int> shiny_ok;
+  if (mr.present && !o.models_dir.empty()) {
+    for (int n : ok) {
+      const Json* sm = mrep[n].find("shiny_model");
+      const fs::path src = fs::path(o.models_dir) / "gen57" / "files" / ("pkx_n3_" + std::to_string(n) + "_s.fsys");
+      if (!sm || !fs::exists(src)) continue;
+      fs::copy_file(src, fs::path(tmp) / "files" / src.filename(), fs::copy_options::overwrite_existing);
+      shiny_ok.push_back(n);
+    }
+  }
   for (auto& kv : mrep) pf.write("reports/" + std::to_string(kv.first) + ".json", kv.second.dump(-1));
   const Bytes g4toc = slurp_bytes(o.gen4_pack + "/files/GSfsys.toc");
   {
     std::vector<std::pair<uint32_t, std::string>> rows;
     for (int n : ok) rows.push_back({(uint32_t)(PKX_GROUP_FIRST + n - FIRST), "pkx_n3_" + std::to_string(n)});
+    for (int n : shiny_ok) rows.push_back({(uint32_t)(PKX_GROUP_FIRST + n - FIRST) + SHINY_GID_SHIFT, "pkx_n3_" + std::to_string(n) + "_s"});
     if (o.cries) rows.push_back({(uint32_t)CRY57_GROUP, CRY57_ARCHIVE});
     pf.write_bytes("files/" + toc_name, pbr::pack_extend_toc(g4toc, rows));
   }
@@ -785,6 +796,12 @@ void make_gen57_data(const DataOptions& o, const Plan& plan, const ModelResults&
     for (auto& l : pkx_rows) t += "\n" + l;
     for (auto& l : names) t += "\n" + l;
     pf.write("tables.txt", t + "\n", false, true);
+  }
+  {
+    std::string t = "# the own shiny models (rare_pokemon_pkx_data rows)";
+    for (int n : shiny_ok)
+      t += "\nshiny " + std::to_string(n + PKX_SHIFT) + " " + std::to_string((uint32_t)(PKX_GROUP_FIRST + n - FIRST) + SHINY_GID_SHIFT) + " " + std::to_string(PKX_RES_ID);
+    pf.write("shiny_models.txt", t + "\n", false, true);
   }
   {
     Json pj = Json::array();

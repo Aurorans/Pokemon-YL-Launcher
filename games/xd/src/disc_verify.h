@@ -38,6 +38,8 @@ bool PortXD_CheckDisc(const char* discPath);
 
 void PortXD_DiscUnusable(const char* detail);
 
+bool PortXD_DiscCacheKey(const char* discPath, char* out, size_t size);
+
 const char* PortXD_ChooseDisc(const char* given, bool interactive);
 void PortXD_RememberDisc(const char* path);
 void PortXD_DiscFailed(const char* path);

@@ -2,6 +2,9 @@
 
 #include "launcher_sys.h"
 
+#include "i18n.h"
+#include <port_android_convert.h>
+
 #include <port_android_fd.h>
 
 #include <SDL3/SDL_iostream.h>
@@ -12,12 +15,16 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <map>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -26,6 +33,9 @@ int pbr_models_entry(int argc, char** argv);
 int colo_models_entry(int argc, char** argv);
 int xd_languages_entry(int argc, char** argv);
 int usum_models_entry(int argc, char** argv);
+int xd_data_mods_entry(int argc, char** argv);
+extern std::atomic<bool> g_usum_cancel;
+extern std::function<int(const std::vector<std::string>&, const std::map<std::string, std::string>&, const std::string&)> g_usum_game_run;
 extern std::function<int(const std::string&, const std::vector<std::string>&, std::string&)> g_usum_builtin_run;
 
 namespace fs = std::filesystem;
@@ -42,6 +52,7 @@ const Program kPrograms[] = {
     {"colo_models", colo_models_entry},
     {"xd_languages", xd_languages_entry},
     {"usum_models_cpp", usum_models_entry},
+    {"xd_data_mods", xd_data_mods_entry},
 };
 
 const Program* Find(const std::string& name) {
@@ -115,7 +126,53 @@ int RunRedirected(const Program& program, std::vector<std::string> args, const f
   return code;
 }
 
-bool Has(const std::string& name) { return Find(name) != nullptr; }
+bool Has(const std::string& name) { return Find(name) != nullptr && name != "xd_data_mods"; }
+bool CanStop(const std::string& name) { return name == "usum_models_cpp"; }
+void Stop(const std::string& name) {
+  if (CanStop(name)) g_usum_cancel = true;
+}
+
+void NotificationFrom(const fs::path& file, std::string& text, int& percent) {
+  std::ifstream in(file, std::ios::binary);
+  if (!in) return;
+  in.seekg(0, std::ios::end);
+  const std::streamoff size = in.tellg();
+  in.seekg(size > 16384 ? size - 16384 : 0);
+  std::string chunk((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  std::string stage, progress;
+  int from = 0, to = 100;
+  for (size_t at = 0; at < chunk.size();) {
+    size_t nl = chunk.find('\n', at);
+    if (nl == std::string::npos) break;
+    std::string line = chunk.substr(at, nl - at);
+    at = nl + 1;
+    if (line.compare(0, 6, "stage ") == 0) {
+      char id[64] = {};
+      int a = 0, b = 0;
+      if (std::sscanf(line.c_str() + 6, "%63s %d %d", id, &a, &b) >= 1) { stage = id; from = a; to = b; progress.clear(); }
+    } else if (line.compare(0, 9, "progress ") == 0) {
+      progress = line.substr(9);
+    }
+  }
+  if (stage.empty()) return;
+  static const std::pair<const char*, const char*> kWords[] = {
+      {"base", "Unpacking the dump, converting Gen 1-4 models"}, {"tables", "Reading the game's tables"}, {"models", "Converting models"},
+      {"data", "Writing Pokemon, moves and abilities"}, {"forms", "Converting forms and Mega Evolutions"}, {"faces", "Rendering faces"},
+      {"entries", "Writing Pokedex entries"}, {"pictures", "Drawing Pokedex pictures"}, {"check", "Checking the pack"}};
+  std::string words = stage;
+  for (const auto& w : kWords) if (stage == w.first) words = engine::i18n::Tr(w.second);
+  long long d = 0, t = 0;
+  if (!progress.empty() && std::sscanf(progress.c_str(), "%lld %lld", &d, &t) == 2 && t > 0) {
+    percent = static_cast<int>(from + (to - from) * (static_cast<double>(d) / static_cast<double>(t)));
+    text = words + " " + std::to_string(d) + "/" + std::to_string(t);
+  } else {
+    percent = from;
+    text = words;
+  }
+}
+
+std::mutex sResolvedLock;
+std::map<std::string, std::string> sResolvedFrom;
 
 int Run(const std::string& name, const std::vector<std::string>& arguments, const fs::path& outputFile) {
   const Program* program = Find(name);
@@ -135,10 +192,18 @@ int Run(const std::string& name, const std::vector<std::string>& arguments, cons
       const std::string real = PortAndroid_ResolveContent(args[i + 1], fd);
       if (real.empty()) {
         for (int held : openFds) PortAndroid_CloseResolved(held);
+        {
+          std::lock_guard<std::mutex> g(sResolvedLock);
+          sResolvedFrom.clear();
+        }
         std::ofstream(outputFile, std::ios::binary | std::ios::trunc)
             << (args[i] == "--rom" ? "error The dump file can't be opened (the file window's permission is gone: choose it again).\n"
                                    : "error A disc image can't be opened (the file window's permission is gone: choose it again).\n");
         return 1;
+      }
+      {
+        std::lock_guard<std::mutex> g(sResolvedLock);
+        sResolvedFrom[real] = args[i + 1];
       }
       args[i + 1] = real;
       openFds.push_back(fd);
@@ -153,8 +218,38 @@ int Run(const std::string& name, const std::vector<std::string>& arguments, cons
     args.push_back("--jobs");
     args.push_back(std::to_string(std::max(2u, std::min(4u, hw))));
   }
+  g_usum_cancel = false;
+  const bool service = !versionOnly;
+  std::atomic<bool> helperStop{false};
+  std::thread helper;
+  if (service) {
+    const std::string why = portandroid::ConvertBegin(engine::i18n::Tr("Making the packs"), engine::i18n::Tr("starting..."));
+    if (!why.empty()) std::fprintf(stderr, "[convert] no service: %s\n", why.c_str());
+    helper = std::thread([&] {
+      std::string last;
+      while (!helperStop) {
+        if (portandroid::ConvertStopAsked()) g_usum_cancel = true;
+        std::string text;
+        int percent = -1;
+        NotificationFrom(outputFile, text, percent);
+        if (!text.empty() && text != last) { last = text; portandroid::ConvertUpdate(text, percent); }
+        for (int i = 0; i < 10 && !helperStop; i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      }
+    });
+  }
   const int code = RunRedirected(*program, args, outputFile);
+  if (service) {
+    helperStop = true;
+    helper.join();
+    portandroid::ConvertEnd(g_usum_cancel ? engine::i18n::Tr("Stopped. Open the app and press Continue to go on.")
+                            : code == 0   ? engine::i18n::Tr("Finished: the packs are made.")
+                                          : engine::i18n::Tr("It stopped. Open the app to see why."));
+  }
   for (int fd : openFds) PortAndroid_CloseResolved(fd);
+  {
+    std::lock_guard<std::mutex> g(sResolvedLock);
+    sResolvedFrom.clear();
+  }
   return code;
 }
 
@@ -171,14 +266,54 @@ int RunNested(const std::string& name, const std::vector<std::string>& args, std
   return code;
 }
 
+int RunGame(const std::vector<std::string>& args, const std::map<std::string, std::string>& env, const std::string& logfile) {
+  std::map<std::string, std::string> e = env;
+  if (!args.empty()) {
+    e["XD_DISC"] = args[0];
+    std::lock_guard<std::mutex> g(sResolvedLock);
+    const auto from = sResolvedFrom.find(args[0]);
+    if (from != sResolvedFrom.end()) e["XD_DISC"] = from->second;
+  }
+  size_t batch = 60;
+  if (const char* b = std::getenv("GEN57_DRAW_BATCH")) if (std::atoi(b) > 0) batch = static_cast<size_t>(std::atoi(b));
+  std::vector<std::string> items;
+  const auto it = env.find("XD_RENDER_ICON");
+  if (it != env.end()) {
+    std::stringstream list(it->second);
+    std::string one;
+    while (std::getline(list, one, ',')) if (!one.empty()) items.push_back(one);
+  }
+  if (items.empty()) items.push_back(std::string());
+  int result = 0;
+  for (size_t at = 0; at < items.size(); at += batch) {
+    if (g_usum_cancel) { result = -1; break; }
+    if (it != env.end()) {
+      std::string piece;
+      for (size_t i = at; i < items.size() && i < at + batch; i++) piece += (i > at ? "," : "") + items[i];
+      e["XD_RENDER_ICON"] = piece;
+    }
+    std::string why;
+    const int rc = portandroid::RunDrawGame(e, [] { return g_usum_cancel.load(); }, why);
+    if (rc != 0) {
+      if (!logfile.empty()) std::ofstream(logfile, std::ios::app) << "draw process: " << why << "\n";
+      result = rc;
+      if (g_usum_cancel) break;
+    }
+  }
+  return result;
+}
+
 }
 
 void RegisterBuiltinConverters() {
   launcher::sys::BuiltinPrograms programs;
   programs.has = Has;
   programs.run = Run;
+  programs.stop = Stop;
+  programs.canStop = CanStop;
   launcher::sys::SetBuiltinPrograms(programs);
   g_usum_builtin_run = RunNested;
+  g_usum_game_run = RunGame;
 }
 
 }

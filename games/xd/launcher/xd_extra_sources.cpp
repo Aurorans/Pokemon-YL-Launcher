@@ -5,10 +5,47 @@
 #include "xd_languages.h"
 #include "pack_match.h"
 
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+
 namespace xd {
 
 namespace {
 const char* Tr(const char* english) { return english; }
+
+long long ManifestNumber(const std::filesystem::path& file, const char* key) {
+  std::ifstream in(file, std::ios::binary);
+  const std::string json((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  const std::string want = std::string("\"") + key + "\"";
+  size_t at = json.find(want);
+  if (at == std::string::npos) return -1;
+  at = json.find(':', at + want.size());
+  if (at == std::string::npos) return -1;
+  at++;
+  while (at < json.size() && (json[at] == ' ' || json[at] == '\t' || json[at] == '\r' || json[at] == '\n')) at++;
+  if (at >= json.size() || json[at] < '0' || json[at] > '9') return -1;
+  return std::strtoll(json.c_str() + at, nullptr, 10);
+}
+
+constexpr int kGen57Make = 12;
+std::string Gen57RemakeWhy(const std::filesystem::path& folder) {
+  const long long make = ManifestNumber(folder / "gen57.json", "make");
+  if (make < 7 || make >= kGen57Make) return {};
+  if (ManifestNumber(folder / "gen57.json", "version") != xd::packmatch::kGen57PackVersion) return {};
+  const std::string also = make < 11 ? std::string(" ") + Tr("Making it again also brings the Gen 7 rule set's own level-up lists.") : std::string();
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(folder / "mega" / "usum_mega.bin", ec))
+    return Tr("Your pack was made by an older version: make it again for the Mega Evolution light show of the 3DS games and the real shiny "
+              "looks (own colours, and own models for Emboar, Shiinotic and others). It still works until then.") + also;
+  if (make < 10)
+    return Tr("Your pack was made by an older version: make it again for the real shiny looks (own colours, and own models for Emboar, "
+              "Shiinotic and others). It still works until then.") + also;
+  return Tr("Your pack was made by an older version: make it again for the real shiny models (Emboar, Shiinotic and others whose shiny "
+            "is not just other colours). It still works until then.") + also;
+}
 }
 
 const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
@@ -140,7 +177,8 @@ const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
     usum.thirdManifestId = "ultra-sun-moon-gen57";
     usum.thirdProvides = Tr("Gen 5-7 Pokemon");
     usum.thirdVersion = 1;
-    usum.thirdRecipe = 11;
+    usum.thirdRecipe = kGen57Make;
+    usum.thirdRecipeWhy = [](const std::filesystem::path& assets) { return Gen57RemakeWhy(assets / "usum_gen57"); };
     usum.thirdRecipeReason = Tr("It was made by an older version of the converter. It still works (the Gen 7 level-up moves then come from the built-in table, the same lists); press Make to make it again.");
     usum.thirdWarning = Tr("There are a lot of assets to unpack and convert for the Gen 5, 6 and 7 Pokemon. This may take a while "
                            "(often 45 minutes to 1.5 hours, longer on slower PCs). You can keep using the launcher or play while it works; "
@@ -164,20 +202,15 @@ const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
     };
     usum.doneText = Tr("Pick \"Models: Ultra Sun / Ultra Moon\" in the New Game setup to play with them.");
 #ifdef __ANDROID__
-    usum.converterArguments = {"--rom", "{disc}", "--xd-disc", "{game_disc}", "--out", "{out}", "--gen4-pack", "{out2}"};
-    usum.thirdFolder.clear();
-    usum.thirdManifestFile.clear();
-    usum.thirdManifestId.clear();
-    usum.thirdProvides.clear();
-    usum.thirdWarning.clear();
-    usum.thirdCheck = nullptr;
-    usum.thirdRecipe = 0;
-    usum.makeLabel = Tr("Make models and Gen 4 pack");
-    usum.provides = Tr("Ultra Sun / Ultra Moon models and Gen 4 Pokemon");
+    for (std::string& a : usum.converterArguments) if (a == "{game_program}") a = "android:draw";
+    usum.thirdWarning = Tr("This is a lot to convert for the Gen 5, 6 and 7 Pokemon: on a phone it takes a long while (often two hours or more). "
+                           "Keep the phone charging. A notification shows the progress and keeps it going with the screen off; now and then "
+                           "the game's own screen opens for a minute to draw the faces and pictures. Play is not possible while it works. Cancel "
+                           "pauses it: what is made so far is kept and Continue goes on.");
     usum.how = Tr("The converter built into this app turns the Pokemon models in your own Ultra Sun or Ultra Moon dump into XD's model format "
-                  "(the folder extra_assets/usum) and makes the Gen 4 pack from it. The dump must be decrypted: a cartridge dump (.3ds or .cci) or a "
-                  "digital copy (.cia). It is read where it is (not copied). Your XD disc (the Disc page) is needed too. It takes a while: keep "
-                  "the app open. The Gen 5-7 pack cannot be made on the phone yet: make it on a PC and bring it with the button at the top.");
+                  "(the folder extra_assets/usum), makes the Gen 4 pack and the Gen 5-7 pack from it (models, forms, moves, abilities, cries, faces and "
+                  "Pokedex pictures). The dump must be decrypted: a cartridge dump (.3ds or .cci) or a digital copy (.cia). It is read where it is "
+                  "(not copied). Your XD disc (the Disc page) is needed too. The first part takes minutes, the Gen 5-7 pack much longer.");
 #endif
     usum.tab = "models";
     usum.tabOrder = 0;

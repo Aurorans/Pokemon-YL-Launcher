@@ -21,6 +21,8 @@ engine::pokedex::Settings DexSettings();
 bool RefreshPlayer();
 std::vector<uint16_t> MetOrder();
 
+void MarkCaught(uint16_t species);
+
 std::string CaughtText();
 std::string ShinyText();
 void SetLists(const std::string& caught, const std::string& shiny, bool kept);

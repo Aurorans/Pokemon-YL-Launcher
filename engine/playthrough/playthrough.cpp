@@ -383,6 +383,11 @@ std::string ToJson(const Setup& s) {
     }
     out += "]},\n";
   }
+  if (!s.randomizerChanged.empty()) {
+    out += "  \"randomizer_changed\": [";
+    for (size_t i = 0; i < s.randomizerChanged.size(); i++) out += (i > 0 ? ", " : "") + Quote(s.randomizerChanged[i]);
+    out += "],\n";
+  }
   out += "  \"setup_changed\": [";
   for (size_t i = 0; i < s.setupChanged.size(); i++) {
     out += (i > 0 ? ", " : "") + Quote(s.setupChanged[i]);
@@ -478,6 +483,7 @@ bool FromJson(std::string_view text, Setup& out, std::string& error) {
     out.cheatWarned = w != root.fields.end() && w->second.kind == Value::Kind::Bool && w->second.boolean;
   }
   out.setupChanged = Texts(root, "setup_changed");
+  out.randomizerChanged = Texts(root, "randomizer_changed");
   out.challengeLog = Texts(root, "challenge_log");
   out.challengeState = Texts(root, "challenge_state");
   const auto md = root.fields.find("mod_data");

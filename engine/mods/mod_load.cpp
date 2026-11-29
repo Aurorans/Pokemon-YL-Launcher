@@ -184,7 +184,8 @@ private:
   std::map<std::string, size_t> mBigCount;
   std::map<std::string, std::string> mDiscFiles;
   std::map<std::string, Layer> mLayers;
-  std::map<std::string, std::vector<uint8_t>> mBaseCache;
+  std::string mHeldKey;
+  OutsideBytes mHeld;
   std::vector<EditedAsset> mEditedAssets;
   std::set<std::string> mScriptsOff;
 
@@ -566,7 +567,7 @@ private:
       }
       layer.whole = path;
       layer.wholeFrom = id;
-      mBaseCache.erase(Lower(rel));
+      mHeld.Reset(), mHeldKey.clear();
       used++;
     }
     for (const auto& [rel, path] : entries) {
@@ -635,6 +636,24 @@ private:
       temp.discPath = d->second;
       layer = &temp;
     }
+    if (entryName == kEntryDiscOwn) {
+      out.clear();
+      return layer == &temp;
+    }
+    if (entryName == kEntryTypes) {
+      const OutsideBytes* base = Base(*layer);
+      FsysArchive fsys;
+      if (base == nullptr || !Fsys_Open(base->data(), base->size(), &fsys)) {
+        return false;
+      }
+      out.assign(static_cast<size_t>(fsys.count) * 4, 0);
+      for (uint32_t i = 0; i < fsys.count; i++) {
+        FsysEntry e{};
+        const uint32_t type = Fsys_Entry(&fsys, i, &e) ? e.type : 0xFFFFFFFFu;
+        std::memcpy(out.data() + 4 * i, &type, 4);
+      }
+      return true;
+    }
     uint32_t index = 0;
     std::string error;
     if (!FindEntry(*layer, entryName, index, error)) {
@@ -648,7 +667,7 @@ private:
       }
       return ReadBytes(e->second.file, out);
     }
-    const std::vector<uint8_t>* base = Base(*layer);
+    const OutsideBytes* base = Base(*layer);
     FsysArchive fsys;
     uint32_t n = 0;
     uint8_t* p = base != nullptr && Fsys_Open(base->data(), base->size(), &fsys) ? Fsys_Extract(&fsys, index, &n) : nullptr;
@@ -912,23 +931,45 @@ private:
     return out;
   }
 
-  const std::vector<uint8_t>* Base(const Layer& layer) {
-    const std::string key = Lower(layer.discPath);
-    auto it = mBaseCache.find(key);
-    if (it != mBaseCache.end()) {
-      return &it->second;
+  const OutsideBytes* Base(const Layer& layer) {
+    const std::string key = Lower(layer.discPath) + '\n' + (layer.wholeFrom.empty() ? std::string() : Utf8(layer.whole));
+    if (!mHeldKey.empty() && key == mHeldKey) {
+      return &mHeld;
     }
-    std::vector<uint8_t> bytes;
-    const bool ok = !layer.wholeFrom.empty() ? ReadBytes(layer.whole, bytes)
-                                             : (mOpt.disc.read && mOpt.disc.read(layer.discPath, bytes));
+    mHeld.Reset(), mHeldKey.clear();
+    bool ok = false;
+    if (!layer.wholeFrom.empty()) {
+      ok = ReadOutside(layer.whole, mHeld);
+    } else if (mOpt.disc.readOutside) {
+      ok = mOpt.disc.readOutside(layer.discPath, mHeld);
+    } else if (mOpt.disc.read) {
+      std::vector<uint8_t> bytes;
+      ok = mOpt.disc.read(layer.discPath, bytes) && mHeld.Allocate(bytes.size());
+      if (ok && !bytes.empty()) std::memcpy(mHeld.data(), bytes.data(), bytes.size());
+    }
     if (!ok) {
+      mHeld.Reset();
       return nullptr;
     }
-    return &mBaseCache.emplace(key, std::move(bytes)).first->second;
+    mHeldKey = key;
+    return &mHeld;
+  }
+
+  static bool ReadOutside(const fs::path& path, OutsideBytes& out) {
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (!in) {
+      return false;
+    }
+    const std::streamoff size = in.tellg();
+    if (size < 0 || !out.Allocate(static_cast<size_t>(size))) {
+      return false;
+    }
+    in.seekg(0);
+    return size == 0 || static_cast<bool>(in.read(reinterpret_cast<char*>(out.data()), size));
   }
 
   bool FindEntry(const Layer& layer, const std::string& name, uint32_t& index, std::string& error) {
-    const std::vector<uint8_t>* base = Base(layer);
+    const OutsideBytes* base = Base(layer);
     FsysArchive fsys;
     if (base == nullptr || !Fsys_Open(base->data(), base->size(), &fsys)) {
       error = Fmt(base == nullptr ? Tr("%s can't be read, so %s can't be replaced inside it")
@@ -962,7 +1003,7 @@ private:
   }
 
   bool Rebuild(const Layer& layer, Replacement& r) {
-    const std::vector<uint8_t>* base = Base(layer);
+    const OutsideBytes* base = Base(layer);
     FsysArchive fsys;
     if (base == nullptr || !Fsys_Open(base->data(), base->size(), &fsys)) {
       Say(Message::Level::Problem, Fmt(Tr("%s can't be read, so the changes inside it from %s are not used."),

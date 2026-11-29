@@ -290,6 +290,17 @@ int main(int argc, char** argv) {
     check(ep::FromJson(ep::ToJson(switched), again, error) && again.engineChanged == switched.engineChanged && !again.PureFaithful() &&
               again.StartedAs() == ep::Engine::Faithful && ep::Label(again) == ep::Label(switched) && ep::ToJson(again) == ep::ToJson(switched),
           "switch back: round trip (history kept)");
+    {
+      ep::Setup fixed;
+      fixed.randomizer = "XD", fixed.seed = "XDR10-TEST", fixed.randomizerVersion = "10";
+      const std::string plain = ep::ToJson(fixed);
+      check(plain.find("randomizer_changed") == std::string::npos, "randomizer fix: no key without a fix");
+      fixed.randomizerChanged = {"2026-11-28 20:15: randomizer fix: XG TM and tutor moves of every kind (code was XDR9-A, now XDR10-TEST)"};
+      ep::Setup back;
+      check(ep::FromJson(ep::ToJson(fixed), back, error) && back.randomizerChanged == fixed.randomizerChanged && ep::ToJson(back) == ep::ToJson(fixed) &&
+                ep::Label(back).find("setup changed") == std::string::npos,
+            "randomizer fix: round trip, not \"setup changed\"");
+    }
     switched.setupChanged = {"2026-11-13 09:00: harder 1.2 missing"};
     switched.mods = {{"harder", "Harder trainers", "1.2", em::Applies::NewPlaythrough}};
     check(ep::Label(switched) == "Faithful \xC2\xB7 Mods: harder 1.2 \xC2\xB7 was Enhanced \xC2\xB7 setup changed",

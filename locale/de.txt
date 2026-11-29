@@ -3075,6 +3075,9 @@
 = Most packs below can be made right here (choose the disc or dump, press Make, keep the app open). The Gen 5-7 pack of an Ultra Sun / Ultra Moon dump cannot yet: it needs the game to draw its pictures. Make that one on a PC with the normal launcher (Extra assets page), zip its folder from the data folder's extra_assets folder, copy the zip to this phone and take it in here. A pack is a few hundred MB.
 > Die meisten Pakete unten können direkt hier erstellt werden (Disc oder Dump wählen, Erstellen drücken, die App geöffnet lassen). Das Gen-5-7-Paket eines Ultrasonne-/Ultramond-Dumps noch nicht: Das Spiel muss dafür seine Bilder zeichnen. Erstelle es an einem PC mit dem normalen Launcher (Seite Extra assets), packe den Ordner aus dem Ordner extra_assets des Datenordners als Zip, kopiere das Zip auf dieses Handy und importiere es hier. Ein Paket hat einige hundert MB.
 
+= Make it again on a PC and bring it here with the button below.
+> Mach es auf einem PC neu und bring es mit dem Knopf unten hierher.
+
 = Unpacking the pack...
 > Das Paket wird entpackt...
 
@@ -4796,6 +4799,18 @@
 
 = Shortcut made: %s
 > Verknüpfung erstellt: %s
+
+= Your pack was made by an older version: make it again for the Mega Evolution light show of the 3DS games and the real shiny looks (own colours, and own models for Emboar, Shiinotic and others). It still works until then.
+> Dein Paket wurde von einer älteren Version gemacht: Mach es neu für die Mega-Entwicklungs-Show der 3DS-Spiele und das echte Aussehen schillernder Pokémon (eigene Farben und eigene Modelle für Flambirex und andere). Bis dahin funktioniert es weiter.
+
+= Your pack was made by an older version: make it again for the real shiny looks (own colours, and own models for Emboar, Shiinotic and others). It still works until then.
+> Dein Paket wurde von einer älteren Version gemacht: Mach es neu für das echte Aussehen schillernder Pokémon (eigene Farben und eigene Modelle für Flambirex und andere). Bis dahin funktioniert es weiter.
+
+= Your pack was made by an older version: make it again for the real shiny models (Emboar, Shiinotic and others whose shiny is not just other colours). It still works until then.
+> Dein Paket wurde von einer älteren Version gemacht: Mach es neu für die echten Modelle schillernder Pokémon (Flambirex und andere, deren schillernde Form nicht nur andere Farben hat). Bis dahin funktioniert es weiter.
+
+= Making it again also brings the Gen 7 rule set's own level-up lists.
+> Wenn du es neu machst, kommen auch die eigenen Level-Attackenlisten der Gen-7-Regeln dazu.
 
 = Battle Revolution battle models and Gen 4 Pokemon
 > Battle-Revolution-Kampfmodelle und Gen-4-Pokémon
@@ -7881,6 +7896,9 @@
 = This save's setup had: %s. The game carries on without it.
 > Die Einrichtung dieses Spielstands hatte: %s. Das Spiel macht ohne sie weiter.
 
+= Randomizer fix: this XG playthrough's TMs and move tutor only had status moves because of a bug. They now teach a normal mix of moves. Moves your Pokemon already learned stay.
+> Randomizer-Korrektur: Die TMs und der Attacken-Lehrer dieses XG-Spielstands hatten wegen eines Fehlers nur Status-Attacken. Jetzt lehren sie eine normale Mischung von Attacken. Attacken, die deine Pokémon schon gelernt haben, bleiben.
+
 = %s not found: the next source in this playthrough's list shows instead.
 > %s nicht gefunden: stattdessen zeigt sich die nächste Quelle der Liste dieses Spielstands.
 
@@ -8987,6 +9005,12 @@
 
 = +50%: every level is half as high again. Trainers get hard.
 > +50 %: Jedes Level ist um die Hälfte höher. Die Trainer werden schwer.
+
+= +75%: every level is three quarters higher (level 40 becomes 70). Very hard.
+> +75 %: Jedes Level ist um drei Viertel höher (Level 40 wird zu 70). Sehr schwer.
+
+= +100%: every level is doubled (level 40 becomes 80, capped at 100). For experts: early trainers far above your team. With Level cap it may not be beatable.
+> +100 %: Jedes Level wird verdoppelt (Level 40 wird zu 80, höchstens 100). Für Experten: frühe Trainer sind weit über deinem Team. Mit der Levelgrenze ist der Kampf eventuell nicht zu gewinnen.
 
 = To strength: a new Pokemon that is stronger than the old one gets a lower level, a weaker one a higher level, so the fight stays about as hard.
 > Nach Stärke: Ein neues Pokémon, das stärker ist als das alte, bekommt ein niedrigeres Level, ein schwächeres ein höheres, sodass der Kampf etwa gleich schwer bleibt.
@@ -10514,3 +10538,27 @@
 
 = Make it on the launcher's Extra assets page (it needs your own Ultra Sun or Ultra Moon dump), and pick the Gen 5-7 Pokemon choice in the New Game setup.
 > Erstelle es auf der Seite „Zusatzdaten“ des Launchers (dazu brauchst du deinen eigenen Ultrasonne- oder Ultramond-Dump) und wähle in der Einrichtung eines neuen Spiels die Pokémon der Gen. 5-7.
+
+= It keeps going with the screen off (a notification shows the progress). The game's own screen opens now and then to draw the faces and pictures. Cancel pauses it: what is made so far is kept, and Continue goes on later.
+> Es läuft bei ausgeschaltetem Bildschirm weiter (eine Benachrichtigung zeigt den Fortschritt). Der Bildschirm des Spiels öffnet sich ab und zu, um die Gesichter und Bilder zu zeichnen. Abbrechen pausiert: Was fertig ist, bleibt erhalten, und Fortsetzen macht später weiter.
+
+= Making the packs
+> Pakete werden erstellt
+
+= Stopped. Open the app and press Continue to go on.
+> Angehalten. Öffne die App und tippe auf Fortsetzen, um weiterzumachen.
+
+= Finished: the packs are made.
+> Fertig: Die Pakete sind erstellt.
+
+= It stopped. Open the app to see why.
+> Es wurde angehalten. Öffne die App, um den Grund zu sehen.
+
+= This is a lot to convert for the Gen 5, 6 and 7 Pokemon: on a phone it takes a long while (often two hours or more). Keep the phone charging. A notification shows the progress and keeps it going with the screen off; now and then the game's own screen opens for a minute to draw the faces and pictures. Play is not possible while it works. Cancel pauses it: what is made so far is kept and Continue goes on.
+> Für die Pokémon der Generationen 5, 6 und 7 ist viel umzuwandeln: Auf einem Handy dauert das lange (oft zwei Stunden oder mehr). Lass das Handy am Ladegerät. Eine Benachrichtigung zeigt den Fortschritt und hält es bei ausgeschaltetem Bildschirm am Laufen; ab und zu öffnet sich der Bildschirm des Spiels für eine Minute, um die Gesichter und Bilder zu zeichnen. Spielen ist währenddessen nicht möglich. Abbrechen pausiert: Was fertig ist, bleibt erhalten, und Fortsetzen macht weiter.
+
+= The converter built into this app turns the Pokemon models in your own Ultra Sun or Ultra Moon dump into XD's model format (the folder extra_assets/usum), makes the Gen 4 pack and the Gen 5-7 pack from it (models, forms, moves, abilities, cries, faces and Pokedex pictures). The dump must be decrypted: a cartridge dump (.3ds or .cci) or a digital copy (.cia). It is read where it is (not copied). Your XD disc (the Disc page) is needed too. The first part takes minutes, the Gen 5-7 pack much longer.
+> Der in diese App eingebaute Konverter wandelt die Pokémon-Modelle deiner eigenen Ultra-Sonne- oder Ultra-Mond-Kopie in das Modellformat von XD um (der Ordner extra_assets/usum) und erstellt daraus das Gen-4-Paket und das Gen-5-7-Paket (Modelle, Formen, Attacken, Fähigkeiten, Schreie, Gesichter und Pokédex-Bilder). Die Kopie muss entschlüsselt sein: eine Modul-Kopie (.3ds oder .cci) oder eine digitale Kopie (.cia). Sie wird dort gelesen, wo sie liegt (nicht kopiert). Deine XD-Disc (Seite Disc) wird ebenfalls gebraucht. Der erste Teil dauert Minuten, das Gen-5-7-Paket deutlich länger.
+
+= Most packs below can be made right here (choose the disc or dump, press Make). The Gen 5-7 pack of an Ultra Sun / Ultra Moon dump takes hours on a phone (the game's own screen opens now and then to draw its pictures). You can also make that one on a PC with the normal launcher (Extra assets page), zip its folder from the data folder's extra_assets folder, copy the zip to this phone and take it in here. A pack is a few hundred MB.
+> Die meisten Pakete unten lassen sich direkt hier erstellen (Disc oder Kopie wählen, Erstellen drücken). Das Gen-5-7-Paket einer Ultra-Sonne- / Ultra-Mond-Kopie dauert auf einem Handy Stunden (der Bildschirm des Spiels öffnet sich ab und zu, um die Bilder zu zeichnen). Du kannst es auch auf einem PC mit dem normalen Launcher erstellen (Seite Zusatzdateien), seinen Ordner aus dem Ordner extra_assets der Daten zippen, die Zip-Datei auf dieses Handy kopieren und hier einlesen. Ein Paket ist einige hundert MB groß.

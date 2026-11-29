@@ -6,6 +6,10 @@
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_touch.h>
+#ifdef __ANDROID__
+#include <SDL3/SDL_system.h>
+#include <jni.h>
+#endif
 
 #include <dolphin/gx/GXAurora.h>
 #include <dolphin/pad.h>
@@ -881,19 +885,43 @@ void CStickTo(Finger& f) {
   sCY = -dy;
 }
 
+#ifdef __ANDROID__
+bool VibratorJavaFailed(const char* during) {
+  JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+  if (env == nullptr || !env->ExceptionCheck()) return false;
+  env->ExceptionDescribe();
+  env->ExceptionClear();
+  std::fprintf(stderr, "[touch pad] vibrate on press: the phone refused it (a Java error during %s)\n", during);
+  return true;
+}
+#endif
+
 void Buzz() {
 #ifdef __ANDROID__
   if (!sCfg.haptics) return;
   static SDL_Haptic* haptic = nullptr;
-  static bool tried = false;
+  static bool tried = false, off = false, played = false;
+  if (off) return;
+  const auto giveUp = [](const char* why) {
+    off = true;
+    if (haptic != nullptr) SDL_CloseHaptic(haptic);
+    haptic = nullptr;
+    VibratorJavaFailed("closing");
+    std::fprintf(stderr, "[touch pad] vibrate on press: OFF for this session (%s); the buttons work as before\n", why);
+  };
+  if (!SDL_IsMainThread()) {
+    giveUp("asked from another thread than SDL's main thread");
+    return;
+  }
   if (!tried) {
     tried = true;
-    if (SDL_InitSubSystem(SDL_INIT_HAPTIC)) {
+    std::fprintf(stderr, "[touch pad] vibrate on press: looking for the vibrator\n");
+    if (SDL_InitSubSystem(SDL_INIT_HAPTIC) && !VibratorJavaFailed("the search")) {
       int n = 0;
       SDL_HapticID* ids = SDL_GetHaptics(&n);
       for (int i = 0; ids != nullptr && i < n && haptic == nullptr; i++) {
         SDL_Haptic* h = SDL_OpenHaptic(ids[i]);
-        if (h != nullptr && SDL_InitHapticRumble(h)) {
+        if (h != nullptr && SDL_InitHapticRumble(h) && !VibratorJavaFailed("opening")) {
           haptic = h;
           const char* name = SDL_GetHapticName(h);
           std::fprintf(stderr, "[touch pad] vibrate on press: %s\n", name != nullptr ? name : "(no name)");
@@ -903,9 +931,28 @@ void Buzz() {
       }
       SDL_free(ids);
     }
-    if (haptic == nullptr) std::fprintf(stderr, "[touch pad] vibrate on press: this device has no vibrator SDL can use (%s)\n", SDL_GetError());
+    if (haptic == nullptr) {
+      const char* error = SDL_GetError();
+      std::fprintf(stderr, "[touch pad] vibrate on press: this device has no vibrator SDL can use (%s)\n", error != nullptr && error[0] != 0 ? error : "none found");
+      off = true;
+      return;
+    }
   }
-  if (haptic != nullptr) SDL_PlayHapticRumble(haptic, 0.55f, 16);
+  if (haptic == nullptr) return;
+  if (!SDL_PlayHapticRumble(haptic, 0.55f, 16)) {
+    char why[200];
+    std::snprintf(why, sizeof why, "the vibrator did not take the buzz: %s", SDL_GetError());
+    giveUp(why);
+    return;
+  }
+  if (VibratorJavaFailed("a buzz")) {
+    giveUp("the phone refused the buzz");
+    return;
+  }
+  if (!played) {
+    played = true;
+    std::fprintf(stderr, "[touch pad] vibrate on press: first buzz done\n");
+  }
 #endif
 }
 

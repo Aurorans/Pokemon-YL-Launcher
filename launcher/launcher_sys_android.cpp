@@ -91,6 +91,7 @@ std::string ProgramStem(const fs::path& program) {
 
 void SetBuiltinPrograms(const BuiltinPrograms& programs) { sBuiltin = programs; }
 bool HasBuiltinProgram(const fs::path& program) { return sBuiltin.has != nullptr && sBuiltin.has(ProgramStem(program)); }
+bool BuiltinCanStop(const fs::path& program) { return sBuiltin.canStop != nullptr && sBuiltin.canStop(ProgramStem(program)); }
 
 struct Process {
   struct State {
@@ -101,6 +102,7 @@ struct Process {
   };
   std::shared_ptr<State> state;
   std::thread thread;
+  std::string name;
 };
 
 Process* StartProgram(const StartRequest& request, std::string& error) {
@@ -110,6 +112,7 @@ Process* StartProgram(const StartRequest& request, std::string& error) {
   }
   auto* p = new Process;
   p->state = std::make_shared<Process::State>();
+  p->name = ProgramStem(request.program);
   p->thread = std::thread([state = p->state, name = ProgramStem(request.program), arguments = request.arguments, out = request.outputFile] {
     int code = 1;
     try {
@@ -134,7 +137,11 @@ bool Ended(Process* p, int waitMs) {
 }
 int ExitCode(Process* p) { return p != nullptr ? p->state->code : 1; }
 unsigned long IdOf(Process*) { return 0; }
-void Stop(Process*) {}
+void Stop(Process* p) {
+  if (p == nullptr || sBuiltin.stop == nullptr) return;
+  sBuiltin.stop(p->name);
+  Ended(p, 120000);
+}
 void Close(Process* p) {
   if (p == nullptr) return;
   if (p->thread.joinable()) {

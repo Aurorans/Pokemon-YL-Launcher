@@ -6,7 +6,11 @@
 #ifdef __ANDROID__
 #include <SDL3/SDL_iostream.h>
 
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <mutex>
@@ -46,6 +50,32 @@ inline NodResult PortDisc_NodOpen(const char* path, const NodDiscOptions* option
       return size < 0 ? -1 : static_cast<int64_t>(size);
     };
     stream.close = [](void* user) { SDL_CloseIO(static_cast<SDL_IOStream*>(user)); };
+    return nod_disc_open_stream(&stream, options, out);
+  }
+  if (path != nullptr && std::strncmp(path, "/proc/self/fd/", 14) == 0) {
+    const int fd = dup(std::atoi(path + 14));
+    if (fd < 0) {
+      return NOD_RESULT_ERR_IO;
+    }
+    NodDiscStream stream{};
+    stream.user_data = reinterpret_cast<void*>(static_cast<intptr_t>(fd));
+    stream.read_at = [](void* user, uint64_t offset, void* buf, size_t len) -> int64_t {
+      const int f = static_cast<int>(reinterpret_cast<intptr_t>(user));
+      size_t total = 0;
+      while (total < len) {
+        const ssize_t n = pread(f, static_cast<uint8_t*>(buf) + total, len - total, static_cast<off_t>(offset + total));
+        if (n <= 0) {
+          break;
+        }
+        total += static_cast<size_t>(n);
+      }
+      return static_cast<int64_t>(total);
+    };
+    stream.stream_len = [](void* user) -> int64_t {
+      struct stat st;
+      return fstat(static_cast<int>(reinterpret_cast<intptr_t>(user)), &st) == 0 ? static_cast<int64_t>(st.st_size) : -1;
+    };
+    stream.close = [](void* user) { close(static_cast<int>(reinterpret_cast<intptr_t>(user))); };
     return nod_disc_open_stream(&stream, options, out);
   }
   return nod_disc_open(path, options, out);

@@ -44,7 +44,10 @@ struct StartRequest {
 struct BuiltinPrograms {
   bool (*has)(const std::string& name) = nullptr;
   int (*run)(const std::string& name, const std::vector<std::string>& arguments, const std::filesystem::path& outputFile) = nullptr;
+  void (*stop)(const std::string& name) = nullptr;
+  bool (*canStop)(const std::string& name) = nullptr;
 };
+bool BuiltinCanStop(const std::filesystem::path& program);
 void SetBuiltinPrograms(const BuiltinPrograms& programs);
 bool HasBuiltinProgram(const std::filesystem::path& program);
 #endif

@@ -38,7 +38,7 @@ else
   echo "  launcher: NOT included ($BIN/xd_launcher is missing): the app starts the game directly, as before"
 fi
 # The HD texture maker (docs/HD_TEXTURES.md): a second program next to the game, because the launcher's "Make HD textures" button
-# looks for <program folder>/xd_hd_make (the program folder is Contents/MacOS). Signed on its own below, like xd_launcher.
+# looks for <program folder>/xd_hd_make (the program folder is Contents/MacOS). Signed on its own below, (xd_launcher, the main program, with the app).
 if [ -x "$BIN/xd_hd_make" ]; then
   cp "$BIN/xd_hd_make" "$APP/Contents/MacOS/xd_hd_make"
   echo "  xd_hd_make: included (HD texture maker)"
@@ -286,9 +286,11 @@ for helper in pbr_models usum_models xd_languages; do
     echo "  signed the programs inside Resources/$helper"
   fi
 done
-# (the programs in Contents/MacOS: the main one is signed with the app, but the other one is a second program that
-# the app's seal only records as a file: ad hoc signed by itself first, so it carries a signature of its own)
-for prog in xd xd_launcher xd_hd_make; do
+# (the programs in Contents/MacOS: xd_launcher is the app's main program: codesign treats it as the whole bundle and
+# looks at every other file in it, so signed on its own it fails ("code object is not signed at all, in subcomponent
+# xd_hd_make") while a helper is still unsigned. Inside out: the helpers first, each ad hoc by itself so it carries a
+# signature of its own; the main program is signed with the app, last)
+for prog in xd_hd_make xd; do
   if [ -f "$APP/Contents/MacOS/$prog" ]; then sign "$APP/Contents/MacOS/$prog"; fi
 done
 sign "$APP"

@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <tuple>
 #include <type_traits>
 
@@ -137,6 +140,128 @@ struct SetUse { std::string scr, func, val; };
 struct TestUse { std::string scr, func; };
 struct Info { std::vector<int32_t> story, fights; std::vector<std::string> gifts; };
 
+bool Wanted(const Call& c) {
+  if (c.cls == 0 && c.method >= 0x81 && c.method <= 0x85) return c.hasA0 && c.a0Int;
+  if (c.cls == 42 && (c.method == 0x10 || c.method == 0x11)) return c.hasA1 && c.a1Int;
+  return c.cls == 43 && c.method == 0x25 && c.hasA1;
+}
+
+constexpr const char* kCacheHead = "xd flag scan 1";
+using Scripts = std::vector<std::pair<int, std::vector<Call>>>;
+std::filesystem::path sCacheFile;
+std::string sCacheKey;
+std::map<std::string, Scripts> sKept;
+bool sKeptLoaded = false;
+
+void LoadKept() {
+  if (sKeptLoaded) return;
+  sKeptLoaded = true;
+  if (sCacheFile.empty() || sCacheKey.empty()) return;
+  std::ifstream in(sCacheFile, std::ios::binary);
+  std::string line;
+  if (!std::getline(in, line) || line != std::string(kCacheHead) + " " + sCacheKey) return;
+  std::map<std::string, Scripts> kept;
+  Scripts* archive = nullptr;
+  bool complete = false;
+  while (std::getline(in, line)) {
+    if (line == "E") {
+      complete = true;
+      break;
+    }
+    if (line.size() < 2 || line[1] != ' ') return;
+    const std::string rest = line.substr(2);
+    if (line[0] == 'A') {
+      archive = &kept[rest];
+    } else if (line[0] == 'S' && archive != nullptr) {
+      archive->emplace_back(std::atoi(rest.c_str()), std::vector<Call>{});
+    } else if (line[0] == 'C' && archive != nullptr && !archive->empty()) {
+      Call c;
+      unsigned cls = 0, method = 0, flags = 0;
+      int a0 = 0, a1 = 0, used = 0;
+      if (std::sscanf(rest.c_str(), "%u %u %u %d %d %n", &cls, &method, &flags, &a0, &a1, &used) < 5 || used <= 0) return;
+      c.cls = cls, c.method = method, c.a0 = a0, c.a1 = a1;
+      c.hasA0 = (flags & 1) != 0, c.hasA1 = (flags & 2) != 0, c.a0Int = (flags & 4) != 0, c.a1Int = (flags & 8) != 0;
+      c.func = rest.substr(static_cast<size_t>(used));
+      archive->back().second.push_back(std::move(c));
+    } else {
+      return;
+    }
+  }
+  if (complete) sKept = std::move(kept);
+}
+
+void SaveKept() {
+  if (sCacheFile.empty() || sCacheKey.empty()) return;
+  std::error_code ec;
+  std::filesystem::create_directories(sCacheFile.parent_path(), ec);
+  std::filesystem::path temp = sCacheFile;
+  temp += ".new";
+  {
+    std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+    out << kCacheHead << ' ' << sCacheKey << '\n';
+    for (const auto& [stem, scripts] : sKept) {
+      out << "A " << stem << '\n';
+      for (const auto& [k, calls] : scripts) {
+        out << "S " << k << '\n';
+        for (const Call& c : calls) {
+          const unsigned flags = (c.hasA0 ? 1u : 0u) | (c.hasA1 ? 2u : 0u) | (c.a0Int ? 4u : 0u) | (c.a1Int ? 8u : 0u);
+          out << "C " << c.cls << ' ' << c.method << ' ' << flags << ' ' << c.a0 << ' ' << c.a1 << ' ' << c.func << '\n';
+        }
+      }
+    }
+    out << "E\n";
+    if (!out.good()) {
+      out.close();
+      std::filesystem::remove(temp, ec);
+      return;
+    }
+  }
+  std::filesystem::rename(temp, sCacheFile, ec);
+  if (ec) std::filesystem::remove(temp, ec);
+}
+
+Scripts ReadArchive(const engine::mods::EntryReader& read, const std::string& stem) {
+  Scripts out;
+  const std::string archive = stem + ".fsys";
+  std::vector<uint8_t> types;
+  const bool haveTypes = read(archive, engine::mods::kEntryTypes, types);
+  const int count = haveTypes ? static_cast<int>(std::min<size_t>(64, types.size() / 4)) : 64;
+  for (int k = 0; k < count; k++) {
+    if (haveTypes) {
+      uint32_t type = 0;
+      std::memcpy(&type, types.data() + 4 * k, 4);
+      if (type != 7) continue;
+    }
+    std::vector<uint8_t> bytes;
+    if (!read(archive, "#" + std::to_string(k), bytes)) {
+      if (haveTypes) continue;
+      break;
+    }
+    std::vector<Call> calls;
+    if (!Scan(bytes, calls)) continue;
+    std::vector<std::string> order;
+    for (const Call& c : calls) {
+      if (std::find(order.begin(), order.end(), c.func) == order.end()) order.push_back(c.func);
+    }
+    std::vector<std::pair<size_t, Call>> wanted;
+    for (Call& c : calls) {
+      if (Wanted(c)) wanted.emplace_back(static_cast<size_t>(std::find(order.begin(), order.end(), c.func) - order.begin()), std::move(c));
+    }
+    std::stable_sort(wanted.begin(), wanted.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::vector<Call> kept;
+    kept.reserve(wanted.size());
+    for (auto& w : wanted) kept.push_back(std::move(w.second));
+    out.emplace_back(k, std::move(kept));
+  }
+  return out;
+}
+
+}
+
+void SetFlagScanCache(const std::filesystem::path& file, const std::string& discKey) {
+  if (file != sCacheFile || discKey != sCacheKey) sKept.clear(), sKeptLoaded = false;
+  sCacheFile = file;
+  sCacheKey = discKey;
 }
 
 std::vector<ScannedFlag> ScanRoomScriptFlags(const engine::mods::EntryReader& read, std::vector<std::string> archives, const std::set<uint32_t>& named,
@@ -144,12 +269,29 @@ std::vector<ScannedFlag> ScanRoomScriptFlags(const engine::mods::EntryReader& re
   std::sort(archives.begin(), archives.end(), [](const std::string& a, const std::string& b) { return a + ".fsys" < b + ".fsys"; });
   std::map<uint32_t, std::pair<std::vector<SetUse>, std::vector<TestUse>>> use;
   std::map<std::pair<std::string, std::string>, Info> info;
+  const bool keep = !sCacheKey.empty();
+  if (keep) LoadKept();
+  size_t fromKept = 0, readNow = 0;
+  bool keptChanged = false;
   for (const std::string& stem : archives) {
-    for (int k = 0; k < 64; k++) {
-      std::vector<uint8_t> bytes;
-      if (!read(stem + ".fsys", "#" + std::to_string(k), bytes)) break;
-      std::vector<Call> calls;
-      if (!Scan(bytes, calls)) continue;
+    std::vector<uint8_t> none;
+    const bool discOwn = keep && read(stem + ".fsys", engine::mods::kEntryDiscOwn, none);
+    Scripts fresh;
+    const Scripts* scripts = nullptr;
+    if (discOwn) {
+      if (const auto it = sKept.find(stem); it != sKept.end()) scripts = &it->second, fromKept++;
+    }
+    if (scripts == nullptr) {
+      fresh = ReadArchive(read, stem);
+      readNow++;
+      if (discOwn) {
+        scripts = &(sKept[stem] = std::move(fresh));
+        keptChanged = true;
+      } else {
+        scripts = &fresh;
+      }
+    }
+    for (const auto& [k, calls] : *scripts) {
       const std::string scr = stem + "#" + std::to_string(k);
       for (const Call& c : calls) {
         Info& in = info[{scr, c.func}];
@@ -174,6 +316,11 @@ std::vector<ScannedFlag> ScanRoomScriptFlags(const engine::mods::EntryReader& re
         }
       }
     }
+  }
+  if (keep) {
+    if (keptChanged) SaveKept();
+    std::fprintf(stderr, "[flag scan] %zu archive(s) from what was kept for this disc, %zu read%s\n", fromKept, readNow,
+                 keptChanged ? " (kept for the next start)" : "");
   }
   const auto room = [](const std::string& s) { return s.substr(0, s.find('#')); };
   struct Row { int prio; uint32_t id; std::string name, meaning; };

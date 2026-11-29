@@ -297,6 +297,16 @@ bool PortXD_CheckDisc(const char* discPath) {
   }
 }
 
+bool PortXD_DiscCacheKey(const char* discPath, char* out, size_t size) {
+  char cache[2048], full[2048], sha1[41];
+  DiscFileStamp stamp;
+  if (discPath == NULL || discPath[0] == '\0' || !DiscCheck_Stamp(discPath, full, sizeof(full), &stamp)) return false;
+  if (cache_file(cache, sizeof(cache)) && DiscCheck_Recall(cache, full, &stamp, sha1)) {
+    return snprintf(out, size, "sha1:%s", sha1) < (int)size;
+  }
+  return snprintf(out, size, "file:%s|%llu|%lld", full, (unsigned long long)stamp.size, (long long)stamp.modified) < (int)size;
+}
+
 void PortXD_DiscUnusable(const char* detail) {
   char text[1536];
   snprintf(text, sizeof(text),

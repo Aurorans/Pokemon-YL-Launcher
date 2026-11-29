@@ -5,9 +5,11 @@
 #include "xd_hidden_ability.h"
 #include "xd_xg.h"
 #include "xd_modern_types.h"
+#include "xd_pokedex.h"
 #include <game/winwork.h>
 
 #include <cstdint>
+#include <set>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -18,7 +20,6 @@ extern uint16_t* shopGoods;
 extern uint32_t* shopGoods_number;
 struct PortShopData { uint8_t unk0, mode; uint16_t goodsIdx; };
 extern PortShopData* shopData;
-int32_t pokemonDB_GetTukamaetaFlag(uint16_t id);
 }
 
 namespace xd::forms {
@@ -49,6 +50,7 @@ constexpr uint32_t kPageMsg = 0xBF30;
 static void SetPage(int page) {
   if (page < 0 || page >= static_cast<int>(sPages.size())) return;
   sPage = page;
+  if (shopData == nullptr) return;
   for (int d = 9; d <= 11; d++) shopData[d].goodsIdx = static_cast<uint16_t>(sPages[page].start);
 }
 
@@ -94,9 +96,11 @@ static void ShopTablesLinked() {
   }
   size_t stones = 0;
   if (xd::forms::Loaded() && xd::forms::MegaRule()) {
+    xd::pokedex::RefreshPlayer();
+    const std::set<uint16_t>& caught = xd::pokedex::Player().caught;
     for (const auto& f : xd::forms::All()) {
       if (f.kind != xd::forms::Kind::Mega || f.stone == 0 || has(f.stone) || stonesPage.size() >= 60) continue;
-      if (pokemonDB_GetTukamaetaFlag(static_cast<uint16_t>(f.base)) != 0) { stonesPage.push_back(static_cast<uint16_t>(f.stone)); stones++; }
+      if (caught.count(static_cast<uint16_t>(f.base)) != 0) { stonesPage.push_back(static_cast<uint16_t>(f.stone)); stones++; }
     }
   }
   const size_t extras = gen4goods.size() + evo.size() + stonesPage.size() + memories.size();

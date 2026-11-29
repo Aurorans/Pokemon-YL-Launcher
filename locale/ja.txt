@@ -3074,6 +3074,9 @@
 = Most packs below can be made right here (choose the disc or dump, press Make, keep the app open). The Gen 5-7 pack of an Ultra Sun / Ultra Moon dump cannot yet: it needs the game to draw its pictures. Make that one on a PC with the normal launcher (Extra assets page), zip its folder from the data folder's extra_assets folder, copy the zip to this phone and take it in here. A pack is a few hundred MB.
 > 下のパックの多くはここで作成できます(ディスクまたはダンプを選び、「作成」を押して、アプリを開いたままにします)。ウルトラサン/ウルトラムーンのダンプのGen 5-7パックはまだ作成できません。ゲームが画像を描画する必要があるためです。通常のランチャー(Extra assetsページ)を使ってPCで作成し、データフォルダのextra_assetsフォルダにあるそのフォルダをzip圧縮して、このスマートフォンにコピーし、ここで取り込んでください。パックは数百MBです。
 
+= Make it again on a PC and bring it here with the button below.
+> PCで作り直して、下のボタンでここに持ってきてください。
+
 = Unpacking the pack...
 > パックを展開しています...
 
@@ -4795,6 +4798,18 @@
 
 = Shortcut made: %s
 > ショートカットを作りました: %s
+
+= Your pack was made by an older version: make it again for the Mega Evolution light show of the 3DS games and the real shiny looks (own colours, and own models for Emboar, Shiinotic and others). It still works until then.
+> このパックは古いバージョンで作られました。3DS版のメガシンカの演出と本当の色違いの見た目(専用の色、エンブオーなどは専用のモデル)のために作り直してください。それまでもそのまま使えます。
+
+= Your pack was made by an older version: make it again for the real shiny looks (own colours, and own models for Emboar, Shiinotic and others). It still works until then.
+> このパックは古いバージョンで作られました。本当の色違いの見た目(専用の色、エンブオーなどは専用のモデル)のために作り直してください。それまでもそのまま使えます。
+
+= Your pack was made by an older version: make it again for the real shiny models (Emboar, Shiinotic and others whose shiny is not just other colours). It still works until then.
+> このパックは古いバージョンで作られました。本当の色違いのモデル(色だけでは表せないエンブオーなど)のために作り直してください。それまでもそのまま使えます。
+
+= Making it again also brings the Gen 7 rule set's own level-up lists.
+> 作り直すと、第7世代ルールのレベルアップ技リストも入ります。
 
 = Battle Revolution battle models and Gen 4 Pokemon
 > バトルレボリューションの戦闘モデルと第4世代のポケモン
@@ -7880,6 +7895,9 @@
 = This save's setup had: %s. The game carries on without it.
 > このセーブの設定には %s がありました。ゲームはそれなしで続けます。
 
+= Randomizer fix: this XG playthrough's TMs and move tutor only had status moves because of a bug. They now teach a normal mix of moves. Moves your Pokemon already learned stay.
+> ランダマイザーの修正：不具合のため、このXGのプレイのわざマシンとわざおしえじいさんには変化わざしかありませんでした。いまは いろいろな わざを 教えます。ポケモンが すでに 覚えた わざは そのままです。
+
 = %s not found: the next source in this playthrough's list shows instead.
 > %sが見つかりません。このプレイのリストの次のソースを表示します。
 
@@ -8986,6 +9004,12 @@
 
 = +50%: every level is half as high again. Trainers get hard.
 > +50%:レベルが5割上がります。トレーナーがかなり手ごわくなります。
+
+= +75%: every level is three quarters higher (level 40 becomes 70). Very hard.
+> +75%:レベルが7.5割上がります(レベル40は70になります)。とても難しくなります。
+
+= +100%: every level is doubled (level 40 becomes 80, capped at 100). For experts: early trainers far above your team. With Level cap it may not be beatable.
+> +100%:レベルが2倍になります(レベル40は80になります。上限は100)。上級者向け:序盤のトレーナーがパーティよりずっと強く、レベル上限と組み合わせると勝てないことがあります。
 
 = To strength: a new Pokemon that is stronger than the old one gets a lower level, a weaker one a higher level, so the fight stays about as hard.
 > 強さに合わせる:元より強いポケモンはレベルが下がり、弱いポケモンは上がるので、バトルの難しさがほぼ同じになります。
@@ -10513,3 +10537,27 @@
 
 = Make it on the launcher's Extra assets page (it needs your own Ultra Sun or Ultra Moon dump), and pick the Gen 5-7 Pokemon choice in the New Game setup.
 > ランチャーの「追加アセット」ページで作成し（あなた自身のウルトラサンまたはウルトラムーンのダンプが必要です）、ニューゲームの設定で第5〜7世代のポケモンを選んでください。
+
+= It keeps going with the screen off (a notification shows the progress). The game's own screen opens now and then to draw the faces and pictures. Cancel pauses it: what is made so far is kept, and Continue goes on later.
+> 画面を消しても続きます(通知で進み具合が分かります)。顔やずかんの絵をかくために、ときどきゲームの画面が開きます。「キャンセル」で一時停止:できた分は残り、「続ける」であとから再開できます。
+
+= Making the packs
+> パックを作っています
+
+= Stopped. Open the app and press Continue to go on.
+> 停止しました。アプリを開いて「続ける」を押すと再開します。
+
+= Finished: the packs are made.
+> 完了:パックができました。
+
+= It stopped. Open the app to see why.
+> 止まりました。理由はアプリを開いて確認してください。
+
+= This is a lot to convert for the Gen 5, 6 and 7 Pokemon: on a phone it takes a long while (often two hours or more). Keep the phone charging. A notification shows the progress and keeps it going with the screen off; now and then the game's own screen opens for a minute to draw the faces and pictures. Play is not possible while it works. Cancel pauses it: what is made so far is kept and Continue goes on.
+> 第5・6・7世代のポケモンは変換する量が多く、スマートフォンでは長くかかります(2時間以上かかることも)。充電したままにしてください。通知で進み具合が分かり、画面を消しても続きます。顔や絵をかくために、ときどきゲームの画面が1分ほど開きます。その間はプレイできません。「キャンセル」で一時停止:できた分は残り、「続ける」で再開します。
+
+= The converter built into this app turns the Pokemon models in your own Ultra Sun or Ultra Moon dump into XD's model format (the folder extra_assets/usum), makes the Gen 4 pack and the Gen 5-7 pack from it (models, forms, moves, abilities, cries, faces and Pokedex pictures). The dump must be decrypted: a cartridge dump (.3ds or .cci) or a digital copy (.cia). It is read where it is (not copied). Your XD disc (the Disc page) is needed too. The first part takes minutes, the Gen 5-7 pack much longer.
+> このアプリに内蔵のコンバーターが、お持ちのウルトラサン/ウルトラムーンのポケモンのモデルをXDのモデル形式(フォルダー extra_assets/usum)に変換し、そこから第4世代パックと第5〜7世代パック(モデル、フォーム、わざ、とくせい、鳴き声、顔、ずかんの絵)を作ります。ダンプは復号済みのもの(カートリッジのダンプ .3ds / .cci、またはデジタル版 .cia)が必要です。その場で読み込みます(コピーしません)。XDのディスク(「ディスク」ページ)も必要です。最初の部分は数分、第5〜7世代パックはずっと長くかかります。
+
+= Most packs below can be made right here (choose the disc or dump, press Make). The Gen 5-7 pack of an Ultra Sun / Ultra Moon dump takes hours on a phone (the game's own screen opens now and then to draw its pictures). You can also make that one on a PC with the normal launcher (Extra assets page), zip its folder from the data folder's extra_assets folder, copy the zip to this phone and take it in here. A pack is a few hundred MB.
+> 下のパックのほとんどは、ここですぐに作れます(ディスクまたはダンプを選んで「作成」を押します)。ウルトラサン/ウルトラムーンのダンプの第5〜7世代パックは、スマートフォンでは何時間もかかります(絵をかくために、ときどきゲームの画面が開きます)。通常のランチャー(「追加アセット」ページ)でPCで作り、データフォルダーの extra_assets にあるそのフォルダーをzipにして、このスマートフォンにコピーし、ここで取り込むこともできます。パックの大きさは数百MBです。

@@ -1,4 +1,6 @@
 #include "data/xd_data_mods.h"
+#include "data/xd_flag_scan.h"
+#include "disc_verify.h"
 #include "data/xd_faces.h"
 #include "data/xd_species.h"
 #include "data/xd_sounds.h"
@@ -29,6 +31,10 @@
 #include <mod_layout.h>
 #include <mods_disc.h>
 #include <port_disc.h>
+#if defined(__ANDROID__) || defined(__linux__)
+#include "../../../platform/os/include/port_low_arena.h"
+#include <dlfcn.h>
+#endif
 #include <port_message.h>
 #include <sdk_port.h>
 #include <settings.h>
@@ -77,6 +83,8 @@ extern uint32_t pokemon_pkx_data_number;
 namespace xd::pt {
 bool BootWorldMods(std::vector<std::string>& ids);
 std::string BootRandomizer();
+std::string RandomizerFixFrom();
+void RandomizerFixChecked(bool used, const std::string& what);
 bool BootGen4();
 bool BootGen4Spots();
 bool BootGen57();
@@ -352,6 +360,30 @@ void RepairDuplicateTocIds(engine::mods::LoadResult& result) {
 extern "C" const char* PortXD_LanguageText(void);
 extern "C" bool PortXD_LanguageMenuTable(void);
 
+extern "C" const char* PortXD_DiscPath(void);
+
+static void LogLowMemory(const char* when) {
+#if defined(__ANDROID__) || defined(__linux__)
+  PortLowStats st{};
+  bool have = false;
+#if defined(__ANDROID__)
+  PortLow_GetStats(&st);
+  have = true;
+#else
+  using StatsFn = void (*)(PortLowStats*);
+  if (auto fn = reinterpret_cast<StatsFn>(dlsym(RTLD_DEFAULT, "PortLow_GetStats"))) fn(&st), have = true;
+#endif
+  if (have) {
+    std::fprintf(stderr, "[low memory] %s: %llu MB in use below 4 GB in %llu blocks (the highest so far %llu MB); address space held %llu MB (highest %llu MB)\n",
+                 when, static_cast<unsigned long long>(st.used >> 20), static_cast<unsigned long long>(st.blocks),
+                 static_cast<unsigned long long>(st.usedPeak >> 20), static_cast<unsigned long long>(st.reserved >> 20),
+                 static_cast<unsigned long long>(st.reservedPeak >> 20));
+  }
+#else
+  (void)when;
+#endif
+}
+
 extern "C" bool PortXD_LoadMods(void) {
   namespace em = engine::mods;
   const char* off = std::getenv("XD_MODS");
@@ -371,6 +403,11 @@ extern "C" bool PortXD_LoadMods(void) {
   options.listReadOnly = playerFilesReadOnly;
   options.disc = em::OpenDiscView();
   options.disc.gameId = em::MakeTarget(options.disc.gameId, xd::xg::Edition());
+  {
+    char key[2400];
+    const bool haveKey = PortXD_DiscCacheKey(PortXD_DiscPath(), key, sizeof(key));
+    xd::data::SetFlagScanCache(playerFilesReadOnly ? std::filesystem::path() : user / L"cache" / L"flag_scan.txt", haveKey ? key : "");
+  }
   std::vector<em::LoadOptions::ExtraLayer> lookLayers;
   const std::filesystem::path modelsFolder = user / L"extra_assets" / xd::battle_models::kLayerId;
   bool modelsOn = false;
@@ -601,7 +638,44 @@ extern "C" bool PortXD_LoadMods(void) {
         });
       }
       xr::Result r;
-      if (!xr::Generate(catalog, read, s, r, error, xd::xg::On() ? &xr::kXGStarterBase : nullptr)) return false;
+      std::string madeCode = randomizerCode;
+      const xr::StarterBase* starterBase = xd::xg::On() ? &xr::kXGStarterBase : nullptr;
+      if (const std::string fixFrom = xd::pt::RandomizerFixFrom(); !fixFrom.empty()) {
+        engine::randomizer::Settings old;
+        xr::ApplyStyle(old, xr::Style::Classic);
+        bool oldSeedOnly = false;
+        std::string oldError, fixError;
+        xr::Result before;
+        bool usable = engine::randomizer::DecodeCode(xr::GetSchema(), fixFrom, old, oldSeedOnly, oldError);
+        if (usable && xd::xg::Off(xd::xg::Feature::Gen4Pokemon) != nullptr) { old.Set(xr::GetSchema(), "gen4", 0); old.Set(xr::GetSchema(), "gen57", 0); }
+        usable = usable && xr::Generate(catalog, read, old, before, oldError, starterBase);
+        if (!usable) {
+          xd::pt::RandomizerFixChecked(false, "the old code could not be made: " + oldError);
+          error = oldError;
+          return false;
+        }
+        const bool fixedMade = xr::Generate(catalog, read, s, r, fixError, starterBase);
+        const xr::MoveKindsFixDiff d = fixedMade ? xr::CompareMoveKindsFix(before, r) : xr::MoveKindsFixDiff{};
+        if (fixedMade && d.ok) {
+          const xr::MoveKindCount was = xr::CountMoveKinds(catalog, read, before), now = xr::CountMoveKinds(catalog, read, r);
+          char line[512];
+          std::snprintf(line, sizeof line,
+                        "%s -> %s: %u TM move(s), %u TM description(s), %u TM text(s), %u tutor move(s) changed; the other %u number(s) and the "
+                        "starter identical. TMs damaging/status %u/%u -> %u/%u, tutor %u/%u -> %u/%u",
+                        fixFrom.c_str(), r.code.c_str(), d.tmMoves, d.tmDocs, d.texts, d.tutorMoves, d.same, was.tmDamaging, was.tmStatus,
+                        now.tmDamaging, now.tmStatus, was.tutorDamaging, was.tutorStatus, now.tutorDamaging, now.tutorStatus);
+          xd::pt::RandomizerFixChecked(true, line);
+        } else {
+          std::string why = fixedMade ? "it would change more than the TMs and the tutor:" : "the fixed code could not be made: " + fixError;
+          for (const std::string& o : d.others) why += " " + o + ";";
+          xd::pt::RandomizerFixChecked(false, why);
+          r = std::move(before);
+          s = old;
+          madeCode = fixFrom;
+        }
+      } else if (!xr::Generate(catalog, read, s, r, error, starterBase)) {
+        return false;
+      }
       xd::starter::SetPlan(r.starter);
       out.push_back({xr::kModId, "Randomizer", "data/randomizer.json", r.GameJson("randomizer " + r.code), true});
       const std::filesystem::path folder = xd::CardRoot() / L"playthroughs" / L"randomizer" / r.code;
@@ -612,7 +686,7 @@ extern "C" bool PortXD_LoadMods(void) {
       }
       std::fprintf(stderr, "[randomizer] %s: %zu number(s) changed (spoiler log: %ls)\n", r.code.c_str(), r.mod.Count(),
                    (folder / "spoiler.txt").wstring().c_str());
-      xd::pt::RandomizerMade(randomizerCode);
+      xd::pt::RandomizerMade(madeCode);
       return MakeLater(catalog, read, moreShadowsText, &r, editorShadows, out, error);
     };
   }
@@ -622,6 +696,13 @@ extern "C" bool PortXD_LoadMods(void) {
   }
 
   em::LoadResult result = em::Load(options);
+  {
+    size_t rebuilt = 0, count = 0;
+    for (const em::Replacement& r : result.files) rebuilt += r.data.size(), count += r.data.empty() ? 0 : 1;
+    char when[160];
+    std::snprintf(when, sizeof(when), "after the mods were loaded (%zu archive(s) rebuilt in memory, %zu MB)", count, rebuilt >> 20);
+    LogLowMemory(when);
+  }
   xd::modassets::Blocked() = result.assetBlocked;
   xd::modassets::NeededBy().clear();
   for (const em::Manifest& m : result.active) {

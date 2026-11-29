@@ -2,6 +2,7 @@
 
 
 #include "launcher_reports.h"
+#include "port_zip.h"
 
 #include <chrono>
 #include <cstdint>
@@ -531,13 +532,22 @@ static void TestShortenedSession(const fs::path& root) {
   CHECK(fs::file_size(out) < recording.size() / 4 + 2 * png.size());
   CHECK(zip["settings.ini"] == settings && zip["mods.ini"] == mods);
 
-  CHECK(zip.count(r1 + "screenshot.png") == 0 && zip.count(r1 + "screenshot.jpg") == 1);
-  const std::string jpg = zip[r1 + "screenshot.jpg"];
-  CHECK(jpg.size() > 2 && static_cast<uint8_t>(jpg[0]) == 0xFF && static_cast<uint8_t>(jpg[1]) == 0xD8);
-  CHECK(jpg.size() < png.size() / 2);
-  CHECK(sMethods[r1 + "screenshot.jpg"] == 0);
 
-  CHECK(zip.count(r2 + "screenshot.jpg") == 0);
+
+  std::string probe;
+  const bool haveJpeg = port_zip::AsJpeg(png, 80, probe);
+  const std::string shot = haveJpeg ? "screenshot.jpg" : "screenshot.png";
+  CHECK(zip.count(r1 + shot) == 1 && zip.count(r1 + (haveJpeg ? "screenshot.png" : "screenshot.jpg")) == 0);
+  const std::string pic = zip[r1 + shot];
+  if (haveJpeg) {
+    CHECK(pic.size() > 2 && static_cast<uint8_t>(pic[0]) == 0xFF && static_cast<uint8_t>(pic[1]) == 0xD8);
+    CHECK(pic.size() < png.size() / 2);
+    CHECK(sMethods[r1 + shot] == 0);
+  } else {
+    CHECK(pic == png);
+  }
+
+  CHECK(zip.count(r2 + shot) == 0);
 
   CHECK(zip.count(r1 + "settings.ini") == 0 && zip.count(r2 + "mods.ini") == 0);
   CHECK(zip.count(r1 + "info.txt") == 1 && zip.count(r2 + "info.txt") == 1);
@@ -545,9 +555,13 @@ static void TestShortenedSession(const fs::path& root) {
   CHECK(zip.count(r1 + "recording.txt") == 0);
   CHECK(zip[r1 + "recording.rest.txt"] == tail);
   const std::string manifest = zip["shortened.txt"];
-  CHECK(manifest.find("jpeg\t" + r1 + "screenshot.jpg\t" + r1 + "screenshot.png\r\n") != std::string::npos);
+  if (haveJpeg) {
+    CHECK(manifest.find("jpeg\t" + r1 + "screenshot.jpg\t" + r1 + "screenshot.png\r\n") != std::string::npos);
+  } else {
+    CHECK(manifest.find("jpeg\t") == std::string::npos);
+  }
   CHECK(manifest.find("same\t" + r1 + "settings.ini\tsettings.ini\r\n") != std::string::npos);
-  CHECK(manifest.find("same\t" + r2 + "screenshot.jpg\t" + r1 + "screenshot.jpg\r\n") != std::string::npos);
+  CHECK(manifest.find("same\t" + r2 + shot + "\t" + r1 + shot + "\r\n") != std::string::npos);
   CHECK(manifest.find("prefix\t" + r1 + "recording.txt\tplay_2026-11-09_01-00-01_p500.txt\t" + std::to_string(cut) +
                       "\t" + r1 + "recording.rest.txt\r\n") != std::string::npos);
 

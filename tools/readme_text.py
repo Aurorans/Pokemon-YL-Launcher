@@ -197,6 +197,31 @@ Saves, settings, mods, logs and bug reports live in one data folder: {p['data']}
 """
 
 
+NEW_085 = """New in 0.8.5
+------------
+- Two rare battle crashes on PC are fixed in the game code itself: a trainer's choice of move in some battles (seen in
+  a multi battle where one side was down to its last Pokemon) and a stat-lowering move against a Pokemon that protects
+  itself.
+- A Mega Evolved Pokemon stays Mega when it is switched out and back in, as in the Gen 6 and 7 games, and a Mega that
+  levels up in battle keeps its Mega stats.
+- Gen 5-7 Pokemon whose shiny look is more than other colours (Emboar, Shiinotic and others) now show their real shiny
+  model. Make the Ultra Sun / Ultra Moon pack again to get them; the launcher says so.
+- Fixed: the Mt. Battle prize desk crashed when it was opened a second time, and its Mega Stones page did not show the
+  stones of the Pokemon you own.
+- Randomizer: the trainers' levels can now also be raised by +75% or +100%.
+- Pokemon XG with the randomizer: random TMs and tutor moves were all status moves. New games now get moves of every
+  kind, and a game already started gets them the next time it is continued (a short note says so; nothing else in the
+  game changes).
+- Android: starting a New Game with the Gen 4 or Gen 5-7 packs and newer rules no longer runs out of memory on phones.
+- Android: the Gen 5-7 pack can now be made on the phone itself. This is new and slow: on a test device the pictures
+  step alone took about 3 hours (real phones may be faster or slower). "Use a pack from a PC" stays the quick way.
+- Android: a disc or dump picked from the Downloads folder opens again, the app now says at the next start how the
+  previous run ended, and vibration on a button press can no longer stop the app.
+- Online: 0.8.5 plays with 0.8.5 only. Older versions are turned away with a clear message on both sides.
+- Thank you to everyone who sent bug reports and crash reports.
+"""
+
+
 NEW_084 = """New in 0.8.4
 ------------
 - Fixed: a crash when opening a Pokemon's summary with a UK, German, French, Italian or Spanish language pack in use
@@ -740,7 +765,7 @@ The full history is on the GitHub releases page: """ + RELEASES_URL + """
 
 
 def new_in():
-    return NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
+    return NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
 
 
 def known_issues(system):

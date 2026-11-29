@@ -116,7 +116,7 @@ bool Fill(const XDCommonTables& tables, DiscRules& out, std::string& error, cons
   r.moves.resize(nMoves);
   for (uint32_t i = 1; i < nMoves; i++) {
     r.moves[i].exists = moves[i].name != 0;
-    r.moves[i].shadow = moves[i].darkWazaKind != 0;
+    r.moves[i].shadow = (PortXD_IsXG() ? moves[i].hidenFlag : moves[i].darkWazaKind) != 0;
     r.moves[i].basePp = moves[i].pp;
   }
   const uint32_t nPrime = Count(tables, "item_data_prime_number");

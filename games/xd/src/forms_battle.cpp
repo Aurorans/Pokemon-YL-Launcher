@@ -76,6 +76,14 @@ void PortXD_GameText(float x, float y, const char* text, uint8_t r, uint8_t g, u
 void PortVideo_SetFrameDrawer(void (*draw)());
 void PortMenu_PictureRect(float* x, float* y, float* scale);
 void PortInput_SetPadObserver(void (*observer)(const PADStatus* status));
+void* fightOutPokemon_GetMotoFightPokemonPtr(void* fop);
+void* fightPokemon_GetMotoPokemonPtr(void* fp);
+void fightOutPokemonCreate(void* fop, void* fp, void* seq);
+uint16_t pokemon_GetPhyAtk(void* pokemon);
+uint16_t pokemon_GetPhyDef(void* pokemon);
+uint16_t pokemon_GetSpeAtk(void* pokemon);
+uint16_t pokemon_GetSpeDef(void* pokemon);
+uint16_t pokemon_GetNimbleness(void* pokemon);
 }
 
 struct FormsGridEntry { void* slot; void* pokemon[2]; uint16_t count; uint8_t arg1, arg2; };
@@ -128,6 +136,50 @@ void KeepGridClean(void* oldSeq, void* newSeq) {
   }
 }
 
+struct KeptForm { void* record; uint32_t row; };
+KeptForm sKept[24];
+int sKeptCount = 0;
+
+void* RecordOf(void* fop) {
+  void* fp = fop != nullptr ? fightOutPokemon_GetMotoFightPokemonPtr(fop) : nullptr;
+  return fp != nullptr ? fightPokemon_GetMotoPokemonPtr(fp) : nullptr;
+}
+
+const xd::forms::Form* FormOfRow(uint32_t row) {
+  for (const auto& f : xd::forms::All()) if (f.row == row) return &f;
+  return nullptr;
+}
+
+bool StaysForBattle(uint32_t row) {
+  const xd::forms::Form* f = FormOfRow(row);
+  if (f == nullptr) return false;
+  if (f->kind == xd::forms::Kind::Mega || f->kind == xd::forms::Kind::Primal) return true;
+  return f->kind == xd::forms::Kind::Battle &&
+         (f->key.find("(Busted)") != std::string::npos || f->key.find("(Ash)") != std::string::npos || f->key.find("(Complete)") != std::string::npos);
+}
+
+void NoteKept(void* fop, uint32_t row) {
+  void* rec = RecordOf(fop);
+  if (rec == nullptr) return;
+  const bool keep = StaysForBattle(row);
+  for (int i = 0; i < sKeptCount; i++) {
+    if (sKept[i].record != rec) continue;
+    if (keep) sKept[i].row = row;
+    else sKept[i] = sKept[--sKeptCount];
+    return;
+  }
+  if (keep && sKeptCount < 24) sKept[sKeptCount++] = {rec, row};
+}
+
+std::string StatsOf(void* fop) {
+  void* p = fightOutPokemonGetPokemonPtr(fop);
+  if (p == nullptr) return "no data";
+  char b[96];
+  std::snprintf(b, sizeof b, "HP %u/%u stats %u/%u/%u/%u/%u", pokemon_GetHp(p), pokemon_GetMaxHp(p), pokemon_GetPhyAtk(p), pokemon_GetPhyDef(p), pokemon_GetSpeAtk(p),
+                pokemon_GetSpeDef(p), pokemon_GetNimbleness(p));
+  return b;
+}
+
 int SideOf(void* fop) { return fightTargetIsHostSide(fop, static_cast<uint16_t>(fightFloor_GetFightType(nullptr))) ? 0 : 1; }
 
 int Slot(void* fop) {
@@ -174,7 +226,7 @@ void Say(uint32_t id, void* mon, const uint16_t* word = nullptr) {
   }
 }
 
-bool SwapTo(void* fop, const xd::forms::Form& form, uint32_t messageId, bool runAppear = true) {
+bool ApplyRow(void* fop, const xd::forms::Form& form) {
   if (!IsFormed(fop) || !fightOutPokemonIsUseHensinBuff(fop)) {
     if (!fightOutPokemonUseHensinBuff(fop)) return false;
     if (!IsFormed(fop) && sFormedCount < 16) sFormed[sFormedCount++] = fop;
@@ -186,6 +238,13 @@ bool SwapTo(void* fop, const xd::forms::Form& form, uint32_t messageId, bool run
   pokemon_SetHp(p, std::min<uint16_t>(hpBefore, pokemon_GetMaxHp(p)));
   for (uint8_t i = 0; i < 2; i++) fightOutPokemonSetZokuseiDataId(fop, i, pokemonDB_GetZokuseiDataId(static_cast<uint16_t>(form.row), i));
   if (form.kind != xd::forms::Kind::Battle) fightOutPokemonSetTokuseiDataId(fop, pokemonGetTokuseiDataId(p));
+  NoteKept(fop, form.row);
+  return true;
+}
+
+bool SwapTo(void* fop, const xd::forms::Form& form, uint32_t messageId, bool runAppear = true) {
+  if (!ApplyRow(fop, form)) return false;
+  void* p = fightOutPokemonGetPokemonPtr(fop);
   void* oldSeq = fightOutPokemon_GetSequencePtr(fop);
   const uint16_t tenki = static_cast<uint16_t>(fightFloorGetNowTenkouDataId(nullptr, 1));
   void* newSeq = fightOutPokemonCreateSequence(fop, tenki, -1);
@@ -207,8 +266,8 @@ bool SwapTo(void* fop, const xd::forms::Form& form, uint32_t messageId, bool run
   }
   if (messageId != 0) Say(messageId, fop, GSmsgGetGSchar(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pokemonDB_GetName(static_cast<uint16_t>(form.row))))));
   if (runAppear) fightSeqFightOutPokemonTokuseiCheckAppear(fop);
-  std::fprintf(stderr, "[forms] %s: species row %u -> %u, ability %u\n", form.key.c_str(), static_cast<unsigned>(form.base), form.row,
-               static_cast<unsigned>(pokemonGetTokuseiDataId(p)));
+  std::fprintf(stderr, "[forms] %s: species row %u -> %u, ability %u (%s)\n", form.key.c_str(), static_cast<unsigned>(form.base), form.row,
+               static_cast<unsigned>(pokemonGetTokuseiDataId(p)), StatsOf(fop).c_str());
   return true;
 }
 
@@ -240,6 +299,37 @@ extern "C" void PortXD_XgHensinSpecies(void* pokemon, uint16_t id) {
   pokemonBiosSetPokemonDataId(pokemon, id);
 }
 
+extern "C" void PortXD_FormsOutCreate(void* fop, void* fp, void* seq) {
+  fightOutPokemonCreate(fop, fp, seq);
+  if (sKeptCount == 0 || fop == nullptr) return;
+  void* rec = RecordOf(fop);
+  uint32_t row = 0;
+  for (int i = 0; i < sKeptCount; i++) if (sKept[i].record == rec) row = sKept[i].row;
+  const xd::forms::Form* form = row != 0 ? FormOfRow(row) : nullptr;
+  if (form == nullptr || xd::forms::BaseOf(figthOutPokemonGetPokemonDataId(fop)) != form->base || !ApplyRow(fop, *form)) return;
+  void* oldSeq = fightOutPokemon_GetSequencePtr(fop);
+  void* newSeq = fightOutPokemonCreateSequence(fop, static_cast<uint16_t>(fightFloorGetNowTenkouDataId(nullptr, 1)), -1);
+  if (newSeq != nullptr) {
+    fightOutPokemon_SetSequencePtr(fop, newSeq);
+    if (oldSeq != nullptr) Sequence_Free(oldSeq);
+  }
+  std::fprintf(stderr, "[forms] %s stays for the battle: sent out again as species row %u (ability %u, %s, model %s)\n", form->key.c_str(), row,
+               static_cast<unsigned>(fightOutPokemonGetTokuseiDataId(fop)), StatsOf(fop).c_str(), newSeq != nullptr ? "the form's" : "NOT made: the base model");
+}
+
+extern "C" void fightOutPokemonSetHensinStatusAfterLevelUp(void* fop);
+extern "C" void PortXD_FormsHensinLevelUp(void* fop) {
+  fightOutPokemonSetHensinStatusAfterLevelUp(fop);
+  if (!IsFormed(fop) || !fightOutPokemonIsUseHensinBuff(fop)) return;
+  void* p = fightOutPokemonGetPokemonPtr(fop);
+  if (p == nullptr || FormOfRow(figthOutPokemonGetPokemonDataId(fop)) == nullptr) return;
+  const uint16_t hp = pokemon_GetHp(p);
+  PortXD_PokemonSetLevelStats(p, pokemon_GetLevel(p));
+  pokemon_SetHp(p, std::min<uint16_t>(hp, pokemon_GetMaxHp(p)));
+  std::fprintf(stderr, "[forms] level-up of a formed battler: species row %u, the form's stats again (%s)\n", static_cast<unsigned>(figthOutPokemonGetPokemonDataId(fop)),
+               StatsOf(fop).c_str());
+}
+
 extern "C" void* PortXD_RealActionWaza(void* fop, int32_t a, int32_t kind, int32_t c, void* data, int32_t waza, uint16_t target, int8_t banme, uint8_t autoMake);
 extern "C" void* fightOutPokemonCreateFightActionAttackWaza(void* fop, int32_t a, int32_t kind, int32_t c, void* data, int32_t waza, uint16_t target,
                                                             int8_t banme, uint8_t autoMake) {
@@ -264,6 +354,7 @@ void BattleEnded() {
   sGivenCount = 0;
   sLastTurn = -1;
   sFormedCount = 0;
+  sKeptCount = 0;
 }
 
 void SetFriendApplying(bool on) { sFriendApplying = on; }
@@ -661,6 +752,14 @@ const xd::savestate::BytesFeature sStateFeature(
       sSavedY.clear();
       const uint64_t n = in.u64();
       for (uint64_t i = 0; i < n && n < 4096 && in.ok(); i++) { const int a = in.pod<int>(); const int16_t b = in.pod<int16_t>(); sSavedY.emplace_back(a, b); }
+      return in.ok();
+    });
+const xd::savestate::BytesFeature sKeptFeature(
+    "forms_kept",
+    [](portstate::Out& o) { o.raw(sKept, sizeof sKept); o.pod(sKeptCount); },
+    [](portstate::In& in) {
+      in.raw(sKept, sizeof sKept); sKeptCount = in.pod<int>();
+      if (sKeptCount < 0 || sKeptCount > 24) sKeptCount = 0;
       return in.ok();
     });
 }

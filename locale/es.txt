@@ -3075,6 +3075,9 @@
 = Most packs below can be made right here (choose the disc or dump, press Make, keep the app open). The Gen 5-7 pack of an Ultra Sun / Ultra Moon dump cannot yet: it needs the game to draw its pictures. Make that one on a PC with the normal launcher (Extra assets page), zip its folder from the data folder's extra_assets folder, copy the zip to this phone and take it in here. A pack is a few hundred MB.
 > La mayoría de los paquetes de abajo se pueden crear aquí mismo (elige el disco o el volcado, pulsa Crear, mantén la app abierta). El paquete Gen 5-7 de un volcado de Ultrasol / Ultraluna todavía no: el juego tiene que dibujar sus imágenes. Créalo en un PC con el launcher normal (página Extra assets), comprime su carpeta desde la carpeta extra_assets de la carpeta de datos, copia el zip a este teléfono e impórtalo aquí. Un paquete ocupa unos cientos de MB.
 
+= Make it again on a PC and bring it here with the button below.
+> Vuelve a hacerlo en un PC y tráelo aquí con el botón de abajo.
+
 = Unpacking the pack...
 > Descomprimiendo el paquete...
 
@@ -4796,6 +4799,18 @@
 
 = Shortcut made: %s
 > Acceso directo creado: %s
+
+= Your pack was made by an older version: make it again for the Mega Evolution light show of the 3DS games and the real shiny looks (own colours, and own models for Emboar, Shiinotic and others). It still works until then.
+> Tu paquete lo hizo una versión anterior: vuelve a hacerlo para el efecto de la Megaevolución de los juegos de 3DS y el verdadero aspecto variocolor (colores propios, y modelos propios para Emboar y otros). Mientras tanto sigue funcionando.
+
+= Your pack was made by an older version: make it again for the real shiny looks (own colours, and own models for Emboar, Shiinotic and others). It still works until then.
+> Tu paquete lo hizo una versión anterior: vuelve a hacerlo para el verdadero aspecto variocolor (colores propios, y modelos propios para Emboar y otros). Mientras tanto sigue funcionando.
+
+= Your pack was made by an older version: make it again for the real shiny models (Emboar, Shiinotic and others whose shiny is not just other colours). It still works until then.
+> Tu paquete lo hizo una versión anterior: vuelve a hacerlo para los verdaderos modelos variocolor (Emboar y otros cuyo variocolor no es solo otros colores). Mientras tanto sigue funcionando.
+
+= Making it again also brings the Gen 7 rule set's own level-up lists.
+> Hacerlo de nuevo también añade las listas de movimientos por nivel propias de las reglas de la 7.ª generación.
 
 = Battle Revolution battle models and Gen 4 Pokemon
 > Modelos de combate de Battle Revolution y Pokémon de 4.ª generación
@@ -7881,6 +7896,9 @@
 = This save's setup had: %s. The game carries on without it.
 > La configuración de esta partida guardada tenía: %s. El juego continúa sin ella.
 
+= Randomizer fix: this XG playthrough's TMs and move tutor only had status moves because of a bug. They now teach a normal mix of moves. Moves your Pokemon already learned stay.
+> Corrección del randomizer: por un error, las MT y el tutor de movimientos de esta partida de XG solo tenían movimientos de estado. Ahora enseñan una mezcla normal de movimientos. Los movimientos que tus Pokémon ya aprendieron se quedan.
+
 = %s not found: the next source in this playthrough's list shows instead.
 > %s no encontrado: en su lugar se muestra la siguiente fuente de la lista de esta partida.
 
@@ -8987,6 +9005,12 @@
 
 = +50%: every level is half as high again. Trainers get hard.
 > +50%: cada nivel es la mitad más alto. Los Entrenadores se vuelven difíciles.
+
+= +75%: every level is three quarters higher (level 40 becomes 70). Very hard.
+> +75 %: cada nivel es tres cuartos más alto (el nivel 40 pasa a 70). Muy difícil.
+
+= +100%: every level is doubled (level 40 becomes 80, capped at 100). For experts: early trainers far above your team. With Level cap it may not be beatable.
+> +100 %: cada nivel se duplica (el nivel 40 pasa a 80, con tope de 100). Para expertos: los primeros Entrenadores están muy por encima de tu equipo. Con el límite de nivel puede que no se pueda ganar.
 
 = To strength: a new Pokemon that is stronger than the old one gets a lower level, a weaker one a higher level, so the fight stays about as hard.
 > Según la fuerza: un Pokémon nuevo más fuerte que el anterior recibe un nivel más bajo y uno más débil un nivel más alto, así el combate sigue siendo igual de difícil.
@@ -10514,3 +10538,27 @@
 
 = Make it on the launcher's Extra assets page (it needs your own Ultra Sun or Ultra Moon dump), and pick the Gen 5-7 Pokemon choice in the New Game setup.
 > Créalo en la página Recursos extra del lanzador (hace falta tu propia copia de Ultrasol o Ultraluna) y elige los Pokémon de las gen. 5-7 en la preparación de una partida nueva.
+
+= It keeps going with the screen off (a notification shows the progress). The game's own screen opens now and then to draw the faces and pictures. Cancel pauses it: what is made so far is kept, and Continue goes on later.
+> Sigue con la pantalla apagada (una notificación muestra el progreso). De vez en cuando se abre la pantalla del juego para dibujar las caras y las imágenes. Cancelar lo pausa: lo hecho se conserva y Continuar sigue más tarde.
+
+= Making the packs
+> Creando los paquetes
+
+= Stopped. Open the app and press Continue to go on.
+> Detenido. Abre la aplicación y pulsa Continuar para seguir.
+
+= Finished: the packs are made.
+> Terminado: los paquetes están creados.
+
+= It stopped. Open the app to see why.
+> Se detuvo. Abre la aplicación para ver el motivo.
+
+= This is a lot to convert for the Gen 5, 6 and 7 Pokemon: on a phone it takes a long while (often two hours or more). Keep the phone charging. A notification shows the progress and keeps it going with the screen off; now and then the game's own screen opens for a minute to draw the faces and pictures. Play is not possible while it works. Cancel pauses it: what is made so far is kept and Continue goes on.
+> Hay mucho que convertir para los Pokémon de las generaciones 5, 6 y 7: en un teléfono tarda mucho (a menudo dos horas o más). Mantén el teléfono cargando. Una notificación muestra el progreso y lo mantiene con la pantalla apagada; de vez en cuando la pantalla del juego se abre un minuto para dibujar las caras y las imágenes. No se puede jugar mientras tanto. Cancelar lo pausa: lo hecho se conserva y Continuar sigue.
+
+= The converter built into this app turns the Pokemon models in your own Ultra Sun or Ultra Moon dump into XD's model format (the folder extra_assets/usum), makes the Gen 4 pack and the Gen 5-7 pack from it (models, forms, moves, abilities, cries, faces and Pokedex pictures). The dump must be decrypted: a cartridge dump (.3ds or .cci) or a digital copy (.cia). It is read where it is (not copied). Your XD disc (the Disc page) is needed too. The first part takes minutes, the Gen 5-7 pack much longer.
+> El convertidor integrado en esta aplicación convierte los modelos de Pokémon de tu propia copia de Ultrasol o Ultraluna al formato de modelos de XD (la carpeta extra_assets/usum) y crea con ellos el paquete de Gen 4 y el de Gen 5-7 (modelos, formas, movimientos, habilidades, gritos, caras e imágenes de la Pokédex). La copia debe estar descifrada: una copia del cartucho (.3ds o .cci) o una copia digital (.cia). Se lee donde está (no se copia). También hace falta tu disco de XD (página Disco). La primera parte tarda minutos; el paquete de Gen 5-7, mucho más.
+
+= Most packs below can be made right here (choose the disc or dump, press Make). The Gen 5-7 pack of an Ultra Sun / Ultra Moon dump takes hours on a phone (the game's own screen opens now and then to draw its pictures). You can also make that one on a PC with the normal launcher (Extra assets page), zip its folder from the data folder's extra_assets folder, copy the zip to this phone and take it in here. A pack is a few hundred MB.
+> La mayoría de los paquetes de abajo se pueden crear aquí mismo (elige el disco o la copia, pulsa Crear). El paquete de Gen 5-7 de una copia de Ultrasol / Ultraluna tarda horas en un teléfono (de vez en cuando se abre la pantalla del juego para dibujar sus imágenes). También puedes crearlo en un PC con el lanzador normal (página Recursos adicionales), comprimir su carpeta de la carpeta extra_assets de los datos, copiar el zip a este teléfono e importarlo aquí. Un paquete ocupa unos cientos de MB.

@@ -13,6 +13,7 @@
 #include <map>
 #include <numeric>
 #include <set>
+#include <tuple>
 
 namespace em = engine::mods;
 namespace er = engine::randomizer;
@@ -39,13 +40,13 @@ constexpr uint32_t kNatureCount = 25;
 const char* const kNatureNames[kNatureCount] = {"Hardy",   "Lonely", "Brave", "Adamant", "Naughty", "Bold",    "Docile", "Relaxed", "Impish",
                                                 "Lax",     "Timid",  "Hasty", "Serious", "Jolly",   "Naive",   "Modest", "Mild",    "Quiet",
                                                 "Bashful", "Rash",   "Calm",  "Gentle",  "Sassy",   "Careful", "Quirky"};
-constexpr uint32_t kLevelPercents[] = {0, 10, 20, 30, 50};
+constexpr uint32_t kLevelPercents[] = {0, 10, 20, 30, 50, 0, 75, 100};
 constexpr uint32_t kLevelsByStrength = 5;
 
 er::Schema MakeSchema() {
   er::Schema s;
   s.prefix = "XDR";
-  s.version = 10;
+  s.version = 11;
   const std::vector<std::string> onOff = {"off", "on"};
   s.switches = {
       {"wild", "Randomize Poke Spot Pokemon", onOff},
@@ -63,7 +64,7 @@ er::Schema MakeSchema() {
       {"tm_compat", "Who can learn each TM", {"off", "random"}},
       {"legendaries", "Legendaries allowed", {"never", "only where the disc had one", "any"}},
       {"tm_moves", "Which move each TM teaches", {"off", "random", "random, no one-hit-KO moves"}, 2},
-      {"trainer_levels", "Trainers' Pokemon: levels", {"kept", "+10%", "+20%", "+30%", "+50%", "matched to the new Pokemon's strength"}, 3},
+      {"trainer_levels", "Trainers' Pokemon: levels", {"kept", "+10%", "+20%", "+30%", "+50%", "matched to the new Pokemon's strength", "+75%", "+100%"}, 3},
       {"trainer_items", "Trainers' Pokemon: held items", {"kept", "random", "none"}, 3},
       {"trainer_natures", "Trainers' Pokemon: natures", {"kept", "random"}, 3},
       {"shops", "Poke Mart stock", {"off", "shuffled", "everyday goods", "anything"}, 4},
@@ -92,6 +93,8 @@ er::Schema MakeSchema() {
       {"abilities.all", "Abilities: the Gen 4-7 Pokemon too", {"disc Pokemon only", "every Pokemon"}, 9},
       {"abilities.rules", "Abilities: newer ones only with their rules", {"original rules only", "+ Gen 4 abilities", "+ Gen 4-7 abilities"}, 9},
       {"learnsets", "Level-up moves", {"the game's own", "Gen 5", "Gen 6", "Gen 7"}, 10},
+      {"move_kinds_xg", "XG: random TM / tutor moves of every kind", onOff, 11},
+      {"shadow.lugia_dex_order", "Keep Shadow Lugia: as codes before version 9 find it", onOff, 11},
   };
   return s;
 }
@@ -125,6 +128,8 @@ public:
   void SetXG(bool xg) { xg_ = xg; }
   void UseLearnsets(const xd::learnsets::Lists* l) { learnsets_ = l; }
   bool XG() const { return xg_; }
+  void SetXGMoveKinds(bool on) { xgMoveKinds_ = on; }
+  bool XGMoveKinds() const { return xgMoveKinds_; }
   bool Gen4() const { return gen4_ != nullptr; }
   uint32_t DiscCount(const std::string& table) const {
     const em::DataTable* t = T(table);
@@ -217,6 +222,7 @@ private:
   uint32_t nationalLast_ = kNationalLastGen4;
   bool xg_ = false;
   const xd::learnsets::Lists* learnsets_ = nullptr;
+  bool xgMoveKinds_ = false;
   const em::DataCatalog& cat_;
   const em::EntryReader& read_;
   mutable std::map<std::pair<std::string, std::string>, std::vector<uint8_t>> cache_;
@@ -553,7 +559,9 @@ void TrainerNatures(const Tables& t, const StoryTeams& st, const er::Settings& s
   }
 }
 
-uint32_t lugiaOf(const Species& sp, const er::Settings& s) { return GetSchema().CodeVersion(s) >= 9 ? sp.lugiaReal : sp.lugia; }
+uint32_t lugiaOf(const Species& sp, const er::Settings& s) {
+  return GetSchema().CodeVersion(s) >= 9 && s.Get(GetSchema(), "shadow.lugia_dex_order") == 0 ? sp.lugiaReal : sp.lugia;
+}
 
 void Shadows(const Tables& t, const Species& sp, const StoryTeams& st, const er::Settings& s, Result& r) {
   const auto& sc = GetSchema();
@@ -801,7 +809,8 @@ uint32_t TmDescription(const Tables& t, const TmMoves& tm, uint32_t move) {
 
 bool TmMoveUsable(const Tables& t, uint32_t move) {
   if (move == 0 || move >= t.Count("waza_data") || move == kMoveStruggle) return false;
-  if (t.Get("waza_data", move, "darkWazaKind") != 0 || t.Get("waza_data", move, "hidenFlag") != 0) return false;
+  if (!t.XGMoveKinds() && t.Get("waza_data", move, "darkWazaKind") != 0) return false;
+  if (t.Get("waza_data", move, "hidenFlag") != 0) return false;
   if (t.Get("waza_data", move, "pp") == 0 || t.Get("waza_data", move, "name") == 0) return false;
   const std::string name = t.Name("move", move);
   return !name.empty() && name[0] != '#' && name.find_first_not_of('?') != std::string::npos;
@@ -1836,6 +1845,109 @@ bool CodeIncludesGen4(const std::string& code) {
   return er::DecodeCode(GetSchema(), code, s, seedOnly, error) && (s.Get(GetSchema(), "gen4") != 0 || s.Get(GetSchema(), "gen57") != 0);
 }
 
+MoveKindCount CountMoveKinds(const em::DataCatalog& catalog, const em::EntryReader& read, const Result& r) {
+  MoveKindCount c;
+  Tables t(catalog, read);
+  const auto count = [&](uint32_t move, uint32_t& damaging, uint32_t& status, uint32_t& ohko) {
+    if (move == 0 || move >= t.Count("waza_data")) return;
+    (t.Get("waza_data", move, "iryoku") != 0 ? damaging : status)++;
+    if (OneHitKo(t, move)) ohko++;
+  };
+  std::set<uint32_t> tms;
+  for (uint32_t item = 1; item < t.Count("item_data_prime"); item++) {
+    if (t.Get("item_data_prime", item, "kind") == kItemKindTm) tms.insert(t.Get("item_data_prime", item, "buff"));
+  }
+  for (uint32_t m = 0; m < t.Count("item_waza_machine_no"); m++) {
+    const uint32_t disc = t.Get("item_waza_machine_no", m, "wazaID");
+    if (tms.count(m) == 0 || disc == 0 || disc >= t.Count("waza_data") || t.Get("waza_data", disc, "hidenFlag") != 0) continue;
+    count(NowValue(t, r, "item_waza_machine_no", m, "wazaID"), c.tmDamaging, c.tmStatus, c.tmOhko);
+  }
+  for (uint32_t i = 0; i < t.Count("wazaoshie_data"); i++) count(NowValue(t, r, "wazaoshie_data", i, "id"), c.tutorDamaging, c.tutorStatus, c.tutorOhko);
+  return c;
+}
+
+bool MoveKindsFixCode(const std::string& code, std::string& fixed) {
+  const auto& sc = GetSchema();
+  if (sc.Find("move_kinds_xg") < 0) return false;
+  er::Settings s;
+  ApplyStyle(s, Style::Classic);
+  bool seedOnly = false;
+  std::string error;
+  if (!er::DecodeCode(sc, code, s, seedOnly, error)) return false;
+  if (s.Get(sc, "tm_moves") == 0 && s.Get(sc, "tutor_moves") == 0) return false;
+  if (s.Get(sc, "move_kinds_xg") != 0) return false;
+  if (sc.CodeVersion(s) < 9 && s.Get(sc, "shadow.keep_lugia") != 0 && sc.Find("shadow.lugia_dex_order") >= 0) s.Set(sc, "shadow.lugia_dex_order", 1);
+  s.Set(sc, "move_kinds_xg", 1);
+  fixed = er::EncodeCode(sc, s);
+  return true;
+}
+
+MoveKindsFixDiff CompareMoveKindsFix(const Result& before, const Result& after) {
+  MoveKindsFixDiff d;
+  const auto allowed = [](const std::string& table, const std::string& field) {
+    return (table == "item_waza_machine_no" && field.rfind("wazaID", 0) == 0) || (table == "wazaoshie_data" && field == "id") ||
+           (table == "item_data_prime" && field == "doc");
+  };
+  const auto other = [&](const std::string& what) {
+    if (d.others.size() < 20) d.others.push_back(what);
+    else if (d.others.size() == 20) d.others.push_back("...");
+  };
+  std::set<std::tuple<std::string, uint32_t, std::string>> keys;
+  for (const Result* r : {&before, &after}) {
+    for (const auto& [table, entries] : r->mod.tables) {
+      for (const auto& [entry, fields] : entries) {
+        for (const auto& [field, value] : fields) keys.insert({table, entry, field});
+      }
+    }
+  }
+  const auto value = [](const Result& r, const std::string& table, uint32_t entry, const std::string& field, bool& set) -> uint32_t {
+    set = false;
+    const auto t = r.mod.tables.find(table);
+    if (t == r.mod.tables.end()) return 0;
+    const auto e = t->second.find(entry);
+    if (e == t->second.end()) return 0;
+    const auto f = e->second.find(field);
+    if (f == e->second.end()) return 0;
+    set = true;
+    return f->second;
+  };
+  for (const auto& [table, entry, field] : keys) {
+    bool setA = false, setB = false;
+    const uint32_t a = value(before, table, entry, field, setA), b = value(after, table, entry, field, setB);
+    if (setA == setB && a == b) {
+      d.same++;
+      continue;
+    }
+    if (!allowed(table, field)) {
+      other(table + " #" + std::to_string(entry) + " " + field + ": " + (setA ? std::to_string(a) : "disc") + " -> " + (setB ? std::to_string(b) : "disc"));
+      continue;
+    }
+    (table == "wazaoshie_data" ? d.tutorMoves : table == "item_data_prime" ? d.tmDocs : d.tmMoves)++;
+  }
+  std::set<uint32_t> ids;
+  for (const auto& [id, words] : before.text.messages) ids.insert(id);
+  for (const auto& [id, words] : after.text.messages) ids.insert(id);
+  for (uint32_t id : ids) {
+    const auto a = before.text.messages.find(id), b = after.text.messages.find(id);
+    if (a == before.text.messages.end() || b == after.text.messages.end() || a->second != b->second) d.texts++;
+  }
+  const StarterPlan &p = before.starter, &q = after.starter;
+  bool sameStarter = p.on == q.on && p.choice == q.choice && p.count == q.count && p.level == q.level && p.natural == q.natural &&
+                     p.second == q.second && p.species2 == q.species2 && p.level2 == q.level2 && p.base.count == q.base.count;
+  for (int i = 0; i < 3 && sameStarter; i++) {
+    sameStarter = p.species[i] == q.species[i];
+    for (int m = 0; m < 4 && sameStarter; m++) sameStarter = p.moves[i][m] == q.moves[i][m];
+  }
+  for (int m = 0; m < 4 && sameStarter; m++) sameStarter = p.moves2[m] == q.moves2[m];
+  for (int i = 0; i < 2 && sameStarter; i++) {
+    sameStarter = p.base.species[i] == q.base.species[i] && p.base.level[i] == q.base.level[i];
+    for (int m = 0; m < 4 && sameStarter; m++) sameStarter = p.base.moves[i][m] == q.base.moves[i][m];
+  }
+  if (!sameStarter) other("the starter plan");
+  d.ok = d.others.empty();
+  return d;
+}
+
 bool CodeIncludesGen57(const std::string& code) {
   er::Settings s;
   bool seedOnly = false;
@@ -1852,6 +1964,7 @@ bool Generate(const em::DataCatalog& catalog, const em::EntryReader& read, const
   gItemNumbersByEntry = starterBase != nullptr;
   Tables t(catalog, read);
   t.SetXG(starterBase != nullptr);
+  t.SetXGMoveKinds(t.XG() && s.Get(sc, "move_kinds_xg") != 0);
   if (s.Get(sc, "gen4")) {
     if (sGen4.empty()) {
       error = "\"Include Gen 4 Pokemon\" is on, but the Gen 4 files are not made (they come from your Pokemon Battle Revolution disc)";

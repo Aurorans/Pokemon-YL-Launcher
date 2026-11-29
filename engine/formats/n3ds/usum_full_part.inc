@@ -14,12 +14,16 @@ struct FullArgs {
   bool eol_crlf = false;
 };
 
-const int GEN57_MAKE_VERSION = 11;
-const char* kConverterVersion = "0.2.9";
+const int GEN57_MAKE_VERSION = 12;
+const char* kConverterVersion = "0.2.10";
 
 int run_process(const std::string& exe, const std::vector<std::string>& args, const std::map<std::string, std::string>* env, const std::string& logfile,
                 const std::function<void(const std::string&)>& on_line = nullptr) {
 #ifdef __ANDROID__
+  if (exe == "android:draw") {
+    if (!g_usum_game_run || cancelled()) return -1;
+    return g_usum_game_run(args, env ? *env : std::map<std::string, std::string>(), logfile);
+  }
   if (g_usum_builtin_run) {
     std::string text;
     const int rc = g_usum_builtin_run(fs::path(exe).filename().string(), args, text);
@@ -156,6 +160,9 @@ long long available_memory_mb() {
 #endif
 }
 int xd_runs() {
+#ifdef __ANDROID__
+  return 1;
+#endif
   if (const char* v = std::getenv("GEN57_XD_RUNS")) if (atoi(v) > 0) return atoi(v);
   const long long avail = available_memory_mb();
   if (std::thread::hardware_concurrency() < 4 || (avail >= 0 && avail < 4500)) return 1;
@@ -200,7 +207,11 @@ void make_pictures(const FullArgs& a, const std::string& pack, const std::string
   const int runs = std::max(1, std::min(xd_runs(), (int)std::max<size_t>(todo.size(), 1)));
   std::vector<std::vector<std::string>> pieces((size_t)runs);
   for (int k = 0; k < runs; k++) for (size_t i = todo.size() * (size_t)k / (size_t)runs; i < todo.size() * (size_t)(k + 1) / (size_t)runs; i++) pieces[(size_t)k].push_back(todo[i].first);
+#ifdef __ANDROID__
+  fs::path base_work = fs::path(pack).parent_path() / ("dexpics_" + std::to_string((long long)std::time(nullptr)));
+#else
   fs::path base_work = fs::temp_directory_path() / ("dexpics_" + std::to_string((long long)std::time(nullptr)) + "_" + std::to_string(std::rand()));
+#endif
   std::vector<fs::path> links;
   std::mutex mu;
   std::atomic<bool> stop{false}, failed{false};
@@ -244,22 +255,38 @@ void make_pictures(const FullArgs& a, const std::string& pack, const std::string
       env["XD_RUN_LABEL"] = "pokedex pictures " + std::to_string(k); env["XD_DETERMINISTIC"] = "1"; env["XD_RENDER_ICON_POSE"] = "0"; env["XD_CHALLENGES"] = "gen4_pokemon,gen57_pokemon";
       env["XD_RENDER_ICON_DIR"] = out; env["XD_RENDER_ICON_SIZE"] = "256"; env["APPDATA"] = (work / "appdata").string();
       if (const char* rc = std::getenv("GEN57_REAL_CLOCK")) if (std::string(rc) == "1") env.erase("XD_DETERMINISTIC");
-      std::vector<std::vector<std::string>> chunks;
-      size_t size = 0;
-      for (auto& it : pieces[(size_t)k]) {
-        if (!chunks.empty() && size + it.size() + 1 <= 24000) { chunks.back().push_back(it); size += it.size() + 1; }
-        else { chunks.push_back({it}); size = it.size() + 1; }
-      }
+      std::map<std::string, std::string> name_of;
+      for (auto& t : todo) name_of[t.first] = t.second;
+      std::set<std::string> given_up;
+      size_t last_missing = (size_t)-1;
       int n = 0;
-      for (auto& ch : chunks) {
-        std::string list;
-        for (size_t i = 0; i < ch.size(); i++) list += (i ? "," : "") + ch[i];
-        env["XD_RENDER_ICON"] = list;
-        const auto t0 = std::chrono::steady_clock::now();
-        run_process(a.xd_exe, {a.xd_disc}, &env, (work / ("run" + std::to_string(n) + ".log")).string());
-        log("pictures run " + std::to_string(k) + "." + std::to_string(n) + ": " + std::to_string(ch.size()) + " asked, " +
-            std::to_string((long long)std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()) + " s");
-        n++;
+      for (int round = 0;; round++) {
+        std::vector<std::string> miss;
+        for (auto& it : pieces[(size_t)k]) if (!given_up.count(it) && !fs::exists(fs::path(out) / name_of[it])) miss.push_back(it);
+#ifdef __ANDROID__
+        if (miss.empty() || cancelled() || round > 600) break;
+        if (miss.size() == last_missing) { log("pictures: " + name_of[miss.front()] + " was not drawn twice: given up"); given_up.insert(miss.front()); last_missing = (size_t)-1; continue; }
+        last_missing = miss.size();
+#else
+        if (round > 0) break;
+#endif
+        std::vector<std::vector<std::string>> chunks;
+        size_t size = 0;
+        for (auto& it : miss) {
+          if (!chunks.empty() && size + it.size() + 1 <= 24000) { chunks.back().push_back(it); size += it.size() + 1; }
+          else { chunks.push_back({it}); size = it.size() + 1; }
+        }
+        for (auto& ch : chunks) {
+          if (cancelled()) break;
+          std::string list;
+          for (size_t i = 0; i < ch.size(); i++) list += (i ? "," : "") + ch[i];
+          env["XD_RENDER_ICON"] = list;
+          const auto t0 = std::chrono::steady_clock::now();
+          run_process(a.xd_exe, {a.xd_disc}, &env, (work / ("run" + std::to_string(n) + ".log")).string());
+          log("pictures run " + std::to_string(k) + "." + std::to_string(n) + ": " + std::to_string(ch.size()) + " asked, " +
+              std::to_string((long long)std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()) + " s");
+          n++;
+        }
       }
     } catch (const std::exception& e) {
       std::lock_guard<std::mutex> g(mu);
@@ -282,6 +309,40 @@ void make_pictures(const FullArgs& a, const std::string& pack, const std::string
     log("pictures MISSING: " + std::to_string(total - made) + " of " + std::to_string(total) + why + "; the pack is finished without them: make it again to draw them");
     say("progress 1 1 " + std::to_string(total - made) + " Pokedex pictures could not be drawn: they show a question mark; making the pack again draws them if it was only a stop");
   }
+}
+
+void sync_icon_rows(const fs::path& pack, bool crlf, const std::function<void(const std::string&)>& log) {
+  using pbr::Json;
+  std::error_code ec;
+  int dropped = 0, added = 0;
+  for (auto& d : fs::directory_iterator(pack, ec)) {
+    const std::string folder = d.path().filename().string();
+    if (!d.is_directory() || folder.compare(0, 4, "data") != 0) continue;
+    const fs::path file = d.path() / "02_species.json";
+    if (!fs::exists(file)) continue;
+    try {
+      const std::string before = read_all(file);
+      Json top = Json::parse(before);
+      if (eolfix(top.dump(1, false), crlf) != before) { log("box pictures: " + folder + "/02_species.json does not read back as it is (left alone)"); continue; }
+      Json* add = top.find("add");
+      Json* pk = add ? add->find("pokemon") : nullptr;
+      if (!pk) continue;
+      bool changed = false;
+      for (auto& kv : pk->o) {
+        const Json* np = kv.second.find("numPokemon");
+        if (!np) continue;
+        const std::string rel = "textures/icons/" + std::to_string(np->i) + ".png";
+        const bool have = fs::exists(pack / "textures" / "icons" / (std::to_string(np->i) + ".png"));
+        auto& o = kv.second.o;
+        auto at = o.begin();
+        while (at != o.end() && at->first != "icon") ++at;
+        if (at != o.end() && !have) { o.erase(at); changed = true; if (folder == "data") dropped++; }
+        else if (at == o.end() && have) { kv.second.set("icon", Json(rel)); changed = true; if (folder == "data") added++; }
+      }
+      if (changed) write_all(file, eolfix(top.dump(1, false), crlf));
+    } catch (const std::exception& e) { log("box pictures: " + folder + "/02_species.json not checked (" + e.what() + ")"); }
+  }
+  if (dropped || added) log("box pictures: " + std::to_string(dropped) + " species rows lose their \"icon\" (picture not drawn), " + std::to_string(added) + " get it back");
 }
 
 std::vector<std::string> check_pack(const std::string& pack, size_t nats_n, const std::string& skip, bool faces_run) {
@@ -384,7 +445,7 @@ int run_full(FullArgs& a) {
     auto work = [&]() {
       while (true) {
         const size_t k = next.fetch_add(1);
-        if (k >= total) return;
+        if (k >= total || cancelled()) return;
         const PlanItem& it = *list[k];
         try { make_one(c, it); } catch (const std::exception&) {}
         const size_t dn = ++done;
@@ -394,6 +455,7 @@ int run_full(FullArgs& a) {
     std::vector<std::thread> th;
     for (int i = 0; i < a.jobs; i++) th.emplace_back(work);
     for (auto& t : th) t.join();
+    check_cancel();
     Json species = Json::object(), failed = Json::array(), lookup = Json::object();
     std::vector<int> tris;
     long long nbytes = 0, nconv = 0;
@@ -572,7 +634,7 @@ int run_full(FullArgs& a) {
     auto wk = [&]() {
       while (true) {
         const size_t k = next.fetch_add(1);
-        if (k >= total) return;
+        if (k >= total || cancelled()) return;
         try { make_one(c, *list[k]); } catch (const std::exception&) {}
         const size_t dn = ++done;
         say(std::string(pack == std::string("g57") ? "progress " : "progress ") + std::to_string(dn) + " " + std::to_string(total) + " " + stage_label + " " + list[k]->name);
@@ -581,11 +643,13 @@ int run_full(FullArgs& a) {
     std::vector<std::thread> th;
     for (int i = 0; i < a.jobs; i++) th.emplace_back(wk);
     for (auto& t : th) t.join();
+    check_cancel();
   };
   fs::path pack_dir = work / "pack", pack_f = work / "pack_forms";
   if (!is_done("pack") && fs::exists(pack_dir / "gen57.json")) mark("pack");
   ModelResults mr;
   mr.present = true;
+  check_cancel();
   if (!is_done("pack")) {
     say("stage models 9 44");
     run_models("g57", "models");
@@ -599,6 +663,7 @@ int run_full(FullArgs& a) {
   } else {
     read_model_results(mdir.string(), a.data_dir, plan_all.items, mr);
   }
+  check_cancel();
   if (!is_done("forms")) {
     say("stage forms 47 55");
     if (!skip.count("forms")) run_models("form", "form model");
@@ -612,6 +677,7 @@ int run_full(FullArgs& a) {
     mark("forms");
     wipe(pack_dir);
   }
+  check_cancel();
   if (!is_done("faces")) {
     say("stage faces 55 76");
     if (skip.count("faces")) log("faces skipped (test run)");
@@ -658,7 +724,12 @@ int run_full(FullArgs& a) {
       fa.run = [](const std::string& exe, const std::vector<std::string>& args, const std::map<std::string, std::string>* env, const std::string& lf) { return run_process(exe, args, env, lf); };
       fa.progress = [](int dn, int tt, const std::string& w) { say("progress " + std::to_string(dn) + " " + std::to_string(tt) + " " + w); };
       fa.log = log;
-      if (a.xd_exe.empty() || !fs::is_regular_file(a.xd_exe)) {
+#ifdef __ANDROID__
+      const bool xd_found = a.xd_exe == "android:draw" && g_usum_game_run;
+#else
+      const bool xd_found = !a.xd_exe.empty() && fs::is_regular_file(a.xd_exe);
+#endif
+      if (!xd_found) {
         log("faces: the game program (xd) was not found: the faces are not drawn");
         say("progress 1 1 faces (not drawn: xd was not found)");
       } else {
@@ -697,9 +768,11 @@ int run_full(FullArgs& a) {
         }
       }
     }
+    check_cancel();
     mark("faces");
   }
   const fs::path ent = work / "entries";
+  check_cancel();
   if (!is_done("entries")) {
     say("stage entries 76 78");
     wipe(ent);
@@ -709,15 +782,25 @@ int run_full(FullArgs& a) {
     mark("entries");
   }
   const fs::path pics = work / "pictures";
+  check_cancel();
   if (!is_done("pictures")) {
     say("stage pictures 78 95");
     if (skip.count("pictures")) log("pictures skipped (test run)");
     else make_pictures(a, pack_f.string(), fs::absolute(a.gen4_pack).string(), pics.string(), 1, [](int dn, int tt, const std::string& w) { say("progress " + std::to_string(dn) + " " + std::to_string(tt) + " " + w); }, log);
+    check_cancel();
     mark("pictures");
   }
   say("stage check 95 100");
+  sync_icon_rows(pack_f, a.eol_crlf, log);
   auto problems = check_pack(pack_f.string(), nspecies, a.gen57_skip, !skip.count("faces"));
   if (!problems.empty()) {
+    for (const auto& pr : problems) if (pr.compare(0, 7, "(faces:") == 0 && is_done("faces")) {
+      auto& d = st.find("done")->a;
+      for (size_t i = 0; i < d.size(); i++) if (d[i].s == "faces") { d.erase(d.begin() + (long)i); break; }
+      write_all(work / "state.json.t", st.dump(-1));
+      fs::rename(work / "state.json.t", work / "state.json");
+      break;
+    }
     std::string t;
     for (size_t i = 0; i < problems.size() && i < 4; i++) t += (i ? " " : "") + problems[i];
     throw Fail("The finished pack did not pass its own checks: " + t);

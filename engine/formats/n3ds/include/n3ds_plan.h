@@ -95,5 +95,7 @@ Plan make_plan(const RomFs& rom, const Detected& det, const Garc& models, const 
 
 constexpr int PKX_GROUP_FIRST_G57 = 4200, PKX_GROUP_FIRST_FORM = 4600;
 constexpr uint32_t PKX_RES = 0x00011E00;
+constexpr double REAL_SHINY_COVER = 0.90;
+constexpr uint32_t SHINY_GID_SHIFT = 800;
 
 }

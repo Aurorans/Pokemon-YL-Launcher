@@ -5302,6 +5302,10 @@ void App::ExtraLook(int index) {
       third = extra::ComputeSecondStatus(ExtraFolder3(src), src.thirdManifestFile, src.thirdManifestId, src.thirdVersion,
                                          src.thirdProvides, status.kind == extra::Status::Kind::OutOfDate, src.thirdRecipe > 0 ? "make" : "",
                                          src.thirdRecipe, src.thirdRecipeReason);
+      if (src.thirdRecipeWhy && third.kind == extra::SecondStatus::Kind::OutOfDate) {
+        const std::string why = src.thirdRecipeWhy(game_.settingsFolder / "extra_assets");
+        if (!why.empty()) third.detail = Tr(why);
+      }
       workLeft = third.kind != extra::SecondStatus::Kind::Ready && extra::HasUnfinishedWork(ExtraFolder3(src));
       if (workLeft) third.detail = Tr("It was started and stopped. Press Make: it continues where it stopped.");
       if (src.thirdCheck && third.kind == extra::SecondStatus::Kind::Ready) {
@@ -5613,7 +5617,11 @@ void App::DrawExtraRow(int i) {
       if (Hot()) ImGui::SetTooltip("%s", src.dump ? Tr("Needs your own game disc (Disc page) and this dump file.") : Tr("Needs your own game disc (Disc page) and this disc."));
     } else {
 #if defined(__ANDROID__)
-      Dim(Tr("This runs inside the app and cannot be stopped. Keep the app open: the screen stays on until it is done."));
+      if (!src.thirdFolder.empty()) {
+        if (ImGui::Button(Lbl(Tr("Cancel"), "Cancel").c_str())) ExtraCancel(i);
+      } else {
+        Dim(Tr("This runs inside the app and cannot be stopped. Keep the app open: the screen stays on until it is done."));
+      }
 #else
       if (ImGui::Button(Lbl(Tr("Cancel"), "Cancel").c_str())) ExtraCancel(i);
 #endif
@@ -5637,7 +5645,11 @@ void App::DrawExtraRow(int i) {
       }
       ImGui::ProgressBar(shown, ImVec2(-1, 0), label);
       if (!src.thirdFolder.empty()) {
+#if defined(__ANDROID__)
+        Dim(Tr("It keeps going with the screen off (a notification shows the progress). The game's own screen opens now and then to draw the faces and pictures. Cancel pauses it: what is made so far is kept, and Continue goes on later."));
+#else
         Dim(Tr("This takes a while. You can keep using the launcher or play meanwhile (the launcher stays open until it is done). Cancel pauses it: what is made so far is kept, and Make continues later."));
+#endif
       } else {
 #if defined(__ANDROID__)
         Dim(Tr("This can take a while (the models of a dump: about 15 minutes or more on a phone). Do not close the app."));
@@ -5869,9 +5881,30 @@ void App::DrawExtraPhoneCard() {
     return;
   }
   Heading(Tr("Packs from a PC"));
-  Dim(Tr("Most packs below can be made right here (choose the disc or dump, press Make, keep the app open). The Gen 5-7 pack of an Ultra Sun / "
-         "Ultra Moon dump cannot yet: it needs the game to draw its pictures. Make that one on a PC with the normal launcher (Extra assets page), "
-         "zip its folder from the data folder's extra_assets folder, copy the zip to this phone and take it in here. A pack is a few hundred MB."));
+  Dim(Tr("Most packs below can be made right here (choose the disc or dump, press Make). The Gen 5-7 pack of an Ultra Sun / "
+         "Ultra Moon dump takes hours on a phone (the game's own screen opens now and then to draw its pictures). You can also make that one on a PC "
+         "with the normal launcher (Extra assets page), zip its folder from the data folder's extra_assets folder, copy the zip to this phone and take it in here. "
+         "A pack is a few hundred MB."));
+  {
+    static uint64_t lookedAt = 0;
+    static std::vector<std::string> lines;
+    const uint64_t now = SDL_GetTicks();
+    if (lookedAt == 0 || now - lookedAt > 2000) {
+      lookedAt = now;
+      lines.clear();
+      for (const auto& s : game_.extra.sources) {
+        if (!s.thirdRecipeWhy) continue;
+        const std::string why = s.thirdRecipeWhy(game_.settingsFolder / "extra_assets");
+        if (!why.empty()) lines.push_back(why);
+      }
+    }
+    for (const std::string& why : lines) {
+      ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+      ImGui::TextWrapped("%s", Tr(why).c_str());
+      ImGui::PopStyleColor();
+      Dim(Tr("Make it again on a PC and bring it here with the button below."));
+    }
+  }
   if (extraZipBusy_) {
     ImGui::TextColored(kBusy, "%s", Tr("Unpacking the pack..."));
   } else if (ImGui::Button(Lbl(Tr("Use a pack from a PC (.zip)..."), "Use a pack from a PC").c_str())) {

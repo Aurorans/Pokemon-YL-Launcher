@@ -85,10 +85,34 @@ struct ModList {
 ModList ParseModList(std::string_view text, std::vector<std::string>& warnings);
 std::string FormatModList(const ModList& list);
 
+class OutsideBytes {
+public:
+  OutsideBytes() = default;
+  ~OutsideBytes() { Reset(); }
+  OutsideBytes(const OutsideBytes&) = delete;
+  OutsideBytes& operator=(const OutsideBytes&) = delete;
+  OutsideBytes(OutsideBytes&& o) noexcept : mData(o.mData), mSize(o.mSize) { o.mData = nullptr, o.mSize = 0; }
+  OutsideBytes& operator=(OutsideBytes&& o) noexcept {
+    if (this != &o) Reset(), mData = o.mData, mSize = o.mSize, o.mData = nullptr, o.mSize = 0;
+    return *this;
+  }
+  bool Allocate(size_t size);
+  void Adopt(uint8_t* data, size_t size) { Reset(), mData = data, mSize = size; }
+  void Reset();
+  uint8_t* data() { return mData; }
+  const uint8_t* data() const { return mData; }
+  size_t size() const { return mSize; }
+
+private:
+  uint8_t* mData = nullptr;
+  size_t mSize = 0;
+};
+
 struct DiscView {
   std::string gameId;
   std::vector<std::string> files;
   std::function<bool(const std::string& path, std::vector<uint8_t>& out)> read;
+  std::function<bool(const std::string& path, OutsideBytes& out)> readOutside;
   std::function<bool(std::vector<uint8_t>& out)> readProgram;
 };
 

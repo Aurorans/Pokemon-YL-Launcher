@@ -8,6 +8,19 @@ namespace {
 void AddFile(const char* path, uint32_t, void* user) { static_cast<std::vector<std::string>*>(user)->push_back(path); }
 }
 
+bool OutsideBytes::Allocate(size_t size) {
+  Reset();
+  mData = static_cast<uint8_t*>(PortDisc_AllocOutside(size));
+  mSize = mData != nullptr ? size : 0;
+  return mData != nullptr;
+}
+
+void OutsideBytes::Reset() {
+  PortDisc_FreeOutside(mData);
+  mData = nullptr;
+  mSize = 0;
+}
+
 DiscView OpenDiscView() {
   DiscView view;
   view.gameId = PortDisc_GameId();
@@ -20,6 +33,15 @@ DiscView OpenDiscView() {
     }
     out.assign(data, data + size);
     PortDisc_Free(data);
+    return true;
+  };
+  view.readOutside = [](const std::string& path, OutsideBytes& out) {
+    size_t size = 0;
+    uint8_t* data = PortDisc_ReadOriginalFileOutside(path.c_str(), &size);
+    if (data == nullptr) {
+      return false;
+    }
+    out.Adopt(data, size);
     return true;
   };
   view.readProgram = [](std::vector<uint8_t>& out) {

@@ -46,7 +46,7 @@ size_t sBiggestArchive = 0, sArchiveBytesRead = 0;
 uint32_t sArchivesRead = 0;
 
 void DropHeld() {
-  if (sHeldFile != nullptr) PortDisc_Free(sHeldFile);
+  if (sHeldFile != nullptr) PortDisc_FreeOutside(sHeldFile);
   sHeldFile = nullptr, sHeldSize = 0, sHeldOpen = false, sHeld = FsysArchive{};
   sHeldName.clear();
 }
@@ -69,11 +69,15 @@ struct ScanScope {
 };
 
 uint8_t* ReadArchiveFile(const std::string& archive, size_t* size) {
-  return sReader != nullptr ? PortDisc_ReaderReadFile(sReader, archive.c_str(), size) : PortDisc_ReadOriginalFile(archive.c_str(), size);
+  return sReader != nullptr ? PortDisc_ReaderReadFileOutside(sReader, archive.c_str(), size) : PortDisc_ReadOriginalFileOutside(archive.c_str(), size);
 }
 
 bool ReadDisc(const std::string& archive, const std::string& entry, std::vector<uint8_t>& out) {
   const bool program = archive == em::kProgramArchive;
+  if (!program && entry == em::kEntryDiscOwn) {
+    out.clear();
+    return true;
+  }
   if (program) {
     const auto it = sProgramCache.find({archive, entry});
     if (it != sProgramCache.end()) {
@@ -112,7 +116,15 @@ bool ReadDisc(const std::string& archive, const std::string& entry, std::vector<
         }
       }
     }
-    if (f != nullptr) {
+    if (f != nullptr && entry == em::kEntryTypes) {
+      bytes.assign(static_cast<size_t>(f->count) * 4, 0);
+      for (uint32_t i = 0; i < f->count; i++) {
+        FsysEntry e{};
+        const uint32_t type = Fsys_Entry(f, i, &e) ? e.type : 0xFFFFFFFFu;
+        std::memcpy(bytes.data() + 4 * i, &type, 4);
+      }
+      ok = true;
+    } else if (f != nullptr) {
       const bool byNumber = entry.size() >= 2 && entry[0] == '#';
       const unsigned long number = byNumber ? std::strtoul(entry.c_str() + 1, nullptr, 10) : 0;
       for (uint32_t i = 0; i < f->count && !ok; i++) {
@@ -127,7 +139,7 @@ bool ReadDisc(const std::string& archive, const std::string& entry, std::vector<
         }
       }
     }
-    if (fileOwned && file != nullptr) PortDisc_Free(file);
+    if (fileOwned && file != nullptr) PortDisc_FreeOutside(file);
   }
   if (!ok) {
     static int sReported = 0;

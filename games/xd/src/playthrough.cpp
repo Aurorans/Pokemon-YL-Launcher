@@ -338,6 +338,11 @@ extern "C" void PortXD_SetSaveWrittenHook(void (*hook)(const uint8_t* file, size
 extern "C" void PortXD_SetSaveExtHooks(int (*before)(const uint8_t*, size_t), void (*after)(int),
                                        int (*onRead)(const uint8_t*, size_t, size_t, char*, size_t));
 
+namespace xd::pt {
+void DecideRandomizerFix();
+void RandomizerFixAtContinue();
+}
+
 extern "C" void PortXD_PlaythroughBoot(void) {
   PortXD_SetSaveWrittenHook(PortXD_PlaythroughSaveWritten);
   xd::memo::RegisterSaveExt();
@@ -393,6 +398,7 @@ extern "C" void PortXD_PlaythroughBoot(void) {
       std::fprintf(stderr, "[playthrough] XD_NEWGAME_SETUP: %ls %s; ignored\n", next, error.c_str());
     }
   }
+  xd::pt::DecideRandomizerFix();
   xd::picker::DecideStartUp();
   es::Registry& reg = es::Global();
   sPlayersEngine = ep::DefaultEngine(reg);
@@ -706,6 +712,102 @@ std::string BootRandomizer() {
 }
 
 void RandomizerMade(const std::string& code) { sLoadedRandomizer = code; }
+
+std::string sFixFrom;
+std::string sFixLine;
+bool sFixTell = false;
+bool sFixDone = false;
+
+std::string RecordedRandomizer(const char* recording) {
+  std::FILE* f = recording != nullptr ? std::fopen(recording, "rb") : nullptr;
+  if (f == nullptr) return {};
+  char line[4096];
+  std::string code;
+  for (int n = 0; n < 200 && std::fgets(line, sizeof line, f) != nullptr; n++) {
+    if (line[0] != '#') break;
+    const char* key = std::strstr(line, "; randomizer this run: ");
+    if (key == nullptr) continue;
+    code = key + std::strlen("; randomizer this run: ");
+    while (!code.empty() && (code.back() == '\n' || code.back() == '\r' || code.back() == ' ' || code.back() == ';')) code.pop_back();
+    if (const size_t end = code.find(';'); end != std::string::npos) code.resize(end);
+    break;
+  }
+  std::fclose(f);
+  return code;
+}
+
+void DecideRandomizerFix() {
+  if (sCardState != CardState::Setup || sRestarted || !xd::xg::On()) return;
+  const std::string code = RandomizerOf(sCardSetup);
+  std::string fixed;
+  if (code.empty()) return;
+  if (!xd::randomizer::MoveKindsFixCode(code, fixed)) {
+    std::fprintf(stderr, "[randomizer] XG playthrough code %s: nothing to fix (no random TM / tutor moves, or made with move_kinds_xg)\n", code.c_str());
+    return;
+  }
+  const char* no = nullptr;
+  bool tell = true;
+  if (EnvIs("XD_RANDOMIZER_FIX", "0")) {
+    no = "XD_RANDOMIZER_FIX=0";
+  } else if (EnvIs("XD_REQUIRE_ORIGINAL", "1")) {
+    no = "XD_REQUIRE_ORIGINAL (comparison run)";
+  } else if (EnvIs("XD_RANDOMIZER", "0")) {
+    no = "XD_RANDOMIZER=0";
+  } else if (EnvSet("XD_REPLAY")) {
+    tell = false;
+    if (RecordedRandomizer(std::getenv("XD_REPLAY")) != fixed) no = "a replay of a run that played without it";
+  } else if (EnvIs("XD_RANDOMIZER_FIX", "1")) {
+    no = nullptr;
+  } else if (EnvSet("XD_INPUT_SCRIPT")) {
+    no = "scripted presses";
+  } else if (EnvSet("XD_RENDER_ICON")) {
+    no = "icon pictures";
+  }
+  if (no != nullptr) {
+    std::fprintf(stderr, "[randomizer] XG TM / tutor fix due for %s, but not in this run: %s\n", code.c_str(), no);
+    return;
+  }
+  sFixFrom = code;
+  sFixTell = tell;
+  sCardSetup.seed = fixed;
+  sCardSetup.randomizerVersion = std::to_string(xd::randomizer::CodeVersionOf(fixed));
+  sCardSetup.randomizerChanged.push_back(ep::Now() + ": randomizer fix: XG TM and tutor moves of every kind (code was " + code + ", now " + fixed + ")");
+  std::fprintf(stderr, "[randomizer] XG TM / tutor fix: this playthrough's code %s becomes %s (the data is made with it%s)\n", code.c_str(),
+               fixed.c_str(), tell ? "; the setup file is written at CONTINUE" : "; a replay: as the recorded run played, nothing written");
+}
+
+std::string RandomizerFixFrom() { return sFixFrom; }
+
+void RandomizerFixChecked(bool used, const std::string& what) {
+  if (sFixFrom.empty()) return;
+  if (used) {
+    sFixLine = what;
+    std::fprintf(stderr, "[randomizer] XG TM / tutor fix checked: %s\n", what.c_str());
+    return;
+  }
+  std::fprintf(stderr, "[randomizer] XG TM / tutor fix NOT used (the playthrough keeps its code %s, nothing written): %s\n", sFixFrom.c_str(),
+               what.c_str());
+  sCardSetup.seed = sFixFrom;
+  sCardSetup.randomizerVersion = std::to_string(xd::randomizer::CodeVersionOf(sFixFrom));
+  if (!sCardSetup.randomizerChanged.empty()) sCardSetup.randomizerChanged.pop_back();
+  sFixFrom.clear();
+  sFixTell = false;
+}
+
+void RandomizerFixAtContinue() {
+  if (sFixFrom.empty() || sFixDone || sCardState != CardState::Setup) return;
+  sFixDone = true;
+  Note("randomizer fix: XG TM and tutor moves of every kind, " + (sFixLine.empty() ? "code " + sFixFrom + " -> " + sCardSetup.seed : sFixLine));
+  if (!sFixTell) return;
+  if (!WriteSetup(xp::SetupFileFor(sCardId), sCardSetup)) {
+    std::fprintf(stderr, "[playthrough] could not write %ls (the fix is made again at the next start)\n", xp::SetupFileFor(sCardId).wstring().c_str());
+  } else {
+    std::fprintf(stderr, "[playthrough] randomizer fix written to the setup file: %s\n", sCardSetup.randomizerChanged.back().c_str());
+  }
+  PortXD_ShowNote(Tr("Randomizer fix: this XG playthrough's TMs and move tutor only had status moves because of a bug. They now teach "
+                     "a normal mix of moves. Moves your Pokemon already learned stay."),
+                  12.f);
+}
 
 std::string MoreShadowsOf(const ep::Setup& s) { return xd::xg::Off(xd::xg::Feature::Randomizer) != nullptr ? std::string() : s.moreShadows; }
 
@@ -1027,6 +1129,7 @@ void LateContinueNet() {
   sCurrent = sCardSetup;
   ContinueSetUp(&sCurrent, "continue, late safety net");
   Note("continue: " + ep::Label(sCurrent) + " (late safety net)");
+  RandomizerFixAtContinue();
 }
 
 bool ChallengesPossible() {
@@ -1050,6 +1153,7 @@ void ContinueAnswer(bool carryOn) {
   sInjectA = 4;
   sInjectFrom = PortVI_GetFlipCount();
   Note("continue anyway (setup changed: " + what + ")");
+  RandomizerFixAtContinue();
 }
 
 void EngineAnswer(int answer) {
@@ -1090,6 +1194,7 @@ void EngineAnswer(int answer) {
        (answer == 2 ? std::string(" (asked: switched from ") + ep::EngineName(was) + " to " + ep::EngineName(sCardSetup.engine) +
                           (changed.empty() ? std::string() : ": " + changed) + ")"
                     : std::string(" (asked: kept ") + ep::EngineName(was) + ")"));
+  RandomizerFixAtContinue();
 }
 
 bool EngineQuestionPossible() { return sAsk; }
@@ -1183,6 +1288,7 @@ bool TitleInputImpl(PADStatus* status, int select, u16 newButtons) {
     } else if (select == 1 && !(sAsk && !sEngineAnswered)) {
       if (watched) xd::speedrun::Continue(sCardState == CardState::Setup ? sCardSetup : ep::Setup{}, sCardId.key, sCardState == CardState::Setup);
       ContinueSetUp(sCardState == CardState::Setup ? &sCardSetup : nullptr, "continue");
+      RandomizerFixAtContinue();
     }
     if (select == 1 && sAsk && !sEngineAnswered) {
       for (int i = 0; i < PAD_MAX_CONTROLLERS; i++) {
@@ -1262,6 +1368,7 @@ bool TitleInputImpl(PADStatus* status, int select, u16 newButtons) {
     if (!again) {
       xd::speedrun::Continue(sCardState == CardState::Setup ? sCardSetup : ep::Setup{}, sCardId.key, sCardState == CardState::Setup);
       Note(std::string("continue: ") + (sCurrentUnknown ? ep::UnknownLabel() : ep::Label(sCurrent)));
+      RandomizerFixAtContinue();
     }
   }
   return false;
@@ -1328,6 +1435,7 @@ const char* PortXD_PlaythroughHeader(void) {
   static std::string text;
   text = "playthrough on the memory card: " + CardLabel();
   if (!sLoadedRandomizer.empty()) text += "; randomizer this run: " + sLoadedRandomizer;
+  if (!xd::pt::RandomizerFixFrom().empty()) text += "; XG TM / tutor fix at this start (code was " + xd::pt::RandomizerFixFrom() + ")";
   return text.c_str();
 }
 

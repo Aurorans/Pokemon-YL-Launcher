@@ -2,7 +2,13 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#ifdef __ANDROID__
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace n3ds {
 
@@ -29,7 +35,23 @@ struct Handles {
 thread_local Handles g_handles;
 }
 
+#ifdef __ANDROID__
+static int picked_fd(const std::string& path) {
+  if (path.compare(0, 14, "/proc/self/fd/") != 0) return -1;
+  const int fd = atoi(path.c_str() + 14);
+  return fd >= 0 && fcntl(fd, F_GETFD) != -1 ? fd : -1;
+}
+#endif
+
 ByteFile::ByteFile(const std::string& path) : path_(path) {
+#ifdef __ANDROID__
+  if (const int fd = picked_fd(path); fd >= 0) {
+    struct stat st;
+    if (fstat(fd, &st) != 0) throw Fail("cannot open " + path, 2);
+    size_ = (uint64_t)st.st_size;
+    return;
+  }
+#endif
   FILE* f = fopen(path.c_str(), "rb");
   if (!f) throw Fail("cannot open " + path, 2);
   SEEK64(f, 0, SEEK_END);
@@ -42,6 +64,21 @@ ByteFile::ByteFile(const std::string& path) : path_(path) {
 }
 
 Bytes ByteFile::read(uint64_t off, uint64_t len) const {
+#ifdef __ANDROID__
+  if (const int fd = picked_fd(path_); fd >= 0) {
+    if (off >= size_) return Bytes();
+    if (off + len > size_) len = size_ - off;
+    Bytes b(len);
+    uint64_t got = 0;
+    while (got < len) {
+      const ssize_t n = pread(fd, b.data() + got, (size_t)(len - got), (off_t)(off + got));
+      if (n <= 0) break;
+      got += (uint64_t)n;
+    }
+    b.resize(got);
+    return b;
+  }
+#endif
   FILE*& f = g_handles.h[path_];
   if (!f) {
     f = fopen(path_.c_str(), "rb");

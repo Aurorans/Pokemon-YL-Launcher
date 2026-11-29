@@ -41,9 +41,9 @@ on:
         required: true
         default: "imyourhuckleberryponcho/Pokemon-XD-Decomp"
       decomp_commit:
-        description: "Its commit to build: it must match this release's snapshot (0.8.0: 9eca37eed2, public copy ce7d513fb7800b1347897ccdcadf433bc888d642); empty = the newest, which may not build the same game"
+        description: "Its commit to build: it must match this release's snapshot (0.8.5: a6b58fe056, public copy 1be18fbf8825b1f5cafd0a5fc0d5147ca0eee631); empty = the newest, which may not build the same game"
         required: false
-        default: "ce7d513fb7800b1347897ccdcadf433bc888d642"
+        default: "1be18fbf8825b1f5cafd0a5fc0d5147ca0eee631"
       keep_going:
         description: "Go on after compile errors and list them all (1) or stop at the first (0)"
         required: false
@@ -879,7 +879,7 @@ jobs:
           [ -s logs/tests_failed.txt ] && say "tests that failed or are not built: $(cat logs/tests_failed.txt)"
           [ -f logs/launcher_modupdate_test.log ] && { grep -q -E "^(ALL OK|ALL PASSED)" logs/launcher_modupdate_test.log && say "info      mod-update scenarios passed" || grep -q "^SKIPPED" logs/launcher_modupdate_test.log || say "info      mod-update scenarios did not all pass (first run off Windows): logs/launcher_modupdate_test.log"; }
           for f in logs/launcher_pad_test.log logs/updater_posix_test.log logs/launcher_modupdate_test.log; do
-            [ -f "$f" ] && grep "^SKIPPED" "$f" | while read -r l; do echo "info      $f: $l" | tee -a "$V"; done
+            [ -f "$f" ] && grep -E "^(SKIPPED|NOTE)" "$f" | while read -r l; do echo "info      $f: $l" | tee -a "$V"; done
           done
           if [ $BAD = 0 ]; then say "VERDICT: CLEAN"; else say "VERDICT: PROBLEMS (see the rows above)"; fi
           { echo "### Verdict"; echo '```'; cat "$V"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

@@ -13,6 +13,10 @@
 
 #include "usum_data_internal.h"
 
+#ifdef __ANDROID__
+#include <functional>
+extern std::function<int(const std::string& name, const std::vector<std::string>& args, std::string& output)> g_usum_builtin_run;
+#endif
 namespace fs = std::filesystem;
 
 namespace n3ds {
@@ -159,7 +163,13 @@ static std::map<int, Json> show_range(const std::string& exe, const std::string&
   setenv("XD_SETTINGS_DIR", settings.c_str(), 1);
 #endif
   int code = 0;
-  std::string text = run_capture("\"" + exe + "\" \"" + disc + "\" --show-range " + table + " " + std::to_string(first) + " " + std::to_string(last), &code);
+  std::string text;
+#ifdef __ANDROID__
+  if (exe == "builtin:xd_data_mods" && g_usum_builtin_run) {
+    code = g_usum_builtin_run("xd_data_mods", {disc, "--show-range", table, std::to_string(first), std::to_string(last)}, text);
+  } else
+#endif
+  text = run_capture("\"" + exe + "\" \"" + disc + "\" --show-range " + table + " " + std::to_string(first) + " " + std::to_string(last), &code);
   if (code) throw Fail("XD's tables could not be read from your XD disc (xd_data_mods, exit " + std::to_string(code) + ").");
   std::map<int, Json> out;
   std::vector<std::string> cur;
@@ -192,7 +202,7 @@ XdTablesCache load_xd_tables(const std::string& exe, const std::string& disc, co
     for (auto& x : jget(m, "tutors").a) c.tutors.push_back((int)x.i);
     return c;
   }
-  if (exe.empty() || !fs::exists(exe)) throw Fail("xd_data_mods (it ships beside usum_models) was not found, so XD's tables cannot be read.");
+  if (exe.empty() || (!fs::exists(exe) && exe != "builtin:xd_data_mods")) throw Fail("xd_data_mods (it ships beside usum_models) was not found, so XD's tables cannot be read.");
   const std::string settings = work + "/dm_settings";
   fs::create_directories(settings);
   auto moves = show_range(exe, disc, "waza_data", 0, 374, settings);

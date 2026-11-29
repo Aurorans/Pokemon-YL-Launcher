@@ -41,6 +41,8 @@ void OptionsChanged(const std::vector<std::string>& options, const std::string& 
 const std::string& LoadedRandomizer();
 std::string BootRandomizer();
 void RandomizerMade(const std::string& code);
+std::string RandomizerFixFrom();
+void RandomizerFixChecked(bool used, const std::string& what);
 std::string BootMoreShadows();
 void MoreShadowsMade(const std::string& text);
 const std::string& LoadedMoreShadows();

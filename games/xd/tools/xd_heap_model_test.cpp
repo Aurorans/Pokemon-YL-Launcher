@@ -5,6 +5,10 @@
 
 extern "C" void PortCpuCost_Count(unsigned, uint64_t) {}
 
+extern "C" void PortCrash_DescribeAddress(const void*, char* out, size_t outSize) {
+  if (outSize > 0) out[0] = 0;
+}
+
 extern "C" {
 int32_t pokecoloFrameCounter = 0;
 

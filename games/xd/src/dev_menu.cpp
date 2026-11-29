@@ -1,6 +1,7 @@
 #include "xd_hidden_ability.h"
 #include "xd_forms.h"
 #include "xd_pc_boxes.h"
+#include "xd_pokedex.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
@@ -102,6 +103,8 @@ s32 pcboxAddPokemon(void* pcbox, void* pokemon, s8 box);
 void pcboxDebugPokemonSetupFull(void);
 void pokemonCreate(void* pokemon, u16 species, u8 level, void* attest);
 u32 pokemonCheckRare(void* pokemon);
+uint32_t pokemonCreateRndFit(void* pokemon, int8_t sex, int8_t seikaku, int8_t rare, uint32_t trainerRnd);
+void pokemonSetStatus(void* pokemon, u16 a, u16 id, u16 b, u32 value);
 uint32_t PortXD_GiftFit(void* pokemon, int32_t sex, int32_t seikaku, int32_t rare, uint32_t trainerRnd);
 uintptr_t savedataGetStatus(u32 save, u32 kind);
 uintptr_t gamedataGetStatus(void* gamedata, u32 kind);
@@ -450,6 +453,11 @@ void Perform(const std::string& action) {
         std::memset(pokemon, 0, sizeof pokemon);
         pokemonCreate(pokemon, static_cast<u16>(species), static_cast<u8>(level), reinterpret_cast<void*>(gamedataGetStatus(nullptr, 1)));
       }
+      if (wantShiny) {
+        const uint32_t ot = static_cast<uint32_t>(heroGetStatus(nullptr, 2, 0));
+        pokemonSetStatus(pokemon, 0, 0x6F, 0, pokemonCreateRndFit(pokemon, -1, -1, 1, ot));
+        std::fprintf(stderr, "[devmenu] give: shiny PID against the hero's trainer number %08X\n", ot);
+      }
     }
     heroCatchPokemon(reinterpret_cast<void*>(hero), pokemon, 0, 4, 1);
     memoDataSet(0, pokemon);
@@ -671,6 +679,7 @@ void Perform(const std::string& action) {
     }
     pokemonDB_SetMitaFlag(static_cast<u16>(species), true);
     pokemonDB_SetTukamaetaFlag(static_cast<u16>(species), true);
+    xd::pokedex::MarkCaught(static_cast<uint16_t>(species));
     sStatus = "caught: species " + std::to_string(species) + " marked caught";
   } else if (k == "evolvetable") {
     const long species = Num(w, 1, 0);

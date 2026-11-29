@@ -44,7 +44,7 @@ uint32_t Be32(const unsigned char* p) {
 }
 uint64_t AlignUp(uint64_t n, uint64_t a) { return (n + a - 1) & ~(a - 1); }
 
-bool OpenCia(std::ifstream& in, uint64_t fileSize, uint64_t& ncchOffset, std::string& error) {
+bool OpenCia(std::istream& in, uint64_t fileSize, uint64_t& ncchOffset, std::string& error) {
   const std::string cut = Tr("That dump looks cut short or damaged: the game's data is not where the header says.");
   unsigned char h[0x2020] = {};
   in.clear();
@@ -128,6 +128,7 @@ bool OpenCia(std::ifstream& in, uint64_t fileSize, uint64_t& ncchOffset, std::st
 }
 
 namespace {
+bool IdentifyN3dsDumpStream(std::istream& in, uint64_t fileSize, std::string& gameId, std::string& title, std::string& error);
 bool IdentifyN3dsDumpFile(const std::string& path, std::string& gameId, std::string& title, std::string& error) {
   namespace fs = std::filesystem;
   std::error_code ec;
@@ -140,6 +141,15 @@ bool IdentifyN3dsDumpFile(const std::string& path, std::string& gameId, std::str
     error = Tr("That file can't be opened.");
     return false;
   }
+  const uint64_t fileSize = fs::file_size(fs::path(path), ec);
+  if (ec) {
+    error = Tr("That file can't be opened.");
+    return false;
+  }
+  return IdentifyN3dsDumpStream(in, fileSize, gameId, title, error);
+}
+
+bool IdentifyN3dsDumpStream(std::istream& in, uint64_t fileSize, std::string& gameId, std::string& title, std::string& error) {
   unsigned char head[0x200] = {};
   in.read(reinterpret_cast<char*>(head), sizeof head);
   const std::streamsize got = in.gcount();
@@ -147,9 +157,7 @@ bool IdentifyN3dsDumpFile(const std::string& path, std::string& gameId, std::str
   bool isCia = false;
   if (got >= 8 && std::memcmp(head + 0x100, "NCSD", 4) != 0 && Le32(head) == 0x2020 && head[4] == 0 && head[5] == 0) {
     isCia = true;
-    const uint64_t fileSize = fs::file_size(fs::path(path), ec);
-    if (ec || !OpenCia(in, fileSize, offset, error)) {
-      if (ec) error = Tr("That file can't be opened.");
+    if (!OpenCia(in, fileSize, offset, error)) {
       return false;
     }
   } else {
@@ -202,7 +210,10 @@ bool IdentifyN3dsDump(const std::string& path, std::string& gameId, std::string&
       error = Tr("That file can't be opened.");
       return false;
     }
-    const bool ok = IdentifyN3dsDumpFile(real, gameId, title, error);
+    PortAndroid_FdStreamBuf buf(fd);
+    std::istream in(&buf);
+    const bool ok = buf.size() >= 0 && IdentifyN3dsDumpStream(in, static_cast<uint64_t>(buf.size()), gameId, title, error);
+    if (buf.size() < 0) error = Tr("That file can't be opened.");
     PortAndroid_CloseResolved(fd);
     return ok;
   }

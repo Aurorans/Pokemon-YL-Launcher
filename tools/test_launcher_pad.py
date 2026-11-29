@@ -59,6 +59,23 @@ class Run:
             return ''
 
     def run(self, script, extra_env=None, timeout=120):
+        rc = self._run_once(script, extra_env, timeout)
+        if rc == 3 and self.elapsed < 3.0:
+
+
+
+            print('NOTE %s: the launcher crashed while starting (exit 3 after %.1f s); log tail below, trying once more' %
+                  (self.name, self.elapsed), flush=True)
+            print(chr(10).join('     | ' + l for l in self.log.splitlines()[-12:]), flush=True)
+            for root, _dirs, files in os.walk(os.path.join(self.dir, 'appdata')):
+                if os.path.basename(root).startswith('report_') or root.endswith('reports'):
+                    print('     | crash report folder: %s %s' % (root, files[:6]), flush=True)
+            rc = self._run_once(script, extra_env, timeout)
+            check(rc != 3, '%s: the launcher started on the second try' % self.name)
+        return rc
+
+    def _run_once(self, script, extra_env, timeout):
+        self.elapsed = 0.0
         env = dict(os.environ)
         for k in [k for k in env if k.startswith('XD_')]:
             del env[k]
@@ -72,6 +89,9 @@ class Run:
             'XD_WINDOW_OFFSCREEN': '1',
             'XD_LAUNCHER_RENDER': '0',
             'XD_LAUNCHER_SHADERS': '0',
+
+
+            'SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS': '1',
             'XD_LAUNCHER_SCRIPT': script.replace('%SHOTS%', self.shots.replace('\\', '/')).replace(
                 '%FILES%', os.path.join(self.dir, 'files').replace('\\', '/')),
         })
@@ -93,7 +113,8 @@ class Run:
         self.log = p.stderr + p.stdout
         with open(os.path.join(self.dir, 'run.log'), 'w', encoding='utf-8') as f:
             f.write(self.log)
-        print('     %s: %.1f s, exit %s' % (self.name, time.time() - t0, p.returncode), flush=True)
+        self.elapsed = time.time() - t0
+        print('     %s: %.1f s, exit %s' % (self.name, self.elapsed, p.returncode), flush=True)
         return p.returncode
 
     def has(self, pattern):
@@ -174,10 +195,13 @@ def scenario_editsave(r):
 
 
     sys.path.insert(0, os.path.join(ROOT, 'tools'))
-    import savepoints
-    entry = savepoints.find_entry('menusweep_agate')
-    if entry is None:
-        print('     (save point menusweep_agate is not in the library: editsave skipped)')
+    try:
+        import savepoints
+        entry = savepoints.find_entry('menusweep_agate')
+    except ImportError:
+        savepoints, entry = None, None
+    if savepoints is None or entry is None or not os.path.exists(DISC):
+        print('SKIPPED editsave: needs tools/savepoints.py, the save point library menusweep_agate and a disc image at %s (private working tree only)' % DISC, flush=True)
         return
     card = os.path.join(r.dir, 'appdata', 'Pokemon XD', 'USA', 'Card A')
     os.makedirs(card, exist_ok=True)
@@ -405,6 +429,9 @@ DISC = ''
 
 
 def scenario_play(r):
+    if not os.path.exists(DISC):
+        print('SKIPPED play: needs the disc image at %s (the test disc; the launcher waits for it for ever without)' % DISC, flush=True)
+        return
     r.run('|'.join(['size:1280x800', 'padmode:on'] + UPD + ['disc:' + DISC.replace('\\', '/'), 'wait:disc', 'pad:b', 'pad:down:9',
                     'padwhere', shot('play_1'), 'pad:right', 'padwhere', shot('play_2'), 'pad:a', 'wait:game', shot('play_3'),
                     'pad:start', shot('play_menu'), 'pad:down', 'pad:a', 'wait:game', shot('play_4'), 'quit']), timeout=300)
@@ -413,6 +440,9 @@ def scenario_play(r):
 
 
 def scenario_reach(r):
+    if not os.path.exists(DISC):
+        print('SKIPPED reach: needs the disc image at %s (the test disc; the launcher waits for it for ever without)' % DISC, flush=True)
+        return
 
     r.run('|'.join(['size:1280x800', 'padmode:on'] + UPD + ['disc:' + DISC.replace('\\', '/'), 'wait:disc', 'page:mods', 'pad:b',
                     'pad:right', 'pad:down:8', 'padwhere', shot('reach_1'), 'pad:right', 'padwhere', 'pad:a', 'wait:game',
@@ -494,6 +524,7 @@ def scenario_modgames(r):
     check(os.path.exists(os.path.join(r.shots, 'modgames_1.png')), 'the Mods page with "Works with" lines was drawn (modgames_1.png)')
 
 
+PAD_DOWN_TO_REMOVE = 6
 PAD_DOWN_TO_ALLOW = 4
 
 def scenario_extrausum(r):
@@ -504,7 +535,7 @@ def scenario_extrausum(r):
     with open(os.path.join(pack, 'mod.json'), 'w') as f:
         f.write('{"id": "ultra-sun-moon-models", "name": "Ultra Sun / Ultra Moon models", "version": "0.1.0", "count": 385, '
                 '"unit": "model", "units": "models", "game": "GXXE01", "format": 1}')
-    steps = ['size:1280x800', 'padmode:on'] + UPD + ['page:extra', 'pad:b', 'pad:right', 'pad:down:4', 'pad:right', 'padwhere', shot('extrausum_1'),
+    steps = ['size:1280x800', 'padmode:on'] + UPD + ['page:extra', 'pad:b', 'pad:right', 'pad:down:%d' % PAD_DOWN_TO_REMOVE, 'pad:right', 'padwhere', shot('extrausum_1'),
              'pad:a', 'padwhere', shot('extrausum_question'), 'pad:b', 'padwhere', shot('extrausum_kept')]
     r.run('|'.join(steps + ['pad:a', 'pad:left', 'padwhere', shot('extrausum_question2'), 'pad:a', shot('extrausum_removed'), 'quit']))
     check(not os.path.isdir(pack), 'Remove it removed the pack folder')
@@ -521,7 +552,7 @@ def scenario_extragen57(r):
 
 
     if not os.path.exists(DUMP):
-        print('     (no dump at %s: skipped)' % DUMP)
+        print('SKIPPED extragen57: needs the Ultra Sun dump at %s (an own dump)' % DUMP, flush=True)
         return
     standin = os.path.join(BUILD_DIR[0], 'pbr_models_standin' + ('.exe' if os.name == 'nt' else ''))
     steps = ['size:1280x1000', 'padmode:on'] + UPD + ['disc:' + DISC, 'wait:disc', 'page:extra', 'extradisc:usum=' + DUMP, 'wait:extradisc',

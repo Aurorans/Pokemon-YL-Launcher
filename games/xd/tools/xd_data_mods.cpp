@@ -1,5 +1,6 @@
 #include "../src/data/common_rel.h"
 #include "../src/data/xd_data_mods.h"
+#include "../src/data/xd_flag_scan.h"
 #include "../src/dol_tables.h"
 #include "../src/xd_user_folder.h"
 
@@ -60,6 +61,16 @@ bool read_disc_entry_uncached(const std::string& archive, const std::string& ent
   if (file == nullptr) return false;
   FsysArchive f{};
   bool ok = false;
+  if (entry == em::kEntryTypes && Fsys_Open(file, size, &f)) {
+    out.assign(static_cast<size_t>(f.count) * 4, 0);
+    for (uint32_t i = 0; i < f.count; i++) {
+      FsysEntry e{};
+      const uint32_t type = Fsys_Entry(&f, i, &e) ? e.type : 0xFFFFFFFFu;
+      std::memcpy(out.data() + 4 * i, &type, 4);
+    }
+    PortDisc_Free(file);
+    return true;
+  }
   if (Fsys_Open(file, size, &f)) {
     int index = -1;
     const bool byNumber = entry.size() >= 2 && entry[0] == '#';
@@ -248,7 +259,13 @@ void check_disc_side(const em::DataCatalog& cat, const std::map<std::pair<std::s
 std::unique_ptr<em::DataCatalog> disc_catalog() {
   auto cat = std::make_unique<em::DataCatalog>();
   std::string error;
-  if (!xd::data::BuildDataCatalog(read_disc_entry, *cat, error)) {
+  const char* keep = std::getenv("XD_FLAG_SCAN_CACHE");
+  if (keep != nullptr && keep[0] != '\0') xd::data::SetFlagScanCache(std::filesystem::u8path(keep), "test");
+  const em::EntryReader read = [keep](const std::string& a, const std::string& e, std::vector<uint8_t>& out) {
+    if (keep != nullptr && keep[0] != '\0' && e == em::kEntryDiscOwn) return out.clear(), true;
+    return read_disc_entry(a, e, out);
+  };
+  if (!xd::data::BuildDataCatalog(read, *cat, error)) {
     std::fprintf(stderr, "FAILED: %s\n", error.c_str());
     return nullptr;
   }

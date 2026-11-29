@@ -300,6 +300,7 @@ struct GameInfo {
     int thirdVersion = 0;
     int thirdRecipe = 0;
     std::string thirdRecipeReason;
+    std::function<std::string(const std::filesystem::path& assets)> thirdRecipeWhy;
     std::string thirdWarning;
     std::function<std::pair<int, std::string>(const std::filesystem::path&)> thirdCheck;
   };

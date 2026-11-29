@@ -490,12 +490,32 @@ struct Faces {
         part.clear();
         size = 0;
       };
+#ifdef __ANDROID__
+      std::map<std::string, std::string> name_of;
+      for (size_t i = 0; i < items.size(); i++) name_of[items[i]] = names[i];
+      std::set<std::string> given_up;
+      size_t last_missing = (size_t)-1;
+      for (int round = 0; round <= 600; round++) {
+        std::vector<std::string> miss;
+        for (auto& it : pieces[(size_t)k]) if (!given_up.count(it) && !fs::exists(out / name_of[it])) miss.push_back(it);
+        if (miss.empty()) break;
+        if (miss.size() == last_missing) { a.log("render: " + name_of[miss.front()] + " was not drawn twice: given up"); given_up.insert(miss.front()); last_missing = (size_t)-1; continue; }
+        last_missing = miss.size();
+        for (auto& it : miss) {
+          if (!part.empty() && size + it.size() + 1 > 24000) flush();
+          part.push_back(it);
+          size += it.size() + 1;
+        }
+        flush();
+      }
+#else
       for (auto& it : pieces[(size_t)k]) {
         if (!part.empty() && size + it.size() + 1 > 24000) flush();
         part.push_back(it);
         size += it.size() + 1;
       }
       flush();
+#endif
     };
     std::vector<std::thread> th;
     for (int k = 0; k < runs; k++) if (!pieces[(size_t)k].empty()) th.emplace_back(draw, k);

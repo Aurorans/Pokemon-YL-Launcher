@@ -2428,6 +2428,17 @@ const SwitchText kSwitchTexts[] = {
      [] { return Tr("Rowlet to Zeraora (86; needs \"Include Gen 5-7 Pokemon\"). Left out: none of them is handed out."); }},
 };
 
+uint32_t NextShownChoice(const std::string& id, uint32_t v, uint32_t n, bool back) {
+  static const uint32_t kLevels[] = {0, 1, 2, 3, 4, 6, 7, 5};
+  if (id == "trainer_levels" && n == 8) {
+    uint32_t at = 0;
+    while (at < 8 && kLevels[at] != v) at++;
+    if (at == 8) at = 0;
+    return kLevels[(at + (back ? 7 : 1)) % 8];
+  }
+  return (v + (back ? n - 1 : 1)) % n;
+}
+
 std::string ChoiceNote(const std::string& id, uint32_t v) {
   if (id == "trainers.moves") {
     return v == 0 ? Tr("Kept: the new Pokemon uses the old one's moves, so a trainer's Eevee that replaced a Cacnea may know "
@@ -2463,8 +2474,11 @@ std::string ChoiceNote(const std::string& id, uint32_t v) {
         Tr("+30%: every level is about a third higher."),
         Tr("+50%: every level is half as high again. Trainers get hard."),
         Tr("To strength: a new Pokemon that is stronger than the old one gets a lower level, a weaker one a higher level, so "
-           "the fight stays about as hard.")};
-    return v < 6 ? text[v] : std::string();
+           "the fight stays about as hard."),
+        Tr("+75%: every level is three quarters higher (level 40 becomes 70). Very hard."),
+        Tr("+100%: every level is doubled (level 40 becomes 80, capped at 100). For experts: early trainers far above your "
+           "team. With Level cap it may not be beatable.")};
+    return v < 8 ? text[v] : std::string();
   }
   if (id == "trainer_items") {
     return v == 0 ? Tr("Kept: each Pokemon holds what the game gave it.")
@@ -2702,6 +2716,8 @@ void BuildRows() {
       if (swId == "abilities.all" && rs.Get(schema, "gen4") == 0) continue;
       if (swId == "abilities.rules") continue;
       if (swId == "learnsets") continue;
+      if (swId == "move_kinds_xg") continue;
+      if (swId == "shadow.lugia_dex_order") continue;
       if ((swId == "gens_5" || swId == "gens_6" || swId == "gens_7") && rs.Get(schema, "gen57") == 0) continue;
       if ((swId == "battle_similar" || swId == "battle_moves") && rs.Get(schema, "battles_mt") + rs.Get(schema, "battles_colosseum") == 0) {
         continue;
@@ -2776,6 +2792,10 @@ engine::playthrough::Setup Chosen() {
         rs.Set(schema, "abilities.rules", level);
         setup.randomizer = engine::randomizer::EncodeCode(schema, rs);
       }
+    }
+    if (xd::xg::On() && (rs.Get(schema, "tm_moves") != 0 || rs.Get(schema, "tutor_moves") != 0) && rs.Get(schema, "move_kinds_xg") == 0) {
+      rs.Set(schema, "move_kinds_xg", 1);
+      setup.randomizer = engine::randomizer::EncodeCode(schema, rs);
     }
   }
   if (s.moreShadows != 0 && xd::xg::Off(xd::xg::Feature::Randomizer) == nullptr) setup.moreShadows = xd::randomizer::MoreShadowsText(s.moreShadows, s.moreShadowsSeed, s.moreShadowsPct);
@@ -3614,7 +3634,7 @@ bool Frame(void*, const PortMenuInput* in) {
       const auto& schema = xd::randomizer::GetSchema();
       const auto& def = schema.switches[r.sw];
       const uint32_t n2 = def.Choices(), v = std::min(CodeSettings(s.rCode).Get(schema, def.id), n2 - 1);
-      const uint32_t to = (v + (left ? n2 - 1 : 1)) % n2;
+      const uint32_t to = NextShownChoice(def.id, v, n2, left);
       SetRandomizerSwitch(r.sw, to);
       s.rStyle = StyleIndexOf(CodeSettings(s.rCode));
       BuildRows();
@@ -4054,13 +4074,15 @@ void DrawNote() {
   ImDrawList* dl = ImGui::GetForegroundDrawList();
   const Screen sc = ScreenNow();
   if (PreviewOn()) {
-    kit::MessageWindow(dl, sc, 27.f, 316.f, 613.f, 440.f);
     std::vector<std::string> lines;
     {
       const UseFont f(0);
       lines = Wrap(noteText, 540.f);
     }
-    for (size_t i = 0; i < std::min<size_t>(lines.size(), 3); i++) kit::Text(dl, sc, 52.f, 331.f + 33.f * static_cast<float>(i), lines[i], kit::kText, 1.f, 0.f, 0);
+    const size_t shown = std::min<size_t>(lines.size(), 5);
+    const float extra = 33.f * static_cast<float>(shown > 3 ? shown - 3 : 0);
+    kit::MessageWindow(dl, sc, 27.f, 316.f - extra, 613.f, 440.f);
+    for (size_t i = 0; i < shown; i++) kit::Text(dl, sc, 52.f, 331.f - extra + 33.f * static_cast<float>(i), lines[i], kit::kText, 1.f, 0.f, 0);
     return;
   }
   const UseFont font(0);

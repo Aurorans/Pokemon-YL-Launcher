@@ -90,6 +90,7 @@ struct Setup {
   std::vector<std::string> cheatState;
   bool cheatWarned = false;
   std::vector<std::string> setupChanged;
+  std::vector<std::string> randomizerChanged;
   std::vector<std::string> challengeLog;
   std::vector<std::string> challengeState;
   std::vector<mods::ModValueSet> modData;

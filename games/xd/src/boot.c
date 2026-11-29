@@ -198,6 +198,9 @@ extern void PortTouchPad_Pump(void);
 extern void PortTouchPad_Init(void (*saveSettings)(void));
 extern void PortTouchPad_SetContext(uint32_t (*fn)(void));
 extern uint32_t PortXD_TouchContext(void);
+#ifdef __ANDROID__
+void PortRunStatus_NotePreviousExits(const char* appFolder);
+#endif
 static void handle_events(void) {
   if (sBugReportAt != 0 && VIGetRetraceCount() >= sBugReportAt) {
     sBugReportAt = 0;
@@ -558,6 +561,10 @@ int aurora_main(int argc, char** argv) {
   PortAndroid_StdioToLogcat();
   android_read_env_file();
   android_read_restart_file();
+  {
+    extern void PortAndroid_DrawProcessStart(void);
+    PortAndroid_DrawProcessStart();
+  }
 #endif
 #if defined(__linux__) && !defined(__ANDROID__)
   linux_heap_low_enough(argv);
@@ -685,6 +692,7 @@ int aurora_main(int argc, char** argv) {
   }
   PortCrash_Install();
 #ifdef __ANDROID__
+  PortRunStatus_NotePreviousExits("Pokemon XD");
   {
     extern bool PortXD_TestRun(void);
     extern int XdAndroidLauncherMain(int argc, char** argv);
@@ -728,6 +736,9 @@ int aurora_main(int argc, char** argv) {
     if (log == NULL || strcmp(log, "0") != 0) {
       PortLog_Start("Pokemon XD", test ? "test" : "play", 10);
     }
+#ifdef __ANDROID__
+    PortRunStatus_NotePreviousExits("Pokemon XD");
+#endif
     const char* label = getenv("XD_RUN_LABEL");
     const char* stuck = getenv("XD_STUCK_SECS");
     PortRunStatus_Start("Pokemon XD", label != NULL && label[0] != '\0' ? label : (test ? "test" : "play"),

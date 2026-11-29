@@ -30,6 +30,11 @@ PortDiscReader* PortDisc_ReaderOpen(const char* path);
 uint8_t* PortDisc_ReaderReadFile(PortDiscReader* reader, const char* path, size_t* size);
 void PortDisc_ReaderClose(PortDiscReader* reader);
 
+void* PortDisc_AllocOutside(size_t size);
+void PortDisc_FreeOutside(void* data);
+uint8_t* PortDisc_ReadOriginalFileOutside(const char* path, size_t* size);
+uint8_t* PortDisc_ReaderReadFileOutside(PortDiscReader* reader, const char* path, size_t* size);
+
 typedef struct PortDiscOverlayFile {
   const char* path;
   const char* localFile;

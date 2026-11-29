@@ -92,6 +92,8 @@ struct DataCatalog {
 };
 
 using EntryReader = std::function<bool(const std::string& archive, const std::string& entry, std::vector<uint8_t>& out)>;
+inline constexpr const char* kEntryTypes = "?types";
+inline constexpr const char* kEntryDiscOwn = "?disc_own";
 using CatalogBuilder = std::function<bool(const EntryReader& read, DataCatalog& out, std::string& error)>;
 
 struct DataChange {

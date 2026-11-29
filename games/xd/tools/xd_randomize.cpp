@@ -446,6 +446,49 @@ int run_selftest(const em::DataCatalog& cat) {
       }
     }
     check(levelsOk, "every level is the disc's +20% (rounded, at least one up), within 1-100");
+    for (uint32_t choice : {6u, 7u}) {
+      const uint32_t percent = choice == 6 ? 75 : 100;
+      const xr::Result big = only(12345, choice, 0, 0);
+      bool bigOk = big.mod.tables.count("story_pokemon") == 1 && big.mod.tables.at("story_pokemon").size() > 300, sameEntries = true, capped = false;
+      std::set<uint32_t> bigKeys, midKeys;
+      if (bigOk) {
+        for (const auto& [entry, fields] : big.mod.tables.at("story_pokemon")) {
+          bigKeys.insert(entry);
+          for (const auto& [f, v] : fields) {
+            bigOk &= f == "level" && v == er::ScaleLevel(disc(entry, "level"), percent, 100) && v >= 1 && v <= 100 && v > disc(entry, "level");
+            capped |= v == 100;
+          }
+        }
+      }
+      const xr::Result mid = only(12345, 2, 0, 0);
+      for (const auto& [entry, fields] : mid.mod.tables.at("story_pokemon")) midKeys.insert(entry);
+      sameEntries = bigKeys == midKeys;
+      check(bigOk && sameEntries, "trainer_levels +" + std::to_string(percent) + "%: every level the disc's scaled (rounded, at least one up, 1-100), the same entries as +20% (Shadow slots untouched)" +
+                                      std::string(capped ? " (some capped at 100)" : ""));
+      size_t n = 0;
+      std::string rep;
+      check(load_back(cat, big, n, rep) && n == big.mod.Count(), "the data-mod layer takes the +" + std::to_string(percent) + "% levels" + rep);
+    }
+    check(er::ScaleLevel(40, 75, 100) == 70 && er::ScaleLevel(40, 100, 100) == 80 && er::ScaleLevel(60, 100, 100) == 100 && er::ScaleLevel(100, 100, 100) == 100 &&
+              er::ScaleLevel(1, 75, 100) == 2 && er::ScaleLevel(5, 75, 100) == 9,
+          "+75% / +100% fixed examples (40 -> 70 / 80, 60 +100% capped at 100)");
+    {
+      er::Settings a = off;
+      a.seed = 777;
+      a.Set(sc, "trainer_levels", 5);
+      const std::string codeA = er::EncodeCode(sc, a);
+      er::Settings back;
+      bool seedOnly = true;
+      check(codeA.rfind("XDR3-", 0) == 0 && er::DecodeCode(sc, codeA, back, seedOnly, error) && back.Get(sc, "trainer_levels") == 5, "to-strength is still choice 5 in code " + codeA);
+      for (uint32_t v : {6u, 7u}) {
+        er::Settings b = a;
+        b.Set(sc, "trainer_levels", v);
+        const std::string codeB = er::EncodeCode(sc, b);
+        er::Settings back2;
+        bool so2 = true;
+        check(codeB.size() == codeA.size() && er::DecodeCode(sc, codeB, back2, so2, error) && back2.Get(sc, "trainer_levels") == v, "choice " + std::to_string(v) + " round-trips in a code of the same length (" + codeB + ")");
+      }
+    }
     check(naturesOk, "every nature is one of the 25, only on Pokemon whose nature the game takes from the record");
     check(items.size() >= 5 && items.size() <= 80 && items.count(0) == 0,
           "held items come from a pool of " + std::to_string(items.size()) + " items trainers' Pokemon hold on the disc");
@@ -532,7 +575,7 @@ int run_selftest(const em::DataCatalog& cat) {
     int good = 0, runs = 0;
     std::string firstError;
     for (xr::Style style : {xr::Style::Light, xr::Style::Classic, xr::Style::Chaos}) {
-      for (uint32_t levels = 0; levels < 6; levels++) {
+      for (uint32_t levels = 0; levels < 8; levels++) {
         for (uint32_t items = 0; items < 3; items++) {
           er::Settings s;
           xr::ApplyStyle(s, style);
@@ -1539,6 +1582,45 @@ int run_selftest(const em::DataCatalog& cat) {
     check(made9 && lugiaLine(r9).empty() && v9.Get(sc, "shadow.keep_lugia") == 1, "Lugia: a version-9 Classic code with \"Keep Shadow Lugia\" on leaves Shadow Lugia as Lugia (no Shadow line for it)");
     check(made8 && !lugiaLine(r8).empty(), "Lugia: the version-2 code still makes what it made (Shadow Lugia changed): " + lugiaLine(r8));
   }
+  {
+    const xr::StarterBase* base = PortXD_IsXG() ? &xr::kXGStarterBase : nullptr;
+    auto kinds = [&](uint64_t seed, bool v10, xr::Result& r) {
+      er::Settings s;
+      xr::ApplyStyle(s, xr::Style::Classic);
+      s.seed = seed;
+      s.Set(sc, "tm_moves", 1);
+      s.Set(sc, "tutor_moves", 1);
+      if (v10) s.Set(sc, "move_kinds_xg", 1);
+      const bool ok = xr::Generate(cat, read_disc_entry, s, r, error, base);
+      return std::make_pair(ok, xr::CountMoveKinds(cat, read_disc_entry, r));
+    };
+    for (uint64_t seed : {1u, 2u, 3u}) {
+      xr::Result r10, r9;
+      const auto [ok10, k10] = kinds(seed, true, r10);
+      const auto [ok9, k9] = kinds(seed, false, r9);
+      check(ok10 && r10.code.rfind("XDR11-", 0) == 0, "move kinds: a code with move_kinds_xg is a version-11 code: " + r10.code);
+      check(ok10 && k10.tmDamaging >= k10.tmStatus / 2 && k10.tmDamaging > 0 && k10.tutorDamaging > 0,
+            "move kinds seed " + std::to_string(seed) + ": TMs " + std::to_string(k10.tmDamaging) + " damaging / " + std::to_string(k10.tmStatus) +
+                " status, tutor " + std::to_string(k10.tutorDamaging) + " / " + std::to_string(k10.tutorStatus));
+      const auto moveTables = [](const xr::Result& r) {
+        std::string out;
+        for (const char* table : {"item_waza_machine_no", "wazaoshie_data"}) {
+          if (const auto it = r.mod.tables.find(table); it != r.mod.tables.end()) {
+            for (const auto& [entry, fields] : it->second) {
+              for (const auto& [f, v] : fields) out += std::string(table) + "#" + std::to_string(entry) + "." + f + "=" + std::to_string(v) + "\n";
+            }
+          }
+        }
+        return out;
+      };
+      if (base == nullptr) {
+        check(ok9 && !moveTables(r10).empty() && moveTables(r9) == moveTables(r10), "move kinds: on the XD disc the version-11 switch changes no TM or tutor move");
+      } else {
+        check(ok9 && k9.tmDamaging <= 2 && k9.tutorDamaging == 0 && moveTables(r9) != moveTables(r10),
+              "move kinds (XG): an older code still makes what it made (TMs " + std::to_string(k9.tmDamaging) + " damaging / " + std::to_string(k9.tmStatus) + " status)");
+      }
+    }
+  }
   std::printf(sOk ? "ALL OK\n" : "FAILED\n");
   return sOk ? 0 : 1;
 }
@@ -1600,6 +1682,7 @@ int main(int argc, char** argv) {
   xr::ApplyStyle(s, xr::Style::Custom);
   std::string out, moreShadows;
   std::filesystem::path learnsetsPack;
+  bool fixCheck = false;
   for (int i = 2; i < argc; i++) {
     const std::string a = argv[i];
     const char* v = i + 1 < argc ? argv[i + 1] : nullptr;
@@ -1638,6 +1721,8 @@ int main(int argc, char** argv) {
     } else if (a == "--learnsets-pack" && v) {
       learnsetsPack = v;
       i++;
+    } else if (a == "--fix-check") {
+      fixCheck = true;
     } else if (a == "--gen4-spots") {
       sGen4Spots = true;
     } else if (a == "--out" && v) {
@@ -1672,9 +1757,39 @@ int main(int argc, char** argv) {
     std::printf("level-up moves: Gen %u lists (%zu species)\n", ls + 4, raw.size());
   }
   xr::Result r;
-  if (!xr::Generate(cat, read_disc_entry, s, r, error) || !xr::WriteMod(r, s, out, error)) {
+  if (!xr::Generate(cat, read_disc_entry, s, r, error, PortXD_IsXG() ? &xr::kXGStarterBase : nullptr) || !xr::WriteMod(r, s, out, error)) {
     std::fprintf(stderr, "FAILED: %s\n", error.c_str());
     return 1;
+  }
+  {
+    const xr::MoveKindCount k = xr::CountMoveKinds(cat, read_disc_entry, r);
+    std::printf("move kinds: TMs %u damaging %u status (%u one-hit-KO), tutor %u damaging %u status (%u one-hit-KO)%s\n", k.tmDamaging, k.tmStatus, k.tmOhko,
+                k.tutorDamaging, k.tutorStatus, k.tutorOhko, PortXD_IsXG() ? " [XG disc]" : "");
+  }
+  if (fixCheck) {
+    std::string fixed;
+    if (!xr::MoveKindsFixCode(r.code, fixed)) {
+      std::printf("fix check: %s needs no fix (no random TM / tutor moves, or fixed already)\n", r.code.c_str());
+    } else {
+      er::Settings f;
+      xr::ApplyStyle(f, xr::Style::Classic);
+      bool seedOnly = false;
+      xr::Result rf;
+      const std::string fixedOut = (std::filesystem::path(out) / "fixed").string();
+      if (!er::DecodeCode(sc, fixed, f, seedOnly, error) || !xr::Generate(cat, read_disc_entry, f, rf, error, PortXD_IsXG() ? &xr::kXGStarterBase : nullptr) ||
+          !xr::WriteMod(rf, f, fixedOut, error)) {
+        std::fprintf(stderr, "FAILED fix check: %s\n", error.c_str());
+        return 1;
+      }
+      const xr::MoveKindsFixDiff d = xr::CompareMoveKindsFix(r, rf);
+      const xr::MoveKindCount k = xr::CountMoveKinds(cat, read_disc_entry, rf);
+      std::printf("fix check: %s -> %s: %s; %u TM move(s), %u TM description number(s), %u TM text(s), %u tutor move(s) differ; %u other number(s) equal\n",
+                  r.code.c_str(), fixed.c_str(), d.ok ? "ONLY the TMs and the tutor differ" : "OTHER DIFFERENCES", d.tmMoves, d.tmDocs, d.texts, d.tutorMoves, d.same);
+      for (const std::string& o : d.others) std::printf("  other: %s\n", o.c_str());
+      std::printf("fix check: fixed move kinds: TMs %u damaging %u status, tutor %u damaging %u status (written to %s)\n", k.tmDamaging, k.tmStatus,
+                  k.tutorDamaging, k.tutorStatus, fixedOut.c_str());
+      if (!d.ok) return 1;
+    }
   }
   size_t changes = 0;
   std::string report;

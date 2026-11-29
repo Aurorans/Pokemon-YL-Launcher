@@ -4,12 +4,19 @@
 #include "disc_open.h"
 
 #include <cctype>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <unordered_map>
 #include <vector>
+#if !defined(_WIN32)
+#include <sys/mman.h>
+#ifndef MAP_ANONYMOUS
+#define MAP_ANONYMOUS MAP_ANON
+#endif
+#endif
 
 namespace {
 NodHandle* sDisc;
@@ -149,7 +156,7 @@ void PortDisc_ListFiles(PortDiscFileCallback callback, void* user) {
   nod_partition_iterate_fst(sPartition, &list_entry, &st);
 }
 
-static uint8_t* ReadFromPartition(NodHandle* partition, const char* path, size_t* size) {
+static uint8_t* ReadFromPartition(NodHandle* partition, const char* path, size_t* size, bool outside = false) {
   if (partition == nullptr) {
     return nullptr;
   }
@@ -163,12 +170,16 @@ static uint8_t* ReadFromPartition(NodHandle* partition, const char* path, size_t
   if (nod_partition_open_file(partition, index, &file) != NOD_RESULT_OK) {
     return nullptr;
   }
-  auto* data = static_cast<uint8_t*>(std::malloc(length ? length : 1));
+  auto* data = static_cast<uint8_t*>(outside ? PortDisc_AllocOutside(length ? length : 1) : std::malloc(length ? length : 1));
   size_t done = 0;
   while (data != nullptr && done < length) {
     const int64_t n = nod_read(file, data + done, length - done);
     if (n <= 0) {
-      std::free(data);
+      if (outside) {
+        PortDisc_FreeOutside(data);
+      } else {
+        std::free(data);
+      }
       data = nullptr;
       break;
     }
@@ -212,5 +223,56 @@ void PortDisc_ReaderClose(PortDiscReader* reader) {
 }
 
 void PortDisc_Free(void* data) { std::free(data); }
+
+namespace {
+constexpr size_t kOutsideHeader = 64;
+constexpr uint32_t kOutsideMapped = 0x4F55544Du, kOutsideMalloc = 0x4F55544Cu;
+struct OutsideHeader {
+  uint32_t kind;
+  uint32_t pad;
+  size_t mapped;
+};
+}
+
+void* PortDisc_AllocOutside(size_t size) {
+  if (size > SIZE_MAX - kOutsideHeader - 0x10000) return nullptr;
+  const size_t total = size + kOutsideHeader;
+#if !defined(_WIN32)
+  const size_t page = 0x10000, mapped = (total + page - 1) / page * page;
+  void* p = mmap(reinterpret_cast<void*>(uintptr_t{0x1000000000ull}), mapped, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (p != MAP_FAILED) {
+    if (reinterpret_cast<uintptr_t>(p) >= 0x100000000ull) {
+      auto* h = static_cast<OutsideHeader*>(p);
+      h->kind = kOutsideMapped;
+      h->mapped = mapped;
+      return static_cast<uint8_t*>(p) + kOutsideHeader;
+    }
+    munmap(p, mapped);
+  }
+#endif
+  void* p2 = std::malloc(total);
+  if (p2 == nullptr) return nullptr;
+  static_cast<OutsideHeader*>(p2)->kind = kOutsideMalloc;
+  static_cast<OutsideHeader*>(p2)->mapped = 0;
+  return static_cast<uint8_t*>(p2) + kOutsideHeader;
+}
+
+void PortDisc_FreeOutside(void* data) {
+  if (data == nullptr) return;
+  auto* h = reinterpret_cast<OutsideHeader*>(static_cast<uint8_t*>(data) - kOutsideHeader);
+#if !defined(_WIN32)
+  if (h->kind == kOutsideMapped) {
+    munmap(h, h->mapped);
+    return;
+  }
+#endif
+  std::free(h);
+}
+
+uint8_t* PortDisc_ReadOriginalFileOutside(const char* path, size_t* size) { return ReadFromPartition(sPartition, path, size, true); }
+
+uint8_t* PortDisc_ReaderReadFileOutside(PortDiscReader* reader, const char* path, size_t* size) {
+  return reader != nullptr ? ReadFromPartition(reader->partition, path, size, true) : nullptr;
+}
 
 }
