@@ -10581,3 +10581,18 @@
 = It was made by an older version of the converter: the cries from the 3DS games have noise on them (very old copies also lack the Pokemon's own box pictures). It still works; press Make to make it again.
 > È stato creato da una versione precedente del convertitore: i versi presi dai giochi 3DS hanno del rumore (le copie molto vecchie non hanno nemmeno le immagini del box dei Pokémon). Funziona comunque; premi Make per rifarlo.
 
+
+= Nuzlocke: this Pokemon is lost. It can't go into the Purify Chamber. Put it back in PC box %d.
+> Nuzlocke: questo Pokémon è perso. Non può entrare nella Sala di Purificazione. Rimettilo nel box %d del PC.
+
+= Nuzlocke: a lost Pokemon is in the Purify Chamber. It stays lost: take it out and put it in PC box %d.
+> Nuzlocke: un Pokémon perso è nella Sala di Purificazione. Resta perso: toglilo e mettilo nel box %d del PC.
+
+= A critical capture!
+> Cattura critica!
+
+= Level cap: lone bosses let go
+> Limite: boss singoli esclusi
+
+= Recommended on Pokemon XG. A boss battle with only one Pokemon sets the cap while it is ahead of you, but once it is beaten it no longer holds the cap up. Without this, Chobin's Robo Groudon (one level 50 Pokemon on XG) keeps the cap at 50 until the Cipher Key Lair, although the bosses in between are at most level 45; with it the cap falls back to 45. With the randomizer's higher trainer levels (+30%) the same happens with Eagun's lone Pikachu (33, while the Cipher Lab's admin is 31) and Robo Groudon (65, the bosses after it 47 to 55). Kept with this playthrough.
+> Consigliato su Pokémon XG. Una lotta contro un boss con un solo Pokémon fissa il limite finché è davanti a te, ma una volta battuto non tiene più alto il limite. Senza questo, il Robo Groudon di Chobin (un solo Pokémon di livello 50 su XG) tiene il limite a 50 fino al Covo Cipher, anche se i boss nel mezzo sono al massimo di livello 45; con questo il limite torna a 45. Con i livelli più alti degli allenatori del randomizer (+30%) succede lo stesso con il Pikachu solitario di Eagun (33, mentre l'admin del Laboratorio Cipher è 31) e con Robo Groudon (65, i boss dopo da 47 a 55). Resta con questa partita.

@@ -9,6 +9,7 @@
 #include "pack_match.h"
 #include "pack_tables.h"
 #include "xd_gen4.h"
+#include "xd_gen4_abilities.h"
 #include "xd_gen4_xg.h"
 #include "../../../engine/mods/json.h"
 #include "xd_languages.h"
@@ -585,6 +586,10 @@ void Prepare(bool wanted, bool spots, engine::mods::LoadOptions& options, std::v
     if (f.filename() == "01_moves.json") {
       const int n = xd::movetargets::PatchPackMoves(d.text, true);
       if (n > 0) std::fprintf(stderr, "[gen57] move targets: %d field(s) of the pack's moves put right (a pack made before 0.7.5)\n", n);
+    }
+    if (!xd::xg::On()) {
+      if (const int n = xd::gen4::SwapPackAbilityNumbers(d.text); n > 0)
+        std::fprintf(stderr, "[gen57] %s: %d ability number(s) read as XD's (Tangled Feet 76, Air Lock 77)\n", d.label.c_str(), n);
     }
     mine.push_back(std::move(d));
   }

@@ -40,7 +40,7 @@ constexpr uint32_t kNoEffectText = 0x9100;
 bool sRowsInstalled = false;
 
 constexpr Ability kAbilities[] = {
-    {77, "Tangled Feet", "Raises evasion if confused."},
+    {76, "Tangled Feet", "Raises evasion if confused."},
     {78, "Motor Drive", "Electric moves raise Speed."},
     {79, "Rivalry", "Stronger against the same gender."},
     {80, "Steadfast", "Flinching raises Speed."},
@@ -92,6 +92,27 @@ constexpr Ability kAbilities[] = {
 }
 
 namespace xd::gen4 {
+
+int SwapPackAbilityNumbers(std::string& text) {
+  static const char kKey[] = "\"tokuseiDataId\"";
+  int changed = 0;
+  for (size_t at = text.find(kKey); at != std::string::npos; at = text.find(kKey, at + 1)) {
+    size_t i = at + sizeof kKey - 1;
+    while (i < text.size() && (text[i] == ' ' || text[i] == '\t' || text[i] == '\r' || text[i] == '\n' || text[i] == ':')) i++;
+    if (i >= text.size() || text[i] != '[') continue;
+    for (i++; i < text.size() && text[i] != ']'; i++) {
+      if (!std::isdigit(static_cast<unsigned char>(text[i]))) continue;
+      size_t end = i;
+      while (end < text.size() && std::isdigit(static_cast<unsigned char>(text[end]))) end++;
+      if (end - i == 2 && text[i] == '7' && (text[i + 1] == '6' || text[i + 1] == '7') && (i == 0 || text[i - 1] != '.')) {
+        text[i + 1] = text[i + 1] == '6' ? '7' : '6';
+        changed++;
+      }
+      i = end - 1;
+    }
+  }
+  return changed;
+}
 
 const char* LangText(const char* kind, const char* key) {
   const char* code = PortXD_GetLanguageCode();

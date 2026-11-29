@@ -7,6 +7,8 @@ int64_t PortTime_GameGetRealTime(void);
 uint32_t PortTime_GameGetTick(void);
 void PortTime_SetGameReadHook(int64_t (*hook)(int64_t live, const void* caller));
 void PortTime_SetGameClockFilter(int64_t (*filter)(int64_t pcClock));
+int64_t PortTime_GameGetFrameTime(void);
+void PortTime_SetFramePeriodQuery(int (*query)(void));
 
 int64_t sFakeNow = 0x123400000000LL;
 int64_t OSGetTime(void) { return sFakeNow += 1000; }
@@ -68,6 +70,33 @@ int main() {
   sField -= 1000000;
   check(PortTime_GameGetTime() >= before, "filter: never backwards");
   check(PortTime_GameGetRealTime() == sFakeNow, "real-time reads (play time, save date): the PC's clock");
+
+  constexpr int64_t kField = 675675;
+  static int sPeriod = 0;
+  PortTime_SetFramePeriodQuery([] { return sPeriod; });
+  sField += 10 * kField;
+  int64_t f0 = PortTime_GameGetFrameTime();
+  check(f0 == sField, "frame read, normal speed: the filter's value");
+  sField += 2 * kField;
+  int64_t f1 = PortTime_GameGetFrameTime();
+  check(f1 - f0 == 2 * kField, "frame read, normal speed: an on-time frame, 2 fields");
+  sField += 3 * kField;
+  int64_t f2 = PortTime_GameGetFrameTime();
+  check(f2 - f1 == 3 * kField, "frame read, normal speed: a late frame measures what went by (as before)");
+  sPeriod = 2;
+  sField += 5 * kField;
+  int64_t f3 = PortTime_GameGetFrameTime();
+  check(f3 - f2 == 2 * kField, "frame read, sped up: a late frame (5 fields) measures 2");
+  sField += 7;
+  check(PortTime_GameGetTime() == sField, "sped up: the other reads keep the filter's value");
+  sField += kField - 7;
+  int64_t f4 = PortTime_GameGetFrameTime();
+  check(f4 - f3 == 2 * kField, "frame read, sped up: an early frame (1 field) measures 2");
+  sPeriod = 0;
+  sField += 2 * kField;
+  int64_t f5 = PortTime_GameGetFrameTime();
+  check(f5 - f4 == 2 * kField, "frame read, normal speed again: measured from the last frame");
+  PortTime_SetFramePeriodQuery(nullptr);
   PortTime_SetGameClockFilter(nullptr);
   check(PortTime_GameGetTime() == sFakeNow, "filter removed: the PC's clock again");
 

@@ -1,0 +1,112 @@
+diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
+--- a/lib/webgpu/gpu.cpp
++++ b/lib/webgpu/gpu.cpp
+@@ -4,6 +4,7 @@
+ #include <atomic>
+ #include <array>
+ #include <cmath>
++#include <cstdlib>
+ #include <map>
+ #include <cstdint>
+ #include <span>
+@@ -817,7 +818,13 @@
+   {
+     const wgpu::RequestAdapterOptions options{
+         .featureLevel = wgpu::FeatureLevel::Compatibility,
+-        .powerPreference = wgpu::PowerPreference::HighPerformance,
++        // (patch 0070) AURORA_POWER_PREFERENCE=low: the low-power (integrated) GPU, for tests of an Intel driver on a
++        // PC that also has a discrete GPU.
++        .powerPreference = [] {
++          const char* v = std::getenv("AURORA_POWER_PREFERENCE");
++          return v != nullptr && std::string_view{v} == "low" ? wgpu::PowerPreference::LowPower
++                                                               : wgpu::PowerPreference::HighPerformance;
++        }(),
+         // Patch 0028: aurora_set_gpu_fallback_adapter (testing: a software GPU, e.g. WARP, as a very slow GPU).
+         .forceFallbackAdapter = gpu_prof::fallback_adapter(),
+         .backendType = backend,
+@@ -1018,12 +1025,56 @@
+         // https://github.com/TwilitRealm/dusklight/issues/2563
+         "use_spirv_reconvergence_mode",
+     };
++    // (patch 0070) AURORA_DAWN_TOGGLES="name,-name": extra Dawn device toggles switched on (or, with "-", off) for
++    // this run (tests: a toggle Dawn sets only for one kind of GPU, tried on another). Logged.
++    static std::vector<std::string> extraOn;
++    static std::vector<std::string> extraOff;
++    extraOn.clear();
++    extraOff.clear();
++    if (const char* extra = std::getenv("AURORA_DAWN_TOGGLES")) {
++      std::string_view rest{extra};
++      while (!rest.empty()) {
++        const size_t comma = rest.find(',');
++        std::string_view item = rest.substr(0, comma);
++        rest = comma == std::string_view::npos ? std::string_view{} : rest.substr(comma + 1);
++        const bool off = !item.empty() && item.front() == '-';
++        if (off) {
++          item.remove_prefix(1);
++        }
++        if (!item.empty()) {
++          (off ? extraOff : extraOn).emplace_back(item);
++          Log.info("Dawn toggle from AURORA_DAWN_TOGGLES: {} {}", item, off ? "off" : "on");
++        }
++      }
++    }
++    // (patch 0070) Old Intel GPUs on D3D11 (Dawn refuses D3D12 on gen-7, so Haswell / Broadwell end up here): Dawn
++    // uploads a texture by DRAWING the buffer into each mip level ("use_blit_for_b2t", on by default for D3D11).
++    // A player's HD Graphics 4400 showed the mipmapped ground textures black / flickering (the level-0-only ones
++    // were right), so on Intel + D3D11 the upload goes through D3D11's own copy instead. AURORA_DAWN_TOGGLES naming
++    // use_blit_for_b2t (on or off) wins.
++    if (g_backendType == wgpu::BackendType::D3D11 && g_adapterInfo.vendorID == 0x8086) {
++      const auto named = [](const std::vector<std::string>& v) {
++        return std::find(v.begin(), v.end(), "use_blit_for_b2t") != v.end();
++      };
++      if (!named(extraOn) && !named(extraOff)) {
++        extraOff.emplace_back("use_blit_for_b2t");
++        Log.info("Intel GPU on D3D11: texture uploads without Dawn's draw-based copy (use_blit_for_b2t off)");
++      }
++    }
++    std::vector<const char*> enabledList(enableToggles.begin(), enableToggles.end());
++    std::vector<const char*> disabledList(disableToggles.begin(), disableToggles.end());
++    for (const auto& t : extraOn) {
++      enabledList.push_back(t.c_str());
++    }
++    for (const auto& t : extraOff) {
++      disabledList.push_back(t.c_str());
++    }
+     wgpu::DawnTogglesDescriptor togglesDescriptor(wgpu::DawnTogglesDescriptor::Init{
+         .nextInChain = &cacheDescriptor,
+-        .enabledToggleCount = enableToggles.size(),
+-        .enabledToggles = enableToggles.data(),
+-        .disabledToggleCount = disableToggles.size(),
+-        .disabledToggles = disableToggles.data(),
++        .enabledToggleCount = enabledList.size(),
++        .enabledToggles = enabledList.data(),
++        .disabledToggleCount = disabledList.size(),
++        .disabledToggles = disabledList.data(),
+     });
+ #endif
+     wgpu::DeviceDescriptor deviceDescriptor({
+diff --git a/lib/gfx/texture.cpp b/lib/gfx/texture.cpp
+--- a/lib/gfx/texture.cpp
++++ b/lib/gfx/texture.cpp
+@@ -1,3 +1,4 @@
++#include <cstdlib>
+ #include "resources.hpp"
+ #include "recording.hpp"
+ 
+@@ -339,6 +340,16 @@
+     maxAnisotropy = std::max(maxAnisotropy, forced);
+     mipFilter = wgpu::MipmapFilterMode::Linear;
+   }
++  // (patch 0070) AURORA_TEST_NO_MIPS=1 (test switch): every texture sampled at its full-size level only, to tell a
++  // driver that samples smaller mip levels wrongly from one that gets them uploaded wrongly.
++  static const bool testNoMips = [] {
++    const char* v = std::getenv("AURORA_TEST_NO_MIPS");
++    return v != nullptr && v[0] == '1';
++  }();
++  if (testNoMips) {
++    minLod = 0.f;
++    maxLod = 0.f;
++  }
+   return {
+       .label = "Generated Filtering Sampler",
+       .addressModeU = wgpu_address_mode(texObj.wrap_s()),

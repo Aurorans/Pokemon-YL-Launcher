@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -67,6 +68,17 @@ struct Steering {
 constexpr uint32_t kTryFields = 16, kCheckFields = 12, kStuckFields = 120;
 constexpr int kPush = 100;
 
+s32 Floor() {
+  static const void* const* fm = static_cast<const void* const*>(PortXD_FindVariable("_floorManager"));
+  if (fm == nullptr || *fm == nullptr) return 0;
+  const void* stacks = nullptr;
+  std::memcpy(&stacks, static_cast<const uint8_t*>(*fm) + 16, sizeof stacks);
+  if (stacks == nullptr) return 0;
+  const void* base = nullptr;
+  std::memcpy(&base, stacks, sizeof base);
+  return base != nullptr ? GSfloorGetCurrent() : 0;
+}
+
 bool Normalise(float& x, float& z) {
   const float len = std::sqrt(x * x + z * z);
   if (len < 0.05f) return false;
@@ -75,7 +87,7 @@ bool Normalise(float& x, float& z) {
 }
 
 void Stop(const char* why, float x, float z) {
-  std::fprintf(stderr, "[walk] game frame %u floor 0x%X: %s at %.2f %.2f\n", PortVI_GetFlipCount(), GSfloorGetCurrent(), why, x, z);
+  std::fprintf(stderr, "[walk] game frame %u floor 0x%X: %s at %.2f %.2f\n", PortVI_GetFlipCount(), Floor(), why, x, z);
   sWalking = false;
   st = Steering{};
 }
@@ -86,14 +98,14 @@ bool Stick(uint32_t field, int8_t* outX, int8_t* outY) {
   const bool have = Position(x, y, z);
   if (sPosEvery != 0 && have && frame >= sPosLast + sPosEvery) {
     sPosLast = frame;
-    std::fprintf(stderr, "[pos] frame %u floor 0x%X %.2f %.2f %.2f\n", frame, GSfloorGetCurrent(), x, y, z);
+    std::fprintf(stderr, "[pos] frame %u floor 0x%X %.2f %.2f %.2f\n", frame, Floor(), x, y, z);
   }
   if (!sWalking) {
     if (sWalk >= sWalks.size() || frame < sWalks[sWalk].frame || !have) return false;
     sWalking = true;
     sPoint = 0;
     st = Steering{};
-    std::fprintf(stderr, "[walk] game frame %u floor 0x%X: walking from %.2f %.2f, %zu point(s)\n", frame, GSfloorGetCurrent(), x,
+    std::fprintf(stderr, "[walk] game frame %u floor 0x%X: walking from %.2f %.2f, %zu point(s)\n", frame, Floor(), x,
                  z, sWalks[sWalk].points.size());
   }
   if (!have) return false;

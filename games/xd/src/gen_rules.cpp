@@ -45,6 +45,14 @@ bool PackHas(const std::vector<engine::mods::DataModFile>& files, const std::str
   }
   return false;
 }
+struct CatchRateDiff {
+  uint16_t national;
+  const char* name;
+  int fromGen;
+  uint8_t rate;
+};
+constexpr CatchRateDiff kCatchRates[] = {{483, "Dialga", 7, 3}, {484, "Palkia", 7, 3}};
+
 void Note(const char* what, int a, int b) {
   if (sLogged++ < 40) std::fprintf(stderr, "[rules] gen %d: %s (%d -> %d)\n", xd::rulegen::Gen(), what, a, b);
 }
@@ -78,6 +86,7 @@ void PrepareNumbers(int gen, std::vector<engine::mods::DataModFile>& files) {
   const std::vector<engine::mods::DataModFile> packs = files;
   static const char* const kStat[6] = {"maxHp", "phyAtk", "phyDef", "speAtk", "speDef", "nimbleness"};
   std::string pokemon, moves;
+  std::vector<std::pair<std::string, std::string>> rows;
   int ns = 0, nm = 0;
   for (size_t i = 0; i < t->nSpecies; i++) {
     const gennum::SpeciesDiff& d = t->species[i];
@@ -92,7 +101,21 @@ void PrepareNumbers(int gen, std::vector<engine::mods::DataModFile>& files) {
       body += std::string(body.empty() ? "" : ", ") + "\"zokuseiDataId\": [" + one(d.type[0]) + ", " + one(d.type[1]) + "]";
     }
     if (body.empty()) continue;
-    pokemon += std::string(pokemon.empty() ? "" : ",\n") + "  \"" + key + "\": {" + body + "}";
+    rows.emplace_back(key, body);
+  }
+  for (const CatchRateDiff& c : kCatchRates) {
+    if (gen < c.fromGen || !PackHas(packs, c.name)) continue;
+    const std::string field = "\"get\": " + std::to_string(c.rate);
+    auto it = std::find_if(rows.begin(), rows.end(), [&](const auto& r) { return r.first == c.name; });
+    if (it != rows.end()) {
+      it->second += ", " + field;
+    } else {
+      rows.emplace_back(c.name, field);
+    }
+    std::fprintf(stderr, "[rules] gen %d numbers: catch rate of %s (national %u) = %u\n", gen, c.name, static_cast<unsigned>(c.national), static_cast<unsigned>(c.rate));
+  }
+  for (const auto& r : rows) {
+    pokemon += std::string(pokemon.empty() ? "" : ",\n") + "  \"" + r.first + "\": {" + r.second + "}";
     ns++;
   }
   for (size_t i = 0; i < t->nMoves; i++) {

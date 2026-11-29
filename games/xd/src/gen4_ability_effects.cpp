@@ -103,11 +103,11 @@ namespace {
 
 constexpr uint16_t kGluttony = 82, kFrisk = 119, kForewarn = 108, kHeatproof = 85;
 constexpr uint16_t kStormDrain = 114, kLeafGuard = 102, kNormalize = 96, kStall = 100, kMagicGuard = 98;
-constexpr uint16_t kTangledFeet = 77, kMotorDrive = 78, kRivalry = 79, kSteadfast = 80, kAngerPoint = 83, kUnburden = 84,
+constexpr uint16_t kTangledFeet = xd::gen4::kAbilityTangledFeet, kMotorDrive = 78, kRivalry = 79, kSteadfast = 80, kAngerPoint = 83, kUnburden = 84,
                    kSimple = 86, kDrySkin = 87, kDownload = 88, kPoisonHeal = 90, kHydration = 93, kSolarPower = 94,
                    kQuickFeet = 95, kKlutz = 103, kMoldBreaker = 104, kSuperLuck = 105, kAftermath = 106, kAnticipation = 107,
                    kUnaware = 109, kSlowStart = 112, kIceBody = 115, kSnowWarning = 117, kFlowerGift = 122, kBadDreams = 123,
-                   kInert = 77;
+                   kInert = 0;
 inline bool IsMold(uint32_t ability) { return ability == kMoldBreaker || ability == 163 || ability == 164; }
 constexpr uint32_t kBlock = 0x8F001000u;
 constexpr uint32_t kWazaEnd = 0x8041410Fu, kKasoku = 0x80417957u, kAmeukezara = 0x8041791Cu, kDokudoku = 0x804174FDu;
@@ -372,7 +372,7 @@ int32_t AbilityDamage(void* attacker, void* defender, uint16_t waza, uint16_t ty
   if (!On() || attacker == nullptr || defender == nullptr || damage <= 2) return damage;
   auto scale = [](int32_t d, int n, int den) { return (d - 2) * n / den + 2; };
   const uint16_t a = Ab(attacker), d = Ab(defender);
-  if (a < 77 && d < 77) return damage;
+  if (!IsAddedAbility(a) && !IsAddedAbility(d)) return damage;
   PortXD_SplitCheckDarkWaza(waza);
   const int kind = PortXD_SplitTypeKind(type);
   Tick();
@@ -401,7 +401,7 @@ int32_t AbilityDamage(void* attacker, void* defender, uint16_t waza, uint16_t ty
 uint32_t AbilitySpeed(void* fop, uint32_t speed) {
   if (!On() || fop == nullptr) return speed;
   const uint16_t ab = Ab(fop);
-  if (ab < 77) return speed;
+  if (!IsAddedAbility(ab)) return speed;
   Tick();
   switch (ab) {
   case kStall:
@@ -564,7 +564,7 @@ void PortXD_Gen4TsuikaDirect(void) {
 void PortXD_TokuseiCheckTurnExtra(void* p, uint16_t tokusei) {
   if (!On() || p == nullptr) return;
   sTurnHookSeen = true;
-  if (tokusei < 77) return;
+  if (!xd::gen4::IsAddedAbility(tokusei)) return;
   Install();
   Tick();
   sInHook = true;

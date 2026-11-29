@@ -1842,6 +1842,23 @@ uint32_t MoveTypeFromUser(void* attacker, void* fightWaza, uint32_t type) {
   if (mit == sMoves.end() || !mit->second->typeFromUser) return type;
   return TypeOf(attacker, 0, fightOutPokemonGetZokuseiDataId(attacker, 0));
 }
+static uint16_t OwnTypeAnswer(const xd::battle::MoveDef& m, uint16_t defenderType, uint16_t r, const char* who) {
+  for (const auto& tc : m.typeChart) {
+    if (tc.first == defenderType) {
+      if (tc.second != r && who != nullptr) Log(who, std::string("the move's own type answer: ") + m.name + " against type " + std::to_string(defenderType) + " (the chart says " + std::to_string(r) + ", the move " + std::to_string(tc.second) + ")");
+      return static_cast<uint16_t>(tc.second);
+    }
+  }
+  if (m.alsoType >= 0) {
+    auto factor = [](uint16_t code) { return code == 0x41 ? 4 : code == 0x42 ? 1 : code == 0x43 ? 0 : 2; };
+    const int f = factor(r) * factor(zokuseiGetWazaJoutai(static_cast<uint16_t>(m.alsoType), defenderType));
+    const uint16_t out = f == 0 ? 0x43 : f >= 8 ? 0x41 : f <= 2 ? 0x42 : 0x3F;
+    if (out != r && who != nullptr) Log(who, std::string("the move also counts as a second type: ") + m.name + " (type " + std::to_string(m.alsoType) + ") against type " + std::to_string(defenderType) + " (the chart says " + std::to_string(r) + ", the move " + std::to_string(out) + ")");
+    return out;
+  }
+  return r;
+}
+
 uint16_t MoveTypeAnswer(uint16_t wazaType, uint16_t defenderType, uint16_t r) {
   if (!sLoaded) return r;
   void* attacker = fightTargetGetPtrAsNowFightType(0x11, 0);
@@ -1851,20 +1868,24 @@ uint16_t MoveTypeAnswer(uint16_t wazaType, uint16_t defenderType, uint16_t r) {
   const xd::battle::MoveDef& m = *mit->second;
   void* fw = fightOutPokemon_GetFightWazaPtr(attacker);
   if (fw == nullptr || PortXD_Gen4WazaZokusei(fw) != wazaType) return r;
-  for (const auto& tc : m.typeChart) {
-    if (tc.first == defenderType) {
-      if (tc.second != r) Log("the move's own type answer: ", m.name + " against type " + std::to_string(defenderType) + " (the chart says " + std::to_string(r) + ", the move " + std::to_string(tc.second) + ")");
-      return static_cast<uint16_t>(tc.second);
-    }
-  }
-  if (m.alsoType >= 0) {
-    auto factor = [](uint16_t code) { return code == 0x41 ? 4 : code == 0x42 ? 1 : code == 0x43 ? 0 : 2; };
-    const int f = factor(r) * factor(zokuseiGetWazaJoutai(static_cast<uint16_t>(m.alsoType), defenderType));
-    const uint16_t out = f == 0 ? 0x43 : f >= 8 ? 0x41 : f <= 2 ? 0x42 : 0x3F;
-    if (out != r) Log("the move also counts as a second type: ", m.name + " (type " + std::to_string(m.alsoType) + ") against type " + std::to_string(defenderType));
-    return out;
-  }
-  return r;
+  return OwnTypeAnswer(m, defenderType, r, "");
+}
+
+static uint16_t sAiMove = 0;
+void AiNoteMove(uint16_t waza) { sAiMove = waza; }
+const xd::battle::MoveDef* AiMoveWithOwnAnswers(uint16_t wazaType) {
+  if (!sLoaded || sAiMove == 0) return nullptr;
+  const auto mit = sMoves.find(sAiMove);
+  if (mit == sMoves.end() || (mit->second->typeChart.empty() && mit->second->alsoType < 0)) return nullptr;
+  if (wazaDB_GetZokuseiDataId(sAiMove) != wazaType) return nullptr;
+  return mit->second;
+}
+uint16_t AiTypeAnswer(uint16_t wazaType, uint16_t defenderType, uint16_t r) {
+  const xd::battle::MoveDef* m = AiMoveWithOwnAnswers(wazaType);
+  if (m == nullptr) return r;
+  static std::set<uint32_t> said;
+  const bool first = said.insert((static_cast<uint32_t>(sAiMove) << 8) | defenderType).second;
+  return OwnTypeAnswer(*m, defenderType, r, first ? "AI: " : nullptr);
 }
 
 void ChosenMove(void* fop, uint16_t move) {
@@ -2302,4 +2323,34 @@ void WS_TYPE_CHECK(void) {
   std::fprintf(stderr, "[mod battle] Wonder Guard: a Shadow Pokemon blocks the Shadow move %u\n", static_cast<unsigned>(waza));
 }
 
+}
+
+extern "C" {
+uint16_t zokuseiBiosGetWazaJoutai(uint32_t id, uint32_t target);
+int32_t zokuseiGetWazaJoutaiAsDefenseZokuseiAry(uint16_t type, uint16_t* ary, uint16_t count);
+
+uint32_t PortXD_AiWazaZokusei(uint16_t waza) {
+  xd::modbattle::AiNoteMove(waza);
+  return wazaDB_GetZokuseiDataId(waza);
+}
+uint32_t PortXD_AiWazaIryoku(uint16_t waza) {
+  xd::modbattle::AiNoteMove(waza);
+  return static_cast<uint16_t>(wazaDB_GetIryoku(waza));
+}
+uint32_t PortXD_AiTypeJoutai(uint16_t wazaType, uint16_t defenderType) {
+  return xd::modbattle::AiTypeAnswer(wazaType, defenderType, zokuseiGetWazaJoutai(wazaType, defenderType));
+}
+int32_t PortXD_AiTypeAry(uint16_t wazaType, uint16_t* ary, uint16_t count) {
+  if (xd::modbattle::AiMoveWithOwnAnswers(wazaType) == nullptr) return zokuseiGetWazaJoutaiAsDefenseZokuseiAry(wazaType, ary, count);
+  uint16_t super = 0, resisted = 0;
+  for (uint16_t i = 0; i < count; i++) {
+    if (ary[i] == 9) continue;
+    const uint16_t r = xd::modbattle::AiTypeAnswer(wazaType, ary[i], zokuseiBiosGetWazaJoutai(wazaType, ary[i]));
+    if (r == 0x43) return 0x43;
+    if (r == 0x41) super++;
+    else if (r == 0x42) resisted++;
+  }
+  if (super == resisted) return 0x3F;
+  return super > resisted ? 0x41 : 0x42;
+}
 }

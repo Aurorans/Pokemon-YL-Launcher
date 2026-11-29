@@ -1,3 +1,7 @@
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+
 #include "pbr_pack.h"
 
 namespace pbr {
@@ -37,6 +41,96 @@ std::vector<std::string> parse_mesg(const std::vector<uint8_t>& d) {
   }
   return out;
 }
+
+std::string fnv64_hex(const std::vector<uint8_t>& d) {
+  uint64_t h = 1469598103934665603ull;
+  for (uint8_t b : d) h = (h ^ b) * 1099511628211ull;
+  char buf[17];
+  std::snprintf(buf, sizeof buf, "%016llx", (unsigned long long)h);
+  return buf;
+}
+
+std::string lower_ascii(std::string s) {
+  for (char& c : s) c = (char)std::tolower((unsigned char)c);
+  return s;
+}
+
+constexpr int kGen4MoveFirst = 355, kGen4MoveLast = 467, kTextNeeded = 2989 + 123 + 1;
+
+int english_moves(const std::vector<std::string>& t, std::vector<std::string>* missing) {
+  int n = 0;
+  for (int m = kGen4MoveFirst; m <= kGen4MoveLast; m++) {
+    const std::string& name = t[505 + m];
+    if (gen4_has_lang_row("move_name", name)) n++;
+    else if (missing && missing->size() < 6) missing->push_back(name.empty() ? std::string("(empty)") : name);
+  }
+  return n;
+}
+
+std::vector<std::string> english_bank(const DiscSource& pbr, std::vector<std::string>& found) {
+  if (pbr.game_id() == "GEN4SRC") {
+    const std::vector<uint8_t> mes = pbr.read("mes_common.fsys");
+    for (const FsysEntry& e : fsys_entries(mes))
+      if (e.index == 1) {
+        found.push_back("bank mes_common.fsys#1 prepared-source");
+        return parse_mesg(fsys_extract(mes, e));
+      }
+    throw Fail("The prepared source's mes_common.fsys has no member 1.", 2);
+  }
+  std::vector<std::string> names;
+  for (const auto& f : pbr.files()) {
+    const std::string l = lower_ascii(f.first);
+    if (l.find('/') == std::string::npos && l.rfind("mes_common", 0) == 0 && l.size() >= 15 && l.compare(l.size() - 5, 5, ".fsys") == 0 &&
+        (l.size() == 15 || l[10] == '_'))
+      names.push_back(f.first);
+  }
+  auto rank = [](const std::string& n) {
+    const std::string l = lower_ascii(n);
+    return l == "mes_common.fsys" ? 0 : l == "mes_common_e.fsys" ? 1 : 2;
+  };
+  std::stable_sort(names.begin(), names.end(), [&](const std::string& a, const std::string& b) {
+    return rank(a) != rank(b) ? rank(a) < rank(b) : lower_ascii(a) < lower_ascii(b);
+  });
+  const int all = kGen4MoveLast - kGen4MoveFirst + 1;
+  std::string seen;
+  for (const std::string& file : names) {
+    std::vector<uint8_t> mes;
+    try {
+      mes = pbr.read(file);
+    } catch (const std::exception&) {
+      continue;
+    }
+    std::vector<FsysEntry> ents = fsys_entries(mes);
+    std::stable_sort(ents.begin(), ents.end(), [](const FsysEntry& a, const FsysEntry& b) { return (a.index != 1) < (b.index != 1); });
+    for (const FsysEntry& e : ents) {
+      std::vector<std::string> t;
+      try {
+        const std::vector<uint8_t> d = fsys_extract(mes, e);
+        if (d.size() < 4 || d[0] != 'M' || d[1] != 'E' || d[2] != 'S' || d[3] != 'G') continue;
+        t = parse_mesg(d);
+      } catch (const std::exception&) {
+        continue;
+      }
+      const std::string where = file + "#" + std::to_string(e.index);
+      if ((int)t.size() < kTextNeeded) {
+        found.push_back("bank " + where + " " + std::to_string(t.size()) + " too-short");
+        seen += (seen.empty() ? "" : "; ") + where + " (" + std::to_string(t.size()) + " messages, too few)";
+        continue;
+      }
+      std::vector<std::string> missing;
+      const int n = english_moves(t, &missing);
+      found.push_back("bank " + where + " " + std::to_string(t.size()) + " english " + std::to_string(n) + "/" + std::to_string(all));
+      if (n == all) return t;
+      std::string miss;
+      for (const std::string& m : missing) miss += (miss.empty() ? "" : ", ") + m;
+      seen += (seen.empty() ? "" : "; ") + where + " (" + std::to_string(t.size()) + " messages, " + std::to_string(n) + " of " +
+              std::to_string(all) + " English Gen 4 move names" + (miss.empty() ? "" : ", not known: " + miss) + ")";
+    }
+  }
+  throw Fail("The English names were not found on this Battle Revolution disc (" + pbr.game_id() + "). Message banks found: " +
+                 (seen.empty() ? std::string("none (no mes_common*.fsys)") : seen) + ".",
+             2);
+}
 }
 
 PbrData::PbrData(const DiscSource& pbr) {
@@ -51,17 +145,13 @@ PbrData::PbrData(const DiscSource& pbr) {
       default: break;
     }
   }
-  const std::vector<uint8_t> mes = pbr.read("mes_common.fsys");
-  bool found = false;
-  for (const FsysEntry& e : fsys_entries(mes)) {
-    if (e.index == 1) {
-      text = parse_mesg(fsys_extract(mes, e));
-      found = true;
-      break;
-    }
-  }
-  if (!found || common8.empty() || common9.empty() || common29.empty() || common30.empty() || common32.empty())
-    throw Fail("The Battle Revolution disc's tables (common.fsys, mes_common.fsys) are not as expected.", 2);
+  if (common8.empty() || common9.empty() || common29.empty() || common30.empty() || common32.empty())
+    throw Fail("The Battle Revolution disc's tables (common.fsys members 8, 9, 29, 30, 32) are not as expected.", 2);
+  const std::pair<const char*, const std::vector<uint8_t>*> tables[] = {
+      {"8", &common8}, {"9", &common9}, {"29", &common29}, {"30", &common30}, {"32", &common32}};
+  for (const auto& t : tables)
+    found.push_back(std::string("table common.fsys#") + t.first + " " + std::to_string(t.second->size()) + " " + fnv64_hex(*t.second));
+  text = english_bank(pbr, found);
   for (int i = 0; i < 100; i++) tmlist.push_back(be16(&common29[0x30 + 4 * i]));
 }
 

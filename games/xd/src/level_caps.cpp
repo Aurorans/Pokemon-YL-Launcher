@@ -39,6 +39,7 @@ struct Deck {
   std::string file;
   std::vector<uint8_t> maxLevel;
   std::vector<uint16_t> name;
+  std::vector<std::vector<uint8_t>> levels;
 };
 std::vector<Deck> sDecks;
 bool sRead = false;
@@ -71,6 +72,11 @@ const Boss kBosses[] = {
     {960, {401, 402}},
 };
 constexpr bool kCapNeverFalls = true;
+
+enum class CapRule { kTop, kSolo, kAce, kNoCarry };
+constexpr CapRule kCapRule = CapRule::kTop;
+constexpr int kAceGap = 3;
+constexpr int kMinBossLevel = 5;
 
 const em::DataField* FieldOf(const em::DataTable& t, const char* name) {
   for (const em::DataField& f : t.fields) {
@@ -140,6 +146,7 @@ extern "C" void PortXD_ReadTrainerLevels(void) {
     for (uint32_t t = 0; t < trainers.count; t++) {
       const uint8_t* tr = bytesOf(trainers, t);
       uint8_t best = 0;
+      std::vector<uint8_t> all;
       for (uint32_t k = 0; tr != nullptr && k < team->count; k++) {
         uint32_t id = em::ReadDataField(tr, *team, k);
         if (id == 0) continue;
@@ -148,9 +155,15 @@ extern "C" void PortXD_ReadTrainerLevels(void) {
           id = s != nullptr ? em::ReadDataField(s, *shadowDeck, 0) : 0;
         }
         const uint8_t* p = id != 0 ? bytesOf(*pokemon, id) : nullptr;
-        if (p != nullptr) best = std::max(best, static_cast<uint8_t>(em::ReadDataField(p, *level, 0)));
+        if (p != nullptr) {
+          const uint8_t l = static_cast<uint8_t>(em::ReadDataField(p, *level, 0));
+          best = std::max(best, l);
+          if (l != 0) all.push_back(l);
+        }
       }
+      std::sort(all.begin(), all.end(), [](uint8_t a, uint8_t b) { return a > b; });
       deck.maxLevel.push_back(best);
+      deck.levels.push_back(std::move(all));
       deck.name.push_back(tr != nullptr ? static_cast<uint16_t>(em::ReadDataField(tr, *name, 0)) : 0);
     }
     sDecks.push_back(std::move(deck));
@@ -185,10 +198,10 @@ std::string Text(u32 key) {
 }
 }
 
-int BattleMaxLevel(unsigned battle, std::string* who) {
-  if (fight_encount_data_number == nullptr || battle == 0 || battle >= *fight_encount_data_number) return 0;
+bool BattleTeams(unsigned battle, std::vector<const std::vector<uint8_t>*>* teams, std::string* who) {
+  if (fight_encount_data_number == nullptr || battle == 0 || battle >= *fight_encount_data_number) return false;
   void* d = fightEncountDataBiosGetPtr(static_cast<u16>(battle));
-  if (d == nullptr) return 0;
+  if (d == nullptr) return false;
   const Deck* decks[4] = {};
   u32 trainers[4] = {};
   for (u8 i = 0; i < 4; i++) {
@@ -198,31 +211,101 @@ int BattleMaxLevel(unsigned battle, std::string* who) {
     if (decks[i] != nullptr && trainers[i] >= decks[i]->maxLevel.size()) decks[i] = nullptr;
   }
   const int perSide = trainers[2] != 0 || trainers[3] != 0 ? 2 : 1;
-  int best = 0;
   for (int i = 0; i < 4; i++) {
     if (decks[i] == nullptr) continue;
     const bool opponent = i >= perSide && i < 2 * perSide;
     if (who != nullptr) {
+      std::string all;
+      for (uint8_t l : decks[i]->levels[trainers[i]]) all += (all.empty() ? "" : ",") + std::to_string(l);
       *who += (who->empty() ? "" : " + ") + Text(decks[i]->name[trainers[i]]) + " (place " + std::to_string(i) +
               (opponent ? ", opponent, " : ", player's side, ") + decks[i]->file + " #" + std::to_string(trainers[i]) + ", level " +
-              std::to_string(decks[i]->maxLevel[trainers[i]]) + ")";
+              std::to_string(decks[i]->maxLevel[trainers[i]]) + (all.empty() ? "" : " [" + all + "]") + ")";
     }
-    if (opponent) best = std::max<int>(best, decks[i]->maxLevel[trainers[i]]);
+    if (opponent && teams != nullptr) teams->push_back(&decks[i]->levels[trainers[i]]);
+  }
+  return true;
+}
+
+int BattleMaxLevel(unsigned battle, std::string* who) {
+  std::vector<const std::vector<uint8_t>*> teams;
+  if (!BattleTeams(battle, &teams, who)) return 0;
+  int best = 0;
+  for (const auto* t : teams) {
+    if (!t->empty()) best = std::max<int>(best, t->front());
   }
   return best;
 }
 
 namespace {
-int BossLevel(const Boss& b, unsigned* from) {
+CapRule ActiveRule() {
+  static int rule = -1;
+  if (rule == -2 || (rule == -1 && (std::getenv("XD_LEVEL_CAP_RULE") == nullptr || *std::getenv("XD_LEVEL_CAP_RULE") == 0))) {
+    rule = -2;
+    return Active("level_cap_solo") ? CapRule::kSolo : kCapRule;
+  }
+  if (rule < 0) {
+    rule = static_cast<int>(kCapRule);
+    if (const char* e = std::getenv("XD_LEVEL_CAP_RULE"); e != nullptr && *e != 0) {
+      if (std::strcmp(e, "top") == 0) rule = static_cast<int>(CapRule::kTop);
+      else if (std::strcmp(e, "solo") == 0) rule = static_cast<int>(CapRule::kSolo);
+      else if (std::strcmp(e, "ace") == 0) rule = static_cast<int>(CapRule::kAce);
+      else if (std::strcmp(e, "nocarry") == 0) rule = static_cast<int>(CapRule::kNoCarry);
+      else std::fprintf(stderr, "[level cap] XD_LEVEL_CAP_RULE=%s not known (top, solo, ace, nocarry): the default rule\n", e);
+      std::fprintf(stderr, "[level cap] rule (XD_LEVEL_CAP_RULE): %s\n", e);
+    }
+  }
+  return static_cast<CapRule>(rule);
+}
+
+std::vector<int> OpponentLevels(unsigned battle) {
+  std::vector<const std::vector<uint8_t>*> teams;
+  std::vector<int> all;
+  if (!BattleTeams(battle, &teams, nullptr)) return all;
+  for (const auto* t : teams) all.insert(all.end(), t->begin(), t->end());
+  std::sort(all.begin(), all.end(), [](int a, int b) { return a > b; });
+  return all;
+}
+
+int BattleLevel(unsigned battle, CapRule rule) {
+  const std::vector<int> all = OpponentLevels(battle);
+  if (all.empty()) return 0;
+  if (rule == CapRule::kAce && all.size() >= 2 && all[0] - all[1] > kAceGap) return all[1] + kAceGap;
+  return all[0];
+}
+
+int BossLevel(const Boss& b, unsigned* from, CapRule rule) {
   int level = 0;
   for (u16 battle : b.battles) {
-    const int l = battle != 0 ? BattleMaxLevel(battle, nullptr) : 0;
+    const int l = battle != 0 ? BattleLevel(battle, rule) : 0;
     if (l > level) {
       level = l;
       if (from != nullptr) *from = battle;
     }
   }
   return level;
+}
+int BossLevel(const Boss& b, unsigned* from) { return BossLevel(b, from, ActiveRule()); }
+
+bool TooLow(const Boss& b) {
+  const int level = BossLevel(b, nullptr, CapRule::kTop);
+  return level > 0 && level < kMinBossLevel;
+}
+
+bool Carried(size_t i, CapRule rule) {
+  const size_t count = sizeof kBosses / sizeof kBosses[0];
+  if (!kCapNeverFalls || TooLow(kBosses[i])) return false;
+  if (rule == CapRule::kSolo || rule == CapRule::kAce) {
+    unsigned battle = 0;
+    BossLevel(kBosses[i], &battle, CapRule::kTop);
+    if (OpponentLevels(battle).size() == 1) return false;
+  }
+  if (rule == CapRule::kNoCarry && i > 0 && i + 1 < count) {
+    const int level = BossLevel(kBosses[i], nullptr, CapRule::kTop);
+    const int prev = BossLevel(kBosses[i - 1], nullptr, CapRule::kTop);
+    const int next = BossLevel(kBosses[i + 1], nullptr, CapRule::kTop);
+    if (prev > 0 && next > 0 && level > prev + kAceGap && level > next + kAceGap) return false;
+  }
+  return true;
 }
 
 bool AllWon(const Boss& b) {
@@ -236,21 +319,24 @@ bool AllWon(const Boss& b) {
 int LevelCapAt(unsigned story, unsigned* bossBattle) {
   if (bossBattle != nullptr) *bossBattle = 0;
   const bool wonKnown = xd::battles::Complete();
+  const CapRule rule = ActiveRule();
   int before = 0;
   const size_t count = sizeof kBosses / sizeof kBosses[0];
   for (size_t i = 0; i < count; i++) {
     const Boss& b = kBosses[i];
+    if (TooLow(b)) continue;
     unsigned from = 0;
-    int level = BossLevel(b, &from);
+    int level = BossLevel(b, &from, rule);
     if (story >= b.after || (wonKnown && AllWon(b))) {
-      if (kCapNeverFalls) before = std::max(before, level);
+      if (Carried(i, rule)) before = std::max(before, level);
       continue;
     }
     if (bossBattle != nullptr) *bossBattle = from;
     if (level <= 0) return 100;
     if (!wonKnown) {
       for (size_t k = i + 1; k < count && kBosses[k].after == b.after; k++) {
-        const int l = BossLevel(kBosses[k], nullptr);
+        if (TooLow(kBosses[k])) continue;
+        const int l = BossLevel(kBosses[k], nullptr, rule);
         if (l <= 0) return 100;
         level = std::max(level, l);
       }
@@ -282,13 +368,18 @@ void LogLevelCaps() {
   u32 from = 0;
   int before = 0;
   const Boss* previous = nullptr;
-  for (const Boss& b : kBosses) {
+  for (size_t i = 0; i < sizeof kBosses / sizeof kBosses[0]; i++) {
+    const Boss& b = kBosses[i];
     std::string who;
     for (u16 battle : b.battles) {
       if (battle == 0) continue;
       std::string one;
       BattleMaxLevel(battle, &one);
       who += (who.empty() ? "battle " : "; battle ") + std::to_string(battle) + ": " + (one.empty() ? "trainers not known" : one);
+    }
+    if (TooLow(b)) {
+      std::fprintf(stderr, "[level cap] (skipped, below level %d: not a real boss battle in this data: %s)\n", kMinBossLevel, who.c_str());
+      continue;
     }
     const int level = BossLevel(b, nullptr);
     const int cap = level <= 0 ? 100 : std::clamp((kCapNeverFalls ? std::max(level, before) : level) + kCapOffset, 1, 100);
@@ -297,11 +388,37 @@ void LogLevelCaps() {
     } else {
       std::fprintf(stderr, "[level cap] story %u to %u: cap %d (%s)\n", from, b.after - 1, cap, who.c_str());
     }
-    before = std::max(before, level);
+    if (Carried(i, ActiveRule())) before = std::max(before, level);
     from = b.after;
     previous = &b;
   }
   std::fprintf(stderr, "[level cap] story %u on: no cap\n", from);
+  const size_t count = sizeof kBosses / sizeof kBosses[0];
+  const CapRule rules[4] = {CapRule::kTop, CapRule::kSolo, CapRule::kAce, CapRule::kNoCarry};
+  int carry[4] = {0, 0, 0, 0};
+  std::fprintf(stderr, "[level cap] compare: boss | battle | opponents' levels | cap top | solo | ace | nocarry (gap %d)\n", kAceGap);
+  for (size_t i = 0; i < count; i++) {
+    unsigned battle = 0;
+    BossLevel(kBosses[i], &battle, CapRule::kTop);
+    std::string levels;
+    for (int l : OpponentLevels(battle)) levels += (levels.empty() ? "" : ",") + std::to_string(l);
+    if (TooLow(kBosses[i])) {
+      std::fprintf(stderr, "[level cap] compare: %zu | %u | %s | skipped (below level %d)\n", i + 1, battle, levels.c_str(), kMinBossLevel);
+      continue;
+    }
+    int caps[4];
+    std::string kept;
+    for (int r = 0; r < 4; r++) {
+      const int level = BossLevel(kBosses[i], nullptr, rules[r]);
+      caps[r] = level <= 0 ? 100 : std::clamp(std::max(level, carry[r]) + kCapOffset, 1, 100);
+      if (Carried(i, rules[r])) carry[r] = std::max(carry[r], level);
+      else kept += kept.empty() ? " (once beaten, not holding the cap up under:" : "";
+      if (!Carried(i, rules[r])) kept += std::string(" ") + (r == 0 ? "top" : r == 1 ? "solo" : r == 2 ? "ace" : "nocarry");
+    }
+    if (!kept.empty()) kept += ")";
+    std::fprintf(stderr, "[level cap] compare: %zu | %u | %s | %d | %d | %d | %d%s\n", i + 1, battle, levels.c_str(), caps[0], caps[1],
+                 caps[2], caps[3], kept.c_str());
+  }
   if (!xd::battles::Complete()) {
     std::fprintf(stderr, "[level cap] this playthrough's won battles are not known from its start: bosses that share a "
                          "story point count together (the highest level among them)\n");

@@ -62,7 +62,8 @@ int main() {
     check(!s.manifestId.empty() && engine::mods::ValidModId(s.manifestId), who + "the description file's id is valid");
   }
   const auto& pbr = sources[0];
-  check(pbr.id == "pbr" && pbr.gameIds.size() == 1 && pbr.gameIds[0] == "RPBE01", "Battle Revolution: id pbr, game ID RPBE01 (USA)");
+  check(pbr.id == "pbr" && pbr.gameIds == std::vector<std::string>{"RPBE01", "RPBP01"},
+        "Battle Revolution: id pbr, game IDs RPBE01 (USA) and RPBP01 (Europe), not RPBJ01 (Japan)");
   check(pbr.manifestId == "battle-revolution-models" && pbr.manifestId == xd::battle_models::kManifestId &&
             std::string(xd::battle_models::kLayerId) == pbr.id,
         "its folder is extra_assets\pbr (the layer id is the source id), description id battle-revolution-models");
@@ -70,7 +71,8 @@ int main() {
 
   check(pbr.needsPlainGameDisc, "Battle Revolution: needs the plain XD disc (an XG disc is refused as {game_disc})");
   const auto& colo = sources[1];
-  check(colo.id == "colosseum" && colo.gameIds.size() == 1 && colo.gameIds[0] == "GC6E01", "Colosseum: id colosseum, game ID GC6E01 (USA)");
+  check(colo.id == "colosseum" && colo.gameIds == std::vector<std::string>{"GC6E01", "GC6P01"},
+        "Colosseum: id colosseum, game IDs GC6E01 (USA) and GC6P01 (Europe), not GC6J01 (Japan)");
   check(colo.manifestId == "colosseum-characters" && colo.converterStem == "colo_models" && !colo.needsGameDisc,
         "Colosseum: description id colosseum-characters, converter colo_models, no XD disc needed");
   check(colo.modelsFolder == "models" && colo.contentsFile == "characters.json", "Colosseum: counts models/, lists characters.json");

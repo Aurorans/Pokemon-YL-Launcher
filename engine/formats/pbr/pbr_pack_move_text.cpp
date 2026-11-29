@@ -186,6 +186,19 @@ const char* const* gen4_lang_row(const char* kind, const std::string& key) {
   throw Fail(std::string("no translation row ") + kind + " " + key);
 }
 
+bool gen4_has_lang_row(const char* kind, const std::string& key) {
+  for (const LangRow& r : kLangRows)
+    if (key == r.key && std::string(kind) == r.kind) return true;
+  return false;
+}
+
+std::vector<std::string> gen4_lang_keys(const char* kind) {
+  std::vector<std::string> out;
+  for (const LangRow& r : kLangRows)
+    if (std::string(kind) == r.kind) out.push_back(r.key);
+  return out;
+}
+
 void gen4_add_lang_fields(Json& text, const std::vector<std::pair<std::string, const char* const*>>& fields) {
   for (int l = 0; l < kGen4Langs; l++)
     for (const auto& f : fields) text.set(f.first + "." + kLangCodes[l], f.second[l]);

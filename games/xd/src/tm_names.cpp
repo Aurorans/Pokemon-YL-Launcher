@@ -7,8 +7,10 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
+#include <string>
 #include <vector>
 
 extern "C" {
@@ -127,6 +129,26 @@ void Rebuild() {
   std::fprintf(stderr, "[tm names] message bank %u: %zu of %zu machine items\n", kTmTextGroup, count, sEntries.size());
 }
 
+uint32_t Logged(const uint8_t* item, uint32_t machine, uint32_t waza, uint32_t key) {
+  static const bool on = [] {
+    const char* v = std::getenv("XD_TM_NAMES_LOG");
+    return v != nullptr && std::strcmp(v, "1") == 0;
+  }();
+  if (!on) return key;
+  static std::map<const uint8_t*, uint32_t> said;
+  auto& last = said[item];
+  if (last == key) return key;
+  last = key;
+  std::string words;
+  if (const uint16_t* t = GSmsgGetGSchar(key)) {
+    for (; *t != 0 && *t != 0xFFFF && words.size() < 60; t++) words += *t >= 0x20 && *t < 0x7F ? static_cast<char>(*t) : '?';
+  } else {
+    words = "(no text)";
+  }
+  std::fprintf(stderr, "[tm names] machine %u move %u: message 0x%X \"%s\"\n", machine + 1, waza, key, words.c_str());
+  return key;
+}
+
 }
 
 extern "C" uint32_t itemDataBiosGetName(uint8_t* item) {
@@ -135,10 +157,15 @@ extern "C" uint32_t itemDataBiosGetName(uint8_t* item) {
   const uint32_t machine = itemDataBiosGetWazaMachineNo(item);
   if (machine == 0xFF) return real;
   const uint32_t waza = itemDataBiosGetWazaIDByWazaMachineNo(machine);
+  static const bool verify = [] { const char* v = std::getenv("XD_TM_NAMES_VERIFY"); return v == nullptr || std::strcmp(v, "0") != 0; }();
   for (int attempt = 0; attempt < 2; attempt++) {
     auto it = sEntries.find(item);
-    if (it != sEntries.end() && it->second.waza == waza && it->second.nameMsg == real) return it->second.key != 0 ? it->second.key : real;
+    if (it != sEntries.end() && it->second.waza == waza && it->second.nameMsg == real) {
+      if (it->second.key == 0) return Logged(item, machine, waza, real);
+      if (!verify || GSmsgGetGSchar(it->second.key) != nullptr) return Logged(item, machine, waza, it->second.key);
+      if (attempt == 0) std::fprintf(stderr, "[tm names] message bank %u no longer open in the game: made again\n", kTmTextGroup);
+    }
     if (attempt == 0) Rebuild();
   }
-  return real;
+  return Logged(item, machine, waza, real);
 }

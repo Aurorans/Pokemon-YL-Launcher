@@ -3,6 +3,7 @@
 
 #include "online_battle.h"
 #include "xd_challenges.h"
+#include "xd_critical_capture.h"
 #include "xd_playthrough.h"
 #include "xd_scripts.h"
 
@@ -149,6 +150,7 @@ struct Recording {
   std::vector<std::string> body;
   std::string state;
   uint32_t frame0 = 0, result = 0;
+  int caughtSpecies = -1;
 };
 Recording R, sLast;
 uint32_t sCosCount = 0;
@@ -231,6 +233,7 @@ void FillHeader(File& f, const Recording& r, uint32_t result, bool complete) {
   f.Set("randomizer", xd::pt::LoadedRandomizer());
   if (!xd::pt::LoadedMoreShadows().empty()) f.Set("more_shadows", xd::pt::LoadedMoreShadows());
   f.Set("challenges", ActiveChallenges());
+  if (r.caughtSpecies >= 0) f.Set("caught_species", std::to_string(r.caughtSpecies));
   f.Set("seed", Hex8(r.seed0));
   f.Set("turns", std::to_string(r.turns));
   f.Set("choices", std::to_string(r.choices));
@@ -306,6 +309,7 @@ void BeginRecording(uint32_t id) {
   R.important = IsImportant(id);
   R.seed0 = *__hsd_rand_seed_hold;
   R.frame0 = PortVI_GetFlipCount();
+  R.caughtSpecies = xd::catching::BattleCount();
   std::string st(kStateMagic, 4);
   const uint32_t lens[2] = {static_cast<uint32_t>(kSaveImage), static_cast<uint32_t>(kEncountSize)};
   st.append(reinterpret_cast<const char*>(lens), sizeof lens);
@@ -612,6 +616,7 @@ bool Prepare() {
     return false;
   }
   P.state = P.file.state;
+  xd::catching::SetReplayCount(P.file.Get("caught_species").empty() ? -1 : std::atoi(P.file.Get("caught_species").c_str()));
   if (!P.online && (P.state.size() < 12 || std::memcmp(P.state.data(), kStateMagic, 4) != 0)) {
     Refuse("The replay's starting state is not one this game can read.");
     return false;
@@ -669,6 +674,7 @@ bool Prepare() {
 namespace {
 
 void OnStart(uint32_t id) {
+  xd::catching::OnBattleStart();
   if (P.on) {
     if (P.phase == Phase::Running && !P.online && id == P.encounter && __hsd_rand_seed_hold) {
       *__hsd_rand_seed_hold = P.seed0;

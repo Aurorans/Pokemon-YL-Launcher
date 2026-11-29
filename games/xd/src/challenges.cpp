@@ -1,6 +1,7 @@
 #include "xd_battles_won.h"
 #include "xd_pc_boxes.h"
 #include "xd_challenges.h"
+#include "xd_critical_capture.h"
 #include "xd_rulesets.h"
 #include "xd_gen4_abilities.h"
 #include "xd_gen57.h"
@@ -58,6 +59,7 @@ extern int (*menuPcBoxActionFilter)(u32 msg, int box, int place, void* under, vo
 int menuPcBoxPeekCursor(int* box, int* place, int* state, int* holding, int* quick, void** under);
 int menuPcBoxPeekMore(int* stateNext, void** held);
 s32 windowGetActiveID(void);
+void* savedataGetStatus(void* save, s32 kind);
 extern unsigned char xdExpLevelLimit;
 u32 GSflagGet(u32 id);
 extern u32* flag_data_number;
@@ -672,6 +674,12 @@ const std::vector<Rule>& Rules() {
       {"level_cap", [] { return Tr("Level caps"); },
        [] { return Tr("Your Pokemon can't grow past the level of the next story boss's strongest Pokemon: at the cap they gain no "
        "experience, and Rare Candy has no effect. The cap rises when the boss is beaten."); }},
+      {"level_cap_solo", [] { return Tr("Level cap: lone bosses let go"); },
+       [] { return Tr("Recommended on Pokemon XG. A boss battle with only one Pokemon sets the cap while it is ahead of you, but once it is "
+       "beaten it no longer holds the cap up. Without this, Chobin's Robo Groudon (one level 50 Pokemon on XG) keeps the cap at 50 until the "
+       "Cipher Key Lair, although the bosses in between are at most level 45; with it the cap falls back to 45. With the randomizer's "
+       "higher trainer levels (+30%) the same happens with Eagun's lone Pikachu (33, while the Cipher Lab's admin is 31) and Robo Groudon "
+       "(65, the bosses after it 47 to 55). Kept with this playthrough."); }},
   };
   return rules;
 }
@@ -686,6 +694,7 @@ const Rule* Find(const std::string& id) {
 const char* Requires(const std::string& id) {
   if (id == "gen4_rules" || id == "gen4_spots" || id == "gen57_pokemon") return "gen4_pokemon";
   if (id == "mega_evolution") return "gen57_pokemon";
+  if (id == "level_cap_solo") return "level_cap";
   if (id == "gen5_rules" || id == "gen6_rules" || id == "gen7_rules" || id == "gen_numbers" || id == "gen_learnsets") return "gen4_rules";
   return nullptr;
 }
@@ -760,8 +769,88 @@ std::string ActiveIds() {
   return t;
 }
 
+namespace {
+struct ChamberCursorView {
+  u8 active;
+  s32 mode;
+  float t;
+  s32 index;
+  u8 pad10[4];
+  short pos[2];
+  void* table;
+  u8 pad1C[4];
+  u8 pokemon[kPokemonBytes];
+};
+struct ChamberStateView {
+  s32 f0, kind, next;
+  ChamberCursorView cursor;
+};
+constexpr s32 kChamberKeyWindow = 0xDA;
+void* sChamber = nullptr;
+bool sChamberToldLost = false;
+
+bool RefuseChamberPress(unsigned newButtons, std::string& message) {
+  if (sChamber == nullptr || (newButtons & PAD_BUTTON_A) == 0 || !Active("nuzlocke_faint") || sLost.empty()) return false;
+  if (windowGetActiveID() != kChamberKeyWindow) return false;
+  auto* st = static_cast<ChamberStateView*>(sChamber);
+  if (st->cursor.index < 0 || st->cursor.index > 6 || !IsLost(st->cursor.pokemon)) return false;
+  message = Fmt(Tr("Nuzlocke: this Pokemon is lost. It can't go into the Purify Chamber. Put it back in PC box %d."), GraveyardIndex() + 1);
+  std::fprintf(stderr, "[challenge] nuzlocke_faint: Purify Chamber place %d refused (lost species %u in the hand)\n",
+               static_cast<int>(st->cursor.index), pokemonBiosGetPokemonDataId(st->cursor.pokemon));
+  return true;
+}
+}
+
+void PurifyChamberOpen(void* state) {
+  sChamber = state;
+  if (!Active("nuzlocke_faint") || sLost.empty()) return;
+  auto* st = static_cast<ChamberStateView*>(state);
+  if (sLog) {
+    std::fprintf(stderr, "[challenge] Purify Chamber open: cursor place %d, species in the hand %u\n", static_cast<int>(st->cursor.index),
+                 pokemonBiosGetPokemonDataId(st->cursor.pokemon));
+  }
+  constexpr size_t kStageBytes = 5 * kPokemonBytes + 4;
+  auto* hall = static_cast<uint8_t*>(savedataGetStatus(savedataGetStatus(nullptr, 0), 0x15));
+  if (hall == nullptr) return;
+  int found = 0;
+  for (int s = 0; s < 9; s++) {
+    for (int p = 0; p < 5; p++) {
+      void* rec = hall + static_cast<size_t>(s) * kStageBytes + static_cast<size_t>(p) * kPokemonBytes;
+      if (!IsLost(rec)) continue;
+      found++;
+      std::fprintf(stderr, "[challenge] nuzlocke_faint: lost species %u is in the Purify Chamber (set %d, %s): left there, it can only go out to PC box %d\n",
+                   pokemonBiosGetPokemonDataId(rec), s + 1, p < 4 ? "a place of the set" : "the middle", GraveyardIndex() + 1);
+    }
+  }
+  if (found != 0 && !sChamberToldLost) {
+    sChamberToldLost = true;
+    Say(Fmt(Tr("Nuzlocke: a lost Pokemon is in the Purify Chamber. It stays lost: take it out and put it in PC box %d."), GraveyardIndex() + 1));
+  }
+}
+void PurifyChamberClosed() { sChamber = nullptr; }
+
+std::string DevMarkLost(unsigned species) {
+  if (species == 0) return "<species number>";
+  void* found = nullptr;
+  std::string where;
+  for (int s = 0; s < 6 && found == nullptr; s++) {
+    void* rec = PartyRecord(s);
+    if (rec != nullptr && pokemonBiosGetPokemonDataId(rec) == species) found = rec, where = "party slot " + std::to_string(s + 1);
+  }
+  constexpr size_t kStageBytes = 5 * kPokemonBytes + 4;
+  auto* hall = static_cast<uint8_t*>(savedataGetStatus(savedataGetStatus(nullptr, 0), 0x15));
+  for (int i = 0; hall != nullptr && i < 9 * 5 && found == nullptr; i++) {
+    void* rec = hall + static_cast<size_t>(i / 5) * kStageBytes + static_cast<size_t>(i % 5) * kPokemonBytes;
+    if (pokemonBiosGetPokemonDataId(rec) == species) found = rec, where = "Purify Chamber set " + std::to_string(i / 5 + 1);
+  }
+  if (found == nullptr) return "species " + std::to_string(species) + " is not in the party or the Purify Chamber";
+  if (!IsLost(found)) sLost.push_back({species, pokemon_GetRnd(found), pokemon_GetCatchTrainerRnd(found)});
+  return "species " + std::to_string(species) + " (" + where + ") is on the lost list (" + std::to_string(sLost.size()) + " lost)";
+}
+
 bool RefusePress(const void* activeWindow, unsigned newButtons, std::string& message) {
   if (sActive.empty()) return false;
+  if (RefuseChamberPress(newButtons, message)) return true;
   if (activeWindow == nullptr) return false;
   const auto* w = static_cast<const WinWorkLayout*>(activeWindow);
   if (sLog && (newButtons & PAD_BUTTON_A) != 0) {
@@ -892,7 +981,8 @@ extern "C" void PortXD_HokakuEffect(void* fightOutPokemon, u8 shakes, u16 ball, 
     std::fprintf(stderr, "[challenge] ball thrown (%d of this battle, %u shakes, area %u \"%s\")\n", sThrownInBattle, shakes, sCatchArea,
                  AreaName(sCatchArea).c_str());
   }
-  fightOutPokemonHokakuEffect(fightOutPokemon, shakes, static_cast<u8>(ball), mode, work);
+  xd::catching::BeforeShakes(mode);
+  fightOutPokemonHokakuEffect(fightOutPokemon, xd::catching::ShakesShown(mode, shakes), static_cast<u8>(ball), mode, work);
 }
 extern "C" void PortXD_HokakuFlag(void* fightPokemon, u8 value) {
   using namespace xd::challenges;

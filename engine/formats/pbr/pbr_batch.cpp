@@ -208,6 +208,7 @@ namespace {
 struct JobResult {
   std::string name, state;
   long long size = 0;
+  uint64_t hash = 0;
   std::vector<std::string> lines;
   double secs = 0;
 };
@@ -216,6 +217,16 @@ std::unique_ptr<DiscSource> open_checked(const DiscOpener& open_disc, const std:
   std::error_code ec;
   if (!fs::is_regular_file(fs::u8path(path), ec)) throw Fail(std::string(what) + " disc image not found: " + path, 2);
   auto d = open_disc(path, what);
+  if (std::string(want) == PBR_ID) {
+    const std::string id = d->game_id();
+    if (id == PBR_ID_JAPAN)
+      throw Fail("This is the Japanese Pokemon Battle Revolution disc (RPBJ01). It is not supported yet: the converter needs the "
+                 "English names on the USA (RPBE01) or European (RPBP01) disc.", 2);
+    if (!pbr_disc_accepted(id))
+      throw Fail("The Battle Revolution disc image is " + id + ", but this needs RPBE01 (Pokemon Battle Revolution, USA) or RPBP01 "
+                 "(Pokemon Battle Revolution, Europe).", 2);
+    return d;
+  }
   if (d->game_id() != want)
     throw Fail(std::string("The ") + what + " disc image is " + d->game_id() + ", but this needs " + want + " (" +
                    (std::string(want) == PBR_ID ? "Pokemon Battle Revolution, USA" : "Pokemon XD, USA") + ").",
@@ -314,7 +325,9 @@ void run_models(const RunArgs& a, const DiscOpener& open_disc, const std::functi
   {
     pbr_disc = open_checked(open_disc, a.pbr_disc, PBR_ID, "Battle Revolution");
     xd_disc = open_checked(open_disc, a.xd_disc, XD_ID, "XD");
+    say("disc battle-revolution " + pbr_disc->game_id() + (pbr_disc->game_id() == PBR_ID ? " (USA)" : " (Europe)"));
     rows = read_pairs(*pbr_disc, *xd_disc, want_gen4 ? &all_rows : nullptr);
+    say("disc models-paired " + std::to_string(rows.size()));
   }
   if (rows.empty()) throw Fail("No Battle Revolution model has an XD counterpart on these discs.");
   std::error_code ec;
@@ -339,6 +352,8 @@ void run_models(const RunArgs& a, const DiscOpener& open_disc, const std::functi
       try {
         ConvertFileResult cr = convert_file(*row.sdr, *row.pkx, row.name, [&](const std::string& s) { r.lines.push_back(s); });
         r.size = (long long)cr.data.size();
+        r.hash = 1469598103934665603ull;
+        for (uint8_t b : cr.data) r.hash = (r.hash ^ b) * 1099511628211ull;
         fs::path dst = tmp / "fsys" / fs::u8path(row.arch);
         fs::create_directories(dst);
         write_file(dst / ("#" + std::to_string(row.idx)), cr.data.data(), cr.data.size());
@@ -376,11 +391,22 @@ void run_models(const RunArgs& a, const DiscOpener& open_disc, const std::functi
     }
   int kept = total - converted;
   {
+    uint64_t h = 1469598103934665603ull;
+    for (const auto& kv : results) {
+      if (kv.second.state != "converted") continue;
+      for (char c : kv.first) h = (h ^ (uint8_t)c) * 1099511628211ull;
+      for (int i = 0; i < 8; i++) h = (h ^ (uint8_t)(kv.second.hash >> (8 * i))) * 1099511628211ull;
+    }
+    char hx[17];
+    std::snprintf(hx, sizeof hx, "%016llx", (unsigned long long)h);
+    say("disc models-digest " + std::to_string(converted) + " " + hx);
+  }
+  {
     std::string j = "{\n  \"id\": \"" + std::string(MOD_ID) + "\",\n  \"name\": \"Battle Revolution models\",\n  \"version\": \"" +
                     CONVERTER_VERSION +
                     "\",\n  \"author\": \"made on your PC from your own discs\",\n  \"description\": \"Pokemon Battle Revolution's "
                     "Pokemon models in Pokemon XD, converted from your own discs.\",\n  \"game\": \"" +
-                    XD_ID + "\",\n  \"generated_from\": \"" + PBR_ID + "\",\n  \"applies\": \"restart\",\n  \"format\": 1\n}";
+                    XD_ID + "\",\n  \"generated_from\": \"" + pbr_disc->game_id() + "\",\n  \"applies\": \"restart\",\n  \"format\": 1\n}";
     write_file(tmp / "mod.json", j.data(), j.size());
   }
   {

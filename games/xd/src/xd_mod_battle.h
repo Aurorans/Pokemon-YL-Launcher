@@ -10,6 +10,9 @@ namespace engine::mods {
 struct LoadResult;
 struct ModFolder;
 }
+namespace xd::battle {
+struct MoveDef;
+}
 
 namespace xd::modbattle {
 
@@ -57,6 +60,9 @@ void EndOfTurn();
 bool StatusBlocked(void* p, uint8_t effect);
 uint32_t MoveTypeFromUser(void* attacker, void* fightWaza, uint32_t type);
 uint16_t MoveTypeAnswer(uint16_t wazaType, uint16_t defenderType, uint16_t r);
+void AiNoteMove(uint16_t waza);
+const xd::battle::MoveDef* AiMoveWithOwnAnswers(uint16_t wazaType);
+uint16_t AiTypeAnswer(uint16_t wazaType, uint16_t defenderType, uint16_t r);
 void ChosenMove(void* fop, uint16_t waza);
 int PriorityOf(void* fop, uint16_t waza, int pri);
 void StatsMayHaveFallen(void* defender, const uint8_t before[7]);

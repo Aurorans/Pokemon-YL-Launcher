@@ -33,6 +33,10 @@ void PortAudio_GetStats(PortAudioStats* out);
 
 int PortAudio_QueuedMs(void);
 
+uint32_t PortAudio_TroubleCount(void);
+
+void PortAudio_PrepareDevice(void);
+
 void PortAudio_SetFastForward(int factor);
 void PortAudio_SetSlowMotion(float speed);
 

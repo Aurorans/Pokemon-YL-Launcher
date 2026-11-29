@@ -592,6 +592,9 @@ extern "C" bool PortXD_LoadMods(void) {
         const int own = xd::rulegen::LearnsetsLoaded(), coded = randomizerCode.empty() ? 0 : xr::CodeLearnsetGen(randomizerCode);
         const int want = coded != 0 ? coded : own;
         xr::SetLearnsets(0, {});
+        xr::SetPlaythroughLearnsets(coded == 0 && own >= 4 && !randomizerCode.empty());
+        if (coded == 0 && own >= 4 && !randomizerCode.empty())
+          std::fprintf(stderr, "[randomizer] the code names no level-up lists: natural moves from the playthrough's Gen %d lists\n", own);
         if (want >= 4) {
           xd::learnsets::Lists lists;
           std::string why;

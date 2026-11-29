@@ -10,6 +10,9 @@ namespace colo {
 constexpr const char* CONVERTER_VERSION = "1.0.0";
 constexpr const char* MOD_ID = "colosseum-characters";
 constexpr const char* COLO_ID = "GC6E01";
+constexpr const char* COLO_ID_EUROPE = "GC6P01";
+constexpr const char* COLO_ID_JAPAN = "GC6J01";
+inline bool colo_disc_accepted(const std::string& id) { return id == COLO_ID || id == COLO_ID_EUROPE; }
 constexpr const char* XD_ID = "GXXE01";
 
 bool convert_trainer_pkx(const std::vector<uint8_t>& colosseum, std::vector<uint8_t>& xd, std::string& why);

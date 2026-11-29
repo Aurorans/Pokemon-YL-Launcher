@@ -2281,6 +2281,10 @@ const xd::challenges::Rule* NeededOff(int rule) {
 
 void SetRule(int rule, bool on) {
   s.rules[rule] = on;
+  if (on && xd::xg::On() && std::strcmp(xd::challenges::Rules()[rule].id, "level_cap") == 0) {
+    const int solo = RuleIndex("level_cap_solo");
+    if (solo >= 0) s.rules[solo] = true;
+  }
   if (on) return;
   for (int i = 0; i < static_cast<int>(s.rules.size()); i++) {
     const char* need = xd::challenges::Requires(xd::challenges::Rules()[i].id);
@@ -2736,6 +2740,7 @@ void BuildRows() {
   if (s.engine == engine::playthrough::Engine::Enhanced) s.rows.push_back({Kind::ExpShare});
   for (int i = 0; i < static_cast<int>(xd::challenges::Rules().size()); i++) {
     if (xd::rulesets::IsOwnedId(xd::challenges::Rules()[i].id)) continue;
+    if (!xd::xg::On() && std::strcmp(xd::challenges::Rules()[i].id, "level_cap_solo") == 0) continue;
     s.rows.push_back({Kind::Challenges, nullptr, -1, i});
   }
   s.rows.push_back({Kind::Start});
@@ -2772,30 +2777,31 @@ engine::playthrough::Setup Chosen() {
     xd::rulesets::NewPlaythroughDefaults(c);
     xd::rulesets::Apply(setup, c);
   }
-  if (!setup.randomizer.empty()) {
+  if (!setup.randomizer.empty() && !setup.seed.empty()) {
     const auto& schema = xd::randomizer::GetSchema();
-    engine::randomizer::Settings rs = CodeSettings(setup.randomizer);
+    engine::randomizer::Settings rs = CodeSettings(setup.seed);
+    bool changed = false;
     const int lg = xd::rulegen::LearnsetsOfIds(setup.challenges);
     const int want = lg >= 4 ? lg : 0;
-    if (xd::randomizer::SettingsLearnsetGen(rs) != want) {
+    if (!xd::xg::On() && xd::randomizer::SettingsLearnsetGen(rs) != want) {
       xd::randomizer::SetSettingsLearnsetGen(rs, want);
-      setup.randomizer = engine::randomizer::EncodeCode(schema, rs);
+      changed = true;
     }
-  }
-  if (!setup.randomizer.empty()) {
-    const auto& schema = xd::randomizer::GetSchema();
-    engine::randomizer::Settings rs = CodeSettings(setup.randomizer);
     if (rs.Get(schema, "abilities.all") != 0) {
       const auto has = [&](const char* id) { return std::find(setup.challenges.begin(), setup.challenges.end(), id) != setup.challenges.end(); };
       const uint32_t level = has("gen5_rules") || has("gen6_rules") || has("gen7_rules") ? 2 : has("gen4_rules") ? 1 : 0;
       if (rs.Get(schema, "abilities.rules") != level) {
         rs.Set(schema, "abilities.rules", level);
-        setup.randomizer = engine::randomizer::EncodeCode(schema, rs);
+        changed = true;
       }
     }
     if (xd::xg::On() && (rs.Get(schema, "tm_moves") != 0 || rs.Get(schema, "tutor_moves") != 0) && rs.Get(schema, "move_kinds_xg") == 0) {
       rs.Set(schema, "move_kinds_xg", 1);
-      setup.randomizer = engine::randomizer::EncodeCode(schema, rs);
+      changed = true;
+    }
+    if (changed) {
+      setup.seed = engine::randomizer::EncodeCode(schema, rs);
+      setup.randomizerVersion = std::to_string(xd::randomizer::CodeVersionOf(setup.seed));
     }
   }
   if (s.moreShadows != 0 && xd::xg::Off(xd::xg::Feature::Randomizer) == nullptr) setup.moreShadows = xd::randomizer::MoreShadowsText(s.moreShadows, s.moreShadowsSeed, s.moreShadowsPct);
@@ -5324,7 +5330,9 @@ void menuReliveHallExecFromPcBox(CMenuGlobalState&);
 static std::atomic<int> sPurifyOpen{0};
 void PortXD_ReliveHallExec(CMenuGlobalState& s) {
   sPurifyOpen.fetch_add(1);
+  xd::challenges::PurifyChamberOpen(&s);
   menuReliveHallExecFromPcBox(s);
+  xd::challenges::PurifyChamberClosed();
   sPurifyOpen.fetch_sub(1);
 }
 extern "C" uint32_t PortXD_TouchContext(void) {

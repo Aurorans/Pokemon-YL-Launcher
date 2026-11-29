@@ -55,8 +55,8 @@ const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
     std::vector<launcher::GameInfo::ExtraSource> v;
     launcher::GameInfo::ExtraSource pbr;
     pbr.id = "pbr";
-    pbr.name = "Pokemon Battle Revolution (USA)";
-    pbr.gameIds = {"RPBE01"};
+    pbr.name = "Pokemon Battle Revolution (USA or Europe)";
+    pbr.gameIds = {"RPBE01", "RPBP01"};
     pbr.provides = Tr("Battle Revolution battle models and Gen 4 Pokemon");
     pbr.makeLabel = Tr("Make models and Gen 4 pack");
     pbr.how = Tr("The program pbr_models, which ships with the game, converts the Pokemon models on that disc into "
@@ -86,8 +86,8 @@ const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
 
     launcher::GameInfo::ExtraSource colo;
     colo.id = "colosseum";
-    colo.name = "Pokemon Colosseum (USA)";
-    colo.gameIds = {"GC6E01"};
+    colo.name = "Pokemon Colosseum (USA or Europe)";
+    colo.gameIds = {"GC6E01", "GC6P01"};
     colo.provides = Tr("Colosseum characters");
     colo.makeLabel = Tr("Make characters");
     colo.how = Tr("The program colo_models, which ships with the game, converts the trainer models on that disc (Wes, Rui and the other "

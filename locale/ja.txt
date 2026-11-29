@@ -10580,3 +10580,18 @@
 = It was made by an older version of the converter: the cries from the 3DS games have noise on them (very old copies also lack the Pokemon's own box pictures). It still works; press Make to make it again.
 > 変換プログラムの古い版で作られています。3DSゲームの鳴き声にノイズがあります（とても古いものはポケモン専用のボックス画像もありません）。そのまま使えますが、Make を押して作り直してください。
 
+
+= Nuzlocke: this Pokemon is lost. It can't go into the Purify Chamber. Put it back in PC box %d.
+> ナズルロック: このポケモンはロストしました。きよめの間には入れられません。PCボックス%dに戻してください。
+
+= Nuzlocke: a lost Pokemon is in the Purify Chamber. It stays lost: take it out and put it in PC box %d.
+> ナズルロック: ロストしたポケモンがきよめの間にいます。ロストのままです: 取り出してPCボックス%dに置いてください。
+
+= A critical capture!
+> クリティカルキャプチャー！
+
+= Level cap: lone bosses let go
+> レベル上限：1匹ボスは解除
+
+= Recommended on Pokemon XG. A boss battle with only one Pokemon sets the cap while it is ahead of you, but once it is beaten it no longer holds the cap up. Without this, Chobin's Robo Groudon (one level 50 Pokemon on XG) keeps the cap at 50 until the Cipher Key Lair, although the bosses in between are at most level 45; with it the cap falls back to 45. With the randomizer's higher trainer levels (+30%) the same happens with Eagun's lone Pikachu (33, while the Cipher Lab's admin is 31) and Robo Groudon (65, the bosses after it 47 to 55). Kept with this playthrough.
+> ポケモンXGでおすすめ。ポケモンが1匹だけのボス戦は、まだ先にある間は上限を決めますが、倒した後は上限を高いままにしません。これがないと、XGではチョビンのロボグラードン（レベル50のポケモン1匹）がシャドーのアジトまで上限を50に保ちます。その間のボスは最高でもレベル45なのに。これがあると上限は45に戻ります。ランダマイザーのトレーナーのレベルを上げる設定（+30%）では、エーガンのピカチュウ1匹（33、シャドー研究所の幹部は31）とロボグラードン（65、その後のボスは47から55）で同じことが起きます。このプレイデータに保存されます。

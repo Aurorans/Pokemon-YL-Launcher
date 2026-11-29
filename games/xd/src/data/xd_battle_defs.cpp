@@ -476,7 +476,7 @@ void ParseAbility(Ctx& c, const std::string& name, const js::Value& v) {
   if (const js::Value* as = Get(v, "acts_as")) {
     std::string nm;
     int64_t id = 0;
-    if (!Str(*as, nm) || !c.resolve("ability", nm, id) || id < 1 || id > 76) { c.Problem(as->line, "\"acts_as\" is the name of one of the game's own abilities (numbers 1 to 76)"); ok = false; }
+    if (!Str(*as, nm) || !c.resolve("ability", nm, id) || id < 1 || id > 77 || id == 76) { c.Problem(as->line, "\"acts_as\" is the name of one of the game's own abilities (numbers 1 to 75, and Air Lock 77)"); ok = false; }
     else a.actsAs = static_cast<int>(id);
   }
   auto flag = [&](const char* k, bool& out) { if (const js::Value* f = Get(v, k)) out = f->kind == js::Value::Kind::Bool && f->boolean; };

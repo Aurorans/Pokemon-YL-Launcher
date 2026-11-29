@@ -1,5 +1,6 @@
 #include "xd_hidden_ability.h"
 #include "xd_forms.h"
+#include "xd_challenges.h"
 #include "xd_pc_boxes.h"
 #include "xd_pokedex.h"
 #include <algorithm>
@@ -68,6 +69,7 @@ extern "C" s32 PortXD_GiftShadow(s32 shadowId, s32 level);
 s32 pokemonEvolutionAll(void* pokemon, u16 species, u16 extra, void* info, void* hero, s32 writeMemo, s32 mode, s32 fade);
 void pokemonDB_SetMitaFlag(u16 id, bool value);
 void pokemonDB_SetTukamaetaFlag(u16 id, bool value);
+u8 pokemonDB_GetGet(u16 id);
 uint16_t pokemonEvolutionCheck(void* pokemon, int32_t mode, uint16_t item, uint16_t* extra, void* info);
 void heroAddPokecoupon(void* hero, s32 amount);
 void heroDecPokedoru(void* hero, u32 amount);
@@ -195,6 +197,11 @@ extern void* flag_etc;
 extern u32* flag_etc_number;
 extern u32* flag_data_number;
 extern u32* fight_encount_data_number;
+extern void* wazaoshie_data;
+extern s32* wazaoshie_data_number;
+u8 pokemonDB_GetTeachWaza(u16 species, u16 mark);
+s32 PortXD_TeachWazaIndex(s32 waza);
+s32 scriptPokemonTeachWazaIndex(s32 waza);
 
 u32 fightGetFightResultId(void);
 
@@ -549,6 +556,36 @@ void Perform(const std::string& action) {
     pokemonCreate(pokemon, static_cast<u16>(species), 5, reinterpret_cast<void*>(gamedataGetStatus(nullptr, 1)));
     pokemonSetOnZukanFlag(pokemon, static_cast<u8>(caught != 0));
     sStatus = "zukan: species " + std::to_string(species) + (caught != 0 ? " seen + caught" : " seen");
+  } else if (k == "tutorcheck") {
+    const long species = Num(w, 1, 0);
+    xd::pokedex::Invalidate();
+    const engine::pokedex::Species* dex = xd::pokedex::Find(static_cast<uint16_t>(species));
+    int agree = 0, differ = 0, able = 0;
+    const auto* tutors = static_cast<const uint8_t*>(wazaoshie_data);
+    for (s32 row = 0; tutors != nullptr && wazaoshie_data_number != nullptr && row < static_cast<s32>(*wazaoshie_data_number) && row < 12; row++) {
+      uint16_t move = 0;
+      std::memcpy(&move, tutors + row * 12, sizeof move);
+      const s32 mark = PortXD_TeachWazaIndex(move);
+      const bool tutor = mark >= 0 && pokemonDB_GetTeachWaza(static_cast<u16>(species), static_cast<u16>(mark)) != 0;
+      bool listed = false;
+      for (const engine::pokedex::LearnedMove& m : dex != nullptr ? dex->moves : std::vector<engine::pokedex::LearnedMove>()) {
+        if (m.source == engine::pokedex::MoveSource::Tutor && m.move == move) listed = true;
+      }
+      (tutor == listed ? agree : differ)++;
+      able += tutor ? 1 : 0;
+      static const u16 kOldDexMark[12] = {3, 5, 2, 7, 6, 4, 8, 0, 11, 9, 1, 10};
+      const s32 oldMark = scriptPokemonTeachWazaIndex(move);
+      const bool oldTutor = oldMark >= 0 && pokemonDB_GetTeachWaza(static_cast<u16>(species), static_cast<u16>(oldMark)) != 0;
+      const bool oldDex = pokemonDB_GetTeachWaza(static_cast<u16>(species), kOldDexMark[row]) != 0;
+      std::fprintf(stderr, "[devmenu] tutorcheck species %ld row %d move %u mark %d: tutor %s, Pokedex %s (before: mark %d, tutor %s, Pokedex %s)\n",
+                   species, static_cast<int>(row), move, static_cast<int>(mark), tutor ? "ABLE" : "NOT ABLE", listed ? "lists it" : "doesn't list it",
+                   static_cast<int>(oldMark), oldTutor ? "ABLE" : "NOT ABLE", oldDex ? "listed it" : "didn't list it");
+    }
+    sStatus = "tutorcheck: species " + std::to_string(species) + ": " + std::to_string(agree) + " agree, " + std::to_string(differ) + " differ, " +
+              std::to_string(able) + " ABLE";
+  } else if (k == "lost") {
+    const long species = Num(w, 1, 0);
+    sStatus = "lost: " + xd::challenges::DevMarkLost(static_cast<uint32_t>(species));
   } else if (k == "pcfill") {
     pcboxDebugPokemonSetupFull();
     for (int b = xd::pcboxes::kGameBoxes; w.size() > 1 && w[1] == "all" && b < xd::pcboxes::Count(); b++) {
@@ -681,6 +718,16 @@ void Perform(const std::string& action) {
     pokemonDB_SetTukamaetaFlag(static_cast<u16>(species), true);
     xd::pokedex::MarkCaught(static_cast<uint16_t>(species));
     sStatus = "caught: species " + std::to_string(species) + " marked caught";
+  } else if (k == "caughtrange") {
+    const long a = Num(w, 1, 1), b = Num(w, 2, 0);
+    for (long s = a; s <= b && s >= 1 && s <= 16383; s++) xd::pokedex::MarkCaught(static_cast<uint16_t>(s));
+    sStatus = "caughtrange: " + std::to_string(a) + ".." + std::to_string(b) + " marked caught; species caught now " + std::to_string(xd::pokedex::CaughtSpeciesCount());
+    std::fprintf(stderr, "[dev menu] %s\n", sStatus.c_str());
+  } else if (k == "catchrate") {
+    const long a = Num(w, 1, 1), b = Num(w, 2, a);
+    for (long s = a; s <= b && s >= 0 && s <= 16383; s++)
+      std::fprintf(stderr, "[dev menu] catchrate: species row %ld rate %u\n", s, static_cast<unsigned>(pokemonDB_GetGet(static_cast<u16>(s))));
+    sStatus = "catchrate: see the log";
   } else if (k == "evolvetable") {
     const long species = Num(w, 1, 0);
     const int32_t mode = static_cast<int32_t>(Num(w, 2, 0));

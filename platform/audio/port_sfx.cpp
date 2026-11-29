@@ -1,4 +1,5 @@
 #include <port_sfx.h>
+#include <port_audio.h>
 
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_init.h>
@@ -370,6 +371,7 @@ bool OpenOutput() {
     sNoOutput = true;
     return false;
   }
+  PortAudio_PrepareDevice();
   const SDL_AudioSpec spec{SDL_AUDIO_S16LE, 2, kRate};
   sStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
   if (sStream == nullptr) {

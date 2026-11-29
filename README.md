@@ -13,7 +13,7 @@ This repository contains **no game assets, ROMs, ISOs or executables**, and none
 You need your own legally obtained copy of the game (USA, `GXXE01`); the port reads everything from your disc
 image while it runs.
 
-## Status: public beta — version 0.8.6
+## Status: public beta — version 0.8.7
 
 **Playable from New Game into the story, with known bugs.** It is not finished: expect crashes, stalls and
 graphics differences, and keep backups of saves you care about. Downloads are on the [Releases](../../releases)
@@ -159,6 +159,25 @@ Saves, settings, mods, logs and bug reports live in one data folder (`%APPDATA%\
 - Launcher, Save page, "Where your data is kept": "Open data folder"; "Move my data..." (user folder <-> portable: it
   copies everything, checks the copy, switches, and puts the old folder in the recycle bin / trash so nothing is lost; the
   launcher then starts again); "Remove all game data..." (asks first, names the folder, offers to export your saves first).
+
+### New in 0.8.7
+
+- Pokemon XG: a new choice on the New Game screen, right under "Level caps": "Level cap: lone bosses let go". It comes on with the level caps (recommended; you can switch it off). On XG, Chobin's Robo Groudon is one level 50 Pokemon: without the choice it keeps the cap at 50 until the Cipher Key Lair, although the bosses in between are at most 45; with it the cap falls back to 45. Playthroughs you already have keep the rule they had.
+- Pokemon XG with level caps: the first cap is no longer 1 (the kidnapper's level 1 Pokemon counted as a boss).
+- Critical captures with the Gen 5, 6 and 7 rule sets: a Poke Ball thrown at a wild Pokemon can be a critical capture (one shake, then caught), more often the more kinds of Pokemon you have caught. Dialga and Palkia are as hard to catch as in the later games under the Gen 7 rules.
+- European discs of Pokemon Battle Revolution and Pokemon Colosseum are now accepted on the Extra assets page.
+- Fixed: black or flickering ground (for example outside the HQ Lab) on older Intel graphics.
+- Fixed: new randomizer playthroughs with "Abilities of every generation" now really get the newer abilities with the Gen 4-7 rules.
+- Pokemon XG randomizer: the TMs no longer change after the first time you continue a new playthrough.
+- Fixed: TM names showed "???" after using the cheat menu (with the TM move names setting).
+- Pokemon XG: the move tutor teaches the randomizer's tutor moves, and the Pokedex lists the right tutor moves.
+- Fixed: with fast-forward the hero could walk through walls.
+- Gen 4-7 rules: Rayquaza showed the ability Tangled Feet, and Tangled Feet worked like Air Lock (Chatot, Doduo, Dodrio). The trainers now know what Freeze-Dry, Flying Press and Thousand Arrows do.
+- Randomizer: a code made before the Gen 5-7 level-up moves existed now uses the playthrough's own level-up moves for the trainers' Pokemon.
+- Nuzlocke: a lost Pokemon can no longer be put into the Purify Chamber.
+- Android: making the Battle Revolution pack inside the app no longer stops at the very end; the sound breaks less often with Performance mode off.
+- Online: 0.8.7 plays with 0.8.7 only (the battles changed). Older versions are turned away with a clear message on both sides.
+- Thank you to everyone who sent bug reports and crash reports.
 
 ### New in 0.8.6
 

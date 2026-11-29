@@ -79,6 +79,7 @@ const char* PortInput_ReplaySettingsAt(size_t index, uint32_t* frame);
 uint32_t PortInput_ReplayRecordedFrame(void);
 void PortInput_LatchHeld(void);
 void OSResetSystem(int reset, uint32_t resetCode, int forceMenu);
+uint32_t PortInput_ScriptNow(void);
 size_t PortXD_CheatsUsedCount(void);
 const char* PortXD_CheatsUsedAt(size_t i);
 void PortXD_CheatsSetUsed(const char* const* lines, size_t count);
@@ -1666,7 +1667,9 @@ void PortXD_PlaythroughFrame(void) {
   xd::challenges::Frame();
   xd::forms::PlateFrame();
   if (sRestartNow) {
-    OSResetSystem(0, 0, 0);
+    const bool stop = EnvIs("XD_TEST_RESTART_STOP", "1");
+    if (stop) std::fprintf(stderr, "[playthrough] XD_TEST_RESTART_STOP: ending instead of starting the game again (exit at field %u)\n", PortInput_ScriptNow());
+    OSResetSystem(stop ? 2 : 0, 0, 0);
   }
   if (!sNotesLater.empty()) {
     const std::vector<std::string> notes = std::move(sNotesLater);

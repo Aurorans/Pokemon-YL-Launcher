@@ -56,8 +56,14 @@ void run_models(const RunArgs& a, const pbr::DiscOpener& open_disc, const std::f
   std::error_code ec;
   if (!fs::is_regular_file(fs::u8path(a.disc), ec)) throw pbr::Fail("Colosseum disc image not found: " + a.disc, 2);
   std::unique_ptr<pbr::DiscSource> disc = open_disc(a.disc, "Colosseum");
-  if (disc->game_id() != COLO_ID)
-    throw pbr::Fail("This disc image is " + disc->game_id() + ", but this needs " + COLO_ID + " (Pokemon Colosseum, USA).", 2);
+  const std::string id = disc->game_id();
+  if (id == COLO_ID_JAPAN)
+    throw pbr::Fail("This is the Japanese Pokemon Colosseum disc (GC6J01). It is not supported yet: use the USA (GC6E01) or the "
+                    "European (GC6P01) disc.", 2);
+  if (!colo_disc_accepted(id))
+    throw pbr::Fail("This disc image is " + id + ", but this needs GC6E01 (Pokemon Colosseum, USA) or GC6P01 (Pokemon Colosseum, "
+                    "Europe).", 2);
+  say("disc colosseum " + id + (id == COLO_ID ? " (USA)" : " (Europe)"));
   fs::path out = fs::absolute(fs::u8path(a.out));
   fs::path tmp = out;
   tmp += ".tmp";
@@ -73,6 +79,7 @@ void run_models(const RunArgs& a, const pbr::DiscOpener& open_disc, const std::f
   }
   std::sort(todo.begin(), todo.end(), [](const auto& x, const auto& y) { return x.second < y.second; });
   if (todo.empty()) throw pbr::Fail("No trainer model files (pkx_*_a1.fsys ...) on this disc.");
+  say("disc trainer-models " + std::to_string(todo.size()));
 
   if (fs::is_directory(tmp, ec)) fs::remove_all(tmp, ec);
   fs::create_directories(tmp / "models");
@@ -152,6 +159,20 @@ void run_models(const RunArgs& a, const pbr::DiscOpener& open_disc, const std::f
       r.note = "head joint " + std::to_string(j) + " from the skeleton";
     }
   }
+  {
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&](const uint8_t* p, size_t n) {
+      for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 1099511628211ull;
+    };
+    for (const auto& r : found) {
+      if (r.state != "converted") continue;
+      mix((const uint8_t*)r.id.data(), r.id.size());
+      mix(r.data.data(), r.data.size());
+    }
+    char hx[17];
+    snprintf(hx, sizeof hx, "%016llx", (unsigned long long)h);
+    say("disc models-digest " + std::to_string(converted) + " " + hx);
+  }
   for (const auto& r : found)
     if (r.state == "converted") write_file(tmp / "models" / (r.id + ".pkx"), r.data.data(), r.data.size());
   if (converted == 0) throw pbr::Fail("None of the trainer models could be converted (see the log: " + (tmp / "conversion_log.txt").string() + ").");
@@ -191,7 +212,7 @@ void run_models(const RunArgs& a, const pbr::DiscOpener& open_disc, const std::f
     std::string j = "{\n  \"id\": \"" + std::string(MOD_ID) + "\",\n  \"name\": \"Colosseum characters\",\n  \"version\": \"" + CONVERTER_VERSION +
                     "\",\n  \"author\": \"made on your PC from your own disc\",\n  \"description\": \"Pokemon Colosseum's trainer models "
                     "(Wes, Rui and the others) in Pokemon XD's model format, converted from your own Colosseum disc.\",\n  \"game\": \"" +
-                    XD_ID + "\",\n  \"generated_from\": \"" + COLO_ID + "\",\n  \"applies\": \"restart\",\n  \"format\": 1\n}";
+                    XD_ID + "\",\n  \"generated_from\": \"" + id + "\",\n  \"applies\": \"restart\",\n  \"format\": 1\n}";
     write_file(tmp / "mod.json", j.data(), j.size());
   }
   {

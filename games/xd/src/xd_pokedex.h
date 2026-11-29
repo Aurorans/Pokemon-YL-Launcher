@@ -22,6 +22,7 @@ bool RefreshPlayer();
 std::vector<uint16_t> MetOrder();
 
 void MarkCaught(uint16_t species);
+size_t CaughtSpeciesCount();
 
 std::string CaughtText();
 std::string ShinyText();

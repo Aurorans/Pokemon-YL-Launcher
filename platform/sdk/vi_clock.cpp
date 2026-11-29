@@ -5,6 +5,8 @@
 
 #include <settings_c.h>
 
+#include <aurora/time.hpp>
+
 #include <any>
 
 #include "port_savestate.h"
@@ -23,6 +25,7 @@ bool PortGX_InDisplayList(void);
 void PortFrameCost_FrameWork(void);
 void PortGX_OnRetrace(uint32_t count);
 void PortTime_SetGameClockFilter(int64_t (*filter)(int64_t pcClock));
+void PortTime_SetFramePeriodQuery(int (*query)(void));
 bool PortTime_IsDeterministic(void);
 }
 
@@ -75,6 +78,13 @@ int64_t gamecube_clock(int64_t pcClock) {
   return field > floor ? field : floor;
 }
 
+int (*sGamePeriod)(void) = nullptr;
+int sped_up_period() {
+  if (!(aurora::time::scale() > 1.0f)) return 0;
+  const auto query = sGamePeriod;
+  return query != nullptr ? query() : 0;
+}
+
 void vertical_blank(void*, void*) {
   sRetraceCount++;
   if (PortTime_Now() - (sFieldBase + static_cast<int64_t>(sRetraceCount) * kFieldTicks) > kMaxLateTicks) {
@@ -103,6 +113,7 @@ void ensure_started() {
     const bool pc = clock != nullptr && *clock == EngineSettings_ChoiceIndex("system.game_clock", "pc");
     if (!PortTime_IsDeterministic()) {
       PortTime_SetGameClockFilter(pc ? nullptr : gamecube_clock);
+      PortTime_SetFramePeriodQuery(pc ? nullptr : sped_up_period);
       std::fprintf(stderr, "[platform/sdk] game clock: %s\n",
                    pc ? "the PC's (system.game_clock=pc: frame times as this PC measures them)"
                       : "the GameCube's (the last vertical blank: frame times in whole fields)");
@@ -209,6 +220,8 @@ void (*PADSetSamplingCallback(void (*callback)(void)))(void) {
 void PortVI_SetFieldHook(void (*hook)(uint32_t field)) { sFieldHook = hook; }
 
 void PortVI_SetFrameWorkHook(void (*hook)(void)) { sWorkHook = hook; }
+
+void PortVI_SetFramePeriodQuery(int (*query)(void)) { sGamePeriod = query; }
 
 void PortVI_SetFrameHook(void (*hook)(void)) {
   sFrameHook = hook;

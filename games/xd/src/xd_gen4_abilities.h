@@ -8,6 +8,11 @@
 
 namespace xd::gen4 {
 
+constexpr uint32_t kAbilityTangledFeet = 76, kAbilityAirLock = 77;
+inline uint32_t PackAbilityToXd(uint32_t a) { return a == 76 ? 77u : a == 77 ? 76u : a; }
+inline bool IsAddedAbility(uint32_t a) { return a == kAbilityTangledFeet || a >= 78; }
+int SwapPackAbilityNumbers(std::string& text);
+
 const char* LangText(const char* kind, const char* key);
 
 void AppendAbilityTexts(std::vector<std::pair<uint32_t, std::string>>& texts);

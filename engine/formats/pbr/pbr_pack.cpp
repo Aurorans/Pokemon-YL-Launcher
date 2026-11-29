@@ -222,8 +222,8 @@ std::string lower(std::string s) {
 void make_gen4_pack(const std::string& out_folder, const DiscSource& pbr, const DiscSource& xd, XdTables& xdt,
                     const std::vector<PackModel>& models, const std::vector<PairRow>& pairs,
                     const std::function<void(const std::string&)>& say) {
-  (void)say;
   const PbrData pd(pbr);
+  for (const std::string& f : pd.found) say("disc " + f);
   MovesOut mv = gen4_moves(pd, xdt);
   std::map<std::string, int> nat_of_name;
   for (const PairRow& r : pairs) {
@@ -703,7 +703,7 @@ void make_gen4_pack(const std::string& out_folder, const DiscSource& pbr, const 
     g.set("models", pkx.size());
     g.set("cries", cries.size());
     g.set("game", "GXXE01");
-    g.set("generated_from", from_source ? "CTR-P-A2A" : "RPBE01");
+    g.set("generated_from", from_source ? std::string("CTR-P-A2A") : pbr.game_id());
     write_text(tmp / "gen4.json", g.dump(1));
   }
   fs::path old = pack;

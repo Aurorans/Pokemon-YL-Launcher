@@ -73,6 +73,33 @@ Switch sSwitches[8];
 int sSwitchCount = 0;
 bool sFastToo = false;
 
+constexpr uint32_t kSoundPauseMax = 1800, kSoundAgainPictures = 600;
+uint32_t sTroubleSeen = 0, sSoundPauseLen = 0, sSinceSoundPause = ~0u;
+bool sTroubleInit = false;
+int sSoundRule = -1;
+void SoundCheck(uint32_t fresh) {
+  if (sSoundRule < 0) {
+    const char* e = std::getenv("XD_FRAME_RATE_SOUND");
+    sSoundRule = e != nullptr && e[0] == '0' ? 0 : 1;
+  }
+  if (sSinceSoundPause != ~0u) sSinceSoundPause += fresh;
+  const uint32_t trouble = PortAudio_TroubleCount();
+  if (!sTroubleInit || sSoundRule == 0 || sFastToo) {
+    sTroubleInit = true;
+    sTroubleSeen = trouble;
+    return;
+  }
+  if (trouble == sTroubleSeen) return;
+  sTroubleSeen = trouble;
+  if (sPause > 0 && sSoundPauseLen > 0 && sSinceSoundPause < sSoundPauseLen) return;
+  const bool again = sSinceSoundPause != ~0u && sSinceSoundPause < sSoundPauseLen + kSoundAgainPictures;
+  sSoundPauseLen = again ? std::min<uint32_t>(sSoundPauseLen * 2, kSoundPauseMax) : kPausePictures;
+  sSinceSoundPause = 0;
+  sPause = std::max(sPause, sSoundPauseLen);
+  std::fprintf(stderr, "[frame rate] the sound broke: in-between pictures left out for %u game pictures (about %u s)\n", sSoundPauseLen,
+               sSoundPauseLen / 30);
+}
+
 struct Counts {
   uint32_t fields = 0, pictures = 0, between = 0;
   uint32_t rhythm = 0, partial = 0, unmatched = 0, fast = 0, busy = 0, full = 0, slow = 0;
@@ -271,6 +298,7 @@ void PortFrameRate_BeforePresent(void) {
   sLastHadBetween = false;
   sPictureField = field;
   sHavePicture = true;
+  SoundCheck(fresh);
   if (sPause > 0) {
     sPause = fresh >= sPause ? 0 : sPause - fresh;
     sCounts.slow++;

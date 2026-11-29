@@ -81,6 +81,7 @@ bool CodeIncludesGen4(const std::string& code);
 bool LoadGen57Species(const std::filesystem::path& randomizerTxt, std::string& error);
 bool CodeIncludesGen57(const std::string& code);
 void SetLearnsets(int gen, xd::learnsets::Lists lists);
+void SetPlaythroughLearnsets(bool on);
 int CodeLearnsetGen(const std::string& code);
 int SettingsLearnsetGen(const engine::randomizer::Settings& s);
 void SetSettingsLearnsetGen(engine::randomizer::Settings& s, int gen);

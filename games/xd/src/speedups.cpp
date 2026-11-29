@@ -17,6 +17,10 @@ uint32_t timeGetLastFrameTime(void);
 void spriteSetEnv(int32_t layer);
 uint8_t fightIsFight(void);
 uint16_t wazaSequenceSysGetActiveWazaNum(void);
+uint8_t GSgfxVideoGetLockFrameActive(void);
+int32_t GSgfxVideoGetLockFrameRate(void);
+uint8_t GSgfxVideoGetXFBCount(void);
+void PortVI_SetFramePeriodQuery(int (*query)(void));
 }
 
 namespace {
@@ -55,6 +59,12 @@ int SafeBattleAnimation() {
   }
 }
 
+int FramePeriod() {
+  if (GSgfxVideoGetXFBCount() < 2 || GSgfxVideoGetLockFrameActive() != 1) return 0;
+  const int32_t rate = GSgfxVideoGetLockFrameRate();
+  return rate >= 0 && rate < 60 ? rate + 1 : 0;
+}
+
 struct BattleAnims {
   bool ready = false;
   es::BoolSetting setting;
@@ -91,6 +101,7 @@ void PortXD_SpeedupsFrame(void) {
   if (!sAnims.ready) {
     sAnims.ready = true;
     sAnims.setting = es::Global().Bool("gameplay.fast_battle_animations");
+    PortVI_SetFramePeriodQuery(FramePeriod);
   }
   const bool anim = sAnims.setting.Get() && SafeBattleAnimation() != 0;
   PortSpeedups_Frame(anim);

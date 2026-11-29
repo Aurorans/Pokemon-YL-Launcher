@@ -1,7 +1,9 @@
 #include "xd_hidden_ability.h"
 
 #include "xd_forms.h"
+#include "xd_gen4_abilities.h"
 #include "xd_gen_rules.h"
+#include "xd_xg.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -33,6 +35,9 @@ extern "C" int32_t (*(*PortXD_FieldItemUseFunc)(uint32_t item))(uint16_t, int*);
 extern "C" int32_t (*PortXD_HiddenItemUse(uint32_t item))(uint16_t, int*);
 void SetTables(const std::map<int, int>& byNational, const std::map<int, int>& byRow) {
   sNat = byNational; sRow = byRow;
+  if (!xd::xg::On()) {
+    for (auto& kv : sNat) kv.second = static_cast<int>(xd::gen4::PackAbilityToXd(static_cast<uint32_t>(kv.second)));
+  }
   if (!sNat.empty() || !sRow.empty()) PortXD_FieldItemUseFunc = PortXD_HiddenItemUse;
 }
 bool Enabled() { return (!sNat.empty() || !sRow.empty()) && xd::rulegen::Gen() >= kMinGen; }

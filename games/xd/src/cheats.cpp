@@ -1,3 +1,5 @@
+#include "xd_critical_capture.h"
+
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
@@ -270,9 +272,16 @@ int PortXD_CheatShinyDivisor(void) {
   }
 }
 
-uint32_t PortXD_CatchRand(void) { return sValue[kCatch].load(std::memory_order_relaxed) ? 0u : HSD_Rand(); }
-uint32_t PortXD_CatchRate(uint16_t id) { return sValue[kCatch].load(std::memory_order_relaxed) ? 255u : pokemonDB_GetGet(id); }
-uint32_t PortXD_CatchRateDark(uint16_t id) { return darkPokemonBiosGetHokakuritu(id); }
+uint32_t PortXD_CatchRand(void) { return sValue[kCatch].load(std::memory_order_relaxed) ? 0u : xd::catching::ShakeRand(); }
+uint32_t PortXD_CatchRate(uint16_t id) {
+  xd::catching::ThrowBegin(false);
+  return sValue[kCatch].load(std::memory_order_relaxed) ? 255u : pokemonDB_GetGet(id);
+}
+uint32_t PortXD_CatchRateDark(uint16_t id) {
+  xd::catching::ThrowBegin(true);
+  return darkPokemonBiosGetHokakuritu(id);
+}
+int PortXD_CheatCatchOn(void) { return sValue[kCatch].load(std::memory_order_relaxed) ? 1 : 0; }
 int32_t PortXD_BallDec(void* hero, uint32_t item, uint32_t amount, uint32_t index) {
   if (sValue[kBalls].load(std::memory_order_relaxed) && itemDB_GetKind(static_cast<uint16_t>(item)) == 1) {
     std::fprintf(stderr, "[cheats] ball %u not used up%c", item, 10);

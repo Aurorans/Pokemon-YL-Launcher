@@ -179,7 +179,7 @@ int main() {
   c.disc = "GXXP01";
   CHECK(Has(Judge(back.caps, back.rules, c, true).refuse, "GXXP01"));
   c = host.caps;
-  c.protocol = 7;
+  c.protocol = kBattleProtocol + 1;
   v = Judge(back.caps, back.rules, c, true);
   CHECK(v.refuse.size() == 1 && Has(v.refuse, "another version"));
 
@@ -394,15 +394,15 @@ int main() {
       fs::remove_all(root, ec);
     }
     {
-    CHECK(kBattleProtocol == 6);
+    CHECK(kBattleProtocol == 7);
     Fingerprint cur;
     cur.caps.protocol = kBattleProtocol;
     const std::vector<uint8_t> blob = Encode(cur);
-    CHECK(std::string(blob.begin(), blob.end()).find("cap=6\n") != std::string::npos);
+    CHECK(std::string(blob.begin(), blob.end()).find("cap=7\n") != std::string::npos);
     Fingerprint back4;
-    CHECK(Decode(blob, back4) && back4.caps.protocol == 6);
+    CHECK(Decode(blob, back4) && back4.caps.protocol == 7);
     Capabilities now, old3;
-    now.protocol = 6;
+    now.protocol = 7;
     old3.protocol = 3;
     RoomRules classic;
     for (const char* rs : {"classic", "gen4pokemon", "gen4", "gen4mt"}) {
@@ -420,6 +420,10 @@ int main() {
     Capabilities rev5 = now;
     rev5.protocol = 5;
     CHECK(Has(Judge(rev5, classic, now, true).refuse, "same game version") && Has(Judge(now, classic, rev5, false).refuse, "same game version"));
+    Capabilities rev6 = now;
+    rev6.protocol = 6;
+    rev6.version = "0.8.6";
+    CHECK(Has(Judge(rev6, classic, now, true).refuse, "same game version") && Has(Judge(now, classic, rev6, false).refuse, "same game version"));
     {
       Capabilities me = now, they = now;
       me.version = "0.8.0";

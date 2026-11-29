@@ -10581,3 +10581,18 @@
 = It was made by an older version of the converter: the cries from the 3DS games have noise on them (very old copies also lack the Pokemon's own box pictures). It still works; press Make to make it again.
 > Il a été créé par une ancienne version du convertisseur : les cris tirés des jeux 3DS ont du bruit (les copies très anciennes n'ont pas non plus les images de boîte propres aux Pokémon). Il fonctionne toujours ; appuie sur Make pour le refaire.
 
+
+= Nuzlocke: this Pokemon is lost. It can't go into the Purify Chamber. Put it back in PC box %d.
+> Nuzlocke : ce Pokémon est perdu. Il ne peut pas aller dans la Salle de Purification. Remets-le dans la boîte PC %d.
+
+= Nuzlocke: a lost Pokemon is in the Purify Chamber. It stays lost: take it out and put it in PC box %d.
+> Nuzlocke : un Pokémon perdu est dans la Salle de Purification. Il reste perdu : sors-le et mets-le dans la boîte PC %d.
+
+= A critical capture!
+> Capture critique !
+
+= Level cap: lone bosses let go
+> Niveau max : boss solo exclus
+
+= Recommended on Pokemon XG. A boss battle with only one Pokemon sets the cap while it is ahead of you, but once it is beaten it no longer holds the cap up. Without this, Chobin's Robo Groudon (one level 50 Pokemon on XG) keeps the cap at 50 until the Cipher Key Lair, although the bosses in between are at most level 45; with it the cap falls back to 45. With the randomizer's higher trainer levels (+30%) the same happens with Eagun's lone Pikachu (33, while the Cipher Lab's admin is 31) and Robo Groudon (65, the bosses after it 47 to 55). Kept with this playthrough.
+> Recommandé sur Pokémon XG. Un combat de boss avec un seul Pokémon fixe le niveau maximum tant qu'il est devant vous, mais une fois battu il ne le retient plus. Sans cela, le Robo Groudon de Chobin (un seul Pokémon de niveau 50 sur XG) garde le maximum à 50 jusqu'au Repaire Cipher, alors que les boss entre les deux sont au plus de niveau 45 ; avec cela le maximum redescend à 45. Avec les niveaux de dresseurs plus élevés du randomiseur (+30%), il en va de même pour le Pikachu seul d'Eagun (33, alors que l'admin du Labo Cipher est à 31) et pour Robo Groudon (65, les boss suivants de 47 à 55). Conservé avec cette partie.

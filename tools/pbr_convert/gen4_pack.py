@@ -482,7 +482,7 @@ def make(a):
         nid += 1
     open(os.path.join(tmp, 'randomizer.txt'), 'w').write(chr(10).join(rz) + chr(10))
     json.dump(dict(id='battle-revolution-gen4', version=PACK_VERSION, species=len(allj), models=len(pkx), cries=len(cries),
-                   game='GXXE01', generated_from='RPBE01'), open(os.path.join(tmp, 'gen4.json'), 'w'), indent=1)
+                   game='GXXE01', generated_from=noddisc.Disc(a.pbr).game_id), open(os.path.join(tmp, 'gen4.json'), 'w'), indent=1)
     old = pack + '.old'
     if os.path.isdir(old):
         shutil.rmtree(old)

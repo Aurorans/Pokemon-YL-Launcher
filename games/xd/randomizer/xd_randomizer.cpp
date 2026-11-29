@@ -1702,6 +1702,11 @@ void SetLearnsets(int gen, xd::learnsets::Lists lists) {
   sLearnsets = std::move(lists);
 }
 
+namespace {
+bool sPlaythroughLearnsets = false;
+}
+void SetPlaythroughLearnsets(bool on) { sPlaythroughLearnsets = on; }
+
 int CodeLearnsetGen(const std::string& code) {
   er::Settings s;
   bool seedOnly = false;
@@ -1998,6 +2003,9 @@ bool Generate(const em::DataCatalog& catalog, const em::EntryReader& read, const
       return false;
     }
     t.UseLearnsets(&sLearnsets);
+  } else if (sPlaythroughLearnsets && sLearnsetGen >= 4) {
+    t.UseLearnsets(&sLearnsets);
+    out.mod.spoiler.push_back("Level-up moves: the playthrough's Gen " + std::to_string(sLearnsetGen) + " lists (the code names none)");
   }
   Species sp;
   if (!ReadSpecies(t, sp, error)) return false;
@@ -2140,11 +2148,16 @@ bool WriteMod(const Result& r, const er::Settings& s, const std::filesystem::pat
 }
 
 Style StyleOf(const er::Settings& s) {
+  static const char* const kDerived[] = {"move_kinds_xg", "shadow.lugia_dex_order", "abilities.rules", "learnsets", "learnsets.gen4"};
   for (Style style : {Style::Light, Style::Classic, Style::Chaos}) {
     er::Settings t;
     ApplyStyle(t, style);
     er::Settings u = s;
     u.values.resize(t.values.size(), 0);
+    for (const char* id : kDerived) {
+      const int i = GetSchema().Find(id);
+      if (i >= 0 && static_cast<size_t>(i) < u.values.size()) u.values[i] = t.values[i];
+    }
     if (u.values == t.values) return style;
   }
   return Style::Custom;

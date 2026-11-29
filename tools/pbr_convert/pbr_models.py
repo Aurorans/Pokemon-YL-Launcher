@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'pbr_survey'))
 CONVERTER_VERSION = '1.2.1'
 MOD_ID = 'battle-revolution-models'
 PBR_ID = 'RPBE01'
+PBR_IDS = ('RPBE01', 'RPBP01')
 XD_ID = 'GXXE01'
 
 
@@ -69,9 +70,13 @@ def open_disc(path, want, what):
         d = noddisc.Disc(path)
     except Exception as ex:
         raise Fail('%s cannot be read as a disc image (%s).' % (path, str(ex).strip()), 2)
+    if want == PBR_ID:
+        if d.game_id not in PBR_IDS:
+            raise Fail('The %s disc image is %s, but this needs RPBE01 (Pokemon Battle Revolution, USA) or RPBP01 '
+                       '(Pokemon Battle Revolution, Europe).' % (what, d.game_id), 2)
+        return d
     if d.game_id != want:
-        raise Fail('The %s disc image is %s, but this needs %s (%s).' % (
-            what, d.game_id, want, 'Pokemon Battle Revolution, USA' if want == PBR_ID else 'Pokemon XD, USA'), 2)
+        raise Fail('The %s disc image is %s, but this needs %s (Pokemon XD, USA).' % (what, d.game_id, want), 2)
     return d
 
 
@@ -140,6 +145,7 @@ def run(a):
     tmp = out + '.tmp'
     find_nod()
     pbr = open_disc(a.pbr_disc, PBR_ID, 'Battle Revolution')
+    pbr_id = pbr.game_id
     xd = open_disc(a.xd_disc, XD_ID, 'XD')
     rows = read_pairs(pbr, xd)
     del pbr, xd
@@ -175,7 +181,7 @@ def run(a):
                    'author': 'made on your PC from your own discs',
                    'description': "Pokemon Battle Revolution's Pokemon models in Pokemon XD, converted from your "
                                   "own discs.",
-                   'game': XD_ID, 'generated_from': PBR_ID,
+                   'game': XD_ID, 'generated_from': pbr_id,
                    'applies': 'restart', 'format': 1}, f, indent=2)
     with open(os.path.join(tmp, 'conversion_log.txt'), 'w') as f:
         f.write('pbr_models %s: %d models, %d converted, %d kept from XD, %d bytes, %.0f s, %d jobs\n' % (

@@ -53,6 +53,7 @@ class PbrData {
   std::vector<uint8_t> common8, common9, common29, common30, common32;
   std::vector<std::string> text;
   std::vector<int> tmlist;
+  std::vector<std::string> found;
   std::string species_name(int dex) const { return text.at(9 + dex); }
   std::string move_name(int m) const { return text.at(505 + m); }
   std::string item_name(int i) const { return text.at(1990 + i); }
@@ -105,6 +106,8 @@ std::string gen4_item_doc(const std::string& name);
 
 constexpr int kGen4Langs = 5;
 const char* const* gen4_lang_row(const char* kind, const std::string& key);
+bool gen4_has_lang_row(const char* kind, const std::string& key);
+std::vector<std::string> gen4_lang_keys(const char* kind);
 void gen4_add_lang_fields(Json& text, const std::vector<std::pair<std::string, const char* const*>>& fields);
 std::string gen4_tm_name(int lang, int number);
 

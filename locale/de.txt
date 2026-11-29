@@ -10581,3 +10581,18 @@
 = It was made by an older version of the converter: the cries from the 3DS games have noise on them (very old copies also lack the Pokemon's own box pictures). It still works; press Make to make it again.
 > Es wurde von einer älteren Version des Konverters gemacht: Die Schreie aus den 3DS-Spielen rauschen (sehr alte Kopien haben auch nicht die eigenen Boxbilder der Pokémon). Es funktioniert weiter; drücke Make, um es neu zu machen.
 
+
+= Nuzlocke: this Pokemon is lost. It can't go into the Purify Chamber. Put it back in PC box %d.
+> Nuzlocke: Dieses Pokémon ist verloren. Es kann nicht in die Läuterkammer. Leg es zurück in PC-Box %d.
+
+= Nuzlocke: a lost Pokemon is in the Purify Chamber. It stays lost: take it out and put it in PC box %d.
+> Nuzlocke: Ein verlorenes Pokémon ist in der Läuterkammer. Es bleibt verloren: Nimm es heraus und leg es in PC-Box %d.
+
+= A critical capture!
+> Kritischer Fang!
+
+= Level cap: lone bosses let go
+> Level-Limit: Einzel-Bosse frei
+
+= Recommended on Pokemon XG. A boss battle with only one Pokemon sets the cap while it is ahead of you, but once it is beaten it no longer holds the cap up. Without this, Chobin's Robo Groudon (one level 50 Pokemon on XG) keeps the cap at 50 until the Cipher Key Lair, although the bosses in between are at most level 45; with it the cap falls back to 45. With the randomizer's higher trainer levels (+30%) the same happens with Eagun's lone Pikachu (33, while the Cipher Lab's admin is 31) and Robo Groudon (65, the bosses after it 47 to 55). Kept with this playthrough.
+> Empfohlen auf Pokémon XG. Ein Bosskampf mit nur einem Pokémon setzt das Limit, solange er noch vor dir liegt, aber nach dem Sieg hält er es nicht mehr oben. Ohne dies hält Chobins Robo Groudon (ein einziges Pokémon auf Level 50 in XG) das Limit bis zum Cipher-Versteck auf 50, obwohl die Bosse dazwischen höchstens Level 45 haben; damit fällt das Limit auf 45 zurück. Mit den höheren Trainer-Leveln des Randomizers (+30%) geschieht dasselbe mit Eaguns einzelnem Pikachu (33, während der Admin des Cipher-Labors 31 hat) und Robo Groudon (65, die Bosse danach 47 bis 55). Bleibt bei diesem Spielstand.

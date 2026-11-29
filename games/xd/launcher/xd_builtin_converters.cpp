@@ -38,6 +38,8 @@ extern std::atomic<bool> g_usum_cancel;
 extern std::function<int(const std::vector<std::string>&, const std::map<std::string, std::string>&, const std::string&)> g_usum_game_run;
 extern std::function<int(const std::string&, const std::vector<std::string>&, std::string&)> g_usum_builtin_run;
 
+extern "C" __attribute__((weak)) void PortLowMalloc_SetOutside(int on);
+
 namespace fs = std::filesystem;
 
 namespace xd {
@@ -237,7 +239,9 @@ int Run(const std::string& name, const std::vector<std::string>& arguments, cons
       }
     });
   }
+  if (!versionOnly && PortLowMalloc_SetOutside != nullptr) PortLowMalloc_SetOutside(1);
   const int code = RunRedirected(*program, args, outputFile);
+  if (!versionOnly && PortLowMalloc_SetOutside != nullptr) PortLowMalloc_SetOutside(0);
   if (service) {
     helperStop = true;
     helper.join();

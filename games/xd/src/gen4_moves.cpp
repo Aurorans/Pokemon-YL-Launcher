@@ -207,7 +207,7 @@ int32_t fightSeqWazaDamageCalc(void* attacker, void* defender, void* attackSide,
   const uint16_t atk = fightOutPokemonGetTokuseiDataId(attacker);
   uint16_t def = fightOutPokemonGetTokuseiDataId(defender);
   if (atk == 104 || atk == 163 || atk == 164) def = 0;
-  if (atk < 77 && def < 77) {
+  if (!xd::gen4::IsAddedAbility(atk) && !xd::gen4::IsAddedAbility(def)) {
     return damage;
   }
   const uint16_t power = iryoku != 0 ? iryoku : wazaDB_GetIryoku(waza);

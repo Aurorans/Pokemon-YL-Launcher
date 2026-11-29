@@ -4,6 +4,7 @@
 #include "time_stretch.h"
 
 #include <SDL3/SDL_audio.h>
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_timer.h>
 
@@ -168,6 +169,15 @@ uint32_t sDumpBytes = 0;
 std::atomic<uint32_t> sStarved{0}, sStarvedBytes{0};
 std::atomic<uint32_t> sStarvedFrozenBytes{0};
 std::atomic<bool> sFrozen{false};
+std::atomic<uint32_t> sPaddedBytes{0};
+
+std::atomic<uint64_t> sPullLastNs{0};
+std::atomic<uint32_t> sPullLastMs10{0};
+std::atomic<uint32_t> sPullLate{0};
+std::atomic<uint32_t> sPullLongestMs{0};
+std::atomic<bool> sPullSkip{true};
+std::atomic<uint32_t> sTrouble{0};
+std::atomic<uint64_t> sUnfrozenNs{0};
 
 void dump_open() {
   static bool tried = false;
@@ -303,7 +313,21 @@ void shape_block() {
   }
 }
 
-void SDLCALL on_device_wants(void*, SDL_AudioStream*, int additional, int) {
+void SDLCALL on_device_wants(void*, SDL_AudioStream*, int additional, int total) {
+  {
+    const uint64_t now = SDL_GetTicksNS();
+    const uint64_t last = sPullLastNs.exchange(now, std::memory_order_relaxed);
+    const uint32_t lastMs10 = sPullLastMs10.exchange(static_cast<uint32_t>(total > 0 ? total / 4.0 * 10000.0 / kSampleRate : 0),
+                                                     std::memory_order_relaxed);
+    if (!sPullSkip.exchange(false, std::memory_order_relaxed) && last != 0 && now > last) {
+      const double gapMs = static_cast<double>(now - last) / 1e6, bufMs = lastMs10 / 10.0;
+      if (bufMs > 0.5 && gapMs > bufMs * 2.0 + 2.0) {
+        sPullLate.fetch_add(1, std::memory_order_relaxed);
+        sTrouble.fetch_add(1, std::memory_order_relaxed);
+      }
+      if (gapMs > sPullLongestMs.load(std::memory_order_relaxed)) sPullLongestMs.store(static_cast<uint32_t>(gapMs), std::memory_order_relaxed);
+    }
+  }
   if (additional > 0) {
     if (sFrozen.load(std::memory_order_relaxed)) {
       sStarvedFrozenBytes += static_cast<uint32_t>(additional);
@@ -311,6 +335,7 @@ void SDLCALL on_device_wants(void*, SDL_AudioStream*, int additional, int) {
     }
     sStarved++;
     sStarvedBytes += static_cast<uint32_t>(additional);
+    if (SDL_GetTicksNS() - sUnfrozenNs.load(std::memory_order_relaxed) > 500'000'000ull) sTrouble.fetch_add(1, std::memory_order_relaxed);
   }
 }
 
@@ -343,11 +368,20 @@ void open_output() {
     std::fprintf(stderr, "[platform/audio] no sound: SDL audio didn't start (%s)\n", SDL_GetError());
     return;
   }
+  PortAudio_PrepareDevice();
   const SDL_AudioSpec spec{SDL_AUDIO_S16LE, 2, kSampleRate};
   sStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
   if (sStream == nullptr) {
     std::fprintf(stderr, "[platform/audio] no sound: no playback device (%s)\n", SDL_GetError());
     return;
+  }
+  {
+    SDL_AudioSpec dev{};
+    int frames = 0;
+    if (SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(sStream), &dev, &frames) && dev.freq > 0) {
+      std::fprintf(stderr, "[platform/audio] sound card: %d Hz, %d channels, %d sample frames a buffer (%.1f ms)\n", dev.freq, dev.channels, frames,
+                   frames * 1000.0 / dev.freq);
+    }
   }
   SDL_SetAudioStreamGetCallback(sStream, on_device_wants, nullptr);
   SDL_SetAudioStreamGain(sStream, sGain);
@@ -458,6 +492,10 @@ int reserve_on_block(int queuedBytes, bool counted) {
     }
     const double padMs = r.targetMs - waitMs * 0.5;
     if (r.targetMs > kTargetQueuedMs && padMs > 1.0) padBytes = static_cast<int>(kSampleRate * padMs / 1000.0) * 4;
+    if (padBytes > 0) {
+      sPaddedBytes.fetch_add(static_cast<uint32_t>(padBytes), std::memory_order_relaxed);
+      if (r.log) std::fprintf(stderr, "[platform/audio] sound card ran dry: %.0f ms of silence put in to refill (reserve %.0f ms)\n", padMs, r.targetMs);
+    }
   }
   if (now - r.bucketStartNs > 10'000'000'000ull) {
     const double longest = r.bucketMaxMs > r.prevBucketMaxMs ? r.bucketMaxMs : r.prevBucketMaxMs;
@@ -605,15 +643,19 @@ void take_block(void*, void*) {
       steer_rate(queued);
 #ifndef _WIN32
       static uint64_t lastReportNs = 0;
-      static uint32_t lastStarved = 0, lastStarvedBytes = 0;
+      static uint32_t lastStarved = 0, lastStarvedBytes = 0, lastPadded = 0, lastLate = 0;
       const uint64_t nowNs = SDL_GetTicksNS();
       if (lastReportNs == 0) lastReportNs = nowNs;
       if (nowNs - lastReportNs > 60'000'000'000ull) {
-        const uint32_t s = sStarved.load(), sb = sStarvedBytes.load();
-        std::fprintf(stderr, "[platform/audio] last minute: sound card short of data %u times (%.0f ms), sound reserve %u ms, %u blocks dropped in all\n",
-                     s - lastStarved, (sb - lastStarvedBytes) / 4.0 * 1000.0 / kSampleRate, sReserve.targetNow.load(), sDropped);
+        const uint32_t s = sStarved.load(), sb = sStarvedBytes.load(), pad = sPaddedBytes.load(), late = sPullLate.load();
+        std::fprintf(stderr, "[platform/audio] last minute: sound card short of data %u times (%.0f ms), silence put in to refill %.0f ms, sound reserve %u ms, "
+                             "%u blocks dropped in all; the sound card's thread woke late %u times (longest %u ms between two requests)\n",
+                     s - lastStarved, (sb - lastStarvedBytes) / 4.0 * 1000.0 / kSampleRate, (pad - lastPadded) / 4.0 * 1000.0 / kSampleRate,
+                     sReserve.targetNow.load(), sDropped, late - lastLate, sPullLongestMs.exchange(0));
         lastStarved = s;
         lastStarvedBytes = sb;
+        lastPadded = pad;
+        lastLate = late;
         lastReportNs = nowNs;
       }
 #endif
@@ -661,11 +703,31 @@ void PortAudio_SetPeakLimiter(int on) {
   }
 }
 
-void PortAudio_SetFrozen(bool frozen) { sFrozen.store(frozen, std::memory_order_relaxed); }
+void PortAudio_SetFrozen(bool frozen) {
+  sFrozen.store(frozen, std::memory_order_relaxed);
+  if (!frozen) sUnfrozenNs.store(SDL_GetTicksNS(), std::memory_order_relaxed);
+}
+
+void PortAudio_PrepareDevice(void) {
+#ifdef __ANDROID__
+  static bool done = false;
+  if (done) return;
+  done = true;
+  const char* f = std::getenv("XD_ANDROID_AUDIO_FRAMES");
+  const int frames = f != nullptr && f[0] != '\0' ? std::atoi(f) : 1536;
+  const char* l = std::getenv("XD_ANDROID_AUDIO_LOW_LATENCY");
+  const bool low = l != nullptr && l[0] == '1';
+  if (frames > 0) SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, std::to_string(frames).c_str());
+  SDL_SetHint(SDL_HINT_ANDROID_LOW_LATENCY_AUDIO, low ? "1" : "0");
+  std::fprintf(stderr, "[platform/audio] Android sound card: %s mode, %s\n", low ? "low latency" : "normal",
+               frames > 0 ? (std::to_string(frames) + " sample frames a piece").c_str() : "SDL's 20 ms pieces");
+#endif
+}
 
 void PortAudio_SetPaused(bool paused) {
   sPaused = paused;
   sReserve.lastArrivalNs = 0;
+  sPullSkip.store(true, std::memory_order_relaxed);
   if (sStream == nullptr) return;
   if (paused) {
     SDL_PauseAudioStreamDevice(sStream);
@@ -717,6 +779,8 @@ int PortAudio_QueuedMs(void) {
   if (stream == nullptr || sPaused || sFrozen.load(std::memory_order_relaxed)) return -1;
   return static_cast<int>(static_cast<double>(SDL_GetAudioStreamQueued(stream)) * 1000.0 / (kSampleRate * 4.0));
 }
+
+uint32_t PortAudio_TroubleCount(void) { return sTrouble.load(std::memory_order_relaxed); }
 
 void PortAudio_SetSlowMotion(float speed) {
   sSlowMotion.store(speed < 0.25f ? 0.25f : speed > 1.0f ? 1.0f : speed, std::memory_order_relaxed);

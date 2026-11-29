@@ -25,6 +25,10 @@ std::string ActiveIds();
 
 bool RefusePress(const void* activeWindow, unsigned newButtons, std::string& message);
 
+void PurifyChamberOpen(void* state);
+void PurifyChamberClosed();
+std::string DevMarkLost(unsigned species);
+
 void Frame();
 
 std::vector<std::string> TakeLog();
