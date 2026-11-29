@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <tuple>
 
 #include "pbr_eval.h"
 #include "pbr_to_xd.h"
@@ -407,6 +408,24 @@ std::string report_repr(const WriteReport& r) {
 
 }
 
+std::vector<ExtraMotion> thin_extra_motions(std::vector<ExtraMotion> v, double k, bool walk_only) {
+  std::vector<ExtraMotion> out;
+  for (auto& em : v) {
+    if (walk_only && em.kind != "walk") continue;
+    if (k > 1.0)
+      for (auto& jo : em.anim.joints)
+        for (auto& t : jo.second.tracks) {
+          if (t.kind == 11) continue;
+          const double base = (t.kind >= J_ROTX && t.kind <= J_ROTZ) ? 0.0003 : 0.001;
+          std::vector<double> s;
+          for (int f = 0; f <= (int)std::nearbyint(jo.second.end); f++) s.push_back(track_value(t, (double)f));
+          t.keys = keys_of(s, base * k * 1.5);
+        }
+    out.push_back(std::move(em));
+  }
+  return out;
+}
+
 ConvertFileResult convert_file(const std::vector<uint8_t>& sdr_bytes, const std::vector<uint8_t>& xd_bytes, const std::string& name,
                                const Logger& log, double step, const std::string& compensate, long long cap, const Gen4Info* gen4) {
   sdr::Sdr sdr(sdr_bytes);
@@ -420,6 +439,7 @@ ConvertFileResult convert_file(const std::vector<uint8_t>& sdr_bytes, const std:
     graft = &gi->second;
   }
   [[maybe_unused]] WriteReport report;
+  bool any_extras = false, left_out_noted = false;
   auto build = [&](double tol_scale, bool quiet) {
     double st = step;
     Logger lg = quiet ? Logger([](const std::string&) {}) : log;
@@ -436,6 +456,9 @@ ConvertFileResult convert_file(const std::vector<uint8_t>& sdr_bytes, const std:
     }
     Model& model = co->m;
     Pkx& pkx = co->pkx;
+    std::vector<ExtraMotion> extras = std::move(model.extra_motions);
+    model.extra_motions.clear();
+    if (!extras.empty()) any_extras = true;
     fit_textures(model, model.image_classes, log);
     pkx.archive = hsd_write_archive(model, &rep);
     std::vector<uint8_t> data = pkx.build();
@@ -446,21 +469,46 @@ ConvertFileResult convert_file(const std::vector<uint8_t>& sdr_bytes, const std:
       pkx.archive = hsd_write_archive(model, &rep);
       data = pkx.build();
     }
-    return std::make_pair(data, rep);
+    std::vector<uint8_t> with = data;
+    if (!extras.empty() && (!cap || (long long)data.size() <= cap)) {
+      bool kept = false;
+      for (const auto& tr : kThinTries) {
+        model.extra_motions = thin_extra_motions(extras, tr.k, tr.walk_only);
+        if (model.extra_motions.empty()) continue;
+        WriteReport rep2;
+        pkx.archive = hsd_write_archive(model, &rep2);
+        with = pkx.build();
+        if (!cap || (long long)with.size() <= cap) {
+          if (!quiet && tr.k > 1.0) log(sf("INFO: kept walk / run motions%s to stay under the cap", tr.how));
+          kept = true;
+          break;
+        }
+      }
+      if (!kept) {
+        if (!quiet) log(sf("NOTE: kept walk / run motions left out: %d bytes even thinned, over the %d-byte cap", (int)with.size(), (int)cap));
+        if (!quiet) left_out_noted = true;
+        with = data;
+      }
+    }
+    return std::make_tuple(data, rep, with);
   };
   auto res = build(1.0, false);
   for (double ts : {3.0, 10.0}) {
-    if (!cap || (long long)res.first.size() <= cap) break;
-    log(sf("INFO: %d bytes: animation keys thinned (tolerance x%g)", (int)res.first.size(), ts));
+    if (!cap || (long long)std::get<0>(res).size() <= cap) break;
+    log(sf("INFO: %d bytes: animation keys thinned (tolerance x%g)", (int)std::get<0>(res).size(), ts));
     res = build(ts, true);
   }
-  if (cap && (long long)res.first.size() > cap)
-    log(sf("NOTE: %d bytes after shrinking pictures and thinning keys: still over %d", (int)res.first.size(), (int)cap));
-  log(sf("written %s: %d bytes (XD original %d, PBR file %d); %s", name.c_str(), (int)res.first.size(), (int)xd_bytes.size(),
-         (int)sdr_bytes.size(), report_repr(res.second).c_str()));
+  if (cap && (long long)std::get<0>(res).size() > cap)
+    log(sf("NOTE: %d bytes after shrinking pictures and thinning keys: still over %d", (int)std::get<0>(res).size(), (int)cap));
+  log(sf("written %s: %d bytes (XD original %d, PBR file %d); %s", name.c_str(), (int)std::get<0>(res).size(), (int)xd_bytes.size(),
+         (int)sdr_bytes.size(), report_repr(std::get<1>(res)).c_str()));
+  if (std::get<2>(res).size() != std::get<0>(res).size())
+    log(sf("INFO: + %d bytes of kept walk / run motions (past the game's animation list)", (int)(std::get<2>(res).size() - std::get<0>(res).size())));
+  else if (any_extras && !left_out_noted)
+    log(sf("NOTE: kept walk / run motions left out: the file is too near the %d-byte cap without them", (int)cap));
   ConvertFileResult out;
-  out.data = std::move(res.first);
-  out.report = res.second;
+  out.data = std::move(std::get<2>(res));
+  out.report = std::get<1>(res);
   return out;
 }
 

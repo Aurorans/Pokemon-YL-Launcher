@@ -109,6 +109,8 @@ struct MoveDef {
   bool needsPhysicalHit = false;
   bool typeFromUser = false;
   bool heatsUp = false;
+  std::vector<std::pair<int, int>> typeChart;
+  int alsoType = -1;
   int powerFormula = 0;
   bool neverMiss = false;
   bool chargeCarry = false;

@@ -5287,7 +5287,8 @@ void App::ExtraLook(int index) {
     const std::string version =
         found ? extra::QueryVersion(converter, game_.settingsFolder / "extra_assets" / PathOf(src.id + "_version.txt"), 5000, src.versionArgument)
               : std::string();
-    const extra::Status status = extra::ComputeStatus(ExtraFolder(src), src.manifestId, found, version, src.modelsFolder);
+    extra::Status status = extra::ComputeStatus(ExtraFolder(src), src.manifestId, found, version, src.modelsFolder);
+    if (status.kind == extra::Status::Kind::OutOfDate && !src.updateReason.empty()) status.detail = Tr(src.updateReason);
     const std::vector<std::string> contents =
         src.contentsFile.empty() ? std::vector<std::string>() : extra::ListNames(ExtraFolder(src) / PathOf(src.contentsFile));
     extra::SecondStatus second;
@@ -10707,6 +10708,7 @@ void App::Frame() {
 }
 
 int App::Run() {
+  Log(std::string("user folder: ") + PortUser_FolderUtf8(game_.title.c_str()) + " (" + PortUser_FolderNote(game_.title.c_str()) + ")");
   LoadSettings();
   options_.gameId = game_.gameId;
   options_.hidden = {kDiscSetting, kStaySetting, kIconSetting, kGroundSetting, kUpdateSetting,

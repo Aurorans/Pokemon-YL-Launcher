@@ -310,7 +310,7 @@ void ParseMove(Ctx& c, const std::string& name, const js::Value& v) {
   int64_t id = 0;
   if (!c.resolve("move", name, id)) { c.Problem(v.line, "no move called \"" + name + "\" (add it in a data file first)"); return; }
   m.id = id;
-  static const std::set<std::string> known = {"effects", "power_rules", "accuracy_rules", "script", "_note", "crit", "ignore_boosts", "use_target_attack", "defend_stat", "first_turn_only", "power_formula", "never_miss", "protect", "charge", "needs_physical_hit", "heats_up", "type_from_user"};
+  static const std::set<std::string> known = {"effects", "power_rules", "accuracy_rules", "script", "_note", "crit", "ignore_boosts", "use_target_attack", "defend_stat", "first_turn_only", "power_formula", "never_miss", "protect", "charge", "needs_physical_hit", "heats_up", "type_from_user", "type_chart", "also_type"};
   for (const auto& k : v.order) if (!known.count(k)) { c.Problem(v.line, "unknown key \"" + k + "\" in the move \"" + name + "\""); return; }
   bool ok = ParseBlocks(c, Get(v, "effects"), m.effects, true);
   ok = ParseRules(c, Get(v, "power_rules"), m.power, "power_rules") && ok;
@@ -324,6 +324,24 @@ void ParseMove(Ctx& c, const std::string& name, const js::Value& v) {
   auto flag = [&](const char* key, bool& into) { if (const js::Value* x = Get(v, key)) into = x->kind == js::Value::Kind::Bool && x->boolean; };
   flag("ignore_boosts", m.ignoreBoosts); flag("use_target_attack", m.useTargetAttack); flag("first_turn_only", m.firstTurnOnly); flag("never_miss", m.neverMiss); flag("needs_physical_hit", m.needsPhysicalHit); flag("heats_up", m.heatsUp); flag("type_from_user", m.typeFromUser);
   if (const js::Value* x = Get(v, "defend_stat")) { m.defendWithDef = x->kind == js::Value::Kind::String && x->text == "def"; if (!m.defendWithDef) { c.Problem(v.line, "\"defend_stat\" is \"def\""); ok = false; } }
+  if (const js::Value* x = Get(v, "type_chart")) {
+    if (x->kind != js::Value::Kind::Object) { c.Problem(x->line, "\"type_chart\" is { \"<type>\": \"super\" | \"neutral\" | \"resisted\" | \"none\" }"); ok = false; }
+    else for (const auto& k : x->order) {
+      int64_t tt = 0;
+      std::string a;
+      const js::Value* av = Get(*x, k.c_str());
+      if (!c.resolve("type", k, tt)) { c.Problem(x->line, "unknown type \"" + k + "\" in \"type_chart\""); ok = false; continue; }
+      const int code = (av != nullptr && Str(*av, a)) ? (a == "super" ? 0x41 : a == "neutral" ? 0x3F : a == "resisted" ? 0x42 : a == "none" ? 0x43 : 0) : 0;
+      if (code == 0) { c.Problem(x->line, "\"type_chart\" answers are super, neutral, resisted or none"); ok = false; continue; }
+      m.typeChart.emplace_back(static_cast<int>(tt), code);
+    }
+  }
+  if (const js::Value* x = Get(v, "also_type")) {
+    std::string s;
+    int64_t tt = 0;
+    if (!Str(*x, s) || !c.resolve("type", s, tt)) { c.Problem(x->line, "\"also_type\" is a type name"); ok = false; }
+    else m.alsoType = static_cast<int>(tt);
+  }
   if (const js::Value* x = Get(v, "protect")) {
     m.protectKind = x->kind == js::Value::Kind::String ? (x->text == "kings_shield" ? 1 : x->text == "spiky_shield" ? 2 : x->text == "baneful_bunker" ? 3 : 0) : 0;
     if (m.protectKind == 0) { c.Problem(v.line, "\"protect\" is kings_shield, spiky_shield or baneful_bunker"); ok = false; }

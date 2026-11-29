@@ -5235,8 +5235,8 @@
 = That .cia is not a game (it is an app, a system file or something else).
 > Diese .cia ist kein Spiel (sondern eine App, eine Systemdatei oder etwas anderes).
 
-= That .cia is encrypted. The converter only reads decrypted copies and does not decrypt anything itself: export the game again as a decrypted .cia with your own dumping tool.
-> Diese .cia ist verschlüsselt. Der Konverter liest nur entschlüsselte Kopien und entschlüsselt selbst nichts: Exportiere das Spiel mit deinem eigenen Dump-Werkzeug erneut als entschlüsselte .cia.
+= That .cia is still encrypted: its contents are locked with the game's own key. The converter only reads decrypted copies and does not decrypt anything itself. With your own dumping tool, export it again as a decrypted .cia (in GodMode9: the CIA's decrypt option, or build a standard, decrypted .cia from the installed game), or dump the cartridge as .3ds or .cci.
+> Diese .cia ist noch verschlüsselt: ihr Inhalt ist mit dem eigenen Schlüssel des Spiels gesperrt. Der Konverter liest nur entschlüsselte Kopien und entschlüsselt selbst nichts. Exportiere sie mit deinem eigenen Dump-Werkzeug erneut als entschlüsselte .cia (in GodMode9: die Entschlüsselungs-Option der CIA oder eine normale, entschlüsselte .cia aus dem installierten Spiel bauen) oder sichere das Modul als .3ds oder .cci.
 
 = That is a folder. The converter needs the game as one file (.3ds, .cci or .cia); an unpacked folder can't be used yet.
 > Das ist ein Ordner. Der Konverter braucht das Spiel als eine Datei (.3ds, .cci oder .cia); ein entpackter Ordner kann noch nicht verwendet werden.
@@ -7391,9 +7391,6 @@
 
 = The game starts again with the room's data and comes back to this room by itself (you wait through the opening again). Your saves stay as they are.
 > Das Spiel startet mit den Daten des Raums neu und kehrt von selbst in diesen Raum zurück (du wartest den Anfang noch einmal ab). Deine Spielstände bleiben unverändert.
-
-= A restart alone can't fix this: use the MODS page (EXTRAS) to switch the mods as the room needs, then come back.
-> Ein Neustart allein kann das nicht beheben: Nutze die Seite MODS (EXTRAS), um die Mods wie vom Raum benötigt umzuschalten, oder spiele ein Spiel ohne den Randomizer und komm dann zurück.
 
 = A or B: back
 > A oder B: zurück
@@ -10562,3 +10559,25 @@
 
 = Most packs below can be made right here (choose the disc or dump, press Make). The Gen 5-7 pack of an Ultra Sun / Ultra Moon dump takes hours on a phone (the game's own screen opens now and then to draw its pictures). You can also make that one on a PC with the normal launcher (Extra assets page), zip its folder from the data folder's extra_assets folder, copy the zip to this phone and take it in here. A pack is a few hundred MB.
 > Die meisten Pakete unten lassen sich direkt hier erstellen (Disc oder Kopie wählen, Erstellen drücken). Das Gen-5-7-Paket einer Ultra-Sonne- / Ultra-Mond-Kopie dauert auf einem Handy Stunden (der Bildschirm des Spiels öffnet sich ab und zu, um die Bilder zu zeichnen). Du kannst es auch auf einem PC mit dem normalen Launcher erstellen (Seite Zusatzdateien), seinen Ordner aus dem Ordner extra_assets der Daten zippen, die Zip-Datei auf dieses Handy kopieren und hier einlesen. Ein Paket ist einige hundert MB groß.
+
+= A restart alone can't fix this:
+> Ein Neustart allein kann das nicht beheben:
+
+= Your game has mods that this room does not use: %s. A restart keeps your mods: switch them off on the MODS page (EXTRAS), then come back.
+> Dein Spiel hat Mods, die dieser Raum nicht nutzt: %s. Ein Neustart behält deine Mods: Schalte sie auf der Seite MODS (EXTRAS) aus und komm dann zurück.
+
+= It was made by an older version of the converter. Made again, the models also keep their walking and running animations, for followers. It still works as it is; press Make to make it again.
+> Sie wurden mit einer älteren Version des Konverters erstellt. Neu erstellt behalten die Modelle auch ihre Geh- und Laufanimationen, für Begleiter. Sie funktionieren weiterhin so, wie sie sind; drücke auf Erstellen, um sie neu zu erstellen.
+
+= It was made by an older version of the converter. Made again, the Gen 4 rule set also takes its level-up moves from your Battle Revolution disc. It still works as it is; press Make to make it again.
+> Es wurde von einer älteren Version des Konverters erstellt. Neu erstellt, nimmt das Regelwerk der 4. Generation auch die Level-Attacken von deiner Battle-Revolution-Disc. Es funktioniert auch so; drücke Erstellen, um es neu zu erstellen.
+
+= Making it again also removes the noise heard on Gen 4 to 7 cries and makes Freeze-Dry hit Water Pokemon super effectively.
+> Wenn du es neu machst, verschwindet auch das Rauschen in den Schreien der Gen 4 bis 7, und Gefriertrockner ist gegen Wasser-Pokémon sehr effektiv.
+
+= Your pack was made by an older version: make it again to remove the noise heard on the Gen 4 to 7 cries and to make Freeze-Dry hit Water Pokemon super effectively. It still works until then.
+> Dein Paket wurde von einer älteren Version gemacht: Mach es neu, damit das Rauschen in den Schreien der Gen 4 bis 7 verschwindet und Gefriertrockner gegen Wasser-Pokémon sehr effektiv ist. Bis dahin funktioniert es weiter.
+
+= It was made by an older version of the converter: the cries from the 3DS games have noise on them (very old copies also lack the Pokemon's own box pictures). It still works; press Make to make it again.
+> Es wurde von einer älteren Version des Konverters gemacht: Die Schreie aus den 3DS-Spielen rauschen (sehr alte Kopien haben auch nicht die eigenen Boxbilder der Pokémon). Es funktioniert weiter; drücke Make, um es neu zu machen.
+

@@ -56,6 +56,25 @@ int main() {
     for (size_t i = 0; same && i < b7.size(); i++) same = back[i].national == b7[i].national && back[i].evoLevel == b7[i].evoLevel && back[i].entries == b7[i].entries;
     check(same, "...and is the same lists (pack file or built-in table: the same game)");
   }
+  {
+    std::vector<xl::Raw> g4;
+    check(xl::BuiltIn(4, g4) && g4.size() == 493, "Gen 4 is built in: 493 lists");
+    bool order = true;
+    for (size_t i = 0; i < g4.size(); i++) order = order && g4[i].national == i + 1 && g4[i].evoLevel == 0;
+    check(order, "Gen 4: national order, no evolution moves (level 0 is a later games' idea)");
+    const Row e = xl::Build(*Find(g4, 133), gen4Only);
+    check(Has(e, 15, kGrowl) && !Has(e, 16, kGrowl), "Gen 4 Eevee: Growl at 15 (XD's own list has it at 16)");
+    check(Has(e, 22, kQuickAttack) && Has(e, 29, kBite) && Has(e, 8, 28), "Gen 4 Eevee: Sand Attack 8, Quick Attack 22 (XD: 23), Bite 29 (XD: 30)");
+    check(Has(e, 50, 387 + 20) && Has(e, 57, 376 + 20) && e.size() == 11, "Gen 4 Eevee: Last Resort 50 and Trump Card 57 (game rows 407 / 396), 11 entries");
+    check(xl::Build(*Find(g4, 133), none).size() == 9, "...without the Gen 4 moves: 9 entries");
+    const Row grotle = xl::Build(*Find(g4, 388), gen4Only);
+    check(Has(grotle, 5, 110) && !Has(grotle, 1, 110), "Grotle: Withdraw listed at 1 and 5 keeps 5 (a move listed twice keeps its highest level)");
+    const Row bulba = xl::Build(*Find(g4, 1), gen4Only);
+    check(Has(bulba, 3, kGrowl) && Has(bulba, 31, 388 + 20) && Has(bulba, 37, 402 + 20), "Gen 4 Bulbasaur: Growl 3, Worry Seed 31, Seed Bomb 37");
+    size_t most = 0;
+    for (const xl::Raw& r : g4) most = std::max(most, xl::Build(r, all).size());
+    check(most <= 20, "every Gen 4 row fits the game's 20 places (most: " + std::to_string(most) + ")");
+  }
   for (const auto* list : {&g5, &g6}) {
     const xl::Raw* eevee = Find(*list, 133);
     check(eevee != nullptr, "Eevee has a list");
@@ -126,6 +145,25 @@ int main() {
   check(!xl::ParseGen7("format 2\n1 0 1:33\n", bad, error), "another format is refused");
   check(!xl::ParseGen7("format 1\n1 0 1:33\n", bad, error), "a file without all 493 species is refused");
   check(!xl::ParseGen7("format 1\n1 0 1-33\n", bad, error), "a broken entry is refused");
+  check(!xl::ParseFile("format 1\n1 0 1:33\n", "learnsets_gen4.txt", bad, error) && error.find("learnsets_gen4.txt") == 0,
+        "the Battle Revolution pack's learnsets_gen4.txt: the same reader, the error names that file");
+  {
+    std::vector<xl::Raw> g4, back;
+    xl::BuiltIn(4, g4);
+    std::string text = "format 1\n# test\n";
+    error.clear();
+    for (const xl::Raw& r : g4) {
+      text += std::to_string(r.national) + " 0";
+      for (const auto& e : r.entries) text += " " + std::to_string(e.first) + ":" + std::to_string(e.second);
+      text += "\n";
+    }
+    check(xl::ParseFile(text, "learnsets_gen4.txt", back, error) && back.size() == 493, "learnsets_gen4.txt in the pack's format reads: " + error);
+    bool same = back.size() == g4.size();
+    for (size_t i = 0; same && i < g4.size(); i++) same = back[i].national == g4[i].national && back[i].entries == g4[i].entries;
+    check(same, "...and is the built-in Diamond / Pearl lists");
+    xl::Raw sorted{354, 37, {{1, 101}, {5, 101}, {8, 103}, {13, 174}}}, unsorted{354, 37, {{1, 101}, {8, 103}, {5, 101}, {13, 174}}};
+    check(xl::Build(sorted, gen4Only) == xl::Build(unsorted, gen4Only), "a list out of level order gives the game the same row");
+  }
 
   const auto& sc = xd::randomizer::GetSchema();
   engine::randomizer::Settings s;
@@ -135,6 +173,26 @@ int main() {
   const std::string code7 = engine::randomizer::EncodeCode(sc, s);
   check(xd::randomizer::CodeVersionOf(code7) == 10 && xd::randomizer::CodeLearnsetGen(code7) == 7, "a code with the Gen 7 lists is version 10 and says Gen 7");
   check(xd::randomizer::CodeLearnsetGen(xd::randomizer::CodeFor(xd::randomizer::Style::Classic, 7)) == 0, "an older code: the game's own lists");
+  check(s.Get(sc, "learnsets.gen4") == 0, "\"learnsets.gen4\" is off by default");
+  for (int g : {0, 4, 5, 6, 7}) {
+    engine::randomizer::Settings t;
+    xd::randomizer::SetSettingsLearnsetGen(t, g);
+    const std::string c = engine::randomizer::EncodeCode(sc, t);
+    const uint32_t v = xd::randomizer::CodeVersionOf(c);
+    check(xd::randomizer::SettingsLearnsetGen(t) == g && xd::randomizer::CodeLearnsetGen(c) == g && v == (g == 4 ? 12u : g >= 5 ? 10u : 1u),
+          "lists of Gen " + std::to_string(g) + ": written and read back, code version " + std::to_string(v) + " (" + c + ")");
+  }
+  {
+    engine::randomizer::Settings c4;
+    xd::randomizer::ApplyStyle(c4, xd::randomizer::Style::Classic);
+    c4.seed = 7;
+    const std::string plain = engine::randomizer::EncodeCode(sc, c4);
+    xd::randomizer::SetSettingsLearnsetGen(c4, 4);
+    const std::string with4 = engine::randomizer::EncodeCode(sc, c4);
+    check(plain == "XDR2-2A22-2222-2222-23ZZ-VQ24-SQ2" && with4 != plain && xd::randomizer::CodeVersionOf(with4) == 12 &&
+              xd::randomizer::CodeLearnsetGen(with4) == 4,
+          "Classic seed 7 with the Gen 4 lists: another code (version 12: " + with4 + "); without them the old code");
+  }
 
   std::printf(sOk ? "ALL PASSED\n" : "FAILED\n");
   return sOk ? 0 : 1;

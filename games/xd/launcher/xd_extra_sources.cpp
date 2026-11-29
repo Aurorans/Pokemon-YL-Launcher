@@ -30,12 +30,14 @@ long long ManifestNumber(const std::filesystem::path& file, const char* key) {
   return std::strtoll(json.c_str() + at, nullptr, 10);
 }
 
-constexpr int kGen57Make = 12;
+constexpr int kGen57Make = 14;
 std::string Gen57RemakeWhy(const std::filesystem::path& folder) {
   const long long make = ManifestNumber(folder / "gen57.json", "make");
   if (make < 7 || make >= kGen57Make) return {};
   if (ManifestNumber(folder / "gen57.json", "version") != xd::packmatch::kGen57PackVersion) return {};
-  const std::string also = make < 11 ? std::string(" ") + Tr("Making it again also brings the Gen 7 rule set's own level-up lists.") : std::string();
+  const std::string fix13 = std::string(" ") + Tr("Making it again also removes the noise heard on Gen 4 to 7 cries and makes Freeze-Dry hit Water Pokemon super effectively.");
+  if (make >= 12) return Tr("Your pack was made by an older version: make it again to remove the noise heard on the Gen 4 to 7 cries and to make Freeze-Dry hit Water Pokemon super effectively. It still works until then.");
+  const std::string also = (make < 11 ? std::string(" ") + Tr("Making it again also brings the Gen 7 rule set's own level-up lists.") : std::string()) + fix13;
   std::error_code ec;
   if (!std::filesystem::is_regular_file(folder / "mega" / "usum_mega.bin", ec))
     return Tr("Your pack was made by an older version: make it again for the Mega Evolution light show of the 3DS games and the real shiny "
@@ -70,11 +72,14 @@ const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
     pbr.converterFolder = "pbr_models";
     pbr.converterOverrideEnv = "XD_PBR_MODELS_EXE";
     pbr.converterArguments = {"--pbr-disc", "{disc}", "--xd-disc", "{game_disc}", "--out", "{out}", "--gen4-pack", "{out2}"};
+    pbr.updateReason = Tr("It was made by an older version of the converter. Made again, the models also keep their walking and running animations, for followers. It still works as it is; press Make to make it again.");
     pbr.secondFolder = "pbr_gen4";
     pbr.secondManifestFile = "gen4.json";
     pbr.secondManifestId = "battle-revolution-gen4";
     pbr.secondProvides = Tr("Gen 4 Pokemon");
     pbr.secondVersion = 2;
+    pbr.secondRecipe = 4;
+    pbr.secondRecipeReason = Tr("It was made by an older version of the converter. Made again, the Gen 4 rule set also takes its level-up moves from your Battle Revolution disc. It still works as it is; press Make to make it again.");
     pbr.tab = "models";
     pbr.tabOrder = 1;
     v.push_back(pbr);
@@ -170,8 +175,8 @@ const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
     usum.secondManifestId = "usum-gen4";
     usum.secondProvides = Tr("Gen 4 Pokemon");
     usum.secondVersion = 2;
-    usum.secondRecipe = 2;
-    usum.secondRecipeReason = Tr("It was made by an older version of the converter: the Gen 4 and Gen 5-7 Pokemon lack their own box pictures, and the cries from the 3DS games are not matched to the game's volume yet (some crackle). It still works; press Make to make it again.");
+    usum.secondRecipe = 4;
+    usum.secondRecipeReason = Tr("It was made by an older version of the converter: the cries from the 3DS games have noise on them (very old copies also lack the Pokemon's own box pictures). It still works; press Make to make it again.");
     usum.thirdFolder = "usum_gen57";
     usum.thirdManifestFile = "gen57.json";
     usum.thirdManifestId = "ultra-sun-moon-gen57";
@@ -180,6 +185,7 @@ const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
     usum.thirdRecipe = kGen57Make;
     usum.thirdRecipeWhy = [](const std::filesystem::path& assets) { return Gen57RemakeWhy(assets / "usum_gen57"); };
     usum.thirdRecipeReason = Tr("It was made by an older version of the converter. It still works (the Gen 7 level-up moves then come from the built-in table, the same lists); press Make to make it again.");
+    usum.updateReason = Tr("It was made by an older version of the converter. Made again, the models also keep their walking and running animations, for followers. It still works as it is; press Make to make it again.");
     usum.thirdWarning = Tr("There are a lot of assets to unpack and convert for the Gen 5, 6 and 7 Pokemon. This may take a while "
                            "(often 45 minutes to 1.5 hours, longer on slower PCs). You can keep using the launcher or play while it works; "
                            "the launcher stays open until it is done. If you close it, it continues where it stopped next time.");

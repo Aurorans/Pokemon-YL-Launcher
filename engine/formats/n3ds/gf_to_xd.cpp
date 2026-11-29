@@ -1140,6 +1140,97 @@ Built build(const Species& sp, const std::vector<uint8_t>& xd_bytes, const Opts&
     }
   }
   m.bound_head = xd_model.bound_head ? *xd_model.bound_head : std::vector<int>();
+  if (opts.keep_motions && !(std::getenv("N3DS_KEEP_MOTIONS") && std::getenv("N3DS_KEEP_MOTIONS")[0] == '0')) try {
+    for (auto& fm : sp.field_mots) {
+      const GfMotion& mo = fm.second;
+      const int n = std::max(mo.frames, 2);
+      std::vector<double> fr;
+      for (int k = 0; k <= n; k++) fr.push_back((double)(k % mo.frames));
+      Samp sm;
+      sk.sample_at(mo, fr, sm.S, sm.R, sm.T);
+      sm.n = n;
+      double travel = 0.0;
+      if (const GfMotionBone* tb = mo.bone("_")) {
+        double a[2] = {0, 0}, b[2] = {0, 0};
+        const bool kx = herp(tb->ch[6], 0, &a[0]) && herp(tb->ch[6], n - 1, &b[0]);
+        const bool kz = herp(tb->ch[8], 0, &a[1]) && herp(tb->ch[8], n - 1, &b[1]);
+        const double dx = kx ? b[0] - a[0] : 0.0, dz = kz ? b[1] - a[1] : 0.0;
+        travel = std::sqrt(dx * dx + dz * dz) * (double)n / (double)(n - 1);
+      }
+      for (int i = 0; i < nb; i++) {
+        if (sk.names[i] != "_" && sk.parent[i] >= 0) continue;
+        for (size_t k = 0; k < sm.T.size(); k++) {
+          sm.T[k][i][0] = sm.T[0][i][0];
+          sm.T[k][i][2] = sm.T[0][i][2];
+        }
+      }
+      if (opts.ground) {
+        auto adj = ground_offsets(sk, sm.S, sm.R, sm.T, gpts, shift, hover);
+        for (int r_ : roots)
+          for (size_t k = 0; k < sm.T.size(); k++) sm.T[k][r_][1] += adj[k];
+      }
+      pbr::ExtraMotion em;
+      em.kind = fm.first;
+      em.anim.name = fm.first;
+      std::vector<char> ch2 = chan;
+      const std::vector<std::vector<V3>>* AA[3] = {&sm.S, &sm.R, &sm.T};
+      const std::vector<V3>* bind[3] = {&sk.bind_s, &sk.bind_r, &sk.bind_t};
+      for (int w = 0; w < 3; w++)
+        for (int i = 0; i < nb; i++)
+          for (int ax = 0; ax < 3; ax++) {
+            double mx = 0;
+            for (size_t k = 0; k < AA[w]->size(); k++) mx = std::max(mx, std::fabs((*AA[w])[k][i][ax] - (*bind[w])[i][ax]));
+            if (mx > tols[w] * ctol) ch2[(size_t)i * 9 + w * 3 + ax] = 1;
+          }
+      for (int i = 0; i < nb; i++) {
+        pbr::AnimObj ao;
+        ao.end = (double)n;
+        for (int w = 0; w < 3; w++)
+          for (int ax = 0; ax < 3; ax++)
+            if (ch2[(size_t)i * 9 + w * 3 + ax]) {
+              std::vector<double> s;
+              double k_ = (bake && w == 2) ? size_factor : 1.0;
+              for (size_t k = 0; k < AA[w]->size(); k++) s.push_back((*AA[w])[k][i][ax] * k_);
+              Track t;
+              t.kind = kinds[w] + ax;
+              t.keys = pbr::keys_of(s, tols[w] * k_ * 1.5);
+              ao.tracks.push_back(std::move(t));
+            }
+        if (!ao.tracks.empty()) em.anim.set_joint(jn[i], std::move(ao));
+      }
+      if (travel > 1e-6) {
+        em.stride = travel * size_factor;
+        em.stride_measured = true;
+      } else {
+        std::vector<double> flat;
+        int npts = 0;
+        for (int k = 0; k <= n; k++) {
+          auto W = sk.world(sm.S[k], sm.R[k], sm.T[k]);
+          std::vector<double> fp;
+          for (auto& me_ : gm.meshes) {
+            if (std::find(hidden.begin(), hidden.end(), me_.name) != hidden.end()) continue;
+            for (auto& s2 : me_.subs) {
+              if (!drawn(me_, s2)) continue;
+              auto pts = skin_points(sk, W, s2.bone_idx, s2.verts);
+              const auto& u = cx.used_of(s2);
+              for (size_t q = 0; q < u.size(); q += 4)
+                for (int c = 0; c < 3; c++) fp.push_back(pts[u[q]][c] * size_factor);
+            }
+          }
+          if (k == 0) npts = (int)(fp.size() / 3);
+          if ((int)(fp.size() / 3) != npts) { flat.clear(); break; }
+          flat.insert(flat.end(), fp.begin(), fp.end());
+        }
+        em.stride = flat.empty() ? 0.0 : pbr::foot_stride(flat, n + 1, npts);
+      }
+      log(sf("INFO: kept field motion \"%s\" for followers: %d frames, stride %.1f (%s)", fm.first.c_str(), n, em.stride,
+             em.stride_measured ? "its own travel" : em.stride > 0 ? "from the feet" : "unknown"));
+      m.extra_motions.push_back(std::move(em));
+    }
+  } catch (const std::exception& e) {
+    m.extra_motions.clear();
+    log(sf("NOTE: kept walk / run motions left out: %s", e.what()));
+  }
   int idle_slot = 0;
   for (size_t i = 0; i < slot_role.size(); i++) if (slot_role[i] == "idle") { idle_slot = (int)i; break; }
   auto xwm = pbr::pose_at(xd_model, xd_model.animations.empty() ? nullptr : &xd_model.animations[idle_slot], 0.0);
@@ -1266,6 +1357,8 @@ std::vector<uint8_t> convert(const Species& sp, const std::vector<uint8_t>& xd_b
   while (true) {
     Built B = build(sp, xd_bytes, opts, log, st);
     pbr::WriteReport rep;
+    std::vector<pbr::ExtraMotion> extras = std::move(B.m.extra_motions);
+    B.m.extra_motions.clear();
     B.pkx.archive = pbr::hsd_write_archive(B.m, &rep);
     if (rep.pobj > pbr::MAX_POBJ && st < 0.34) {
       log(sf("INFO: %d drawing pieces: skin weights redone coarser", (int)rep.pobj));
@@ -1273,6 +1366,27 @@ std::vector<uint8_t> convert(const Species& sp, const std::vector<uint8_t>& xd_b
       continue;
     }
     std::vector<uint8_t> data = B.pkx.build();
+    if (!extras.empty() && data.size() <= FILE_CAP_BYTES) {
+      const size_t plain = data.size();
+
+      size_t last = 0;
+      bool kept = false;
+      for (const auto& tr : pbr::kThinTries) {
+        B.m.extra_motions = pbr::thin_extra_motions(extras, tr.k, tr.walk_only);
+        pbr::WriteReport rep2;
+        B.pkx.archive = pbr::hsd_write_archive(B.m, &rep2);
+        std::vector<uint8_t> with = B.pkx.build();
+        last = with.size();
+        if (with.size() <= FILE_CAP_BYTES) {
+          log(sf("INFO: + %d bytes of kept walk / run motions (past the game's animation list)%s", (int)(with.size() - plain), tr.how));
+          data = std::move(with);
+          kept = true;
+          break;
+        }
+      }
+      if (!kept)
+        log(sf("NOTE: kept walk / run motions left out: %d bytes even with the walk alone, over the %d-byte cap", (int)last, (int)FILE_CAP_BYTES));
+    }
     if (info) {
       info->size = data.size();
       info->tris = B.tris;
@@ -1380,9 +1494,22 @@ Species load_species(const Garc& g, int group, int motion_group) {
       break;
     }
   }
+  try {
+    auto fsubs = pc_split(lz11_maybe(g.read(base + 6)));
+    static const std::pair<const char*, int> FIELD_SLOT[2] = {{"walk", 2}, {"run", 3}};
+    for (auto& fs : FIELD_SLOT) {
+      size_t slot = fs.second;
+      if (slot >= fsubs.size() || fsubs[slot].empty()) continue;
+      GfMotion mo;
+      bool ok = false;
+      try { ok = parse_motion(fsubs[slot], mo); } catch (const std::exception&) { ok = false; }
+      if (ok && !mo.bones.empty() && mo.frames >= 2) sp.field_mots.push_back({fs.first, std::move(mo)});
+    }
+  } catch (const std::exception&) { sp.field_mots.clear(); }
   if (!has(sp.mots, "idle") && motion_group >= 0 && motion_group != group) {
     Species other = load_species(g, motion_group);
     sp.mots = std::move(other.mots);
+    sp.field_mots = std::move(other.field_mots);
     return sp;
   }
   if (!has(sp.mots, "idle")) throw Fail("no idle motion");

@@ -113,29 +113,42 @@ int main() {
     check(!xd::IdentifyN3dsDump(make("nope.3ds", false, false, true, "CTR-P-A2AE"), id, title, err) && !err.empty(), "dump check: a file without the NCSD mark is refused");
     check(!xd::IdentifyN3dsDump(make("cut.3ds", true, false, true, "CTR-P-A2AE"), id, title, err) && !err.empty(), "dump check: a dump whose game data is missing is refused");
     check(!xd::IdentifyN3dsDump(make("small.3ds", true, true, true, "CTR-P-A2AE", 0x180), id, title, err) && !err.empty(), "dump check: a file shorter than a header is refused");
-    struct CiaOpt { uint32_t titleHigh = 0x00040000; bool encryptedContent = false; bool ncchPlain = true; bool cut = false; bool sigEcdsa = false; };
+    struct CiaOpt { uint32_t titleHigh = 0x00040000; bool encryptedContent = false; bool ncchPlain = true; bool cut = false; bool sigEcdsa = false;
+                   bool noise = false; bool before = false; bool cutInContent = false; bool withMeta = false; };
     auto makeCia = [&](const char* name, const CiaOpt& o, const char* code) {
       auto be32 = [](std::vector<char>& v, size_t at, uint32_t x) { for (int i = 0; i < 4; ++i) v[at + i] = static_cast<char>(x >> (24 - 8 * i)); };
       auto le32 = [](std::vector<char>& v, size_t at, uint32_t x) { for (int i = 0; i < 4; ++i) v[at + i] = static_cast<char>(x >> (8 * i)); };
       const size_t sig = o.sigEcdsa ? 0x80 : 0x240;
       const size_t tmdSize = sig + 0xC4 + 0x900 + 2 * 0x30;
-      const size_t cert = 0x100, tik = 0x2C4, meta = 0;
+      const size_t cert = 0x100, tik = 0x2C4, meta = o.withMeta ? 0x3AC0 : 0;
       auto al = [](size_t n) { return (n + 0x3F) & ~size_t(0x3F); };
-      const size_t tmdOff = al(0x2020) + al(cert) + al(tik), contentOff = tmdOff + al(tmdSize) + al(meta);
-      std::vector<char> b(contentOff + 0x1000, 0);
-      le32(b, 0, 0x2020); le32(b, 8, static_cast<uint32_t>(cert)); le32(b, 12, static_cast<uint32_t>(tik)); le32(b, 16, static_cast<uint32_t>(tmdSize));
+      const size_t tmdOff = al(0x2020) + al(cert) + al(tik), contentOff = tmdOff + al(tmdSize);
+      const size_t pre = o.before ? 0x440 : 0;
+      std::vector<char> b(contentOff + pre + 0x1000 + al(meta), 0);
+      le32(b, 0, 0x2020); le32(b, 20, static_cast<uint32_t>(meta)); le32(b, 8, static_cast<uint32_t>(cert)); le32(b, 12, static_cast<uint32_t>(tik)); le32(b, 16, static_cast<uint32_t>(tmdSize));
       b[0x20] = static_cast<char>(0xC0);
       if (o.sigEcdsa) be32(b, tmdOff, 0x10005); else be32(b, tmdOff, 0x10000);
       be32(b, tmdOff + sig + 0x4C, o.titleHigh); be32(b, tmdOff + sig + 0x50, 0x00123400);
       b[tmdOff + sig + 0x9F] = 2;
-      const size_t rec = tmdOff + sig + 0xC4 + 0x900;
-      b[rec + 7] = o.encryptedContent ? 1 : 0; b[rec + 0x0F] = 0x00; be32(b, rec + 8, 0); be32(b, rec + 12, 0x1000);
-      b[rec + 0x30 + 5] = 1;
-      const size_t n = contentOff;
+      size_t rec = tmdOff + sig + 0xC4 + 0x900;
+      if (o.before) {
+        b[rec + 5] = 1; be32(b, rec + 12, 0x410);
+        rec += 0x30;
+        b[rec + 7] = o.encryptedContent ? 1 : 0; be32(b, rec + 12, 0x1000);
+      } else {
+        b[rec + 7] = o.encryptedContent ? 1 : 0; b[rec + 0x0F] = 0x00; be32(b, rec + 8, 0); be32(b, rec + 12, 0x1000);
+        b[rec + 0x30 + 5] = 1;
+      }
+      const size_t n = contentOff + pre;
+      if (o.noise) for (size_t i = 0; i < 0x1000; ++i) b[n + i] = static_cast<char>((i * 131 + 7) & 0xFF);
+      else {
       std::memcpy(&b[n + 0x100], "NCCH", 4);
       std::memcpy(&b[n + 0x150], code, std::strlen(code));
       if (o.ncchPlain) b[n + 0x188 + 7] = 4;
+      }
+      for (size_t i = 0; i < meta; ++i) b[n + 0x1000 + i] = 'M';
       if (o.cut) b.resize(contentOff + 0x80);
+      if (o.cutInContent) b.resize(n + 0xC00);
       const fs::path f = dir / name;
       std::ofstream(f, std::ios::binary).write(b.data(), static_cast<std::streamsize>(b.size()));
       return f.string();
@@ -148,7 +161,7 @@ int main() {
     check(!xd::IdentifyN3dsDump(makeCia("enc.cia", enc, "CTR-P-A2AE"), id, title, err) && err.find("encrypted") != std::string::npos && err.find("dumping tool") != std::string::npos,
           "cia: an encrypted .cia (TMD content type) is refused with the encrypted sentence");
     CiaOpt ncchEnc; ncchEnc.ncchPlain = false;
-    check(!xd::IdentifyN3dsDump(makeCia("enc2.cia", ncchEnc, "CTR-P-A2AE"), id, title, err) && err.find(".cia is encrypted") != std::string::npos,
+    check(!xd::IdentifyN3dsDump(makeCia("enc2.cia", ncchEnc, "CTR-P-A2AE"), id, title, err) && err.find("still encrypted") != std::string::npos,
           "cia: an NCCH that is not NoCrypto is refused with the encrypted sentence");
     CiaOpt upd; upd.titleHigh = 0x0004000E; upd.encryptedContent = true;
     check(!xd::IdentifyN3dsDump(makeCia("upd.cia", upd, "CTR-P-A2AE"), id, title, err) && err.find("update") != std::string::npos,
@@ -157,6 +170,31 @@ int main() {
     check(!xd::IdentifyN3dsDump(makeCia("dlc.cia", dlc, "CTR-P-A2AE"), id, title, err) && err.find("DLC") != std::string::npos, "cia: a DLC .cia is refused with its own sentence");
     CiaOpt sys; sys.titleHigh = 0x00040010;
     check(!xd::IdentifyN3dsDump(makeCia("sys.cia", sys, "CTR-P-A2AE"), id, title, err) && err.find("not a game") != std::string::npos, "cia: a system title is refused");
+    CiaOpt legit; legit.noise = true; legit.encryptedContent = true;
+    check(!xd::IdentifyN3dsDump(makeCia("legit.cia", legit, "CTR-P-A2AE"), id, title, err) && err.find("still encrypted") != std::string::npos && err.find("cut short") == std::string::npos &&
+              err.find("GodMode9") != std::string::npos,
+          "cia: title-key-encrypted contents (an eShop .cia) say \"still encrypted\" with the way out, not \"cut short\"");
+    CiaOpt legit2; legit2.noise = true;
+    check(!xd::IdentifyN3dsDump(makeCia("legit2.cia", legit2, "CTR-P-A2AE"), id, title, err) && err.find("still encrypted") != std::string::npos,
+          "cia: no NCCH mark with the whole content in the file (flag cleared) is also \"still encrypted\"");
+    CiaOpt legit3; legit3.noise = true; legit3.encryptedContent = true; legit3.cutInContent = true;
+    check(!xd::IdentifyN3dsDump(makeCia("legit3.cia", legit3, "CTR-P-A2AE"), id, title, err) && err.find("cut short") != std::string::npos,
+          "cia: an encrypted .cia that ends before its content does is cut short");
+    CiaOpt cut2; cut2.cutInContent = true;
+    check(!xd::IdentifyN3dsDump(makeCia("cut2.cia", cut2, "CTR-P-A2AE"), id, title, err) && err.find("cut short") != std::string::npos,
+          "cia: a decrypted .cia missing the end of its game is cut short");
+    CiaOpt notFirst; notFirst.before = true;
+    check(xd::IdentifyN3dsDump(makeCia("notfirst.cia", notFirst, "CTR-P-A2AE"), id, title, err) && id == "CTR-P-A2A",
+          "cia: the game is not the first content (a 0x410-byte one stored before it, padded to 0x40) and is still found");
+    CiaOpt metaOk; metaOk.withMeta = true;
+    check(xd::IdentifyN3dsDump(makeCia("meta.cia", metaOk, "CTR-P-A2AE"), id, title, err) && id == "CTR-P-A2A",
+          "cia: a decrypted .cia WITH a meta block (stored after the contents) is recognised");
+    CiaOpt metaEnc; metaEnc.withMeta = true; metaEnc.encryptedContent = true;
+    check(!xd::IdentifyN3dsDump(makeCia("meta_enc.cia", metaEnc, "CTR-P-A2AE"), id, title, err) && err.find("encrypted") != std::string::npos,
+          "cia: an encrypted .cia with a meta block says encrypted");
+    CiaOpt metaCut; metaCut.withMeta = true; metaCut.cutInContent = true;
+    check(!xd::IdentifyN3dsDump(makeCia("meta_cut.cia", metaCut, "CTR-P-A2AE"), id, title, err) && err.find("cut short") != std::string::npos,
+          "cia: a .cia with a meta block, cut inside its game, is cut short");
     CiaOpt cut; cut.cut = true;
     check(!xd::IdentifyN3dsDump(makeCia("cut.cia", cut, "CTR-P-A2AE"), id, title, err) && err.find("cut short") != std::string::npos, "cia: a cut-short .cia is refused");
     check(!xd::IdentifyN3dsDump(make("tiny.cia", false, false, false, "x", 0x100), id, title, err) && !err.empty(), "cia: a tiny file named .cia is refused");

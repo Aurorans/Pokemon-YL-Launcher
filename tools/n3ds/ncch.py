@@ -52,8 +52,9 @@ class RomFS:
         self.f.seek(self.l3 + self.fdo + o)
         return self.f.read(s)
 
-ENCRYPTED_CIA = ('this .cia is encrypted. The converter only reads decrypted copies and does not decrypt anything itself: '
-                 're-export the game decrypted with your own dumping tool.')
+ENCRYPTED_CIA = ("this .cia is still encrypted: its contents are locked with the game's own key. The converter only reads decrypted copies "
+                 "and does not decrypt anything itself. With your own dumping tool, export it again as a decrypted .cia (in GodMode9: "
+                 "the CIA's decrypt option, or build a standard, decrypted .cia from the installed game), or dump the cartridge as .3ds or .cci.")
 UPDATE_CIA = "this .cia is the game's update, not the game itself. Choose the game's own .cia."
 DLC_CIA = "this .cia is the game's downloadable content (DLC), not the game itself. Choose the game's own .cia."
 SHORT_CIA = 'this .cia looks cut short or damaged: the game data is not where its header says.'
@@ -65,7 +66,7 @@ def _align(n, a=0x40):
 
 def cia_content0(f, size):
     """(offset of content 0 = the game's NCCH inside the .cia, title id) or SystemExit(plain sentence).
-    Layout: header 0x2020 | cert chain | ticket | TMD | meta | contents, each part padded to 0x40."""
+    Layout: header 0x2020 | cert chain | ticket | TMD | contents | meta (optional, at the end), each part padded to 0x40."""
     f.seek(0)
     h = f.read(0x2020)
     if len(h) < 0x2020:
@@ -74,7 +75,7 @@ def cia_content0(f, size):
     if hdr != 0x2020 or typ != 0:
         raise SystemExit('this is not a 3DS game file the converter can read (a .3ds, .cci or decrypted .cia).')
     tmd_off = _align(hdr) + _align(cert) + _align(tik)
-    cont_off = tmd_off + _align(tmd) + _align(meta)
+    cont_off = tmd_off + _align(tmd)
     f.seek(tmd_off)
     t = f.read(min(tmd, 0x10000))
     if len(t) < 4 or tmd < 0x100:
@@ -102,12 +103,13 @@ def cia_content0(f, size):
         if not present[cidx >> 3] & (0x80 >> (cidx & 7)):
             continue
         if cidx == 0:
-            if ctype & 1:
-                raise SystemExit(ENCRYPTED_CIA)
-            if off + 0x200 > size:
+            if off + 0x200 > size or off + csz > size:
                 raise SystemExit(SHORT_CIA)
+            f.seek(off + 0x100)
+            if ctype & 1 or f.read(4) != b'NCCH':
+                raise SystemExit(ENCRYPTED_CIA)
             return off, tid
-        off += csz
+        off += _align(csz)
     raise SystemExit(SHORT_CIA)
 
 

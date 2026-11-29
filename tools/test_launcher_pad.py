@@ -115,7 +115,25 @@ class Run:
             f.write(self.log)
         self.elapsed = time.time() - t0
         print('     %s: %.1f s, exit %s' % (self.name, self.elapsed, p.returncode), flush=True)
+        self.guard_folder(p.returncode)
         return p.returncode
+
+    def guard_folder(self, rc):
+        """A scenario may only ever use its own folder. The launcher prints "[launcher] user folder: <path> (<note>)" first thing;
+        a folder outside this scenario's means a real player's data was touched (0.8.5 on the Mac: the launcher used the
+        runner's real ~/Library/Application Support/Pokemon XD): the whole test stops there, no later scenario runs."""
+        m = re.search(r'^\[launcher\] user folder: (.*) \(([^()]*)\)\s*$', self.log, re.M)
+        if m is None and rc == 3:
+            return
+        mine = os.path.realpath(self.dir)
+        where = os.path.realpath(m.group(1)) if m else None
+        inside = where is not None and (where == mine or where.startswith(mine + os.sep))
+        check(inside, '%s: the launcher keeps its data inside the scenario folder (%s)' %
+              (self.name, m.group(1) if m else 'it did not say where'))
+        if not inside:
+            print('REFUSED: scenario "%s" is not on a folder of its own; stopping so that nothing touches a real data folder' %
+                  self.name, flush=True)
+            sys.exit(2)
 
     def has(self, pattern):
         return re.search(pattern, self.log) is not None

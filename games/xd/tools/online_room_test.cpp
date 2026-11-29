@@ -459,6 +459,58 @@ int main() {
     CHECK(Has(Judge(formatRoom.caps, formatRoom.rules, cheater, false).refuse, "used cheats"));
     CHECK(Judge(formatRoom.caps, formatRoom.rules, formatRoom.caps, true).notes.empty());
   }
+  {
+
+    Capabilities fresh;
+    fresh.gen4Pack = "aaaa1111bbbb2222";
+    RoomRules g7;
+    SetRuleChoice(g7, "gen7", "3,4", "");
+    const RoomRestart plan = RestartPlan(g7);
+    CHECK(plan.gen4 && plan.gen4Rules && plan.ruleSet == "gen7");
+    const Verdict own = Judge(fresh, g7, fresh, true);
+    CHECK(own.Ok() && own.NeedsRestart() && Has(own.restart, "Gen 7"));
+    const Capabilities after = AfterRoomRestart(fresh, g7);
+    CHECK(after.ruleSet == "gen4" && after.numbers == "7f" && after.gen4Pack == fresh.gen4Pack);
+    CHECK(NotCuredByRestart(after, g7, after).empty());
+    for (const char* rs : {"gen5", "gen6"}) {
+      RoomRules g;
+      SetRuleChoice(g, rs, "3,4", "");
+      const Capabilities a = AfterRoomRestart(fresh, g);
+      CHECK(a.numbers == RoomNumbers(g) && NotCuredByRestart(a, g, a).empty());
+    }
+
+    const Capabilities hostCaps = after;
+    CHECK(Judge(hostCaps, g7, fresh, true).Ok() && Judge(hostCaps, g7, fresh, true).NeedsRestart());
+    CHECK(NotCuredByRestart(hostCaps, g7, AfterRoomRestart(fresh, g7)).empty());
+
+    Capabilities with57 = fresh;
+    with57.gen4Pack = "aaaa1111bbbb2222+g57cccc3333dddd4444+xg2";
+    CHECK(AfterRoomRestart(with57, g7).gen4Pack == "aaaa1111bbbb2222+xg2");
+
+    Capabilities rando = fresh;
+    rando.randomizer = "classic:5";
+    CHECK(NotCuredByRestart(hostCaps, g7, AfterRoomRestart(rando, g7)).empty());
+    Capabilities modded = fresh;
+    modded.mods = "my.extra";
+    const std::vector<std::string> left = NotCuredByRestart(hostCaps, g7, AfterRoomRestart(modded, g7));
+    CHECK(left.size() == 1 && Has(left, "my.extra") && Has(left, "MODS page") && !Has(left, "my.extra.."));
+
+    Capabilities roomWithMod = hostCaps;
+    roomWithMod.mods = "my.needed";
+    CHECK(Has(NotCuredByRestart(roomWithMod, g7, AfterRoomRestart(fresh, g7)), "my.needed"));
+
+    Capabilities noPack;
+    const std::vector<std::string> np = NotCuredByRestart(hostCaps, g7, AfterRoomRestart(noPack, g7));
+    CHECK(!np.empty() && Has(np, "Gen 4 pack"));
+    CHECK(AfterRoomRestart(noPack, g7).numbers == "3");
+
+    Capabilities xg = fresh;
+    xg.edition = "xg";
+    CHECK(AfterRoomRestart(xg, g7).numbers == "3");
+
+    RoomRules classic;
+    CHECK(AfterRoomRestart(rando, classic).ruleSet == "classic" && AfterRoomRestart(rando, classic).numbers == "3");
+  }
   std::printf("online_room_test: %d checks, %d failed\n", sChecks, sFailed);
   return sFailed ? 1 : 0;
 }

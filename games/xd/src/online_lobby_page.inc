@@ -535,6 +535,12 @@ std::string TrVerdictLine(const std::string& s) {
                     : Tr("Your friend's game is another version (%s). You have %s. Both players need the same game version."),
                theirs.c_str(), mine.c_str());
   }
+  {
+    const std::string head = "Your game has mods that this room does not use: ", tail = ". A restart keeps your mods: switch them off on the MODS page (EXTRAS), then come back.";
+    if (s.size() > head.size() + tail.size() && s.compare(0, head.size(), head) == 0 && s.compare(s.size() - tail.size(), tail.size(), tail) == 0)
+      return Fmt(Tr("Your game has mods that this room does not use: %s. A restart keeps your mods: switch them off on the MODS page (EXTRAS), then come back."),
+                 s.substr(head.size(), s.size() - head.size() - tail.size()).c_str());
+  }
   return s;
 }
 
@@ -658,17 +664,14 @@ bool StepJoinView(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
   return true;
 }
 
-bool RestartCures() {
-  xd::online::Capabilities after = L.mine;
-  after.ruleSet = xd::online::RoomGen4Pokemon(L.rules.ruleSet) ? "gen4" : "classic";
-  after.randomizer.clear();
-  const xd::online::Capabilities& room = L.host ? after : L.theirs;
-  const xd::online::Verdict v = xd::online::Judge(room, L.rules, after, true);
-  return v.Ok() && !v.NeedsRestart();
+std::vector<std::string> RestartLeftovers() {
+  const xd::online::Capabilities after = xd::online::AfterRoomRestart(L.mine, L.rules);
+  return xd::online::NotCuredByRestart(L.host ? after : L.theirs, L.rules, after);
 }
 
 bool StepRestart(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
-  const bool cures = RestartCures();
+  const std::vector<std::string> leftovers = RestartLeftovers();
+  const bool cures = leftovers.empty();
   Move(in, L.cursor, cures ? 2 : 1);
   if (Back(in)) { L.step = L.host ? Step::Settings : Step::JoinView; return true; }
   if (in->pressed & PAD_BUTTON_A) {
@@ -682,7 +685,8 @@ bool StepRestart(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
         resume = "join|" + L.code;
         Send(xd::online::Msg("LEAVE"));
       }
-      if (xd::pt::RestartForRoom(xd::online::RoomGen4Pokemon(L.rules.ruleSet), xd::online::RoomGen4Rules(L.rules.ruleSet), xd::online::RoomRuleSetId(L.rules))) {
+      const xd::online::RoomRestart plan = xd::online::RestartPlan(L.rules);
+      if (xd::pt::RestartForRoom(plan.gen4, plan.gen4Rules, plan.ruleSet)) {
 #ifdef _WIN32
         _putenv_s("XD_ONLINE_ROOM_RESUME", resume.c_str());
 #else
@@ -703,12 +707,22 @@ bool StepRestart(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
   Title(dl, sc, Tr("A RESTART IS NEEDED"));
   kit::Window(dl, sc, 40.f, 78.f, 600.f, 336.f, true);
   float y = 94.f;
+  const float gs = cures ? 0.8f : 0.66f, gl = cures ? 21.f : 16.f;
   for (const std::string& r : L.verdict.restart) {
-    y += 21.f * static_cast<float>(kit::Para(dl, sc, 66.f, y, 508.f, TrVerdictLine(r), kit::kGold, 0.8f, 21.f, 3)) + 6.f;
+    if (!cures && r.compare(0, 40, "The game restarts without the mods the r") == 0) continue;
+    y += gl * static_cast<float>(kit::Para(dl, sc, 66.f, y, 508.f, TrVerdictLine(r), kit::kGold, gs, gl, 4)) + (cures ? 6.f : 4.f);
   }
-  kit::Para(dl, sc, 66.f, y + 8.f, 508.f, cures ? Tr("The game starts again with the room's data and comes back to this room by itself (you wait through the opening again). Your saves stay as they are.")
-                                                : Tr("A restart alone can't fix this: use the MODS page (EXTRAS) to switch the mods as the room needs, then come back."),
-            cures ? kit::kText : kit::kBad, 0.72f, 18.f, 4);
+  if (cures) {
+    kit::Para(dl, sc, 66.f, y + 8.f, 508.f, Tr("The game starts again with the room's data and comes back to this room by itself (you wait through the opening again). Your saves stay as they are."),
+              kit::kText, 0.72f, 18.f, 4);
+  } else {
+    y += 6.f + 17.f * static_cast<float>(kit::Para(dl, sc, 66.f, y + 6.f, 508.f, Tr("A restart alone can't fix this:"), kit::kBad, 0.7f, 17.f, 1));
+    for (const std::string& r : leftovers) {
+      const int room = static_cast<int>((326.f - (y + 2.f)) / 16.f);
+      if (room < 1) break;
+      y += 16.f * static_cast<float>(kit::Para(dl, sc, 66.f, y + 2.f, 508.f, std::string("- ") + TrVerdictLine(r), kit::kBad, 0.66f, 16.f, std::min(4, room))) + 3.f;
+    }
+  }
   const char* items[2] = {"Restart into the room", "Back"};
   std::vector<std::string> labels;
   for (int i = 0; i < (cures ? 2 : 1); i++) labels.push_back(Tr(items[cures ? i : 1]));

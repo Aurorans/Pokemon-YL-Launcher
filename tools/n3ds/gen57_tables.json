@@ -99,6 +99,7 @@
    "status_switch",
    "switch_out",
    "terrain",
+   "type_chart",
    "type_from_user"
   ],
   "feature_of_prop": {
@@ -113,7 +114,8 @@
    "charge": "charge",
    "needs_physical_hit": "needs_physical_hit",
    "heats_up": "heats_up",
-   "type_from_user": "type_from_user"
+   "type_from_user": "type_from_user",
+   "also_type": "type_chart"
   },
   "ok_pure": [
    "Acid Spray",
@@ -209,7 +211,6 @@
   "partial": {
    "Sky Drop": "the lift works (the target is carried, hidden, loses its turn); it fails against Flying types, targets of 200 kg or more and a target behind a Substitute",
    "Autotomize": "Speed +2 only: the weight loss is not built",
-   "Freeze-Dry": "Water Pokemon are not hit super effectively",
    "Magnetic Flux": "raises the user whatever its ability (should need Plus or Minus; it is made for allies)",
    "Gear Up": "raises the user whatever its ability (should need Plus or Minus; it is made for allies)",
    "Aromatic Mist": "ally only: does nothing in single battles (as in the games)",
@@ -225,10 +226,9 @@
    "Grass Pledge": "no combination with the other Pledges",
    "Fusion Flare": "power not doubled after Fusion Bolt",
    "Fusion Bolt": "power not doubled after Fusion Flare",
-   "Flying Press": "plain Fighting hit (not also Flying)",
    "Belch": "works without having eaten a berry",
    "Hyperspace Hole": "does not break through Protect",
-   "Thousand Arrows": "does not ground a Flying target",
+   "Thousand Arrows": "hits a Flying target (neutral), but does not ground it: a later Ground move misses it again",
    "Sparkling Aria": "does not cure a burn",
    "Throat Chop": "does not stop sound moves",
    "Pollen Puff": "cannot heal an ally (plain hit)",
@@ -408,6 +408,36 @@
     },
     "needs": [
      "heats_up"
+    ]
+   },
+   "Freeze-Dry": {
+    "props": {
+     "type_chart": {
+      "Water": "super"
+     }
+    },
+    "needs": [
+     "type_chart"
+    ],
+    "ok": true
+   },
+   "Flying Press": {
+    "props": {
+     "also_type": "Flying"
+    },
+    "needs": [
+     "type_chart"
+    ],
+    "ok": true
+   },
+   "Thousand Arrows": {
+    "props": {
+     "type_chart": {
+      "Flying": "neutral"
+     }
+    },
+    "needs": [
+     "type_chart"
     ]
    },
    "Heavy Slam": {

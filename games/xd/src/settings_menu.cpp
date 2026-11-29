@@ -2715,7 +2715,7 @@ void BuildRows() {
       if (swId == "gens_4" && rs.Get(schema, "gen4") == 0) continue;
       if (swId == "abilities.all" && rs.Get(schema, "gen4") == 0) continue;
       if (swId == "abilities.rules") continue;
-      if (swId == "learnsets") continue;
+      if (swId == "learnsets" || swId == "learnsets.gen4") continue;
       if (swId == "move_kinds_xg") continue;
       if (swId == "shadow.lugia_dex_order") continue;
       if ((swId == "gens_5" || swId == "gens_6" || swId == "gens_7") && rs.Get(schema, "gen57") == 0) continue;
@@ -2776,9 +2776,9 @@ engine::playthrough::Setup Chosen() {
     const auto& schema = xd::randomizer::GetSchema();
     engine::randomizer::Settings rs = CodeSettings(setup.randomizer);
     const int lg = xd::rulegen::LearnsetsOfIds(setup.challenges);
-    const uint32_t want = lg >= 5 ? static_cast<uint32_t>(lg - 4) : 0;
-    if (rs.Get(schema, "learnsets") != want) {
-      rs.Set(schema, "learnsets", want);
+    const int want = lg >= 4 ? lg : 0;
+    if (xd::randomizer::SettingsLearnsetGen(rs) != want) {
+      xd::randomizer::SetSettingsLearnsetGen(rs, want);
       setup.randomizer = engine::randomizer::EncodeCode(schema, rs);
     }
   }

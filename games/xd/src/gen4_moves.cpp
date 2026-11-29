@@ -252,7 +252,8 @@ int32_t fightSeqWazaDamageCalc(void* attacker, void* defender, void* attackSide,
 }
 
 uint16_t PortXD_Gen4TypeJoutai(uint16_t wazaType, uint16_t defenderType) {
-  const uint16_t r = zokuseiGetWazaJoutai(wazaType, defenderType);
+  uint16_t r = zokuseiGetWazaJoutai(wazaType, defenderType);
+  if (xd::modbattle::Active()) r = xd::modbattle::MoveTypeAnswer(wazaType, defenderType, r);
   if (Gen4On() && (wazaType == 4 || wazaType == 17)) {
     void* defender = fightTargetGetPtrAsNowFightType(0x12, 0);
     if (defender != nullptr) {

@@ -16,6 +16,7 @@ import ncch                 # noqa: E402
 d = tempfile.mkdtemp(prefix='cia_cpp_')
 game, payload = T.fake_ncch()
 g2, _ = T.fake_ncch(plain=False)
+noise = bytes((i * 131 + 7) & 0xFF for i in range(len(game)))
 cases = {
     'a.cci': T.make_cci(game),
     'a10000.cia': T.cia_prefix(len(game), sig=0x10000) + game,
@@ -27,6 +28,14 @@ cases = {
     'upd.cia': T.cia_prefix(len(game), title_high=0x0004000E, encrypted=True) + game,
     'dlc.cia': T.cia_prefix(len(game), title_high=0x0004008C) + game,
     'sys.cia': T.cia_prefix(len(game), title_high=0x00040010) + game,
+    'legit.cia': T.cia_prefix(len(noise), encrypted=True) + noise,
+    'legit2.cia': T.cia_prefix(len(noise)) + noise,
+    'legit_cut.cia': (T.cia_prefix(len(noise), encrypted=True) + noise)[:-0x400],
+    'cut3.cia': (T.cia_prefix(len(game)) + game)[:-0x200],
+    'notfirst.cia': T.cia_prefix(len(game), before=0x410) + b'M' * 0x410 + b'\0' * (T.align(0x410) - 0x410) + game,
+    'meta.cia': T.cia_prefix(len(game), meta=T.META_SIZE) + game + b'M' * T.META_SIZE,
+    'meta_enc.cia': T.cia_prefix(len(game), encrypted=True, meta=T.META_SIZE) + game + b'M' * T.META_SIZE,
+    'meta_cut.cia': (T.cia_prefix(len(game), meta=T.META_SIZE) + game + b'M' * T.META_SIZE)[:-T.META_SIZE - 0x200],
     'cut.cia': (T.cia_prefix(len(game)) + game)[:T.align(0x2020) + 0x200],
     'cut2.cia': (T.cia_prefix(len(game)) + game)[:len(T.cia_prefix(len(game))) + 0x80],
 }

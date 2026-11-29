@@ -508,6 +508,12 @@ struct ActData {
 }
 
 namespace {
+bool keep_motions = std::getenv("PBR_KEEP_MOTIONS") == nullptr || std::getenv("PBR_KEEP_MOTIONS")[0] != '0';
+}
+void set_keep_motions(bool on) { keep_motions = on; }
+bool keep_motions_on() { return keep_motions; }
+
+namespace {
 
 std::optional<ConvertOut> convert_pass(const sdr::Sdr& sdr, const Pkx& xd_pkx, const Model& xd_model, double step, const Logger& log,
                                        const std::string& compensate, double tol_scale, const Model* xd_full,
@@ -1495,6 +1501,125 @@ std::optional<ConvertOut> convert_pass(const sdr::Sdr& sdr, const Pkx& xd_pkx, c
     an.bounds = std::move(bounds);
     made[a] = m.animations.size();
     m.animations.push_back(std::move(an));
+  }
+  if (keep_motions) try {
+    for (const char* want : {"walk", "run"}) {
+      int a = -1;
+      for (size_t i = 0; i < sdr.actions.size() && a < 0; i++) {
+        std::string nm = sdr.actions[i].name;
+        for (auto& ch : nm) ch = (char)std::tolower((unsigned char)ch);
+        if (nm == want) a = (int)i;
+      }
+      if (a < 0) continue;
+      Pose po = ev.sample(a);
+      if (po.frames < 2) continue;
+      Decomp dd = decompose(po, ev, pairs);
+      std::vector<double> rw = mul_all(root, ev.world(po));
+      std::vector<double> bx = boxes(ev.points(rw, po.frames, po.visible.data()), po.frames);
+      ExtraMotion em;
+      em.kind = want;
+      em.anim.name = sdr.actions[a].name;
+      int frames = po.frames - 1;
+      std::vector<char> ch2 = chan;
+      const std::vector<double>* arrs[3] = {&dd.s, &dd.r, &dd.t};
+      for (int w = 0; w < 3; w++)
+        for (int i = 0; i < ne; i++)
+          for (int ax = 0; ax < 3; ax++) {
+            double mx = 0;
+            for (int f = 0; f < po.frames; f++) {
+              double dv = std::fabs((*arrs[w])[((size_t)f * ne + i) * 3 + ax] - (*stat[w])[(size_t)i * 3 + ax]);
+              if (dv > mx || dv != dv) mx = dv;
+            }
+            if (mx > tols[w]) ch2[((size_t)i * 3 + w) * 3 + ax] = 1;
+          }
+      std::vector<std::array<double, 3>> c(po.frames);
+      for (int f = 0; f < po.frames; f++)
+        for (int k = 0; k < 3; k++) c[f][k] = (bx[(size_t)f * 6 + k] + bx[(size_t)f * 6 + 3 + k]) / 2;
+      double own = 0.0;
+      for (int f = 0; f < po.frames; f++)
+        for (int k : {0, 2}) own = std::max(own, std::fabs(c[f][k] - c[0][k]));
+      bool moves = height > 0 && own > 0.3 * height;
+      for (int i = 0; i < ne; i++) {
+        AnimObj ao;
+        ao.end = (double)frames;
+        for (int w = 0; w < 3; w++)
+          for (int ax = 0; ax < 3; ax++)
+            if (ch2[((size_t)i * 3 + w) * 3 + ax]) {
+              std::vector<double> samples;
+              for (int f = 0; f < po.frames; f++) samples.push_back((*arrs[w])[((size_t)f * ne + i) * 3 + ax]);
+              Track tk;
+              tk.kind = kinds[w] + ax;
+              tk.keys = keys_of(samples, tols[w]);
+              ao.tracks.push_back(std::move(tk));
+            }
+        if (i < nn && std::find(vis_nodes.begin(), vis_nodes.end(), i) != vis_nodes.end() && !holder.count(i)) {
+          std::vector<char> col;
+          for (int f = 0; f < po.frames; f++) col.push_back(po.visible[(size_t)f * nn + i]);
+          Track tk;
+          tk.kind = 11;
+          tk.keys = vis_keys(col);
+          ao.tracks.push_back(std::move(tk));
+        }
+        if (!ao.tracks.empty()) em.anim.set_joint(ext_joint[i], std::move(ao));
+      }
+      for (int i : vis_nodes)
+        if (holder.count(i)) {
+          AnimObj ao;
+          ao.end = (double)frames;
+          std::vector<char> col;
+          for (int f = 0; f < po.frames; f++) col.push_back(po.visible[(size_t)f * nn + i]);
+          Track tk;
+          tk.kind = 11;
+          tk.keys = vis_keys(col);
+          ao.tracks.push_back(std::move(tk));
+          em.anim.set_joint(holder[i], std::move(ao));
+        }
+      if (moves || !travel.empty()) {
+        AnimObj ao;
+        ao.end = (double)frames;
+        std::vector<std::array<double, 3>> off(po.frames, {0.0, 0.0, 0.0});
+        if (moves) {
+          for (int f = 0; f < po.frames; f++)
+            for (int k = 0; k < 3; k++) off[f][k] = c[f][k] - c[0][k];
+          off = smooth(off);
+          em.stride = std::sqrt(off.back()[0] * off.back()[0] + off.back()[2] * off.back()[2]);
+          em.stride_measured = true;
+          for (auto& o : off) { o[1] = 0.0; for (int k = 0; k < 3; k++) o[k] = -o[k]; }
+        }
+        for (int ax : {0, 2}) {
+          std::vector<double> samples;
+          for (int f = 0; f < po.frames; f++) {
+            double acc = 0.0;
+            for (int k = 0; k < 3; k++) acc = std::fma(off[f][k], j0inv[ax * 3 + k], acc);
+            samples.push_back(acc + x1.pos[ax]);
+          }
+          Track tk;
+          tk.kind = J_TRAX + ax;
+          tk.keys = keys_of(samples, 0.001);
+          ao.tracks.push_back(std::move(tk));
+        }
+        em.anim.set_joint(1, std::move(ao));
+      }
+      if (!em.stride_measured) {
+        std::vector<double> flat;
+        int npts = 0;
+        auto sets = ev.points(rw, po.frames, nullptr);
+        for (auto& s : sets) npts += s.nv;
+        flat.resize((size_t)po.frames * npts * 3);
+        for (int f = 0; f < po.frames; f++) {
+          size_t o = (size_t)f * npts * 3;
+          for (auto& s : sets)
+            for (int v = 0; v < s.nv * 3; v++) flat[o++] = s.pts[(size_t)f * s.nv * 3 + v];
+        }
+        em.stride = foot_stride(flat, po.frames, npts);
+      }
+      log(sf("INFO: kept motion \"%s\" as %s for followers: %d frames, stride %.1f (%s)", sdr.actions[a].name.c_str(), want, frames, em.stride,
+             em.stride_measured ? "its own travel" : em.stride > 0 ? "from the feet" : "unknown"));
+      m.extra_motions.push_back(std::move(em));
+    }
+  } catch (const std::exception& e) {
+    m.extra_motions.clear();
+    log(sf("NOTE: kept walk / run motions left out: %s", e.what()));
   }
   std::array<double, 6> idle_box{};
   {

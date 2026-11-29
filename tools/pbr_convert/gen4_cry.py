@@ -158,6 +158,11 @@ def build_xd_3ds(info):
     if cry_is_loud(info['chans'][0], info['data'][0], info['nsamp']):
         info = dict(info, data=[halve_frames(d) for d in info['data']])
         notes.append('level -6 dB (louder than XD cries)')
+    if len(info['data']) == 1 and len(info['chans']) == 1:
+
+
+        info = dict(info, chans=[info['chans'][0], info['chans'][0]], data=[info['data'][0], info['data'][0]])
+        notes.append('mono: written as two equal channels')
     h, b, n2 = build_xd(info)
     return h, b, notes + n2
 

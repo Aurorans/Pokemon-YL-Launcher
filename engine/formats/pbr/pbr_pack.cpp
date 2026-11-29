@@ -34,6 +34,7 @@ const std::map<std::string, std::pair<int, std::string>> kItemEvolutions = {
 };
 
 constexpr int kPackVersion = 2;
+constexpr int kPbrRecipe = 4;
 constexpr int kPkxGroupFirst = 4000, kCryGroup = 1966;
 constexpr uint32_t kPkxRes = 0x00011E00;
 constexpr int kFirstNewSpecies = 415;
@@ -677,11 +678,27 @@ void make_gen4_pack(const std::string& out_folder, const DiscSource& pbr, const 
     }
     write_text(tmp / "randomizer.txt", rz);
   }
+  if (pbr.game_id() != "GEN4SRC") {
+    std::map<int, int> evo;
+    for (int n = 1; n <= 493; n++)
+      for (const PbrEvo& e : pd.evolutions(n))
+        if ((e.method == 4 || (e.method >= 8 && e.method <= 14)) && e.species >= 1 && e.species <= 493 && e.param > 0 && !evo.count(e.species))
+          evo[e.species] = e.param;
+    std::string t = "format 1\n# made from the player's own Battle Revolution disc: game data, never in the repository\n"
+                    "# <national> <evolution level> <level>:<move> ... (Battle Revolution's level-up lists)\n";
+    for (int n = 1; n <= 493; n++) {
+      t += std::to_string(n) + " " + std::to_string(evo.count(n) ? evo[n] : 0);
+      for (const auto& lm : pd.learnset(n)) t += " " + std::to_string(lm.first) + ":" + std::to_string(lm.second);
+      t += "\n";
+    }
+    write_text(tmp / "learnsets_gen4.txt", t);
+  }
   {
     Json g = Json::object();
     const bool from_source = pbr.game_id() == "GEN4SRC";
     g.set("id", from_source ? "usum-gen4" : "battle-revolution-gen4");
     g.set("version", kPackVersion);
+    if (!from_source) g.set("recipe", kPbrRecipe);
     g.set("species", ss.species.size());
     g.set("models", pkx.size());
     g.set("cries", cries.size());

@@ -46,7 +46,7 @@ constexpr uint32_t kLevelsByStrength = 5;
 er::Schema MakeSchema() {
   er::Schema s;
   s.prefix = "XDR";
-  s.version = 11;
+  s.version = 12;
   const std::vector<std::string> onOff = {"off", "on"};
   s.switches = {
       {"wild", "Randomize Poke Spot Pokemon", onOff},
@@ -95,6 +95,7 @@ er::Schema MakeSchema() {
       {"learnsets", "Level-up moves", {"the game's own", "Gen 5", "Gen 6", "Gen 7"}, 10},
       {"move_kinds_xg", "XG: random TM / tutor moves of every kind", onOff, 11},
       {"shadow.lugia_dex_order", "Keep Shadow Lugia: as codes before version 9 find it", onOff, 11},
+      {"learnsets.gen4", "Level-up moves: Gen 4", onOff, 12},
   };
   return s;
 }
@@ -1706,8 +1707,18 @@ int CodeLearnsetGen(const std::string& code) {
   bool seedOnly = false;
   std::string error;
   if (!er::DecodeCode(GetSchema(), code, s, seedOnly, error) || seedOnly) return 0;
+  return SettingsLearnsetGen(s);
+}
+
+int SettingsLearnsetGen(const er::Settings& s) {
   const uint32_t v = s.Get(GetSchema(), "learnsets");
-  return v >= 1 && v <= 3 ? static_cast<int>(v) + 4 : 0;
+  if (v >= 1 && v <= 3) return static_cast<int>(v) + 4;
+  return s.Get(GetSchema(), "learnsets.gen4") != 0 ? 4 : 0;
+}
+
+void SetSettingsLearnsetGen(er::Settings& s, int gen) {
+  s.Set(GetSchema(), "learnsets", gen >= 5 && gen <= 7 ? static_cast<uint32_t>(gen - 4) : 0);
+  s.Set(GetSchema(), "learnsets.gen4", gen == 4 ? 1 : 0);
 }
 
 bool LoadSpeciesFile(const std::filesystem::path& file, std::vector<Gen4Species>& outAll, size_t minCount, std::string& error) {
@@ -1981,10 +1992,9 @@ bool Generate(const em::DataCatalog& catalog, const em::EntryReader& read, const
     sGenAll.insert(sGenAll.end(), sGen57.begin(), sGen57.end());
     t.UseGen4(&sGenAll, kNationalLastGen57);
   }
-  if (const uint32_t ls = s.Get(sc, "learnsets"); ls >= 1 && ls <= 3) {
-    if (sLearnsetGen != static_cast<int>(ls) + 4) {
-      error = "this randomizer code takes the Gen " + std::to_string(ls + 4) + " level-up moves, but they are not available" +
-              (ls == 3 ? std::string(" (they come from your Ultra Sun / Ultra Moon files: make them again in the launcher)") : std::string());
+  if (const int lg = SettingsLearnsetGen(s); lg != 0) {
+    if (sLearnsetGen != lg) {
+      error = "this randomizer code takes the Gen " + std::to_string(lg) + " level-up moves, but they are not available";
       return false;
     }
     t.UseLearnsets(&sLearnsets);

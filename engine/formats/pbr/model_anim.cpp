@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <cmath>
+#include <vector>
 
 #include "pbr_model.h"
 
@@ -110,6 +112,50 @@ std::vector<Mat> pose_at(const Model& model, const Animation* anim, double frame
     out.push_back(x.parent < 0 ? l : mat_mul(out[x.parent], l));
   }
   return out;
+}
+
+double foot_stride(const std::vector<double>& pts, int frames, int n) {
+  if (frames < 2 || n <= 0 || pts.size() < (size_t)frames * n * 3) return 0.0;
+  std::vector<double> ground(frames), top(frames);
+  for (int f = 0; f < frames; f++) {
+    double lo = 1e300, hi = -1e300;
+    for (int i = 0; i < n; i++) {
+      double y = pts[((size_t)f * n + i) * 3 + 1];
+      lo = std::min(lo, y);
+      hi = std::max(hi, y);
+    }
+    ground[f] = lo;
+    top[f] = hi;
+  }
+  double height = top[0] - ground[0];
+  if (!(height > 0)) return 0.0;
+  const double near = 0.04 * height;
+  struct Got { int contact; double stride; };
+  std::vector<Got> got, lifted;
+  for (int i = 0; i < n; i++) {
+    int c = 0;
+    double zlo = 1e300, zhi = -1e300;
+    for (int f = 0; f < frames; f++) {
+      const double* p = &pts[((size_t)f * n + i) * 3];
+      if (p[1] <= ground[f] + near) {
+        c++;
+        zlo = std::min(zlo, p[2]);
+        zhi = std::max(zhi, p[2]);
+      }
+    }
+    if (c >= 2 && c * 5 >= frames) {
+      got.push_back({c, (zhi - zlo) * (double)frames / (double)c});
+      if (c * 10 <= frames * 9) lifted.push_back(got.back());
+    }
+  }
+  if (!lifted.empty()) got.swap(lifted);
+  if (got.empty()) return 0.0;
+  std::stable_sort(got.begin(), got.end(), [](const Got& a, const Got& b) { return a.contact > b.contact; });
+  size_t keep = std::max<size_t>(1, got.size() / 4);
+  std::vector<double> s;
+  for (size_t k = 0; k < keep; k++) s.push_back(got[k].stride);
+  std::sort(s.begin(), s.end());
+  return s[s.size() / 2];
 }
 
 }

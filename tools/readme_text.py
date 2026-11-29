@@ -197,6 +197,28 @@ Saves, settings, mods, logs and bug reports live in one data folder: {p['data']}
 """
 
 
+NEW_086 = """New in 0.8.6
+------------
+- Online: rooms with the Gen 5, 6 or 7 rules work now. The game said "a restart is needed" and offered only Back; it
+  now restarts into the room. When a restart alone can't help, the page names what is missing (a mod, the Gen 4 pack,
+  another game version).
+- With the Gen 4 rules, Pokemon now learn their Gen 4 level-up moves. With a Battle Revolution disc the lists come
+  from the disc (make the Battle Revolution pack again; the launcher says so), otherwise from built-in lists that are
+  the same.
+- Fixed: Gen 5-7 cries (Brionne, Lampent and others) and the Gen 4 cries made from Ultra Sun / Ultra Moon sounded
+  distorted, with noise on the right side. Make the Ultra Sun / Ultra Moon pack again to get the clean cries; the
+  launcher says so.
+- Fixed with the same new pack: Freeze-Dry is super effective against Water Pokemon, Flying Press counts as Fighting
+  and Flying, and Thousand Arrows hits Flying Pokemon.
+- Ultra Sun / Ultra Moon: digital copies (.cia) made with GodMode9 are now read correctly (they were all turned away
+  as "cut short"), and a .cia that is still encrypted now says so plainly, with the way out (export a decrypted .cia).
+- Packs made again are a few percent bigger: they now also keep each Pokemon's walking and running animations, for a
+  later feature.
+- Online: 0.8.6 plays with 0.8.6 only. Older versions are turned away with a clear message on both sides.
+- Thank you to everyone who sent bug reports and crash reports.
+"""
+
+
 NEW_085 = """New in 0.8.5
 ------------
 - Two rare battle crashes on PC are fixed in the game code itself: a trainer's choice of move in some battles (seen in
@@ -765,7 +787,7 @@ The full history is on the GitHub releases page: """ + RELEASES_URL + """
 
 
 def new_in():
-    return NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
+    return NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
 
 
 def known_issues(system):

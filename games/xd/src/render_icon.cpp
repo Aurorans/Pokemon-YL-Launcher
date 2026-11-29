@@ -28,6 +28,7 @@ struct GSgfxLayer : public GSgfxLayerData {};
 
 #include <port_disc.h>
 #include "xd_gen4.h"
+#include "xd_pack_motions.h"
 extern "C" int PortXD_SpeciesIndexOfNational(int national);
 #include <port_user_folder.h>
 
@@ -135,6 +136,8 @@ struct Job {
   float stripWiden = 1.25f;
   bool stripWidened = false;
   std::vector<std::vector<uint8_t>> stripFrames;
+  std::string motion;
+  float motionFrames = 0.f, motionStride = 0.f;
 };
 
 std::vector<Job> sJobs;
@@ -1034,6 +1037,18 @@ void OnFrame(uint32_t frame) {
       GSmodelSetBoundCheck(job.model, 0);
       GSmodelSetFogState(job.model, 0, 0);
       Sequence_DoAnimation(job.sequence, 0);
+      if (!job.motion.empty()) {
+        xd::motions::Info mi;
+        if (!xd::motions::Has(job.model, job.motion.c_str(), &mi) || !xd::motions::Play(job.model, job.motion.c_str(), 0.5f)) {
+          job.failed = true, job.note = "the model keeps no " + job.motion + " motion";
+          job.retried = true;
+          sStep = Step::Next;
+          break;
+        }
+        job.motionFrames = mi.frames, job.motionStride = mi.stride;
+        std::fprintf(stderr, "[render icon] %s: kept motion %s, %.0f frames, stride %.1f (%s)\n", job.name.c_str(), job.motion.c_str(), mi.frames,
+                     mi.stride, mi.measured ? "measured" : "estimated");
+      }
       if (job.anim >= 0 && GSmodelCanAnimate(job.model) != 0) {
         GSmodelSetAnimIndex(job.model, (u32)job.anim);
         GSmodelSetAnimFrame(job.model, 0.f);
@@ -1088,7 +1103,8 @@ void OnFrame(uint32_t frame) {
       }
       if (job.strip) {
         const GSmodelLayout* layout = reinterpret_cast<const GSmodelLayout*>(job.model);
-        const int loop = GSmodelCanAnimate(job.model) != 0 ? static_cast<int>(GSmodelGetAnimFrameCount(job.model, static_cast<u32>(layout->animIndex)) + 0.5f) : 0;
+        const int loop = !job.motion.empty() ? static_cast<int>(job.motionFrames + 0.5f)
+                         : GSmodelCanAnimate(job.model) != 0 ? static_cast<int>(GSmodelGetAnimFrameCount(job.model, static_cast<u32>(layout->animIndex)) + 0.5f) : 0;
         std::fprintf(stderr, "[render icon] %s: animation %d has %d frames\n", job.name.c_str(), (int)layout->animIndex, loop);
         if (loop < 4 || loop > 2000) {
           job.failed = true, job.note = "the model has no idle animation (" + std::to_string(loop) + " frames)";
@@ -1096,7 +1112,7 @@ void OnFrame(uint32_t frame) {
           break;
         }
         job.stripLoop = loop;
-        job.stripStep = std::max(2, (loop + 89) / 90);
+        job.stripStep = !job.motion.empty() ? 1 : std::max(2, (loop + 89) / 90);
         job.stripCount = (loop + job.stripStep - 1) / job.stripStep;
         sView.dist *= job.stripWiden;
         ApplyView();
@@ -1194,9 +1210,13 @@ bool AddItem(const std::string& item) {
     const int row = (int)std::strtol(item.c_str() + 6, nullptr, 10);
     const bool shiny = item.size() > 6 && item.compare(item.size() - 6, 6, ":shiny") == 0;
     if (row < 1) return false;
-    add(Kind::Pokemon, row, shiny, std::to_string(row) + (shiny ? "_idle_shiny" : "_idle"));
+    std::string motion;
+    for (const char* k : {":walk", ":run"})
+      if (item.size() > std::strlen(k) && item.compare(item.size() - std::strlen(k), std::strlen(k), k) == 0) motion = k + 1;
+    add(Kind::Pokemon, row, shiny && motion.empty(), std::to_string(row) + (!motion.empty() ? "_" + motion : shiny ? "_idle_shiny" : "_idle"));
     sJobs.back().row = true;
     sJobs.back().strip = true;
+    sJobs.back().motion = motion;
     return true;
   }
   if (item.rfind("species:", 0) == 0) {

@@ -966,7 +966,7 @@ bool NeedsRestart(const ep::Setup& setup) {
   }
   {
     const int want = std::max(xd::rulegen::LearnsetsOfIds(setup.challenges), xd::rulegen::LearnsetsOfIds(xd::challenges::TestSwitch()));
-    if (!EnvIs("XD_MODS", "0") && xd::gen4::Loaded() && want != xd::rulegen::LearnsetsLoaded() && (want < 5 || xd::rulegen::LearnsetsAvailable(want))) return true;
+    if (!EnvIs("XD_MODS", "0") && xd::gen4::Loaded() && want != xd::rulegen::LearnsetsLoaded() && (want < 4 || xd::rulegen::LearnsetsAvailable(want))) return true;
   }
   if (MoreShadowsOf(setup) != sLoadedMoreShadows) return true;
   if ((HasGen4(setup.challenges) || HasGen4(xd::challenges::TestSwitch())) && xd::gen4::PackPresent() != xd::gen4::Loaded()) return true;

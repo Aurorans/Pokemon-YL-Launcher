@@ -138,3 +138,4 @@ Make them on the launcher's Extra assets page (it needs your own Pokemon Battle 
 Make them on the launcher's Extra assets page (it needs your own Ultra Sun or Ultra Moon dump).
 Make it on the launcher's Extra assets page (it needs your own Pokemon Battle Revolution disc or Ultra Sun / Ultra Moon dump), and pick the Gen 4 Pokemon choice in the New Game setup.
 Make it on the launcher's Extra assets page (it needs your own Ultra Sun or Ultra Moon dump), and pick the Gen 5-7 Pokemon choice in the New Game setup.
+That .cia is still encrypted: its contents are locked with the game's own key. The converter only reads decrypted copies and does not decrypt anything itself. With your own dumping tool, export it again as a decrypted .cia (in GodMode9: the CIA's decrypt option, or build a standard, decrypted .cia from the installed game), or dump the cartridge as .3ds or .cci.

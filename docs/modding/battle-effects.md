@@ -94,6 +94,8 @@ Next to `effects`, a move entry may hold (all optional):
 | `"needs_physical_hit": true` | fails unless a physical move hit the user earlier in the same turn (Shell Trap; give it a late priority in the move's row). In plain words: the move waits for a hit |
 | `"heats_up": true` | from the start of the turn until the move is used, a foe's contact move that hits the user burns that foe (Beak Blast; give it a late priority) |
 | `"type_from_user": true` | the move's type is the user's own (first) type (Multi-Attack: a Silvally holding a Memory) |
+| `"type_chart": {"Water": "super"}` | the move's own answers of the type chart against those defending types: `super`, `neutral`, `resisted` or `none` (Freeze-Dry hits Water super effectively; Thousand Arrows `{"Flying": "neutral"}`). The damage, the "super effective" message and Wonder Guard follow it |
+| `"also_type": "Flying"` | the move also counts as that type in the type check: both answers multiply per defending type (Flying Press: Fighting and Flying) |
 | `"protect": "kings_shield"` | a Protect move (copy Protect as the donor) with a punishment for a contact move it stops: `kings_shield` (Attack -2), `spiky_shield` (1/8 HP), `baneful_bunker` (poison) |
 
 More tests for `"when"`: `target_status:poison` / `user_status:burn` (`poison paralysis burn freeze sleep`), `terrain:electric` (`grassy electric psychic misty any`),

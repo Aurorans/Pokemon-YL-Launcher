@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <set>
 
+#include "pbr_batch.h"
 #include "pbr_eval.h"
 #include "pbr_hsd_read.h"
 #include "pbr_model_io.h"
@@ -22,8 +23,66 @@ static std::vector<uint8_t> slurp(const std::string& p) {
   return std::vector<uint8_t>((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
 }
 
+#include <filesystem>
+static int battlecmp(const std::string& da, const std::string& db) {
+  namespace fs = std::filesystem;
+  long long n = 0, same = 0, differ = 0, missing = 0, with = 0, bytes_a = 0, bytes_b = 0, all_a = 0, all_b = 0;
+  for (auto& e : fs::recursive_directory_iterator(da)) {
+    if (!e.is_regular_file()) continue;
+    fs::path rel = fs::relative(e.path(), da), pb = fs::path(db) / rel;
+    all_a += (long long)e.file_size();
+    if (fs::exists(pb)) all_b += (long long)fs::file_size(pb);
+    std::vector<uint8_t> a = slurp(e.path().string());
+    auto unpack = [](std::vector<uint8_t> v) {
+      auto ents = fsys_entries(v);
+      return ents.empty() ? v : fsys_extract(v, ents[0]);
+    };
+    const long long file_a = (long long)a.size();
+    a = unpack(a);
+    if (a.size() < 0x84 || a[0x1A] != 0 || a[0x1B] != 0x0C) continue;
+    ReadResult ra;
+    try { ra = hsd_read_pkx(a, true); } catch (const std::exception&) { continue; }
+    n++;
+    bytes_a += file_a;
+    if (!fs::exists(pb)) { missing++; printf("missing in B: %s\n", rel.string().c_str()); continue; }
+    std::vector<uint8_t> b = slurp(pb.string());
+    bytes_b += (long long)b.size();
+    b = unpack(b);
+    ReadResult rb = hsd_read_pkx(b, true);
+    if (!rb.model.extra_motions.empty()) with++;
+    rb.model.extra_motions.clear();
+    for (int k = 0; k < 4 && ra.pkx.header.size() >= 4 && rb.pkx.header.size() >= 4; k++) ra.pkx.header[k] = rb.pkx.header[k] = 0;
+    bool ok = ra.pkx.header == rb.pkx.header && ra.pkx.sections == rb.pkx.sections && ra.pkx.particles == rb.pkx.particles &&
+              hsd_write_archive(ra.model) == hsd_write_archive(rb.model);
+    if (ok) same++; else {
+      differ++;
+      printf("DIFFERENT: %s\n", rel.string().c_str());
+      const Model& x = ra.model; const Model& y = rb.model;
+      printf("  header %d sections %d particles %d; joints %zu/%zu meshes %zu/%zu images %zu/%zu anims %zu/%zu; archives %zu/%zu\n",
+             (int)(ra.pkx.header == rb.pkx.header), (int)(ra.pkx.sections == rb.pkx.sections), (int)(ra.pkx.particles == rb.pkx.particles),
+             x.joints.size(), y.joints.size(), x.meshes.size(), y.meshes.size(), x.images.size(), y.images.size(), x.animations.size(),
+             y.animations.size(), hsd_write_archive(x).size(), hsd_write_archive(y).size());
+      for (size_t k = 0; k < x.animations.size() && k < y.animations.size(); k++) {
+        const Animation& p = x.animations[k]; const Animation& q = y.animations[k];
+        size_t kp = 0, kq = 0; bool same_keys = p.joints.size() == q.joints.size();
+        for (auto& j : p.joints) for (auto& t : j.second.tracks) kp += t.keys.size();
+        for (auto& j : q.joints) for (auto& t : j.second.tracks) kq += t.keys.size();
+        if (kp != kq || !same_keys) printf("  anim %zu: joints %zu/%zu keys %zu/%zu\n", k, p.joints.size(), q.joints.size(), kp, kq);
+      }
+      for (size_t k = 0; k < x.images.size() && k < y.images.size(); k++)
+        if (x.images[k].data != y.images[k].data) { printf("  image %zu differs\n", k); break; }
+      for (size_t k = 0; k < x.meshes.size() && k < y.meshes.size(); k++)
+        if (x.meshes[k].verts.size() != y.meshes[k].verts.size()) { printf("  mesh %zu verts %zu/%zu\n", k, x.meshes[k].verts.size(), y.meshes[k].verts.size()); break; }
+    }
+  }
+  printf("%lld models: %lld the same for the game, %lld different, %lld missing in B; %lld of B's keep walk / run\n", n, same, differ, missing, with);
+  printf("model files: A %lld bytes, B %lld bytes (+%lld); whole folders: A %lld, B %lld bytes\n", bytes_a, bytes_b, bytes_b - bytes_a, all_a, all_b);
+  return differ || missing ? 1 : 0;
+}
+
 int main(int argc, char** argv) {
   try {
+    if (argc >= 4 && !strcmp(argv[1], "battlecmp")) return battlecmp(argv[2], argv[3]);
     if (argc >= 3 && !strcmp(argv[1], "hsd")) {
       bool meshes = !(argc >= 4 && !strcmp(argv[3], "nomesh"));
       ReadResult r = hsd_read_pkx(slurp(argv[2]), meshes);

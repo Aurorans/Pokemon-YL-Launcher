@@ -13,7 +13,7 @@ This repository contains **no game assets, ROMs, ISOs or executables**, and none
 You need your own legally obtained copy of the game (USA, `GXXE01`); the port reads everything from your disc
 image while it runs.
 
-## Status: public beta — version 0.8.5
+## Status: public beta — version 0.8.6
 
 **Playable from New Game into the story, with known bugs.** It is not finished: expect crashes, stalls and
 graphics differences, and keep backups of saves you care about. Downloads are on the [Releases](../../releases)
@@ -159,6 +159,17 @@ Saves, settings, mods, logs and bug reports live in one data folder (`%APPDATA%\
 - Launcher, Save page, "Where your data is kept": "Open data folder"; "Move my data..." (user folder <-> portable: it
   copies everything, checks the copy, switches, and puts the old folder in the recycle bin / trash so nothing is lost; the
   launcher then starts again); "Remove all game data..." (asks first, names the folder, offers to export your saves first).
+
+### New in 0.8.6
+
+- Online: rooms with the Gen 5, 6 or 7 rules work now. The game said "a restart is needed" and offered only Back; it now restarts into the room. When a restart alone can't help, the page names what is missing (a mod, the Gen 4 pack, another game version).
+- With the Gen 4 rules, Pokemon now learn their Gen 4 level-up moves. With a Battle Revolution disc the lists come from the disc (make the Battle Revolution pack again; the launcher says so), otherwise from built-in lists that are the same.
+- Fixed: Gen 5-7 cries (Brionne, Lampent and others) and the Gen 4 cries made from Ultra Sun / Ultra Moon sounded distorted, with noise on the right side. Make the Ultra Sun / Ultra Moon pack again to get the clean cries; the launcher says so.
+- Fixed with the same new pack: Freeze-Dry is super effective against Water Pokemon, Flying Press counts as Fighting and Flying, and Thousand Arrows hits Flying Pokemon.
+- Ultra Sun / Ultra Moon: digital copies (.cia) made with GodMode9 are now read correctly (they were all turned away as "cut short"), and a .cia that is still encrypted now says so plainly, with the way out (export a decrypted .cia).
+- Packs made again are a few percent bigger: they now also keep each Pokemon's walking and running animations, for a later feature.
+- Online: 0.8.6 plays with 0.8.6 only. Older versions are turned away with a clear message on both sides.
+- Thank you to everyone who sent bug reports and crash reports.
 
 ### New in 0.8.5
 

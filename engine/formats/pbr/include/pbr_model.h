@@ -154,6 +154,14 @@ struct Animation {
   }
 };
 
+constexpr uint32_t kExtraMotionMagic = 0x58444D31u;
+struct ExtraMotion {
+  std::string kind;
+  Animation anim;
+  double stride = 0.0;
+  bool stride_measured = false;
+};
+
 struct Model {
   std::vector<Joint> joints;
   int skeleton_root = 0;
@@ -162,6 +170,7 @@ struct Model {
   std::vector<Image> images;
   std::vector<Tlut> tluts;
   std::vector<Animation> animations;
+  std::vector<ExtraMotion> extra_motions;
   std::optional<std::vector<int>> bound_head;
   std::vector<std::string> image_classes;
   std::vector<Mat> world_static() const;
@@ -171,6 +180,8 @@ struct Seg { double start, dur; int op; double p0, p1, d0, d1; };
 std::vector<Seg> track_segments(const Track& t);
 double track_value_segs(const std::vector<Seg>& segs, double track_start, double frame);
 double track_value(const Track& t, double frame);
+double foot_stride(const std::vector<double>& pts, int frames, int n);
+
 std::vector<Mat> pose_at(const Model& model, const Animation* anim, double frame);
 
 }

@@ -756,8 +756,16 @@ std::vector<uint8_t> Writer::write() {
   if (blobs.empty()) fail("list index out of range");
   Blob* ms = b_.make(0x10);
   ms->ptr(0, blobs[0]);
+  Blob* anim_list = nullptr;
   if (!anim_roots.empty()) {
-    ms->ptr(4, ptr_list(anim_roots));
+    if (m.extra_motions.empty()) {
+      anim_list = ptr_list(anim_roots);
+    } else {
+      anim_list = b_.make(4 * (anim_roots.size() + 1) + 8);
+      for (size_t k = 0; k < anim_roots.size(); k++) anim_list->ptr(k * 4, anim_roots[k]);
+      put32(anim_list->b, 4 * (anim_roots.size() + 1), kExtraMotionMagic);
+    }
+    ms->ptr(4, anim_list);
     ms->ptr(8, ptr_list(mat_roots));
   }
   Blob* sets = ptr_list({ms});
@@ -781,6 +789,31 @@ std::vector<uint8_t> Writer::write() {
         for (double x : box) app_f(bb, x);
     }
     publics.emplace_back("bound_box", b_.add(std::move(bb)), 0);
+  }
+  if (anim_list && !m.extra_motions.empty()) {
+    std::vector<Blob*> roots;
+    for (const ExtraMotion& em : m.extra_motions) {
+      auto aj = tree([&](int i) {
+        Blob* o = b_.make(0x14);
+        o->ptr(8, aobj_blob(em.anim.joint(i), tol_joint));
+        put32(o->b, 16, em.anim.jflags(i));
+        return o;
+      });
+      if (aj.empty()) fail("list index out of range");
+      roots.push_back(aj[0]);
+    }
+    Blob* tab = b_.make(4 + 20 * roots.size());
+    put32(tab->b, 0, (uint32_t)roots.size());
+    for (size_t k = 0; k < roots.size(); k++) {
+      const ExtraMotion& em = m.extra_motions[k];
+      size_t o = 4 + 20 * k;
+      for (int c = 0; c < 4; c++) tab->b[o + c] = (uint8_t)(c < (int)em.kind.size() ? em.kind[c] : ' ');
+      putf(tab->b, o + 4, em.anim.end());
+      putf(tab->b, o + 8, em.stride);
+      put32(tab->b, o + 12, em.stride_measured ? 1u : 0u);
+      tab->ptr(o + 16, roots[k]);
+    }
+    anim_list->ptr(4 * (anim_roots.size() + 1) + 4, tab);
   }
   return b_.finish(publics);
 }

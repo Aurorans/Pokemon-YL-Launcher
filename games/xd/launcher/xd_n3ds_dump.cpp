@@ -44,6 +44,10 @@ uint32_t Be32(const unsigned char* p) {
 }
 uint64_t AlignUp(uint64_t n, uint64_t a) { return (n + a - 1) & ~(a - 1); }
 
+const char* const kEncryptedCia =
+    "That .cia is still encrypted: its contents are locked with the game's own key. The converter only reads decrypted copies and does not decrypt anything itself. "
+    "With your own dumping tool, export it again as a decrypted .cia (in GodMode9: the CIA's decrypt option, or build a standard, decrypted .cia from the installed game), or dump the cartridge as .3ds or .cci.";
+
 bool OpenCia(std::istream& in, uint64_t fileSize, uint64_t& ncchOffset, std::string& error) {
   const std::string cut = Tr("That dump looks cut short or damaged: the game's data is not where the header says.");
   unsigned char h[0x2020] = {};
@@ -57,7 +61,7 @@ bool OpenCia(std::istream& in, uint64_t fileSize, uint64_t& ncchOffset, std::str
   auto le32 = [&](size_t at) { return Le32(h + at); };
   const uint64_t cert = le32(8), tik = le32(12), tmdSize = le32(16), meta = le32(20);
   const uint64_t tmdOff = AlignUp(0x2020, 0x40) + AlignUp(cert, 0x40) + AlignUp(tik, 0x40);
-  const uint64_t contentOff = tmdOff + AlignUp(tmdSize, 0x40) + AlignUp(meta, 0x40);
+  const uint64_t contentOff = tmdOff + AlignUp(tmdSize, 0x40);
   if (tmdSize < 0x100 || tmdSize > 0x10000 || tmdOff + tmdSize > fileSize) {
     error = cut;
     return false;
@@ -107,19 +111,22 @@ bool OpenCia(std::istream& in, uint64_t fileSize, uint64_t& ncchOffset, std::str
     const uint64_t size = static_cast<uint64_t>(Be32(r + 8)) << 32 | Be32(r + 12);
     if ((h[0x20 + (index >> 3)] & (0x80u >> (index & 7))) == 0) continue;
     if (index == 0) {
-      if (type & 1) {
-        error = Tr("That .cia is encrypted. The converter only reads decrypted copies and does not decrypt anything itself: "
-                   "export the game again as a decrypted .cia with your own dumping tool.");
+      if (offset + 0x200 > fileSize || offset + size > fileSize) {
+        error = cut;
         return false;
       }
-      if (offset + 0x200 > fileSize) {
-        error = cut;
+      unsigned char mark[4] = {};
+      in.clear();
+      in.seekg(static_cast<std::streamoff>(offset + 0x100));
+      in.read(reinterpret_cast<char*>(mark), sizeof mark);
+      if ((type & 1) || in.gcount() < 4 || std::memcmp(mark, "NCCH", 4) != 0) {
+        error = Tr(kEncryptedCia);
         return false;
       }
       ncchOffset = offset;
       return true;
     }
-    offset += size;
+    offset += AlignUp(size, 0x40);
   }
   error = cut;
   return false;
@@ -181,8 +188,7 @@ bool IdentifyN3dsDumpStream(std::istream& in, uint64_t fileSize, std::string& ga
   }
   if ((ncch[0x188 + 7] & 4) == 0) {
     if (isCia) {
-      error = Tr("That .cia is encrypted. The converter only reads decrypted copies and does not decrypt anything itself: "
-                 "export the game again as a decrypted .cia with your own dumping tool.");
+      error = Tr(kEncryptedCia);
       return false;
     }
     error = Tr("That dump is encrypted. The converter only reads decrypted dumps and does not decrypt anything itself: use a decrypted copy of your own cartridge.");

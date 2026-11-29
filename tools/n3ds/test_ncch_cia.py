@@ -51,26 +51,34 @@ def make_cci(game):
     return bytes(h) + b'\0' * 0x200 + game
 
 
+META_SIZE = 0x3AC0
+
+
 def align(n, a=0x40):
     return (n + a - 1) & ~(a - 1)
 
 
-def cia_prefix(content_size, title_high=0x00040000, encrypted=False, sig=0x10004, extra_content=0):
-    """Everything in front of the contents: header, certificates, ticket, TMD (two content records when extra_content)."""
+def cia_prefix(content_size, title_high=0x00040000, encrypted=False, sig=0x10004, extra_content=0, before=0, meta=0):
+    """Everything in front of the contents: header, certificates, ticket, TMD (two content records when extra_content).
+    meta = the meta block's size in the header; the block itself (icon etc.) is stored AFTER the contents (see META_SIZE / with_meta)."""
     sigsize = {0x10000: 0x240, 0x10001: 0x140, 0x10002: 0x80, 0x10003: 0x240, 0x10004: 0x140, 0x10005: 0x80}[sig]
-    count = 2 if extra_content else 1
+    count = 2 if (extra_content or before) else 1
     tmd = bytearray(sigsize + 0xC4 + 0x900 + count * 0x30)
     struct.pack_into('>I', tmd, 0, sig)
     struct.pack_into('>Q', tmd, sigsize + 0x4C, (title_high << 32) | 0x00123400)
     struct.pack_into('>H', tmd, sigsize + 0x9E, count)
     rec = sigsize + 0xC4 + 0x900
-    struct.pack_into('>IHHQ', tmd, rec, 0, 0, 1 if encrypted else 0, content_size)
-    if extra_content:
+    if before:
+        struct.pack_into('>IHHQ', tmd, rec, 1, 1, 0, before)
+        struct.pack_into('>IHHQ', tmd, rec + 0x30, 0, 0, 1 if encrypted else 0, content_size)
+    else:
+        struct.pack_into('>IHHQ', tmd, rec, 0, 0, 1 if encrypted else 0, content_size)
+    if extra_content and not before:
         struct.pack_into('>IHHQ', tmd, rec + 0x30, 1, 1, 0, extra_content)
     cert, tik = b'\1' * 0x100, b'\2' * 0x2C4
     h = bytearray(0x2020)
-    struct.pack_into('<IHHIIIIQ', h, 0, 0x2020, 0, 0, len(cert), len(tik), len(tmd), 0, content_size + extra_content)
-    h[0x20] = 0xC0 if extra_content else 0x80
+    struct.pack_into('<IHHIIIIQ', h, 0, 0x2020, 0, 0, len(cert), len(tik), len(tmd), meta, content_size + extra_content + before)
+    h[0x20] = 0xC0 if (extra_content or before) else 0x80
     out = bytes(h) + b'\0' * (align(0x2020) - 0x2020)
     out += cert + b'\0' * (align(len(cert)) - len(cert))
     out += tik + b'\0' * (align(len(tik)) - len(tik))
@@ -127,6 +135,27 @@ def main():
     check('cut short' in sentence(lambda: ncch.open_rom(cut)), 'a .cia cut inside its TMD is refused as cut short')
     cut2 = put('cut2.cia', (cia_prefix(len(game)) + game)[:len(cia_prefix(len(game))) + 0x80])
     check('cut short' in sentence(lambda: ncch.open_rom(cut2)), 'a .cia cut inside the game header is refused as cut short')
+
+    noise = bytes((i * 131 + 7) & 0xFF for i in range(len(game)))
+    legit = put('legit.cia', cia_prefix(len(noise), encrypted=True) + noise)
+    check('still encrypted' in sentence(lambda: ncch.open_rom(legit)) and 'cut short' not in sentence(lambda: ncch.open_rom(legit)),
+          'a .cia with title-key-encrypted contents says "still encrypted", not "cut short"')
+    legit2 = put('legit2.cia', cia_prefix(len(noise)) + noise)
+    check('still encrypted' in sentence(lambda: ncch.open_rom(legit2)), 'the same with the TMD flag cleared: no NCCH mark and the whole content present = encrypted')
+    legit_cut = put('legit_cut.cia', (cia_prefix(len(noise), encrypted=True) + noise)[:-0x400])
+    check('cut short' in sentence(lambda: ncch.open_rom(legit_cut)), 'an encrypted .cia that ends before its content does is cut short')
+    cut3 = put('cut3.cia', (cia_prefix(len(game)) + game)[:-0x200])
+    check('cut short' in sentence(lambda: ncch.open_rom(cut3)), 'a decrypted .cia missing the end of its game is cut short')
+    pre = b'M' * 0x410 + b'\0' * (align(0x410) - 0x410)
+    m = lambda **kw: cia_prefix(len(game), meta=META_SIZE, **kw)
+    metaok = put('meta.cia', m() + game + b'M' * META_SIZE)
+    check(read_file(metaok) == (payload, 'CTR-P-A2AA'), 'a decrypted .cia WITH a meta block (stored after the contents) reads')
+    metaenc = put('meta_enc.cia', m(encrypted=True) + game + b'M' * META_SIZE)
+    check('encrypted' in sentence(lambda: ncch.open_rom(metaenc)), 'an encrypted .cia with a meta block says encrypted')
+    metacut = put('meta_cut.cia', (m() + game + b'M' * META_SIZE)[:-META_SIZE - 0x200])
+    check('cut short' in sentence(lambda: ncch.open_rom(metacut)), 'a .cia with a meta block, cut inside its game, is cut short')
+    notfirst = put('notfirst.cia', cia_prefix(len(game), before=0x410) + pre + game)
+    check(read_file(notfirst) == (payload, 'CTR-P-A2AA'), 'a .cia whose game is not the first content (a 0x410-byte one in front, padded to 0x40) reads')
     if a.real_cci:
         real(a, put)
     for n in os.listdir(d):

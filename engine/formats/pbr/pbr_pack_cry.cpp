@@ -255,6 +255,11 @@ void cry_build_xd(const CryStream& s, std::vector<uint8_t>& hdr, std::vector<uin
       notes.push_back("level -6 dB (louder than XD cries)");
     }
   }
+  if (in.data.size() == 1 && in.chans.size() == 1) {
+    in.chans.push_back(in.chans[0]);
+    in.data.push_back(in.data[0]);
+    notes.push_back("mono: written as two equal channels");
+  }
   const size_t cap = (size_t)kMaxBlocks * kBlock;
   if (in.data.at(0).size() > cap) {
     const uint32_t ns = (uint32_t)(cap / 8 * 14);

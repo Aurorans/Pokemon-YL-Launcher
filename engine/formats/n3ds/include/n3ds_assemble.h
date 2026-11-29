@@ -24,6 +24,7 @@ struct Species {
   std::map<std::string, Rgba> shiny_texs;
   std::vector<std::pair<std::string, GfMotion>> mots;
   const GfMotion* mot(const std::string& k) const { for (auto& p : mots) if (p.first == k) return &p.second; return nullptr; }
+  std::vector<std::pair<std::string, GfMotion>> field_mots;
   int group = 0;
 };
 Species load_species(const Garc& models, int group, int motion_group = -1);
@@ -31,6 +32,7 @@ GfModel load_model_only(const Garc& models, int group);
 
 struct Opts {
   bool ground = true, fire = true, eyes = true, recolour = true, hand = true;
+  bool keep_motions = true;
   int decimate = 2600;
   double light = 1.0;
   int size_rule = 2;

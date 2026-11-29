@@ -8,6 +8,7 @@
 #include "pose_dump.h"
 #include "decimate_dump.h"
 #include "warp_dump.h"
+#include "n3ds_gf.h"
 
 using namespace n3ds;
 
@@ -36,6 +37,25 @@ int main(int argc, char** argv) {
       n3ds_test::dump_decimate(r, atoi(argv[3]), argc > 4 ? atof(argv[4]) : 0.5);
     } else if (cmd == "warp") {
       n3ds_test::dump_warp(r, atoi(argv[3]), atoi(argv[4]), atoi(argv[5]));
+    } else if (cmd == "motions") {
+      Detected d = detect(r);
+      Garc g = garc_at(r, d.models);
+      size_t base = 1 + 9 * (size_t)atoi(argv[3]);
+      auto subs = pc_split(lz11_maybe(g.read(base + (size_t)atoi(argv[4]))));
+      printf("pieces %zu\n", subs.size());
+      for (size_t i = 0; i < subs.size(); i++) {
+        GfMotion mo;
+        bool ok = false;
+        try { ok = !subs[i].empty() && parse_motion(subs[i], mo); } catch (const std::exception&) { ok = false; }
+        printf("%zu bytes %zu ok %d frames %d loop %d bones %zu mats %zu\n", i, subs[i].size(), (int)ok, mo.frames, (int)mo.loop, mo.bones.size(), mo.mats.size());
+        if (!ok) continue;
+        for (size_t b = 0; b < mo.bones.size() && b < 4; b++) {
+          const auto& bo = mo.bones[b];
+          double t0[3] = {0, 0, 0}, t1[3] = {0, 0, 0};
+          for (int k = 0; k < 3; k++) { herp(bo.ch[6 + k], 0, &t0[k]); herp(bo.ch[6 + k], std::max(mo.frames - 1, 0), &t1[k]); }
+          printf("   %s t0 %.2f %.2f %.2f  tN %.2f %.2f %.2f\n", bo.name.c_str(), t0[0], t0[1], t0[2], t1[0], t1[1], t1[2]);
+        }
+      }
     } else if (cmd == "species") {
       n3ds_test::dump_species(r, atoi(argv[3]));
     } else if (cmd == "garc" || cmd == "lz11") {

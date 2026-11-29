@@ -466,7 +466,7 @@ Verdict Judge(const Capabilities& room, const RoomRules& rules, const Capabiliti
     const std::string want = RoomNumbers(rules);
     if (want[0] != mine.numbers[0] || (want.size() > 1 && mine.numbers.size() < 2)) {
       v.restart.push_back(std::string(joiner ? "The game restarts with the numbers of this room's rule set" : "Your friend's game restarts with the numbers of this room's rule set") +
-                          " (the Pokemon's stats and the moves' power, accuracy and PP of Gen " + want.substr(0, 1) + "; it comes back to your own game afterwards).");
+                          " (the Pokemon's stats and the moves' power, accuracy and PP of Gen " + want.substr(0, 1) + "), and it comes back to your own game afterwards.");
     }
   }
   const bool roomCut = room.mods.find('\x01') != std::string::npos;
@@ -509,6 +509,45 @@ Verdict Judge(const Capabilities& room, const RoomRules& rules, const Capabiliti
     v.refuse.push_back("The game data of the two games differs in a way the list above does not explain. Both players should use the same game version.");
   }
   return v;
+}
+
+RoomRestart RestartPlan(const RoomRules& rules) {
+  RoomRestart p;
+  p.gen4 = RoomGen4Pokemon(rules.ruleSet);
+  p.gen4Rules = RoomGen4Rules(rules.ruleSet);
+  p.ruleSet = RoomRuleSetId(rules);
+  return p;
+}
+
+Capabilities AfterRoomRestart(const Capabilities& mine, const RoomRules& rules) {
+  const RoomRestart p = RestartPlan(rules);
+  Capabilities a = mine;
+  const bool gen4 = p.gen4 && !mine.gen4Pack.empty();
+  a.ruleSet = gen4 ? "gen4" : "classic";
+  const bool later = p.ruleSet == "gen5" || p.ruleSet == "gen6" || p.ruleSet == "gen7";
+  a.numbers = gen4 && later && mine.edition != "xg" ? RoomNumbers(rules) : std::string("3");
+  if (const size_t g = a.gen4Pack.find("+g57"); g != std::string::npos) {
+    const size_t end = a.gen4Pack.find('+', g + 1);
+    a.gen4Pack.erase(g, end == std::string::npos ? std::string::npos : end - g);
+  }
+  a.randomizer.clear();
+  return a;
+}
+
+std::vector<std::string> NotCuredByRestart(const Capabilities& room, const RoomRules& rules, const Capabilities& after) {
+  std::vector<std::string> out;
+  const Verdict v = Judge(room, rules, after, true);
+  for (const std::string& r : v.refuse) out.push_back(r);
+  const std::string modsLine = "The game restarts without the mods the room does not use: ";
+  for (const std::string& r : v.restart) {
+    if (r.compare(0, modsLine.size(), modsLine) == 0) {
+      out.push_back("Your game has mods that this room does not use: " + r.substr(modsLine.size(), r.size() - modsLine.size() - (r.back() == '.' ? 1 : 0)) +
+                    ". A restart keeps your mods: switch them off on the MODS page (EXTRAS), then come back.");
+    } else {
+      out.push_back(r);
+    }
+  }
+  return out;
 }
 
 std::string PackBattleDigest(const std::filesystem::path& folder) {

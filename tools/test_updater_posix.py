@@ -20,6 +20,7 @@ Exit code 0 = everything passed. Logs and screenshots in <work>/logs and <work>/
 """
 import argparse
 import glob
+import re
 import io
 import os
 import secrets
@@ -74,7 +75,7 @@ class Run:
             os.makedirs(d, exist_ok=True)
 
     def staging_candidates(self):
-        c = [os.path.join(self.xdg, 'Pokemon XD', 'updates'), os.path.join(self.home, '.local', 'share', 'Pokemon XD', 'updates')]
+        c = [os.path.join(self.home, 'Pokemon XD', 'updates'), os.path.join(self.xdg, 'Pokemon XD', 'updates'), os.path.join(self.home, '.local', 'share', 'Pokemon XD', 'updates')]
         if self.a.system == 'mac':
             c.append(os.path.join(os.path.expanduser('~'), 'Library', 'Application Support', 'Pokemon XD', 'updates'))
             c.append(os.path.join(self.home, 'Library', 'Application Support', 'Pokemon XD', 'updates'))
@@ -93,7 +94,7 @@ class Run:
 
     def env(self, script, extra=None):
         e = dict(os.environ)
-        e.update({'HOME': self.home, 'XDG_DATA_HOME': self.xdg, 'XDG_CONFIG_HOME': os.path.join(self.home, '.config'),
+        e.update({'APPDATA': self.home, 'HOME': self.home, 'XDG_DATA_HOME': self.xdg, 'XDG_CONFIG_HOME': os.path.join(self.home, '.config'),
                   'XD_SETTINGS_DIR': self.settings, 'XD_CARD_DIR': self.card, 'XD_WINDOW_OFFSCREEN': '1',
                   'SDL_WINDOW_ACTIVATE_WHEN_SHOWN': '0', 'XD_LAUNCHER_RENDER': '0', 'XD_NO_MESSAGE_BOXES': '1',
                   'SDL_AUDIO_DRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', 'XD_UPDATE_NO_OPEN': '1',
@@ -118,6 +119,13 @@ class Run:
             except subprocess.TimeoutExpired:
                 code = 'timeout'
         text = open(log, encoding='utf-8', errors='replace').read()
+
+        m = re.search(r'^\[launcher\] user folder: (.*) \(([^()]*)\)\s*$', text, re.M)
+        mine = os.path.realpath(self.data)
+        where = os.path.realpath(m.group(1)) if m else None
+        if where is not None and not (where == mine or where.startswith(mine + os.sep)):
+            print('REFUSED: %s used %s, outside its own folder %s' % (label, m.group(1), self.data), flush=True)
+            sys.exit(2)
         return code, text, self.feed.requests[before:]
 
 

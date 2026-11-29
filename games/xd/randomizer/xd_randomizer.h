@@ -82,6 +82,8 @@ bool LoadGen57Species(const std::filesystem::path& randomizerTxt, std::string& e
 bool CodeIncludesGen57(const std::string& code);
 void SetLearnsets(int gen, xd::learnsets::Lists lists);
 int CodeLearnsetGen(const std::string& code);
+int SettingsLearnsetGen(const engine::randomizer::Settings& s);
+void SetSettingsLearnsetGen(engine::randomizer::Settings& s, int gen);
 
 struct MoveKindCount {
   uint32_t tmDamaging = 0, tmStatus = 0, tmOhko = 0, tutorDamaging = 0, tutorStatus = 0, tutorOhko = 0;

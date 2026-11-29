@@ -286,6 +286,7 @@ struct GameInfo {
     std::string versionArgument;
     std::string converterOverrideEnv;
     std::vector<std::string> converterArguments;
+    std::string updateReason;
     std::string secondFolder;
     std::string secondManifestFile;
     std::string secondManifestId;

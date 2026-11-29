@@ -67,6 +67,7 @@ uint16_t pokemon_GetHp(void* pokemon);
 uint16_t pokemon_GetMaxHp(void* pokemon);
 void pokemon_SetHp(void* pokemon, uint16_t hp);
 uint16_t zokuseiGetWazaJoutai(uint16_t wazaType, uint16_t defenderType);
+uint32_t PortXD_Gen4WazaZokusei(void* fw);
 uint32_t fightFloorGetNowTenkouDataId(void* floor, uint8_t now);
 uint16_t fightFloor_GetTurnCount(void* floor);
 uint8_t fightFloorCheckWriteJoutaiDataId(void* floor, uint16_t id);
@@ -1841,6 +1842,31 @@ uint32_t MoveTypeFromUser(void* attacker, void* fightWaza, uint32_t type) {
   if (mit == sMoves.end() || !mit->second->typeFromUser) return type;
   return TypeOf(attacker, 0, fightOutPokemonGetZokuseiDataId(attacker, 0));
 }
+uint16_t MoveTypeAnswer(uint16_t wazaType, uint16_t defenderType, uint16_t r) {
+  if (!sLoaded) return r;
+  void* attacker = fightTargetGetPtrAsNowFightType(0x11, 0);
+  if (attacker == nullptr) return r;
+  const auto mit = sMoves.find(fightOutPokemon_GetUseWazaDataId(attacker));
+  if (mit == sMoves.end() || (mit->second->typeChart.empty() && mit->second->alsoType < 0)) return r;
+  const xd::battle::MoveDef& m = *mit->second;
+  void* fw = fightOutPokemon_GetFightWazaPtr(attacker);
+  if (fw == nullptr || PortXD_Gen4WazaZokusei(fw) != wazaType) return r;
+  for (const auto& tc : m.typeChart) {
+    if (tc.first == defenderType) {
+      if (tc.second != r) Log("the move's own type answer: ", m.name + " against type " + std::to_string(defenderType) + " (the chart says " + std::to_string(r) + ", the move " + std::to_string(tc.second) + ")");
+      return static_cast<uint16_t>(tc.second);
+    }
+  }
+  if (m.alsoType >= 0) {
+    auto factor = [](uint16_t code) { return code == 0x41 ? 4 : code == 0x42 ? 1 : code == 0x43 ? 0 : 2; };
+    const int f = factor(r) * factor(zokuseiGetWazaJoutai(static_cast<uint16_t>(m.alsoType), defenderType));
+    const uint16_t out = f == 0 ? 0x43 : f >= 8 ? 0x41 : f <= 2 ? 0x42 : 0x3F;
+    if (out != r) Log("the move also counts as a second type: ", m.name + " (type " + std::to_string(m.alsoType) + ") against type " + std::to_string(defenderType));
+    return out;
+  }
+  return r;
+}
+
 void ChosenMove(void* fop, uint16_t move) {
   if (!sLoaded || fop == nullptr || move == 0) return;
   const auto it = sMoves.find(move);

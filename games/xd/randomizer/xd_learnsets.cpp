@@ -70,6 +70,7 @@ std::vector<std::pair<uint32_t, uint32_t>> Build(const Raw& raw, const Moves& mo
 }
 
 bool BuiltIn(int gen, std::vector<Raw>& out) {
+  if (gen == 4) return FromFlat(kGen4, sizeof kGen4 / sizeof kGen4[0], false, out);
   if (gen == 5) return FromFlat(kGen5, sizeof kGen5 / sizeof kGen5[0], false, out);
   if (gen == 6) return FromFlat(kGen6, sizeof kGen6 / sizeof kGen6[0], false, out);
   if (gen == 7) return FromFlat(kGen7, sizeof kGen7 / sizeof kGen7[0], true, out);
@@ -77,7 +78,7 @@ bool BuiltIn(int gen, std::vector<Raw>& out) {
   return false;
 }
 
-bool ParseGen7(const std::string& text, std::vector<Raw>& out, std::string& error) {
+bool ParseFile(const std::string& text, const std::string& file, std::vector<Raw>& out, std::string& error) {
   out.clear();
   std::istringstream in(text);
   std::string line;
@@ -89,7 +90,7 @@ bool ParseGen7(const std::string& text, std::vector<Raw>& out, std::string& erro
     if (line.empty() || line[0] == '#') continue;
     if (!format) {
       if (line != "format 1") {
-        error = "learnsets_gen7.txt: not format 1 (line " + std::to_string(lineNo) + ")";
+        error = file + ": not format 1 (line " + std::to_string(lineNo) + ")";
         return false;
       }
       format = true;
@@ -99,7 +100,7 @@ bool ParseGen7(const std::string& text, std::vector<Raw>& out, std::string& erro
     long nat = -1, evo = -1;
     ls >> nat >> evo;
     if (!ls || nat < 1 || nat > 1000 || evo < 0 || evo > 100) {
-      error = "learnsets_gen7.txt: line " + std::to_string(lineNo) + " is not \"<national> <level> <level>:<move> ...\"";
+      error = file + ": line " + std::to_string(lineNo) + " is not \"<national> <level> <level>:<move> ...\"";
       return false;
     }
     Raw r;
@@ -112,7 +113,7 @@ bool ParseGen7(const std::string& text, std::vector<Raw>& out, std::string& erro
       const long lv = colon == std::string::npos ? -1 : std::strtol(pair.c_str(), &end, 10);
       const long mv = colon == std::string::npos ? -1 : std::strtol(pair.c_str() + colon + 1, &end, 10);
       if (lv < 0 || lv > 255 || mv < 1 || mv > 65535) {
-        error = "learnsets_gen7.txt: line " + std::to_string(lineNo) + " has \"" + pair + "\"";
+        error = file + ": line " + std::to_string(lineNo) + " has \"" + pair + "\"";
         return false;
       }
       r.entries.push_back({static_cast<uint8_t>(lv), static_cast<uint16_t>(mv)});
@@ -120,15 +121,17 @@ bool ParseGen7(const std::string& text, std::vector<Raw>& out, std::string& erro
     if (nat <= kLastSpecies) out.push_back(std::move(r));
   }
   if (!format) {
-    error = "learnsets_gen7.txt is empty";
+    error = file + " is empty";
     return false;
   }
   if (out.size() < static_cast<size_t>(kLastSpecies)) {
-    error = "learnsets_gen7.txt has " + std::to_string(out.size()) + " of the " + std::to_string(kLastSpecies) + " species";
+    error = file + " has " + std::to_string(out.size()) + " of the " + std::to_string(kLastSpecies) + " species";
     return false;
   }
   return true;
 }
+
+bool ParseGen7(const std::string& text, std::vector<Raw>& out, std::string& error) { return ParseFile(text, "learnsets_gen7.txt", out, error); }
 
 uint16_t GameRow(uint16_t national) {
   if (national < 1 || national > kLastSpecies) return 0;

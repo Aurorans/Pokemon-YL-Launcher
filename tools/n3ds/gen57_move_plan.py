@@ -11,11 +11,11 @@ in the set is written as what is built (damage only / name only) and says so in 
 """
 
 FEATURES_DONE = {'blocks', 'switch_out', 'power_rules', 'status_switch', 'force_switch', 'crit', 'ignore_boosts', 'foul_play', 'def_stat', 'first_turn_only',
-                 'power_formula', 'terrain', 'set_type_target', 'cure_status', 'side', 'protect_variant', 'cond_fainted', 'charge', 'needs_physical_hit', 'heats_up', 'type_from_user'}
+                 'power_formula', 'terrain', 'set_type_target', 'cure_status', 'side', 'protect_variant', 'cond_fainted', 'charge', 'needs_physical_hit', 'heats_up', 'type_from_user', 'type_chart'}
 
 
 FEATURE_OF_PROP = {'crit': 'crit', 'ignore_boosts': 'ignore_boosts', 'use_target_attack': 'foul_play', 'defend_stat': 'def_stat',
-                   'first_turn_only': 'first_turn_only', 'power_formula': 'power_formula', 'type_chart': 'type_chart', 'protect': 'protect_variant', 'charge': 'charge', 'needs_physical_hit': 'needs_physical_hit', 'heats_up': 'heats_up', 'type_from_user': 'type_from_user'}
+                   'first_turn_only': 'first_turn_only', 'power_formula': 'power_formula', 'type_chart': 'type_chart', 'protect': 'protect_variant', 'charge': 'charge', 'needs_physical_hit': 'needs_physical_hit', 'heats_up': 'heats_up', 'type_from_user': 'type_from_user', 'also_type': 'type_chart'}
 
 OK_PURE = {'Hone Claws', 'Quiver Dance', 'Coil', 'Flame Charge', 'Acid Spray', 'Work Up', 'Cotton Guard', 'Shift Gear', 'Noble Roar', 'Play Nice',
            'Confide', 'Tearful Look', 'Baby-Doll Eyes', 'Toxic Thread', 'Lunge', 'Trop Kick', 'Fire Lash', 'Power-Up Punch', 'Nuzzle',
@@ -51,14 +51,14 @@ ANIM = {
 
 PARTIAL = {
     'Sky Drop': 'the lift works (the target is carried, hidden, loses its turn); it fails against Flying types, targets of 200 kg or more and a target behind a Substitute',
-    'Autotomize': 'Speed +2 only: the weight loss is not built',     'Freeze-Dry': 'Water Pokemon are not hit super effectively', 'Magnetic Flux': 'raises the user whatever its ability (should need Plus or Minus; it is made for allies)',
+    'Autotomize': 'Speed +2 only: the weight loss is not built', 'Magnetic Flux': 'raises the user whatever its ability (should need Plus or Minus; it is made for allies)',
     'Gear Up': 'raises the user whatever its ability (should need Plus or Minus; it is made for allies)', 'Aromatic Mist': 'ally only: does nothing in single battles (as in the games)',
     'Smack Down': 'does not ground a Flying target', 'Synchronoise': 'hits any target (should hit only one sharing a type)',
     'Echoed Voice': 'power does not grow with use', 'Clear Smog': 'does not reset the target\'s stat changes', 
     'Incinerate': 'does not burn up a berry', 'Retaliate': 'power not doubled after a faint', 'Final Gambit': 'plain hit of fixed power (should deal the user\'s HP and faint)',
     'Water Pledge': 'no combination with the other Pledges', 'Fire Pledge': 'no combination with the other Pledges', 'Grass Pledge': 'no combination with the other Pledges',
-    'Fusion Flare': 'power not doubled after Fusion Bolt', 'Fusion Bolt': 'power not doubled after Fusion Flare', 'Flying Press': 'plain Fighting hit (not also Flying)',
-    'Belch': 'works without having eaten a berry', 'Hyperspace Hole': 'does not break through Protect', 'Thousand Arrows': 'does not ground a Flying target',
+    'Fusion Flare': 'power not doubled after Fusion Bolt', 'Fusion Bolt': 'power not doubled after Fusion Flare',
+    'Belch': 'works without having eaten a berry', 'Hyperspace Hole': 'does not break through Protect', 'Thousand Arrows': 'hits a Flying target (neutral), but does not ground it: a later Ground move misses it again',
     
     'Sparkling Aria': 'does not cure a burn', 'Throat Chop': 'does not stop sound moves', 'Pollen Puff': 'cannot heal an ally (plain hit)',
     'Burn Up': 'the user does not lose its Fire type', 'Revelation Dance': 'type does not follow the user (Normal)', 'Core Enforcer': 'does not switch off an ability',
@@ -92,6 +92,10 @@ PLAN = {
     'Shell Trap': {'props': {'needs_physical_hit': True}, 'needs': ['needs_physical_hit']},
     'Multi-Attack': {'props': {'type_from_user': True}, 'needs': ['type_from_user']},
     'Beak Blast': {'props': {'heats_up': True}, 'needs': ['heats_up']},
+
+    'Freeze-Dry': {'props': {'type_chart': {'Water': 'super'}}, 'needs': ['type_chart'], 'ok': True},
+    'Flying Press': {'props': {'also_type': 'Flying'}, 'needs': ['type_chart'], 'ok': True},
+    'Thousand Arrows': {'props': {'type_chart': {'Flying': 'neutral'}}, 'needs': ['type_chart']},
 
     'Heavy Slam': {'props': {'power_formula': 'weight'}, 'needs': ['power_formula']},
     'Heat Crash': {'props': {'power_formula': 'weight'}, 'needs': ['power_formula']},

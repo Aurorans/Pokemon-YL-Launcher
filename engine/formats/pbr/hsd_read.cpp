@@ -792,6 +792,23 @@ struct Reader {
       m.animations.push_back(std::move(an));
       k++;
     }
+    if (aj && !m.animations.empty() && (size_t)aj + (size_t)(k + 3) * 4 <= d.size() && u32(aj + (k + 1) * 4) == kExtraMotionMagic) {
+      uint32_t tab = u32(aj + (k + 2) * 4);
+      uint32_t n = tab ? u32(tab) : 0;
+      for (uint32_t i = 0; i < n && i < 16; i++) {
+        uint32_t o = tab + 4 + 20 * i;
+        ExtraMotion em;
+        for (int c = 0; c < 4; c++) {
+          char ch = (char)byte(o + c);
+          if (ch != ' ') em.kind += ch;
+        }
+        em.stride = f32(o + 8);
+        em.stride_measured = (u32(o + 12) & 1) != 0;
+        int c = 0;
+        read_animjoint(u32(o + 16), c, em.anim);
+        m.extra_motions.push_back(std::move(em));
+      }
+    }
     k = 0;
     while (maj && u32(maj + k * 4)) {
       if (k >= (int)m.animations.size()) m.animations.emplace_back();

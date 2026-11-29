@@ -124,7 +124,7 @@ void PrepareNumbers(int gen, std::vector<engine::mods::DataModFile>& files) {
 int LearnsetsOfIds(const std::vector<std::string>& ids) {
   if (std::find(ids.begin(), ids.end(), "gen_learnsets") == ids.end()) return 3;
   const int g = GenOfIds(ids);
-  return g >= 5 ? g : 3;
+  return g >= 4 ? g : 3;
 }
 
 int LearnsetsLoaded() { return sLearnsets; }
@@ -152,8 +152,31 @@ bool Gen7Lists(std::vector<learnsets::Raw>& raw) {
   sGen7Source = "the built-in Gen 7 table (" + why + ")";
   return learnsets::BuiltIn(7, raw);
 }
+std::string sGen4Source;
+bool Gen4Lists(std::vector<learnsets::Raw>& raw) {
+  std::string why;
+  if (!xd::gen4::PackPresent(&why)) {
+    why = "no Gen 4 pack";
+  } else {
+    std::ifstream in(xd::gen4::PackFolder() / L"learnsets_gen4.txt", std::ios::binary);
+    if (!in) {
+      why = "the pack has no learnsets_gen4.txt: made from the Ultra Sun / Ultra Moon files or by an older version";
+    } else {
+      const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      std::string error;
+      if (learnsets::ParseFile(text, "learnsets_gen4.txt", raw, error)) {
+        sGen4Source = "the pack's learnsets_gen4.txt (from the player's Battle Revolution disc)";
+        return true;
+      }
+      why = error;
+    }
+  }
+  sGen4Source = "the built-in Diamond / Pearl table (" + why + ")";
+  return learnsets::BuiltIn(4, raw);
+}
 bool RawLists(int gen, std::vector<learnsets::Raw>& raw, std::string* why) {
-  if (gen == 5 || gen == 6) return learnsets::BuiltIn(gen, raw);
+  if (gen == 4) return Gen4Lists(raw);
+  if (gen >= 5 && gen <= 6) return learnsets::BuiltIn(gen, raw);
   if (gen == 7) return Gen7Lists(raw);
   if (why) *why = "no level-up lists for generation " + std::to_string(gen);
   return false;
@@ -161,7 +184,7 @@ bool RawLists(int gen, std::vector<learnsets::Raw>& raw, std::string* why) {
 }
 
 bool LearnsetsAvailable(int gen, std::string* why) {
-  if (gen >= 5 && gen <= 7) return true;
+  if (gen >= 4 && gen <= 7) return true;
   if (why) *why = "no level-up lists for generation " + std::to_string(gen);
   return false;
 }
@@ -175,7 +198,7 @@ bool LoadLearnsets(int gen, learnsets::Lists& out, std::string* why) {
 
 void PrepareLearnsets(int gen, std::vector<engine::mods::DataModFile>& files) {
   sLearnsets = 3;
-  if (gen < 5) return;
+  if (gen < 4) return;
   learnsets::Lists lists;
   std::string why;
   if (!LoadLearnsets(gen, lists, &why)) {
@@ -207,12 +230,12 @@ void PrepareLearnsets(int gen, std::vector<engine::mods::DataModFile>& files) {
   f.modName = "Level-up moves";
   f.label = "gen_learnsets/gen" + std::to_string(gen) + ".json";
   f.text = "{\n \"_note\": \"made by the port (games/xd/src/gen_rules.cpp): the level-up moves of generation " + std::to_string(gen) +
-           (gen == 7 ? " from " + sGen7Source : " from public data (tools/gen_learnsets.py)") + "\",\n \"pokemon\": {\n" + pokemon +
+           (gen == 7 ? " from " + sGen7Source : gen == 4 ? " from " + sGen4Source : " from public data (tools/gen_learnsets.py)") + "\",\n \"pokemon\": {\n" + pokemon +
            "\n }\n}\n";
   files.push_back(std::move(f));
   sLearnsets = gen;
   std::fprintf(stderr, "[rules] gen %d level-up moves: %d species rows (%d at the 20-entry limit), source: %s\n", gen, n, cut,
-               gen == 7 ? sGen7Source.c_str() : "built in");
+               gen == 7 ? sGen7Source.c_str() : gen == 4 ? sGen4Source.c_str() : "built in");
 }
 
 uint32_t ParalysisSpeed(void* fop, uint32_t speed) {

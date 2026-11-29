@@ -355,6 +355,14 @@ The four new hooks only **tell** your function; they cannot change or stop what 
 
 Two mods may both answer `on_item_use`: the one lower in the mod list that answers something other than `ITEM_USE.GAME` wins.
 
+**Walking Pokémon (for followers, coming).** The model packs made on the Extra assets page (Battle Revolution converter 1.3.0,
+Ultra Sun / Ultra Moon converter 0.2.11) keep each Pokémon's real walk and run next to its battle motions, where the game never
+looks: the plain game and its battles are unchanged. The port can ask a loaded Pokémon model whether it has one and play it
+looped at a speed that matches the ground it covers (`games/xd/src/xd_pack_motions.h`: `Has`, `Play`, `Stop`, `RateFor`;
+format and limits in [../PACK_MOTIONS.md](../PACK_MOTIONS.md)). It is not a Luau function yet: the follower mod will offer it
+(something like "play this follower's walk at this speed"). Models from the disc or from packs made before have none, so a
+follower must keep its old way of moving for them.
+
 ## Data API: read the game's tables from Luau
 ```lua
 local s = species_info(SPECIES.EEVEE)   -- {hp, attack, defense, sp_attack, sp_defense, speed, base_exp, types = {a, b}, abilities = {a, b}} or nil

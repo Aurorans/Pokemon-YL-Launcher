@@ -137,7 +137,7 @@ bool MakeMoreShadows(const engine::mods::DataCatalog& catalog, const engine::mod
     });
   }
   engine::randomizer::ModOutput mod;
-  if (!xr::GenerateMoreShadows(catalog, read, plan, rando, gen4, mod, error, gen57, nullptr, xd::rulegen::LearnsetsLoaded() >= 5 ? xd::rulegen::LearnsetsLoaded() : 0)) return false;
+  if (!xr::GenerateMoreShadows(catalog, read, plan, rando, gen4, mod, error, gen57, nullptr, xd::rulegen::LearnsetsLoaded() >= 4 ? xd::rulegen::LearnsetsLoaded() : 0)) return false;
   if (const auto ti = mod.tables.find("darkpokemon_shadow"); ti != mod.tables.end()) for (const auto& e : ti->second) takenRows.insert(e.first);
   {
     const std::vector<xd::randomizer::ExtraShadowRow> extra = xd::randomizer::TakeExtraShadowRows(mod);
@@ -569,7 +569,7 @@ extern "C" bool PortXD_LoadMods(void) {
       if (const xd::rulesets::SourceFolder* f = xd::rulesets::SourceLayer(id)) layers += std::string(" > ") + f->name;
     }
     if (xd::modern::Loaded()) layers += " > Modern types (Fairy)";
-    if (xd::rulegen::LearnsetsLoaded() >= 5) layers += " > Level-up moves (Gen " + std::to_string(xd::rulegen::LearnsetsLoaded()) + ")";
+    if (xd::rulegen::LearnsetsLoaded() >= 4) layers += " > Level-up moves (Gen " + std::to_string(xd::rulegen::LearnsetsLoaded()) + ")";
     if (!randomizerCode.empty()) layers += " > Randomizer " + randomizerCode;
     std::fprintf(stderr, "[mods] built-in layers: %s (user mods are applied before them; conflicts are reported only for user mods)\n",
                  layers.c_str());
@@ -592,7 +592,7 @@ extern "C" bool PortXD_LoadMods(void) {
         const int own = xd::rulegen::LearnsetsLoaded(), coded = randomizerCode.empty() ? 0 : xr::CodeLearnsetGen(randomizerCode);
         const int want = coded != 0 ? coded : own;
         xr::SetLearnsets(0, {});
-        if (want >= 5) {
+        if (want >= 4) {
           xd::learnsets::Lists lists;
           std::string why;
           if (!xd::rulegen::LoadLearnsets(want, lists, &why)) {
