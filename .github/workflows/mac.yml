@@ -41,9 +41,9 @@ on:
         required: true
         default: "imyourhuckleberryponcho/Pokemon-XD-Decomp"
       decomp_commit:
-        description: "Its commit to build: it must match this release's snapshot (0.8.5: a6b58fe056, public copy 1be18fbf8825b1f5cafd0a5fc0d5147ca0eee631); empty = the newest, which may not build the same game"
+        description: "Its commit to build: it must match this release's snapshot (0.8.8: c2c2dcae7c, public copy b577ade49051e72a61263095946a1a91c9e6410d); empty = the newest, which may not build the same game"
         required: false
-        default: "1be18fbf8825b1f5cafd0a5fc0d5147ca0eee631"
+        default: "b577ade49051e72a61263095946a1a91c9e6410d"
       keep_going:
         description: "Go on after compile errors and list them all (1) or stop at the first (0)"
         required: false
