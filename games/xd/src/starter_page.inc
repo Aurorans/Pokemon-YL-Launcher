@@ -200,7 +200,7 @@ bool Frame(void*, const PortMenuInput* in) {
   }
   now = CandAt(cur);
 
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   const Screen sc = ScreenNow();
   kit::Backdrop(dl, sc);
   kit::Header(dl, sc, Tr("CHOOSE YOUR STARTER"), two ? Fmt(Tr("Starter %d of 2"), stage + 1) : std::string());

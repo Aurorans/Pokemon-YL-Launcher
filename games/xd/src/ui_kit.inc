@@ -443,7 +443,7 @@ void FadeIn(ImDrawList* dl, float age, float seconds = 0.2f) {
 
 bool Notice(const char* text) {
   if (ImGui::GetCurrentContext() == nullptr || text == nullptr) return false;
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   const Screen sc = ScreenNow();
   std::vector<std::string> lines;
   {

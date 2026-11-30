@@ -15,6 +15,7 @@
 #include <port_user_folder.h>
 #include <dolphin/pad.h>
 #include <imgui.h>
+#include <port_imgui.h>
 
 #include <dolphin/types.h>
 #include <game/faceData.h>
@@ -1180,7 +1181,7 @@ void PageOpen(void*) {
 bool PageFrame(void*, const PortMenuInput* in) {
   float px, py, ps;
   PortMenu_PictureRect(&px, &py, &ps);
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   bool close = false;
   switch (S.mode) {
     case Mode::List: DrawList(dl, in, close); break;

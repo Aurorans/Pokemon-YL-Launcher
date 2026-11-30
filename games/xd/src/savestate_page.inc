@@ -146,7 +146,7 @@ bool Frame(void*, const PortMenuInput* in) {
       S.ask = 0;
       sound = kSoundBack;
     }
-    Draw(ImGui::GetForegroundDrawList(), sc);
+    Draw(port_imgui::Foreground(), sc);
     return true;
   }
   if ((in->pressed & PAD_BUTTON_B) || m.right || (in->pressed & PAD_BUTTON_START)) {
@@ -181,7 +181,7 @@ bool Frame(void*, const PortMenuInput* in) {
       sound = kSoundBack;
     }
   }
-  Draw(ImGui::GetForegroundDrawList(), sc);
+  Draw(port_imgui::Foreground(), sc);
   return true;
 }
 
@@ -198,12 +198,12 @@ void Audit(const std::function<void(const std::string&, const std::function<void
   for (int ask = 0; ask < 3; ask++) {
     for (int col = 0; col < 2; col++) {
       S.ask = ask, S.col = col, S.row = ask;
-      run(std::string("save states page ask") + std::to_string(ask) + " col" + std::to_string(col), [&] { Draw(ImGui::GetForegroundDrawList(), sc); });
+      run(std::string("save states page ask") + std::to_string(ask) + " col" + std::to_string(col), [&] { Draw(port_imgui::Foreground(), sc); });
     }
   }
   run("save states entry", [&] {
     const uint8_t white[4] = {0xF0, 0xF0, 0xF0, 0xFF};
-    DrawTextCentred(ImGui::GetForegroundDrawList(), sc, 20.f, 100.f, 104.f, 24.f, EntryNameOf(2), white);
+    DrawTextCentred(port_imgui::Foreground(), sc, 20.f, 100.f, 104.f, 24.f, EntryNameOf(2), white);
   });
   sAudit = false;
   S = saved;

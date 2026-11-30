@@ -8,6 +8,7 @@
 #include <game/pxdvs/app/waza/wazaData.h>
 
 #include <imgui.h>
+#include <port_imgui.h>
 #include <port_menu.h>
 
 #include <algorithm>
@@ -239,7 +240,7 @@ void Step(Runner& r, uint16_t pressed, uint16_t repeat) {
 }
 
 void DrawRunner(const Runner& r) {
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   if (r.page.kind == Page::Kind::List) {
     const bool last = xd::ui::NpcMessage(dl, r.page.title, r.page.text, r.msgPage);
     if (last && !r.page.choices.empty()) xd::ui::ChoiceBox(dl, r.page.choices, r.cursor, r.top);

@@ -41,8 +41,8 @@ int main() {
   PortInput_UpdateControls();
   check(has_key(c.a, SDL_SCANCODE_SPACE) && !has_key(c.a, SDL_SCANCODE_X), "remapped: Space is A, X no longer");
   check(has_key(c.start, SDL_SCANCODE_RETURN), "the other keys stay");
-  check(has_key(c.leftX, SDL_SCANCODE_RIGHT, 1.f) && has_key(c.leftX, SDL_SCANCODE_RIGHT, -0.5f, true),
-        "walk: a held-Shift binding takes half the tilt back");
+  check(has_key(c.leftX, SDL_SCANCODE_RIGHT, 1.f) && has_key(c.leftX, SDL_SCANCODE_RIGHT, -(1.f - 0.5f * engine::controls::kWalkReach), true),
+        "walk: a held-Shift binding takes the tilt back to half of the stick's useful reach");
   check(settings.IsOriginal(), "controls never leave Original");
   check(port_controls::ButtonLabel(0, engine::controls::GcInput::A).glyph == "key_space", "A's label: the Space key");
 

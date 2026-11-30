@@ -185,3 +185,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_executable(mac_compat_mmap_test mac_compat_mmap_test.c)
   target_compile_definitions(mac_compat_mmap_test PRIVATE PORT_TEST_MAC_HALVES)
 endif ()
+
+add_executable(port_imgui_test port_imgui_test.cpp ../video/port_imgui.cpp)
+target_include_directories(port_imgui_test PRIVATE ../video/include)
+target_link_libraries(port_imgui_test PRIVATE imgui)

@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -216,12 +218,22 @@ void test_reading() {
   keys.walk = *ParseKeyToken("lshift");
   const std::vector<Binding> walking = ResolveKeyboard(keys);
   check(Evaluate(walking, RawInputs{{79}}).stickX == 127, "walk key set but not held: full tilt");
-  check(Evaluate(walking, RawInputs{{79, 225}}).stickX == 64, "Right + Left Shift: half tilt (64)");
-  check(Evaluate(walking, RawInputs{{80, 82, 225}}).stickX == -64 && Evaluate(walking, RawInputs{{80, 82, 225}}).stickY == 64,
+  check(Evaluate(walking, RawInputs{{79, 225}}).stickX == 28, "Right + Left Shift: half of the useful reach (28)");
+  check(Evaluate(walking, RawInputs{{80, 82, 225}}).stickX == -28 && Evaluate(walking, RawInputs{{80, 82, 225}}).stickY == 28,
         "walking diagonally: half on both axes");
+  {
+    const auto speed = [](int x, int y) {
+      const auto dz = [](int v) { return v > -10 && v < 10 ? 0 : v > 0 ? v - 10 : v + 10; };
+      const double fx = std::min(56, std::abs(dz(x))) / 28.0, fy = std::min(56, std::abs(dz(y))) / 28.0;
+      return std::sqrt(fx * fx + fy * fy);
+    };
+    const PadReading straight = Evaluate(walking, RawInputs{{79, 225}}), diagonal = Evaluate(walking, RawInputs{{80, 82, 225}});
+    check(speed(straight.stickX, straight.stickY) < 1.0 && speed(diagonal.stickX, diagonal.stickY) < 1.0, "the default walk tilt walks (straight and diagonal)");
+    check(speed(Evaluate(walking, RawInputs{{79}}).stickX, 0) >= 2.0, "without the walk key: a full run");
+  }
   check(Evaluate(walking, RawInputs{{15, 225}}).substickX == 127, "walk leaves the C-stick alone");
   keys.walkPercent = 30;
-  check(Evaluate(ResolveKeyboard(keys), RawInputs{{79, 225}}).stickX == 38, "walk tilt 30%");
+  check(Evaluate(ResolveKeyboard(keys), RawInputs{{79, 225}}).stickX == 17, "walk tilt 30% (of the reach 56: 17)");
   check(Evaluate(walking, RawInputs{{20}}).triggerLeft == 180 && (Evaluate(walking, RawInputs{{20}}).buttons & 0x40),
         "Q: L click, analog 180 (as before)");
 }

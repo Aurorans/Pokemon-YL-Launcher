@@ -483,7 +483,7 @@ void make_gen57_data(const DataOptions& o, const Plan& plan, const ModelResults&
     for (auto& e : pbr::fsys_entries(cd)) if (e.name == "common_rel") rel = pbr::fsys_extract(cd, e);
     const uint8_t sig[12] = {0, 35, 0, 55, 0, 30, 0, 50, 0, 40, 0, 90};
     auto sit = std::search(rel.begin(), rel.end(), sig, sig + 12);
-    if (sit == rel.end()) throw Fail("species table not found in common_rel", 2);
+    if (sit == rel.end()) throw Fail(pbr::changed_xd_disc_message("species table not found in common_rel"), 2);
     const long long base = (long long)(sit - rel.begin()) - 0x8E - 25 * 292;
     auto voice_of = [&](int n) { size_t at = (size_t)(base + (long long)n * 292 + 0x0C); return (int)(rel.at(at) << 8 | rel.at(at + 1)); };
     if (n4 > CRY_RESERVED || w4 > CRY_RESERVED) throw Fail("the Gen 4 pack has more cries than the Gen 5-7 pack left room for");

@@ -6,6 +6,7 @@
 #include <settings.h>
 
 #include <imgui.h>
+#include <port_imgui.h>
 
 #include <SDL3/SDL_timer.h>
 
@@ -48,13 +49,13 @@ bool (*sNoticeDrawer)(const char*) = nullptr;
 
 void draw_notice() {
   std::lock_guard<std::mutex> lock(sNoticeLock);
-  if (sNotice.empty() || ImGui::GetCurrentContext() == nullptr) return;
+  if (sNotice.empty() || !port_imgui::FrameOpen()) return;
   if (SDL_GetPerformanceCounter() > sNoticeUntil) {
     sNotice.clear();
     return;
   }
   if (sNoticeDrawer != nullptr && sNoticeDrawer(sNotice.c_str())) return;
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   ImFont* font = ImGui::GetFont();
   float px = ImGui::GetIO().DisplaySize.y / 36.f;
   if (px < 14.f) px = 14.f;
@@ -137,7 +138,7 @@ extern "C" void PortFps_Frame(uint32_t gamePictures, uint32_t fields) {
   } else {
     std::snprintf(text, sizeof text, "%.0f fps  %.0f%%", sFps, sSpeed);
   }
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   ImFont* font = ImGui::GetFont();
   float px = ImGui::GetIO().DisplaySize.y / 36.f;
   if (px < 14.f) px = 14.f;

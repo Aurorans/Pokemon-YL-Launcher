@@ -236,6 +236,10 @@ GameDiscChoice ChooseGameDisc(const Source& source, const std::string& chosenDis
     r.disc = rememberedPlain;
     return r;
   }
+  if (chosenEdition == kChangedDisc) {
+    r.disc = chosenDisc;
+    return r;
+  }
   r.message = Tr("Making the Gen 4 pack needs the plain Pokemon XD disc once. Choose it on the Disc page, press Make, "
                  "then choose your Pokemon XG disc again: you can play XG afterwards");
   return r;

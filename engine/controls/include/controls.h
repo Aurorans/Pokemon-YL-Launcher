@@ -80,6 +80,7 @@ std::optional<Input> ParsePadToken(std::string_view token);
 inline constexpr float kDefaultStickDeadzone = 8000.f / 32767.f;
 inline constexpr float kDefaultClickThreshold = 31151.f / 32767.f;
 inline constexpr int kDefaultWalkPercent = 50;
+inline constexpr float kWalkReach = 56.f / 127.f;
 
 struct KeyboardMap {
   std::array<std::vector<Input>, kGcInputCount> keys;

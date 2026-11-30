@@ -197,6 +197,28 @@ Saves, settings, mods, logs and bug reports live in one data folder: {p['data']}
 """
 
 
+NEW_089 = """New in 0.8.9
+------------
+- Updates: a copy unpacked by hand from the Windows download could not update itself (the launcher offered a new
+  folder, then said "this download is not a whole player folder"). The Windows and Linux downloads are now the whole
+  ready folder: unzip it and open "Pokemon XD Launcher.exe" (Linux: "Pokemon XD Launcher.sh"). Copies of 0.8.7 and
+  0.8.8 update to 0.8.9 by themselves, in their folder or, for a copy unpacked by hand, in a new folder next to it.
+  Your saves and settings are not kept in the game folder, so they stay where they are.
+- Walk key: the walk tilt is now measured against the stick's real reach, so the default 50 % really walks (before,
+  it was almost a run).
+- Extra assets: a changed XD disc (Pokemon XG, a randomized or modded copy) is now refused in plain words when a pack
+  is made, instead of "index out of range" or "species table not found"; the launcher uses the plain disc it already
+  knows when there is one.
+- Pokemon XG: Robo Groudon, Robo Kyogre and XG's Alolan Ninetales and Marowak keep XG's own models when model packs
+  are on.
+- Android: when making the models' pictures crashed on Extra assets, the launcher started the drawing again and
+  again (the screen kept opening and closing); now it stops and says so. A crash of the on-screen notices outside a
+  picture is fixed.
+- Online: 0.8.9 plays with 0.8.8 (the battles did not change).
+- Thank you to everyone who sent bug reports and crash reports.
+"""
+
+
 NEW_088 = """New in 0.8.8
 ------------
 - Fixed: Battle Bingo could crash when the cursor was moved up past the top of the card, and on the PC every Bingo
@@ -842,7 +864,7 @@ The full history is on the GitHub releases page: """ + RELEASES_URL + """
 
 
 def new_in():
-    return NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
+    return NEW_089 + chr(10) + NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
 
 
 def known_issues(system):

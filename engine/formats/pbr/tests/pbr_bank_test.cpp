@@ -161,6 +161,55 @@ int main() {
     }
     check(refused, "no message bank: refused");
   }
+  auto refused_with = [](const std::string& sha1, const char* words) {
+    try {
+      pbr::require_plain_xd_dol(sha1);
+    } catch (const pbr::Fail& f) {
+      return f.code == 2 && std::string(f.what()).find(words) != std::string::npos;
+    }
+    return false;
+  };
+  {
+    bool ok = true;
+    try {
+      pbr::require_plain_xd_dol(pbr::XD_MAIN_DOL_SHA1);
+      pbr::require_plain_xd_dol("");
+    } catch (const std::exception&) {
+      ok = false;
+    }
+    check(ok, "XD disc: the plain game's main.dol (and a source without one) taken");
+  }
+  check(refused_with(pbr::XG_MAIN_DOL_SHA1, "is Pokemon XG") && refused_with(pbr::XG_MAIN_DOL_SHA1, "choose it on the Disc page"),
+        "XD disc: XG's main.dol refused, the message says what to do");
+  check(refused_with("0123456789abcdef0123456789abcdef01234567", "not the plain, unchanged Pokemon XD") &&
+            refused_with("0123456789abcdef0123456789abcdef01234567", "choose it on the Disc page"),
+        "XD disc: any other main.dol (another XG version, a changed copy) refused, the message says what to do");
+  {
+    MemDisc xd("GXXE01");
+    pbr::FsMember m;
+    m.word0 = 0x1200;
+    m.type = 15;
+    m.name = "made_up";
+    m.packed = true;
+    m.size = 100;
+    m.data = std::vector<uint8_t>(18, 0);
+    std::memcpy(m.data.data(), "LZSS", 4);
+    put32(m.data, 4, 100);
+    m.data[16] = 0xFF;
+    m.data[17] = 0x41;
+    xd.files_["pkx_made_up.fsys"] = pbr::pack_build_fsys(0x77, {m});
+    MemDisc br("RPBE01");
+    std::string msg;
+    bool refused = false;
+    try {
+      pbr::read_pairs(br, xd);
+    } catch (const pbr::Fail& f) {
+      refused = f.code == 2;
+      msg = f.what();
+    }
+    check(refused && msg.find("not the plain, unchanged Pokemon XD") != std::string::npos && msg.find("pkx_made_up.fsys") != std::string::npos,
+          "XD disc: a model archive that does not unpack is a changed disc (exit code 2): " + msg);
+  }
   std::printf("%s (%d failed)\n", failures ? "FAILED" : "ALL OK", failures);
   return failures ? 1 : 0;
 }

@@ -4,6 +4,7 @@
 #include <run_status.h>
 #ifdef __ANDROID__
 #include <imgui.h>
+#include <port_imgui.h>
 #include <port_menu.h>
 #include <settings.h>
 #include <sys/system_properties.h>
@@ -264,7 +265,7 @@ bool AndroidPrepFrame(void*, const PortMenuInput* in) {
   }
   ImGuiIO& io = ImGui::GetIO();
   const ImVec2 size = io.DisplaySize;
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   dl->AddRectFilled(ImVec2(0, 0), size, IM_COL32(8, 10, 24, 255));
   const float unit = std::max(14.f, std::min(size.x, size.y) / 22.f);
   ImFont* font = ImGui::GetFont();

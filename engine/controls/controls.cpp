@@ -669,7 +669,7 @@ PadButton LabelPosition(FaceLabel label, Device device) {
 
 std::vector<Binding> ResolveKeyboard(const KeyboardMap& map) {
   std::vector<Binding> out;
-  const float walkBack = 1.f - static_cast<float>(std::clamp(map.walkPercent, 0, 100)) / 100.f;
+  const float walkBack = 1.f - static_cast<float>(std::clamp(map.walkPercent, 0, 100)) / 100.f * kWalkReach;
   for (size_t i = 0; i < kGcInputCount; i++) {
     const GcInput gc = static_cast<GcInput>(i);
     for (const Input& key : map.keys[i]) {

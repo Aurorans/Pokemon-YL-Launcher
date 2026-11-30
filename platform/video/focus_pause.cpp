@@ -6,6 +6,7 @@
 
 #include <aurora/aurora.h>
 #include <imgui.h>
+#include <port_imgui.h>
 
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_timer.h>
@@ -67,7 +68,7 @@ bool PageFrame(void*, const PortMenuInput*) {
   }
   float x, y, s;
   PortMenu_PictureRect(&x, &y, &s);
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   const char* text = "Paused: the game carries on when its window is in front again";
   const ImVec2 size = ImGui::CalcTextSize(text);
   const float cx = x + 320.f * s, by = y + 440.f * s;

@@ -5406,6 +5406,7 @@ void App::ExtraMake(int index, bool confirmed) {
       std::lock_guard<std::mutex> lock(bg_.mutex);
       known = bg_.haveVerdict && bg_.discPath == gameDisc;
       if (known) edition = bg_.verdict.edition;
+      if (known && edition.empty() && bg_.verdict.kind == DiscVerdict::Kind::Warning) edition = extra::kChangedDisc;
     }
     if (!known) {
       why = Tr("still looking at your game disc");

@@ -31,6 +31,9 @@ struct GSgfxLayer : public GSgfxLayerData {};
 #include "xd_pack_motions.h"
 extern "C" int PortXD_SpeciesIndexOfNational(int national);
 #include <port_user_folder.h>
+#ifdef __ANDROID__
+#include <port_android_convert.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -173,6 +176,9 @@ struct View {
 void finish(int code) {
   std::fprintf(stderr, "[render icon] done: %d made, %d failed (exit %d)\n", sMade, sFailed, code);
   if (sReport != nullptr) std::fclose(sReport);
+#ifdef __ANDROID__
+  PortAndroid_DrawProcessFinished(code);
+#endif
   std::fflush(stdout);
   std::fflush(stderr);
   std::_Exit(code);

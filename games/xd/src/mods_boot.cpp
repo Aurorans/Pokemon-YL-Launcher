@@ -421,6 +421,11 @@ extern "C" bool PortXD_LoadMods(void) {
     std::fprintf(stderr, "[looks] %s: %s%s\n", says ? "this playthrough" : "the player's setting", xd::rulesets::RankedText(looks, models.Valid() && models.Get()).c_str(),
                  looks.overrides.empty() ? "" : " (with pins for some species)");
     modelsOn = !modelSources.empty();
+    std::set<std::string> xgOwn;
+    if (xd::xg::On()) {
+      for (const char* a : xd::xg::kOwnModelArchives) xgOwn.insert(a);
+      if (modelsOn) std::fprintf(stderr, "[looks] XG: %zu model archives hold XG's own Pokemon (RoboGroudn, RoboKyogre, the Alolan Ninetales and Marowak): XG's own models kept\n", xgOwn.size());
+    }
     {
       std::map<std::string, std::string> winner;
       std::map<std::string, size_t> perSource;
@@ -429,7 +434,7 @@ extern "C" bool PortXD_LoadMods(void) {
         if (f == nullptr) continue;
         std::error_code ec;
         for (const auto& e : std::filesystem::directory_iterator(user / L"extra_assets" / f->layerId / L"fsys", ec)) {
-          if (e.is_directory(ec)) winner[e.path().filename().string()] = id;
+          if (e.is_directory(ec) && xgOwn.count(e.path().filename().string()) == 0) winner[e.path().filename().string()] = id;
         }
       }
       for (const auto& w : winner) perSource[w.second]++;
@@ -467,6 +472,7 @@ extern "C" bool PortXD_LoadMods(void) {
           if (it != toc.end()) { archive = it->second; for (char& c : archive) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); if (archive.size() < 5 || archive.compare(archive.size() - 5, 5, ".fsys") != 0) archive += ".fsys"; }
         }
         if (archive.empty()) { std::fprintf(stderr, "[looks] pin for species %d: no model archive known (group %u, toc entries %zu); not applied\n", nat, group, toc.size()); continue; }
+        if (xgOwn.count(archive) != 0) { std::fprintf(stderr, "[looks] pin for species %d: %s holds an XG Pokemon's own model; not applied\n", nat, archive.c_str()); continue; }
         pinned.insert(archive);
         if (pin.second != "xd") pinBySource[pin.second].insert(archive);
         std::fprintf(stderr, "[looks] pin: species %d -> %s from %s\n", nat, archive.c_str(), pin.second.c_str());
@@ -475,7 +481,9 @@ extern "C" bool PortXD_LoadMods(void) {
     for (const std::string& id : modelSources) {
       const xd::rulesets::SourceFolder* f = xd::rulesets::SourceLayer(id);
       if (f == nullptr) continue;
-      em::LoadOptions::ExtraLayer layer{f->layerId, f->name, user / L"extra_assets" / f->layerId, {}, pinned};
+      std::set<std::string> skip = pinned;
+      skip.insert(xgOwn.begin(), xgOwn.end());
+      em::LoadOptions::ExtraLayer layer{f->layerId, f->name, user / L"extra_assets" / f->layerId, {}, skip};
       lookLayers.push_back(layer);
     }
     for (const auto& pb : pinBySource) {

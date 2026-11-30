@@ -141,6 +141,25 @@ std::vector<uint8_t> fsys_extract(const std::vector<uint8_t>& data, const FsysEn
   return lzss_unpack(s, &ok);
 }
 
+std::string xg_disc_message() {
+  return "The disc chosen as your XD disc is Pokemon XG (a romhack of XD), not plain Pokemon XD. Making these packs needs the plain "
+         "Pokemon XD disc (USA, game ID GXXE01): choose it on the Disc page, press Make again, then choose your XG disc again. "
+         "You can play XG afterwards.";
+}
+
+std::string changed_xd_disc_message(const std::string& detail) {
+  return "The disc chosen as your XD disc is not the plain, unchanged Pokemon XD (USA): its files are not the original game's (a "
+         "romhack such as another version of Pokemon XG, a randomized or modded copy, or a damaged copy). Making these packs needs "
+         "the plain Pokemon XD disc: choose it on the Disc page, press Make again, then choose your other disc again if you play "
+         "that one." + (detail.empty() ? std::string() : " (" + detail + ")");
+}
+
+void require_plain_xd_dol(const std::string& dol_sha1) {
+  if (dol_sha1.empty() || dol_sha1 == XD_MAIN_DOL_SHA1) return;
+  if (dol_sha1 == XG_MAIN_DOL_SHA1) throw Fail(xg_disc_message(), 2);
+  throw Fail(changed_xd_disc_message("main.dol SHA-1 " + dol_sha1), 2);
+}
+
 std::vector<PairRow> read_pairs(const DiscSource& pbr, const DiscSource& xd, std::vector<PairRow>* all) {
   struct XdModel { std::string arch; int idx; SharedBytes bytes; };
   std::map<std::string, XdModel> xdm;
@@ -155,8 +174,14 @@ std::vector<PairRow> read_pairs(const DiscSource& pbr, const DiscSource& xd, std
     std::string lp = lower(p);
     if (!(starts(lp, "pkx_") && ends(lp, ".fsys"))) continue;
     std::vector<uint8_t> data = xd.read(p);
-    for (const FsysEntry& e : fsys_entries(data))
-      if (e.type == 15) xdm[e.name] = {p, e.index, std::make_shared<const std::vector<uint8_t>>(fsys_extract(data, e))};
+    try {
+      for (const FsysEntry& e : fsys_entries(data))
+        if (e.type == 15) xdm[e.name] = {p, e.index, std::make_shared<const std::vector<uint8_t>>(fsys_extract(data, e))};
+    } catch (const Fail&) {
+      throw;
+    } catch (const std::exception& ex) {
+      throw Fail(changed_xd_disc_message(p + ": " + ex.what()), 2);
+    }
   }
   std::vector<PairRow> rows;
   std::set<std::string> seen;
@@ -231,10 +256,7 @@ std::unique_ptr<DiscSource> open_checked(const DiscOpener& open_disc, const std:
     throw Fail(std::string("The ") + what + " disc image is " + d->game_id() + ", but this needs " + want + " (" +
                    (std::string(want) == PBR_ID ? "Pokemon Battle Revolution, USA" : "Pokemon XD, USA") + ").",
                2);
-  if (std::string(want) == XD_ID && d->main_dol_sha1() == XG_MAIN_DOL_SHA1)
-    throw Fail("The disc given as the XD disc is Pokemon XG (a romhack of XD), not plain Pokemon XD. Making the Battle "
-               "Revolution models and the Gen 4 pack needs the plain Pokemon XD disc (USA, game ID GXXE01); "
-               "you can play XG afterwards.", 2);
+  if (std::string(want) == XD_ID) require_plain_xd_dol(d->main_dol_sha1());
   return d;
 }
 

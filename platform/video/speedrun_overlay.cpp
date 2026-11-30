@@ -3,6 +3,7 @@
 #include <settings.h>
 
 #include <imgui.h>
+#include <port_imgui.h>
 
 #include <algorithm>
 #include <cstring>
@@ -39,14 +40,14 @@ extern "C" void PortSpeedrun_Draw(void) {
     std::lock_guard<std::mutex> lock(sLock);
     v = sView;
   }
-  if (!v.visible || ImGui::GetCurrentContext() == nullptr) return;
+  if (!v.visible || !port_imgui::FrameOpen()) return;
   const es::Registry& reg = es::Global();
   const int where = IntSetting("video.speedrun_timer_position", 0);
   const bool right = where == 0 || where == 2, bottom = where >= 2;
   const bool showSplits = IntSetting("video.speedrun_timer_splits", 1) != 0 && v.splitCount > 0;
   (void)reg;
   const float scale = static_cast<float>(std::clamp(IntSetting("video.speedrun_timer_size", 100), 50, 300)) / 100.f;
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   ImFont* font = ImGui::GetFont();
   const ImVec2 display = ImGui::GetIO().DisplaySize;
   float unit = display.y / 30.f;

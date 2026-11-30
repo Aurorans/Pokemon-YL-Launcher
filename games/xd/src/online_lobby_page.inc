@@ -1312,7 +1312,7 @@ void TestPace() {
 bool Frame(void*, const PortMenuInput* in) {
   TestPace();
   const Screen sc = ScreenNow();
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   L.age += 1.f / 60.f;
   kit::Backdrop(dl, sc);
   if (L.sub != nullptr) {
@@ -1374,7 +1374,7 @@ void OpenResult(void*) {
 bool ResultFrame(void*, const PortMenuInput* in) {
   TestPace();
   const Screen sc = ScreenNow();
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   kit::Backdrop(dl, sc);
   xd::online::BattleTransport* link = xd::online::LobbyLink();
   if (link != nullptr && R.ended.empty()) {

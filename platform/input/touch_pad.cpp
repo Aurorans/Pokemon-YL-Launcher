@@ -14,6 +14,7 @@
 #include <dolphin/gx/GXAurora.h>
 #include <dolphin/pad.h>
 #include <imgui.h>
+#include <port_imgui.h>
 #include <imgui_internal.h>
 
 #include <aurora/aurora.h>
@@ -585,7 +586,7 @@ void PauseTitle(ImDrawList* dl, const char* text, float x, float y, float h) {
 bool PausePage(void*, const PortMenuInput* in) {
   sMine = 1;
   sRowsNow.clear();
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   const ImVec2 sc = Screen();
   const float H = sc.y;
   dl->AddRectFilled(ImVec2(0, 0), sc, IM_COL32(0, 0, 0, 90));
@@ -639,7 +640,7 @@ bool SettingsPage(void*, const PortMenuInput* in) {
   sMine = 2;
   sRowsNow.clear();
   Refresh();
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   const ImVec2 sc = Screen();
   const float H = sc.y;
   DrawOverlayOnly(dl, false);
@@ -704,7 +705,7 @@ bool EditPage(void*, const PortMenuInput* in) {
   sMine = 3;
   sRowsNow.clear();
   Refresh();
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   const ImVec2 sc = Screen();
   const float H = sc.y;
   dl->AddRectFilled(ImVec2(0, 0), sc, IM_COL32(0, 0, 0, 120));
@@ -1448,7 +1449,7 @@ void PortTouchPad_Frame(void) {
     std::fprintf(stderr, "[touch pad] touch buttons %s (layout %s)\n", shown ? "shown" : "hidden", kLayoutId[sCfg.layout]);
     wasShown = shown;
   }
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   if (shown && sMine == 0) DrawOverlayOnly(dl, false);
   ToastDraw(dl);
 }

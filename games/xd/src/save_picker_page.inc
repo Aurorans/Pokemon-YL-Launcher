@@ -87,7 +87,7 @@ bool Frame(void*, const PortMenuInput* in) {
   D.age += 1.f / 60.f;
 
   const Screen sc = ScreenNow();
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   kit::Backdrop(dl, sc);
   kit::Header(dl, sc, Tr("CONTINUE: choose a save"));
   kit::Window(dl, sc, 40.f, 72.f, 600.f, 72.f + kRowH * kShown + 12.f);

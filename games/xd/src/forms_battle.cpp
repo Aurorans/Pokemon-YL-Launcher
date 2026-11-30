@@ -8,6 +8,7 @@
 
 #include <dolphin/pad.h>
 #include <imgui.h>
+#include <port_imgui.h>
 #include <i18n.h>
 #include "ui_kit2.h"
 #include <game/winwork.h>
@@ -714,7 +715,7 @@ void DrawRow() {
   { std::lock_guard<std::mutex> l(sRowLock); stone = sRowStone; byMove = sRowByMove; }
   float x0, y0, s;
   PortMenu_PictureRect(&x0, &y0, &s);
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   auto P = [&](float x, float y) { return ImVec2(x0 + x * s, y0 + y * s); };
   const bool used = state == 3, chosen = state == 2;
   auto col = [&](int r, int g, int b) { return IM_COL32(r, g, b, 255); };

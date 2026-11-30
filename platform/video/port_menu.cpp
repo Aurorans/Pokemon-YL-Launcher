@@ -8,6 +8,7 @@
 #include <dolphin/gx/GXAurora.h>
 #include <dolphin/pad.h>
 #include <imgui.h>
+#include <port_imgui.h>
 #include <settings.h>
 
 extern "C" void PortTouchPad_Frame(void);
@@ -195,7 +196,7 @@ PortMenuInput NextInput(bool live) {
 bool TestPageFrame(void*, const PortMenuInput* in) {
   float x, y, s;
   PortMenu_PictureRect(&x, &y, &s);
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   dl->AddRectFilled(ImVec2(x + 160 * s, y + 200 * s), ImVec2(x + 480 * s, y + 280 * s), IM_COL32(0, 0, 0, 200));
   dl->AddText(ImVec2(x + 180 * s, y + 230 * s), IM_COL32(255, 255, 255, 255), "Port menu (test page): B closes");
   return (in->pressed & PAD_BUTTON_B) == 0;

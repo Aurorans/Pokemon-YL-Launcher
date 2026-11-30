@@ -42,6 +42,8 @@ inline void SetAbilityRow(void* table, uint32_t id, uint32_t nameMsg, uint32_t d
 
 inline const char* Edition() { return On() ? "xg" : "xd"; }
 
+inline constexpr const char* kOwnModelArchives[] = {"pkx_hanecco.fsys", "pkx_sleeper.fsys", "pkx_ootachi.fsys", "pkx_kongpang.fsys"};
+
 inline const char* OffForRule(const char* ruleId) {
   if (std::strcmp(ruleId, "gen4_pokemon") == 0) return Off(Feature::Gen4Pokemon);
   if (std::strcmp(ruleId, "gen57_pokemon") == 0) return Off(Feature::Gen57Pokemon);

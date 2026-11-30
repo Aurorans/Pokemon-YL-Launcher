@@ -10,6 +10,7 @@
 #include <aurora/imgui.h>
 #include <dolphin/pad.h>
 #include <imgui.h>
+#include <port_imgui.h>
 
 #include <dolphin/types.h>
 #include <game/bitfield.h>
@@ -257,7 +258,7 @@ bool PageFrame(void*, const PortMenuInput* in) {
   S.Poll();
   float x0, y0, s;
   PortMenu_PictureRect(&x0, &y0, &s);
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   auto X = [&](float v) { return x0 + v * s; };
   auto Y = [&](float v) { return y0 + v * s; };
   namespace ui = xd::ui;

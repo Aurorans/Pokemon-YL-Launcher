@@ -1,6 +1,7 @@
 #include "xd_forms.h"
 
 #include <imgui.h>
+#include <port_imgui.h>
 #include <i18n.h>
 #include "ui_kit2.h"
 
@@ -25,7 +26,7 @@ void Draw() {
   if (!sAlolan) return;
   float x0, y0, s;
   PortMenu_PictureRect(&x0, &y0, &s);
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   auto P = [&](float x, float y) { return ImVec2(x0 + x * s, y0 + y * s); };
   const char* text = engine::i18n::Tr("ALOLAN");
   const float scale = 0.62f;

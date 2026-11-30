@@ -5,6 +5,7 @@
 #include <dolphin/gx.h>
 #include <dolphin/gx/GXAurora.h>
 #include <imgui.h>
+#include <port_imgui.h>
 #include <settings.h>
 
 #include <algorithm>
@@ -752,7 +753,7 @@ void Draw() {
     SetOverride(id, true);
   }
   Painter p{};
-  p.dl = ImGui::GetBackgroundDrawList();
+  p.dl = port_imgui::Background();
   PortMenu_PictureRect(&p.x0, &p.y0, &p.s);
   p.o = other ? nullptr : &ShownOverride();
   if (sHaveProj) {

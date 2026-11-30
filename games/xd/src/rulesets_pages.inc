@@ -561,7 +561,7 @@ struct Refusal { std::string head, red, soft, who; } sRefusal;
 bool RefusalFrame(void*, const PortMenuInput* in) {
   if (in->pressed & (PAD_BUTTON_A | PAD_BUTTON_B)) { PlayMenuSound(kTitleMenu, kSoundChoose); return false; }
   if (sRefusal.head.empty()) sRefusal = {Tr("This playthrough has Gen 4 Pokemon."), Tr("Add your Battle Revolution disc or your Ultra Sun / Ultra Moon dump in the launcher (Extra assets) to continue it."), Tr("Your save is safe and unchanged. It needs the Gen 4 pack because the Pokemon in it come from there."), ""};
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   const Screen sc = ScreenNow();
   if (PreviewOn()) {
     kit::Stage(dl, sc);

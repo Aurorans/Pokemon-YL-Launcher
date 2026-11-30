@@ -349,6 +349,8 @@ bool starts_lower(const std::string& p, const char* pre) {
 }
 
 XdSide::XdSide(const pbr::DiscSource& disc) : disc_(disc) {
+  Bytes dol = disc_dol(disc);
+  pbr::require_plain_xd_dol(sha1_hex(dol.data(), dol.size()));
   Bytes d = disc.read("common.fsys");
   Bytes rel;
   bool found = false;
@@ -357,11 +359,10 @@ XdSide::XdSide(const pbr::DiscSource& disc) : disc_(disc) {
   if (!found) throw Fail("this does not look like the XD disc (common_rel is missing)", 2);
   const uint8_t sig[12] = {0, 35, 0, 55, 0, 30, 0, 50, 0, 40, 0, 90};
   auto it = std::search(rel.begin(), rel.end(), sig, sig + 12);
-  if (it == rel.end()) throw Fail("species table not found in common_rel", 2);
+  if (it == rel.end()) throw Fail(pbr::changed_xd_disc_message("species table not found in common_rel"), 2);
   long long i = it - rel.begin();
   long long base = i - 0x8E - 25 * REC;
-  if (base < 0) throw Fail("species table not found in common_rel", 2);
-  Bytes dol = disc_dol(disc);
+  if (base < 0) throw Fail(pbr::changed_xd_disc_message("species table not found in common_rel"), 2);
   Bytes table = dol_read(dol, PKX_TABLE, PKX_ROWS * 8);
   std::map<uint32_t, XdModel> by_group;
   auto fl = disc.files();

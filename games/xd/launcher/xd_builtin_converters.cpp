@@ -300,8 +300,10 @@ int RunGame(const std::vector<std::string>& args, const std::map<std::string, st
     const int rc = portandroid::RunDrawGame(e, [] { return g_usum_cancel.load(); }, why);
     if (rc != 0) {
       if (!logfile.empty()) std::ofstream(logfile, std::ios::app) << "draw process: " << why << "\n";
+      std::fprintf(stderr, "[convert] draw process: %s\n", why.c_str());
       result = rc;
       if (g_usum_cancel) break;
+      if (rc == portandroid::kDrawCrashed) break;
     }
   }
   return result;

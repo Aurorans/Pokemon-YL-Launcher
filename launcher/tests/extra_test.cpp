@@ -222,6 +222,14 @@ static void TestGameDisc() {
   CHECK(c.disc.empty() && c.message.find("plain Pokemon XD disc") != std::string::npos);
   c = ex::ChooseGameDisc(s, "xg.iso", "XG", "", there);
   CHECK(c.disc.empty() && !c.message.empty());
+
+
+  c = ex::ChooseGameDisc(s, "xg2.iso", ex::kChangedDisc, "xd.iso", there);
+  CHECK(c.disc == "xd.iso" && c.message.empty());
+  c = ex::ChooseGameDisc(s, "xg2.iso", ex::kChangedDisc, "gone.iso", there);
+  CHECK(c.disc == "xg2.iso" && c.message.empty());
+  c = ex::ChooseGameDisc(s, "xg2.iso", ex::kChangedDisc, "", there);
+  CHECK(c.disc == "xg2.iso" && c.message.empty());
 }
 
 static void TestDiscCheck() {

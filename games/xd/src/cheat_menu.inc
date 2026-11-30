@@ -542,7 +542,7 @@ bool Frame(void*, const PortMenuInput* in) {
     sound = kSoundBack;
     return false;
   }
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   if (S.picker) {
     if (!PickerFrame(in, m, sound)) S.picker = false;
     if (S.picker) {

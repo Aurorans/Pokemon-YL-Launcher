@@ -8,6 +8,7 @@
 #include <aurora/imgui.h>
 #include <dolphin/pad.h>
 #include <imgui.h>
+#include <port_imgui.h>
 #include <port_menu.h>
 
 #include <algorithm>
@@ -145,7 +146,7 @@ const char* const kKeysExtra[] = {"DEL", "OK"};
 
 bool Frame(void*, const PortMenuInput* in) {
   PortMenu_PictureRect(&V.x, &V.y, &V.s);
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   const ImU32 white = IM_COL32(240, 240, 240, 255), dim = IM_COL32(192, 192, 200, 255), gold = IM_COL32(255, 216, 104, 255);
   namespace ui = xd::ui;
   ui::Backdrop(dl);

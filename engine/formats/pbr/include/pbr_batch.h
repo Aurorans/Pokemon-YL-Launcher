@@ -19,12 +19,17 @@ constexpr const char* PBR_ID_JAPAN = "RPBJ01";
 inline bool pbr_disc_accepted(const std::string& id) { return id == PBR_ID || id == PBR_ID_EUROPE; }
 constexpr const char* XD_ID = "GXXE01";
 constexpr const char* XG_MAIN_DOL_SHA1 = "6b756e98b18c27aa8f8995ad27ad1ea6f3508acd";
+constexpr const char* XD_MAIN_DOL_SHA1 = "ff9e752ead9914af0b363ae6c831a34ccce189d2";
 
 class Fail : public std::runtime_error {
  public:
   Fail(const std::string& m, int code = 1) : std::runtime_error(m), code(code) {}
   int code;
 };
+
+std::string xg_disc_message();
+std::string changed_xd_disc_message(const std::string& detail = std::string());
+void require_plain_xd_dol(const std::string& dol_sha1);
 
 class DiscSource {
  public:

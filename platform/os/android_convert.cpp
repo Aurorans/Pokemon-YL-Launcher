@@ -134,6 +134,16 @@ extern "C" void PortAndroid_DrawProcessStart(void) {
   }
 }
 
+extern "C" void PortAndroid_DrawProcessFinished(int code) {
+  if (!PortAndroid_IsDrawProcess()) return;
+  const std::string tmp = File("draw.finished.tmp");
+  if (std::FILE* f = std::fopen(tmp.c_str(), "wb")) {
+    std::fprintf(f, "%d\n", code);
+    std::fclose(f);
+    std::rename(tmp.c_str(), File("draw.finished").c_str());
+  }
+}
+
 namespace portandroid {
 
 std::string ConvertBegin(const std::string& title, const std::string& text) {
@@ -157,6 +167,7 @@ bool ConvertStopAsked() { return access(File("convert_cancel").c_str(), F_OK) ==
 
 int RunDrawGame(const std::map<std::string, std::string>& env, const std::function<bool()>& cancelled, std::string& why) {
   std::remove(File("draw.started").c_str());
+  std::remove(File("draw.finished").c_str());
   std::string text = "XD_NO_LAUNCHER=1\nXD_ANDROID_DRAW=1\n";
   for (const auto& kv : env) {
     const std::string& k = kv.first;
@@ -230,6 +241,11 @@ int RunDrawGame(const std::map<std::string, std::string>& env, const std::functi
     close(lock);
   }
   std::remove(File("draw.started").c_str());
+  if (result == 0 && access(File("draw.finished").c_str(), F_OK) != 0) {
+    why = "the drawing game ended before it had finished (it crashed, or Android closed it): stopped here; the Reports page has a crash report if it crashed";
+    result = kDrawCrashed;
+  }
+  std::remove(File("draw.finished").c_str());
   return result;
 }
 

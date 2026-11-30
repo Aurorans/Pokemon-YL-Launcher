@@ -40,6 +40,7 @@ std::vector<std::string> ConverterArguments(const Source& source, const std::str
                                             const std::filesystem::path& out3 = {}, const std::string& gameProgram = {},
                                             const std::filesystem::path& dataFolder = {});
 
+inline constexpr const char* kChangedDisc = "(changed)";
 struct GameDiscChoice {
   std::string disc;
   std::string message;

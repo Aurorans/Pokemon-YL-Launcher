@@ -592,7 +592,7 @@ void Follow() {
 
 bool Frame(void*, const PortMenuInput* in) {
   const Screen sc = ScreenNow();
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   P.age += 1.f / 60.f;
   kit::Backdrop(dl, sc);
   Follow();

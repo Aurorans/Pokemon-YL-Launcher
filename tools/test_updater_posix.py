@@ -297,7 +297,8 @@ def main():
     else:
         linux_pkg = stand_in_linux_tar(a.work, '0.0.2')
         mac_pkg = mac_zip_of_app(a.work, a.app, '0.0.2')
-    r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'publish', 'sign_update.py'), 'pack',
+
+    r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'publish', 'sign_update.py'), 'pack', '--game-only',
                         '--windows', stand_in_windows(a.work, '0.0.2'), '--linux', linux_pkg, '--mac', mac_pkg,
                         '--url-base', feed.url('v{version}/'),
                         '--notes', 'Test notes for 0.0.2.\n- First change\n- Second change: café',
@@ -533,7 +534,7 @@ def main():
 
     only = os.path.join(a.work, 'feed_winonly')
     os.makedirs(only)
-    r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'publish', 'sign_update.py'), 'pack',
+    r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'publish', 'sign_update.py'), 'pack', '--game-only',
                         '--windows', stand_in_windows(a.work, '0.0.2'), '--url-base', feed.url('v{version}/'),
                         '--out', only, '--key', keyfile, '--public', pub], capture_output=True, text=True)
     check(r.returncode == 0 and 'no linux package given' in r.stdout, 'pack with a Windows package only works and says what is missing')

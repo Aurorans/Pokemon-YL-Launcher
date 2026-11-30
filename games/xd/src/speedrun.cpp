@@ -12,6 +12,7 @@
 #include <port_speedups.h>
 
 #include <imgui.h>
+#include <port_imgui.h>
 
 #include <settings.h>
 
@@ -822,7 +823,7 @@ bool BreakFrame(void*, const PortMenuInput*) {
   const double elapsed = std::chrono::duration<double>(Clock::now() - sBreakStartWall).count();
   const double left = PoolTotal() - BreakUsed() - elapsed;
   if (ImGui::GetCurrentContext() != nullptr) {
-    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImDrawList* dl = port_imgui::Foreground();
     ImFont* font = ImGui::GetFont();
     const ImVec2 d = ImGui::GetIO().DisplaySize;
     const float px = std::max(16.f, d.y / 24.f);

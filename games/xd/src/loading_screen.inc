@@ -225,7 +225,7 @@ void Draw(ImDrawList* dl, float t) {
 
 bool Frame(void*, const PortMenuInput* in) {
   (void)in;
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   Draw(dl, age.Tick());
   kit::FadeIn(dl, age.age, 0.3f);
   return true;
@@ -454,7 +454,7 @@ void CoverDrive(PADStatus* status, const WinWorkLayout* w) {
 
 void CoverDraw() {
   if (C.kind == Cover::None || ImGui::GetCurrentContext() == nullptr) return;
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   const float t = coverAge.Tick();
   static bool labelled = false;
   if (!labelled && C.kind == Cover::NewGame && !xd::pt::RestartLabel().empty()) {

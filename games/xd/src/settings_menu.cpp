@@ -66,6 +66,7 @@
 #include <aurora/imgui.h>
 #include <dolphin/pad.h>
 #include <imgui.h>
+#include <port_imgui.h>
 
 #include <game/bitfield.h>
 #include <game/gstexture.h>
@@ -2028,7 +2029,7 @@ bool ModsListFrame(const PortMenuInput* in) {
     return true;
   }
   if (event != 0) PlayMenuSound(PageSoundMenu(), event);
-  bag::DrawMods(ImGui::GetForegroundDrawList());
+  bag::DrawMods(port_imgui::Foreground());
   return true;
 }
 
@@ -2039,7 +2040,7 @@ bool PageFrame(void*, const PortMenuInput* in) {
     int sound = 0;
     ~CheatWarning() {
       if (sound != 0) PlayMenuSound(PageSoundMenu(), sound);
-      if (cw::Active() && ImGui::GetCurrentContext() != nullptr) cw::Draw(ImGui::GetForegroundDrawList(), ScreenNow());
+      if (cw::Active() && ImGui::GetCurrentContext() != nullptr) cw::Draw(port_imgui::Foreground(), ScreenNow());
     }
   } cheatWarning;
   if (cw::Active()) {
@@ -2116,7 +2117,7 @@ bool PageFrame(void*, const PortMenuInput* in) {
     return false;
   }
 
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   const auto now = std::chrono::steady_clock::now();
   float dt = sPage.lastRefresh.time_since_epoch().count() == 0
                  ? 1.f / 60.f
@@ -3533,8 +3534,8 @@ bool Frame(void*, const PortMenuInput* in) {
     float dt2 = s.last.time_since_epoch().count() == 0 ? 1.f / 60.f : std::chrono::duration<float>(now2 - s.last).count();
     s.last = now2;
     s.age += std::clamp(dt2, 0.f, 0.1f);
-    if (PreviewOn()) DrawNative(ImGui::GetForegroundDrawList(), std::clamp(dt2, 0.f, 0.1f));
-    else rp::DrawView(ImGui::GetForegroundDrawList());
+    if (PreviewOn()) DrawNative(port_imgui::Foreground(), std::clamp(dt2, 0.f, 0.1f));
+    else rp::DrawView(port_imgui::Foreground());
     return true;
   }
   const int n = static_cast<int>(s.rows.size());
@@ -3737,7 +3738,7 @@ bool Frame(void*, const PortMenuInput* in) {
   s.titleTimer = std::fmod(s.titleTimer + dt, 1.f);
   s.age += dt;
   if (!ItemPicture(kOptMenu, kOptPanel).ok) {
-    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImDrawList* dl = port_imgui::Foreground();
     FillWindow(dl, IM_COL32(0, 0, 0, 230));
     const Screen sc = ScreenNow();
     const uint8_t white[4] = {0xF0, 0xF0, 0xF0, 0xFF};
@@ -3746,7 +3747,7 @@ bool Frame(void*, const PortMenuInput* in) {
     }
     return true;
   }
-  Draw(ImGui::GetForegroundDrawList(), dt);
+  Draw(port_imgui::Foreground(), dt);
   return true;
 }
 
@@ -3816,7 +3817,7 @@ bool QFrame(void*, const PortMenuInput* in) {
   const auto now = std::chrono::steady_clock::now();
   qAge += qLast.time_since_epoch().count() == 0 ? 0.f : std::clamp(std::chrono::duration<float>(now - qLast).count(), 0.f, 0.1f);
   qLast = now;
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   const Screen sc = ScreenNow();
   FillWindow(dl, IM_COL32(0, 0, 0, 120));
   const uint8_t white[4] = {0xF0, 0xF0, 0xF0, 0xFF};
@@ -3953,7 +3954,7 @@ bool EFrame(void*, const PortMenuInput* in) {
   const auto now = std::chrono::steady_clock::now();
   eAge += eLast.time_since_epoch().count() == 0 ? 0.f : std::clamp(std::chrono::duration<float>(now - eLast).count(), 0.f, 0.1f);
   eLast = now;
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   const Screen sc = ScreenNow();
   FillWindow(dl, IM_COL32(0, 0, 0, 120));
   const uint8_t white[4] = {0xF0, 0xF0, 0xF0, 0xFF};
@@ -4024,7 +4025,7 @@ bool Frame(void*, const PortMenuInput* in) {
   const auto now = std::chrono::steady_clock::now();
   age += last.time_since_epoch().count() == 0 ? 0.f : std::clamp(std::chrono::duration<float>(now - last).count(), 0.f, 0.1f);
   last = now;
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   const Screen sc = ScreenNow();
   FillWindow(dl, IM_COL32(0, 0, 0, 120));
   const uint8_t white[4] = {0xF0, 0xF0, 0xF0, 0xFF};
@@ -4058,7 +4059,7 @@ const PortMenuPage kPage{"starter choice", Open, Frame, nullptr, nullptr};
 std::string ruleText;
 bool RuleFrame(void*, const PortMenuInput* in) {
   if (in->pressed & (PAD_BUTTON_A | PAD_BUTTON_B)) return false;
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   const Screen sc = ScreenNow();
   const uint8_t white[4] = {0xF0, 0xF0, 0xF0, 0xFF};
   const UseFont font(0);
@@ -4077,7 +4078,7 @@ std::string noteText;
 std::chrono::steady_clock::time_point noteUntil{};
 void DrawNote() {
   if (noteText.empty() || std::chrono::steady_clock::now() > noteUntil) return;
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   const Screen sc = ScreenNow();
   if (PreviewOn()) {
     std::vector<std::string> lines;
@@ -4578,7 +4579,7 @@ bool Frame(void*, const PortMenuInput* in) {
   s.titleTimer = std::fmod(s.titleTimer + dt, 1.f);
   s.age += dt;
   if (!ItemPicture(kOptMenu, kOptPanel).ok) {
-    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImDrawList* dl = port_imgui::Foreground();
     FillWindow(dl, IM_COL32(0, 0, 0, 230));
     const Screen sc = ScreenNow();
     const uint8_t white[4] = {0xF0, 0xF0, 0xF0, 0xFF};
@@ -4597,7 +4598,7 @@ bool Frame(void*, const PortMenuInput* in) {
     }
     return true;
   }
-  Draw(ImGui::GetForegroundDrawList(), dt);
+  Draw(port_imgui::Foreground(), dt);
   return true;
 }
 
@@ -4662,7 +4663,7 @@ bool PreviewBox(ImDrawList* dl, const Screen& sc, int cursor, float age) {
 }
 bool Frame(void*, const PortMenuInput* in) {
   const Screen sc = ScreenNow();
-  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  ImDrawList* dl = port_imgui::Foreground();
   if (sub != nullptr) {
     if (!sub->frame(sub->ctx, in)) {
       if (sub->close) sub->close(sub->ctx);
@@ -5245,7 +5246,7 @@ void PortXD_SettingsMenuOverlay(void) {
   const auto* active = static_cast<const WinWorkLayout*>(windowSearchID(windowGetActiveID()));
   const bool titleInFront = active == nullptr || IsTitleMenu(active);
   if (sTitleShown.any && flip <= sTitleShown.flip + 2 && titleInFront) {
-    DrawTitleEntry(ImGui::GetBackgroundDrawList(), sTitleShown, sTitleSelected && !sTitleMods);
+    DrawTitleEntry(port_imgui::Background(), sTitleShown, sTitleSelected && !sTitleMods);
   } else {
     sTitleShown.any = false;
   }
@@ -5259,7 +5260,7 @@ void PortXD_SettingsMenuOverlay(void) {
     const int d = sFrozenShift - shown.button.shift;
     for (Shot* sh : {&shown.button, &shown.bar, &shown.flash, &shown.text, &shown.hand}) sh->offX = static_cast<s16>(sh->offX + d);
   }
-  DrawEntry(ImGui::GetBackgroundDrawList(), shown, sSel);
+  DrawEntry(port_imgui::Background(), shown, sSel);
 }
 
 }
@@ -5359,7 +5360,7 @@ void PortXD_ShowNote(const std::string& text, float seconds) {
 }
 
 void DrawBarOn(ImDrawList* dl, const xd::replay::BarView& v);
-void xd::replay::DrawBar(const xd::replay::BarView& v) { DrawBarOn(ImGui::GetBackgroundDrawList(), v); }
+void xd::replay::DrawBar(const xd::replay::BarView& v) { DrawBarOn(port_imgui::Background(), v); }
 void DrawBarOn(ImDrawList* dl, const xd::replay::BarView& v) {
   const Screen sc = ScreenNow();
   const uint8_t amber[4] = {0xFF, 0xB8, 0x30, 0xFF};
@@ -5550,5 +5551,5 @@ extern "C" float PortXD_GameTextWidth(const char* text, float scale) { return ki
 extern "C" void PortXD_GameText(float x, float y, const char* text, uint8_t r, uint8_t g, uint8_t b, uint8_t a, float scale) {
   const Screen sc = ScreenNow();
   const uint8_t col[4] = {r, g, b, a};
-  kit::Text(ImGui::GetForegroundDrawList(), sc, x, y, text, col, scale, 0.f, 0);
+  kit::Text(port_imgui::Foreground(), sc, x, y, text, col, scale, 0.f, 0);
 }
