@@ -1,6 +1,6 @@
 namespace ot {
 
-enum class Step { Pick, Menu, Typing, Connect, Trade, Result };
+enum class Step { Pick, Menu, Typing, Connect, Address, Trade, Result };
 
 struct SlotInfo {
   std::string name;
@@ -166,6 +166,136 @@ void DrawCard(ImDrawList* dl, const Screen& sc, float x, float y, float w, const
   for (int i = 0; i < 4; i++) line(std::to_string(i + 1) + "  " + (c.moves[i].empty() ? "-" : c.moves[i]), c.moves[i].empty() ? kGrey : kWhite);
 }
 
+bool sLan = false;
+
+const char* HowName() { return sLan ? Tr("On the same network") : Tr("Over the internet"); }
+
+bool ToggleHow(const PortMenuInput* in) {
+  if (!(in->pressed & (PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT))) return false;
+  sLan = !sLan;
+  PlayMenuSound(kTitleMenu, kSoundMove);
+  return true;
+}
+
+void HowRow(ImDrawList* dl, const Screen& sc, float y) {
+  kit::Text(dl, sc, 124.f, y + 2.f, Tr("Connect:"), kit::kSoft, 0.8f, 110.f);
+  kit::Value(dl, sc, 240.f, y, 280.f, HowName(), true, sLan ? kit::kGold : kit::kText);
+}
+
+void HowNote(ImDrawList* dl, const Screen& sc, const char* ipWarning) {
+  kit::Window(dl, sc, 60.f, 340.f, 580.f, 436.f);
+  if (sLan) kit::Para(dl, sc, 86.f, 351.f, 468.f, Tr("Same network: nothing goes over the internet. Both games must be on the same router or Wi-Fi, or on this PC."), kit::kText, 0.72f, 18.f, 2);
+  else kit::Para(dl, sc, 86.f, 351.f, 468.f, ipWarning, kit::kBad, 0.76f, 19.f, 2);
+  kit::Para(dl, sc, 86.f, 393.f, 468.f, Tr("Your friend needs the same game and this screen too."), kit::kDim, 0.66f, 16.f, 2);
+}
+
+void UseLan(xdnet::ConnectionConfig& c) {
+  c.lan = true;
+  c.useGoBetween = false;
+}
+
+std::string LanStatus(const xdnet::ConnectionStatus& st, bool host) {
+  using xdnet::Phase;
+  using xdnet::Fail;
+  switch (st.phase) {
+  case Phase::Idle:
+  case Phase::FindingAddress:
+  case Phase::WaitingForFriend:
+    return host ? Tr("Waiting for your friend's game on this network...") : Tr("Looking for the room on this network...");
+  case Phase::Connecting: return Tr("Found your friend's game on this network. Connecting...");
+  case Phase::Connected: return Tr("Connected.");
+  case Phase::Failed:
+    if (st.fail == Fail::FriendNotFound) return Tr("No game with this room code answered on this network.");
+    if (st.fail == Fail::CouldNotConnect) return Tr("Found your friend's game but could not connect. A firewall is probably blocking it.");
+    if (st.fail == Fail::VersionMismatch) return Tr("Your friend has a different online version. Both need the same version of the game.");
+    if (st.fail == Fail::NoSocket) return Tr("This PC would not open a network port. Check the firewall or other programs.");
+    return st.text;
+  default: return st.text;
+  }
+}
+
+std::string LanAddress(uint16_t port) {
+  static uint16_t cachedPort = 0;
+  static std::string cached;
+  static uint64_t at = 0;
+  const uint64_t now = xdnet::nowMs();
+  if (port != cachedPort || at == 0 || now - at > 5000) cachedPort = port, at = now, cached = xdnet::lan::addressesText(port);
+  return cached;
+}
+
+void LanConnect(ImDrawList* dl, const Screen& sc, const xdnet::ConnectionStatus& st, const std::string& tried) {
+  const std::string here = st.localPort != 0 ? LanAddress(st.localPort) : std::string();
+  kit::TextC(dl, sc, 106.f, 292.f, 428.f, F1(Tr("This PC on the network: %s"), here.empty() ? Tr("(no network found)") : here), kit::kGold, 0.75f);
+  if (!tried.empty()) kit::TextC(dl, sc, 106.f, 312.f, 428.f, F1(Tr("Also trying the address you typed: %s"), tried), kit::kSoft, 0.62f);
+  kit::Window(dl, sc, 60.f, 346.f, 580.f, 432.f);
+#ifdef _WIN32
+  const char* help = Tr("If Windows asks whether to allow Pokemon XD, allow it on private networks. Nothing found? Both must be on the same Wi-Fi. Allow the game in Windows Security > Firewall > Allow an app (Private), or press Y and type the other PC's address.");
+#else
+  const char* help = Tr("Nothing found? Both must be on the same Wi-Fi, and a firewall must let the game in. Or press Y and type the other PC's address.");
+#endif
+  kit::Para(dl, sc, 84.f, 354.f, 472.f, help, kit::kText, 0.62f, 15.f, 5);
+}
+
+struct AddrEntry {
+  std::string typed;
+  int key = 0;
+  std::string error;
+};
+constexpr const char* kAddrKeys = "1234567890.:";
+constexpr int kAddrCols = 7;
+int AddressStep(ImDrawList* dl, const Screen& sc, const PortMenuInput* in, AddrEntry& e, const char* header) {
+  if (ImGui::GetCurrentContext() != nullptr) {
+    for (ImWchar ch : ImGui::GetIO().InputQueueCharacters)
+      if (ch < 128 && ch != 0 && std::strchr(kAddrKeys, static_cast<char>(ch)) != nullptr && e.typed.size() < 21) e.typed += static_cast<char>(ch), e.error.clear();
+    if (ImGui::IsKeyPressed(ImGuiKey_Backspace, true) && !e.typed.empty()) e.typed.pop_back();
+  }
+  const int row = e.key / kAddrCols;
+  if (e.key < 13) {
+    if (in->repeat & PAD_BUTTON_LEFT) e.key = std::max(0, e.key - 1), PlayMenuSound(kTitleMenu, kSoundMove);
+    if (in->repeat & PAD_BUTTON_RIGHT) e.key = std::min(12, e.key + 1), PlayMenuSound(kTitleMenu, kSoundMove);
+    if (in->repeat & PAD_BUTTON_UP) e.key = row > 0 ? e.key - kAddrCols : e.key, PlayMenuSound(kTitleMenu, kSoundMove);
+    if (in->repeat & PAD_BUTTON_DOWN) e.key = row == 0 ? std::min(12, e.key + kAddrCols) : 13, PlayMenuSound(kTitleMenu, kSoundMove);
+  } else if (in->repeat & PAD_BUTTON_UP) {
+    e.key = 10, PlayMenuSound(kTitleMenu, kSoundMove);
+  }
+  if (in->pressed & PAD_BUTTON_B) return PlayMenuSound(kTitleMenu, kSoundBack), -1;
+  if ((in->pressed & PAD_BUTTON_X) && !e.typed.empty()) e.typed.pop_back();
+  bool ok = (in->pressed & PAD_BUTTON_START) || ((in->pressed & PAD_BUTTON_A) && e.key == 13);
+  if (!ok && (in->pressed & PAD_BUTTON_A)) {
+    PlayMenuSound(kTitleMenu, kSoundChoose);
+    if (e.key < 12 && e.typed.size() < 21) e.typed += kAddrKeys[e.key], e.error.clear();
+    else if (e.key == 12 && !e.typed.empty()) e.typed.pop_back();
+  }
+  if (ok) {
+    std::vector<xdnet::Endpoint> eps;
+    if (xdnet::lan::parseTyped(e.typed, eps)) return PlayMenuSound(kTitleMenu, kSoundChoose), 1;
+    PlayMenuSound(kTitleMenu, kSoundBack);
+    e.error = Tr("That is not an address. It looks like 192.168.1.20: four numbers with dots.");
+  }
+  kit::Header(dl, sc, header);
+  kit::TitledWindow(dl, sc, 90.f, 76.f, 550.f, 150.f, Tr("Type the other PC's address (its screen shows it)"));
+  kit::TextC(dl, sc, 90.f, 114.f, 460.f, e.typed.empty() ? std::string("_") : e.typed + "_", kit::kGold, 1.3f, 1);
+  const float top = 158.f;
+  kit::Window(dl, sc, 90.f, top, 550.f, top + 140.f);
+  for (int k = 0; k < 13; k++) {
+    const bool sel = k == e.key;
+    const float x = 116.f + 60.f * static_cast<float>(k % kAddrCols), y = top + 16.f + 40.f * static_cast<float>(k / kAddrCols);
+    const std::string label = k < 12 ? std::string(1, kAddrKeys[k]) : std::string(Tr("DEL"));
+    const float w = k < 12 ? 48.f : 108.f;
+    if (sel) kit::RowSel(dl, sc, x - 2.f, x + w + 2.f, y - 3.f, 30.f, false);
+    kit::Oval(dl, sc, x, y, w, sel, sel ? 255 : 150);
+    kit::TextC(dl, sc, x + 2.f, y + 1.f, w - 4.f, label, sel ? kit::kText : kit::kSoft, 0.85f, 1);
+  }
+  kit::Button(dl, sc, 240.f, top + 100.f, 160.f, Tr("OK"), e.key == 13);
+  if (!e.error.empty()) kit::Para(dl, sc, 114.f, 312.f, 412.f, e.error, kit::kBad, 0.72f, 18.f, 2);
+  kit::Window(dl, sc, 90.f, 360.f, 550.f, 436.f);
+  kit::Para(dl, sc, 114.f, 372.f, 412.f, Tr("Use this only when the game does not find the other one by itself. Both games keep looking meanwhile."), kit::kDim, 0.68f, 17.f, 3);
+  kit::HintBar(dl, sc, Tr("D-pad: choose  A: type  X: delete  START: OK  B: back"));
+  return 0;
+}
+AddrEntry sAddr;
+std::string sTried;
+
 void Fail(const std::string& why) {
   std::fprintf(stderr, "[online trade] %s\n", why.c_str());
   P.step = Step::Result;
@@ -179,13 +309,18 @@ void MakeNet() {
   });
   P.net->SetEdition(xd::xg::On());
   P.net->SetLog([](const std::string& s) { std::fprintf(stderr, "%s\n", s.c_str()); });
+  xdnet::ConnectionConfig nc = xdnet::Connection::defaultConfig();
+  bool custom = false;
   if (const char* direct = std::getenv("XD_ONLINE_DIRECT")) {
-    xdnet::ConnectionConfig nc = xdnet::Connection::defaultConfig();
     nc.directPeers.push_back(direct);
     if (const char* lp = std::getenv("XD_ONLINE_LOCAL_PORT")) nc.localPort = static_cast<uint16_t>(std::atoi(lp));
     if (std::getenv("XD_ONLINE_NO_GO_BETWEEN")) nc.useGoBetween = false;
-    P.net->SetNetConfig(nc);
+    custom = true;
   }
+  if (sLan) UseLan(nc), custom = true;
+  if (custom) P.net->SetNetConfig(nc);
+  sAddr = AddrEntry();
+  sTried.clear();
 }
 
 void ChooseSlot(int i);
@@ -276,6 +411,7 @@ void Close(void*) {
 }
 
 void Start(bool host) {
+  MakeNet();
   if (const char* fixed = std::getenv("XD_ONLINE_CODE")) {
     P.net->StartJoin(fixed);
   } else if (host) {
@@ -327,6 +463,7 @@ bool StepMenu(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
     P.net.reset(), P.trader.reset(), P.step = Step::Pick;
     return true;
   }
+  ToggleHow(in);
   if (in->pressed & PAD_BUTTON_A) {
     PlayMenuSound(kTitleMenu, kSoundChoose);
     if (P.menuCursor == 0) Start(true);
@@ -334,8 +471,9 @@ bool StepMenu(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
     else return false;
   }
   kit::Header(dl, sc, Tr("ONLINE TRADE"));
-  kit::Window(dl, sc, 100.f, 82.f, 540.f, 162.f);
-  kit::Text(dl, sc, 124.f, 98.f, Tr("Trade Pokemon with a friend over the internet."), kit::kText, 0.8f, 392.f);
+  kit::Window(dl, sc, 100.f, 82.f, 540.f, 198.f);
+  kit::Text(dl, sc, 124.f, 98.f, sLan ? Tr("Trade Pokemon with a friend on the same network.") : Tr("Trade Pokemon with a friend over the internet."), kit::kText, 0.8f, 392.f);
+  HowRow(dl, sc, 158.f);
   {
     char from[256];
     if (P.live) std::snprintf(from, sizeof(from), "%s", Tr("Trading from: your game"));
@@ -343,11 +481,9 @@ bool StepMenu(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
     else std::snprintf(from, sizeof(from), Tr("Trading from: %s's save"), P.trader->trainerName().c_str());
     kit::Text(dl, sc, 124.f, 126.f, from, kit::kGold, 0.75f, 392.f);
   }
-  for (int i = 0; i < 3; i++) kit::Button(dl, sc, 210.f, 184.f + 46.f * static_cast<float>(i), 220.f, items[i], i == P.menuCursor);
-  kit::Window(dl, sc, 60.f, 340.f, 580.f, 436.f);
-  kit::Para(dl, sc, 86.f, 351.f, 468.f, IpWarning(), kit::kBad, 0.76f, 19.f, 2);
-  kit::Para(dl, sc, 86.f, 393.f, 468.f, Tr("Your friend needs the same game and this screen too."), kit::kDim, 0.66f, 16.f, 2);
-  kit::HintBar(dl, sc, Tr("A: choose   B: back"));
+  for (int i = 0; i < 3; i++) kit::Button(dl, sc, 210.f, 212.f + 42.f * static_cast<float>(i), 220.f, items[i], i == P.menuCursor);
+  HowNote(dl, sc, IpWarning());
+  kit::HintBar(dl, sc, Tr("A: choose   Left/Right: how to connect   B: back"));
   return true;
 }
 
@@ -410,18 +546,37 @@ bool StepConnect(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
     return true;
   }
   const xdnet::ConnectionStatus st = P.net->connection();
-  kit::Header(dl, sc, Tr("ONLINE TRADE"));
   const bool over = P.net->phase() == xd::trade::Phase::Over;
+  const bool lan = st.lan;
+  if (lan && !over && (in->pressed & PAD_BUTTON_Y)) {
+    PlayMenuSound(kTitleMenu, kSoundChoose);
+    sAddr = AddrEntry();
+    P.step = Step::Address;
+    return true;
+  }
+  kit::Header(dl, sc, Tr("ONLINE TRADE"));
   kit::Window(dl, sc, 90.f, 80.f, 550.f, 336.f, over);
   if (!P.net->code().empty()) {
     kit::TextC(dl, sc, 90.f, 98.f, 460.f, Tr("Room code (tell your friend):"), kit::kText, 0.8f);
     CodeLine(dl, sc, 126.f, P.net->code(), 1.9f);
   }
-  if (!over) kit::Ring(dl, sc, 150.f, 250.f, 26.f);
-  kit::Para(dl, sc, over ? 116.f : 196.f, 214.f, over ? 410.f : 330.f, P.net->connectionText(), over ? kit::kBad : kit::kText, 0.85f, 24.f, 4);
-  kit::Window(dl, sc, 90.f, 346.f, 550.f, 432.f);
-  kit::Para(dl, sc, 114.f, 362.f, 412.f, IpWarning(), kit::kBad, 0.78f, 21.f, 3);
-  kit::HintBar(dl, sc, over ? Tr("Press B to go back.") : Tr("B: cancel"));
+  if (!over) kit::Ring(dl, sc, 150.f, 240.f, 26.f);
+  const std::string text = lan && P.net->refusal().empty() ? LanStatus(st, P.typed.empty()) : P.net->connectionText();
+  kit::Para(dl, sc, over ? 116.f : 196.f, 204.f, over ? 410.f : 330.f, text, over ? kit::kBad : kit::kText, 0.85f, 24.f, lan ? 3 : 4);
+  if (lan) {
+    LanConnect(dl, sc, st, sTried);
+  } else {
+    kit::Window(dl, sc, 90.f, 346.f, 550.f, 432.f);
+    kit::Para(dl, sc, 114.f, 362.f, 412.f, IpWarning(), kit::kBad, 0.78f, 21.f, 3);
+  }
+  kit::HintBar(dl, sc, over ? Tr("Press B to go back.") : lan ? Tr("Y: type the other PC's address   B: cancel") : Tr("B: cancel"));
+  return true;
+}
+
+bool StepAddress(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
+  const int r = AddressStep(dl, sc, in, sAddr, Tr("ONLINE TRADE"));
+  if (r == 1 && P.net->AddPeer(sAddr.typed)) sTried = sAddr.typed;
+  if (r != 0) P.step = Step::Connect;
   return true;
 }
 
@@ -565,6 +720,7 @@ void Follow() {
   if (!P.net) return;
   P.net->Update();
   using xd::trade::Phase;
+  if (P.step == Step::Address && P.net->phase() != Phase::Connecting) P.step = Step::Connect;
   if (P.step == Step::Connect && P.net->phase() == Phase::Trading) P.step = Step::Trade, P.cursor = P.top = 0;
   if (P.step == Step::Trade && P.net->phase() == Phase::Over) {
     auto* s = P.net->session();
@@ -601,6 +757,7 @@ bool Frame(void*, const PortMenuInput* in) {
   case Step::Menu: return StepMenu(dl, sc, in);
   case Step::Typing: return StepTyping(dl, sc, in);
   case Step::Connect: return StepConnect(dl, sc, in);
+  case Step::Address: return StepAddress(dl, sc, in);
   case Step::Trade: return StepTrade(dl, sc, in);
   case Step::Result: return StepResult(dl, sc, in);
   }

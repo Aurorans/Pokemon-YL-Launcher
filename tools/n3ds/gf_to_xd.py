@@ -916,6 +916,26 @@ def convert(gm, texs, mots, xd_bytes, mode='native', log=print, step=0.1, size_f
                 tot += len(gf_read.triangles(sm))
         ratio = min(1.0, float(opts['decimate']) / max(tot, 1))
 
+
+    eye_box = None
+    if ratio < 1.0:
+        for me_ in gm['meshes']:
+            if (me_['name'] in idle['vis'] and not idle['vis'][me_['name']][0]) or me_.get('hidden'):
+                continue
+            for sm in me_['subs']:
+                mi = mat_index.get(sm['name'])
+                mn = gm['materials'][mi]['name'] if mi is not None else ''
+                if mi is None or not ('Eye' in mn or 'Iris' in mn) or 'Inc' in mn:
+                    continue
+                tl = gf_read.triangles(sm)
+                if not len(tl):
+                    continue
+                pe = sm['verts']['pos'][np.unique(tl)][:, :3]
+                lo, hi = pe.min(0), pe.max(0)
+                eye_box = (lo, hi) if eye_box is None else (np.minimum(eye_box[0], lo), np.maximum(eye_box[1], hi))
+        if eye_box is not None:
+            eye_box = (eye_box[0] - 0.05 * my_h, eye_box[1] + 0.05 * my_h)
+
     skip_fire = bool(opts.get('fx_skip_fire') or (opts.get('fx') and usum_fx.xd_has_particles(xd_model))) and usum_fx.species_of(gm) not in KEEP_FIRE_MESH
     for me_ in gm['meshes']:
         if (me_['name'] in idle['vis'] and not idle['vis'][me_['name']][0]) or me_.get('hidden'):
@@ -1004,10 +1024,16 @@ def convert(gm, texs, mots, xd_bytes, mode='native', log=print, step=0.1, size_f
                     ra, rb, rc = remap[int(a)], remap[int(b)], remap[int(c)]
                     keep.append((ra, rc, rb) if out_ccw else (ra, rb, rc))
             tri_before += len(keep)
-            if ratio < 1.0 and len(keep) > 40:
+            eye_plate = ('Eye' in mt['name'] or 'Iris' in mt['name']) and 'Inc' not in mt['name']
+            if ratio < 1.0 and len(keep) > 40 and not eye_plate:
                 tgt = max(int(len(keep) * ratio), 30)
+                still = None
+                if eye_box is not None:
+                    pu = pos[used][:, :3]
+                    inside = np.all((pu >= eye_box[0]) & (pu <= eye_box[1]), axis=1)
+                    still = [k for k in range(len(used)) if inside[k]] or None
                 kept, keep = DEC.decimate([v.pos for v in verts], [v.uv for v in verts] if uv is not None else None,
-                                          [v.weights for v in verts], keep, tgt)
+                                          [v.weights for v in verts], keep, tgt, keep_still=still)
                 verts = [verts[i] for i in kept]
             me.verts = verts
             me.tris = keep

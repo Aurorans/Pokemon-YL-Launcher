@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "net_lan.h"
 #include "net_proto.h"
 #include "net_udp.h"
 
@@ -105,6 +106,14 @@ bool Connection::receive(std::vector<uint8_t>& out, bool* reliable) {
   return true;
 }
 
+bool Connection::addPeer(const std::string& typed) {
+  std::vector<Endpoint> eps;
+  if (!lan::parseTyped(typed, eps)) return false;
+  std::lock_guard<std::mutex> lk(m_);
+  typed_.push_back(typed);
+  return true;
+}
+
 void Connection::close() {
   stop_ = true;
   if (th_.joinable()) th_.join();
@@ -185,7 +194,18 @@ void Connection::run(std::string code, ConnectionConfig cfg) {
   };
 
   UdpSocket sock;
-  if (!sock.open(cfg.localPort)) {
+  bool opened = false;
+  if (cfg.lan) {
+    cfg.useGoBetween = false;
+    if (cfg.localPort == 0) {
+      for (int i = 0; i < lan::kPorts && !opened; i++) opened = sock.open((uint16_t)(lan::kBasePort + i));
+    }
+    if (!opened) opened = sock.open(cfg.localPort);
+    if (opened) sock.enableBroadcast();
+  } else {
+    opened = sock.open(cfg.localPort);
+  }
+  if (!opened) {
     fail(Fail::NoSocket, "This PC would not open a network port. Check the firewall or other programs.");
     return;
   }
@@ -211,6 +231,7 @@ void Connection::run(std::string code, ConnectionConfig cfg) {
   NatKind nat = NatKind::Unknown;
   int stunAnswers = 0;
   std::vector<Endpoint> mappedAll;
+  bool sameOutside = false;
   if (cfg.useGoBetween) {
     std::vector<std::string> all = cfg.stunServers;
     size_t nStun = all.size();
@@ -246,6 +267,40 @@ void Connection::run(std::string code, ConnectionConfig cfg) {
   randomBytes(peerId, 20);
   uint32_t trackerKey = rnd32();
 
+  std::vector<uint8_t> beacon;
+  uint8_t lanTag[8] = {}, lanId[8] = {};
+  std::vector<Endpoint> beaconTo;
+  uint64_t lastBeacon = 0;
+  int beaconsHeard = 0, typedCount = 0;
+  std::vector<Endpoint> selfIps = {Endpoint::v4(127, 0, 0, 1, 0)};
+  const bool noBeacon = std::getenv("XD_NET_LAN_NO_BEACON") != nullptr;
+  if (cfg.lan) {
+    uint8_t h[20];
+    roomInfohash(code, h);
+    std::memcpy(lanTag, h + 12, 8);
+    randomBytes(lanId, 8);
+    beacon = lan::makeBeacon(cfg.session.version, lanTag, lanId);
+    std::vector<Endpoint> bases = {Endpoint::v4(255, 255, 255, 255, 0), Endpoint::v4(127, 0, 0, 1, 0)};
+    for (const lan::LocalAddress& a : lan::localAddresses()) {
+      selfIps.push_back(a.ip);
+      if (a.broadcast.family == 4) bases.push_back(a.broadcast);
+    }
+    for (const Endpoint& b : bases)
+      for (int i = 0; i < lan::kPorts; i++) {
+        Endpoint e = b;
+        e.port = (uint16_t)(lan::kBasePort + i);
+        if (e.ip[0] == 127 && e.port == sock.localPort()) continue;
+        beaconTo.push_back(e);
+      }
+    NETLOG("same network: port %u, beacons to %zu addresses", (unsigned)sock.localPort(), beaconTo.size());
+    std::lock_guard<std::mutex> lk(m_);
+    st_.lan = true;
+  }
+  {
+    std::lock_guard<std::mutex> lk(m_);
+    st_.localPort = sock.localPort();
+  }
+
   uint64_t t0 = nowMs();
   uint64_t connectingSince = 0;
   bool stunDone = !cfg.useGoBetween;
@@ -257,10 +312,13 @@ void Connection::run(std::string code, ConnectionConfig cfg) {
     Endpoint e;
     if (Endpoint::parse(d, e)) addCand(e);
   }
-  if (candidates) {
+  if (cfg.lan) {
+    phase = Phase::WaitingForFriend;
+  } else if (candidates) {
     phase = Phase::Connecting;
     connectingSince = t0;
   }
+  auto heardSomeone = [&] { return !cfg.lan || beaconsHeard > 0 || session.stats().helloReceived > 0; };
 
   auto pump = [&](uint64_t now) {
     uint8_t buf[2048];
@@ -269,6 +327,21 @@ void Connection::run(std::string code, ConnectionConfig cfg) {
       int n = sock.recvFrom(from, buf, sizeof buf);
       if (n < 0) break;
       if (n == 0) continue;
+      if (cfg.lan && lan::looksLikeBeacon(buf, (size_t)n)) {
+        uint16_t ver;
+        uint8_t tag[8], id[8];
+        if (lan::parseBeacon(buf, (size_t)n, ver, tag, id) && std::memcmp(id, lanId, 8) != 0 && std::memcmp(tag, lanTag, 8) == 0 &&
+            session.state() == SessionState::Handshaking) {
+          beaconsHeard++;
+          const int before = candidates;
+          addCand(from);
+          if (candidates != before) {
+            NETLOG("same network: beacon from %s (version %u)", shown(from).c_str(), (unsigned)ver);
+            connectingSince = now;
+          }
+        }
+        continue;
+      }
       if (buf[0] >= 0xA1 && buf[0] <= 0xA3) {
         session.onDatagram(from, buf, (size_t)n, now);
       } else if (looksLikeStun((const uint8_t*)buf, (size_t)n)) {
@@ -304,7 +377,13 @@ void Connection::run(std::string code, ConnectionConfig cfg) {
               NETLOG("tracker %s answered: %zu peers, interval %us", t.name.c_str(), peers.size(), iv);
               for (auto& p : peers) {
                 if (mapped.valid() && p.family == 4 && std::memcmp(p.ip, mapped.ip, 4) == 0 && p.port == announcePort) continue;
-                if (plausiblePeer(p)) addCand(p);
+                if (!plausiblePeer(p)) continue;
+                addCand(p);
+                if (mapped.valid() && std::memcmp(p.ip, mapped.ip, 4) == 0) {
+                  if (!sameOutside) NETLOG("the friend's outside address is ours: one router; also trying this PC's loopback");
+                  sameOutside = true;
+                  addCand(Endpoint::v4(127, 0, 0, 1, p.port));
+                }
               }
             }
           }
@@ -350,6 +429,10 @@ void Connection::run(std::string code, ConnectionConfig cfg) {
          std::to_string(ss.helloReceived) + ", key failures " + std::to_string(ss.authFailures) + ", blocked addresses " +
          std::to_string(ss.blockedAddresses) + ", rejected datagrams " + std::to_string(ss.rejected) + ", friend's version differs: " +
          (session.issue() == Issue::PeerVersionDiffers ? "yes" : "no") + "\n";
+    if (cfg.lan)
+      d += "Same network: port " + std::to_string(sock.localPort()) + ", beacons sent to " + std::to_string(beaconTo.size()) +
+           " addresses, beacons with this room heard " + std::to_string(beaconsHeard) + ", typed addresses " + std::to_string(typedCount) + "\n";
+    d += std::string("Friend behind the same outside address as this PC (one router or one PC): ") + (sameOutside ? "yes" : "no") + "\n";
     d += "Timings: STUN done " + secs(tStun) + ", first tracker answer " + secs(tTrk) + ", first friend address " + secs(tCand) +
          ", connected " + secs(tConn) + "; go-between " + (cfg.useGoBetween ? "on" : "off") + ", direct addresses " +
          std::to_string(cfg.directPeers.size()) + "\n";
@@ -361,6 +444,30 @@ void Connection::run(std::string code, ConnectionConfig cfg) {
   while (!stop_) {
     uint64_t now = nowMs();
     pump(now);
+
+    if (cfg.lan && !noBeacon && session.state() == SessionState::Handshaking && (lastBeacon == 0 || now - lastBeacon >= lan::kBeaconIntervalMs)) {
+      lastBeacon = now;
+      for (const Endpoint& e : beaconTo) sock.sendTo(e, beacon.data(), beacon.size());
+    }
+    {
+      std::vector<std::string> typed;
+      {
+        std::lock_guard<std::mutex> lk(m_);
+        typed.swap(typed_);
+      }
+      for (const std::string& t : typed) {
+        std::vector<Endpoint> eps;
+        if (!lan::parseTyped(t, eps)) continue;
+        typedCount++;
+        for (const Endpoint& e : eps) {
+          bool self = false;
+          for (const Endpoint& me : selfIps) self = self || (e.port == sock.localPort() && std::memcmp(e.ip, me.ip, 4) == 0);
+          if (!self) addCand(e);
+        }
+        NETLOG("typed address: %zu endpoints", eps.size());
+        if (phase == Phase::Connecting) connectingSince = now;
+      }
+    }
 
     if (!stunDone && (stunAnswers == (int)stuns.size() || now - t0 > 2500)) {
       stunDone = true;
@@ -419,11 +526,11 @@ void Connection::run(std::string code, ConnectionConfig cfg) {
       while (in_.size() < 4096 && session.receive(msg, &rel)) in_.push_back({std::move(msg), rel});
     }
 
-    if (candidates > 0 && phase == Phase::WaitingForFriend) {
+    if (candidates > 0 && phase == Phase::WaitingForFriend && heardSomeone()) {
       phase = Phase::Connecting;
       connectingSince = now;
     }
-    if (phase == Phase::FindingAddress && candidates > 0) {
+    if (phase == Phase::FindingAddress && candidates > 0 && heardSomeone()) {
       phase = Phase::Connecting;
       connectingSince = now;
     }
@@ -448,7 +555,11 @@ void Connection::run(std::string code, ConnectionConfig cfg) {
       for (auto& t : trackers) answering += t.answered;
       newPhase = Phase::Failed;
       finished = true;
-      if (cfg.useGoBetween && answering == 0) {
+      if (cfg.lan) {
+        f = Fail::FriendNotFound;
+        text = "No game with this room code answered on this network. Check that your friend is on the same network and typed the same code, "
+               "and that the firewall lets the game in on private networks.";
+      } else if (cfg.useGoBetween && answering == 0) {
         f = Fail::NoGoBetween;
         text = "Could not reach the public matchmaking servers. Check the internet connection or a firewall.";
       } else {
@@ -461,6 +572,14 @@ void Connection::run(std::string code, ConnectionConfig cfg) {
       if (session.issue() == Issue::PeerVersionDiffers) {
         f = Fail::VersionMismatch;
         text = "Your friend has a different online version. Both need the same version of the game.";
+      } else if (cfg.lan) {
+        f = Fail::CouldNotConnect;
+        text = "Found your friend's game on this network but could not connect. A firewall probably blocks it: allow the game on private networks.";
+      } else if (sameOutside) {
+        f = Fail::CouldNotConnect;
+        text = "Found your friend, but you both use the same internet connection (one router, or one PC) and the router does not pass "
+               "the game's connection back inside. Choose \"Connect: On the same network\" instead, or one of you uses another "
+               "connection such as a phone hotspot.";
       } else {
         f = Fail::CouldNotConnect;
         text = "Found your friend but could not open a direct connection. One of your networks (router, VPN or mobile "
@@ -484,6 +603,8 @@ void Connection::run(std::string code, ConnectionConfig cfg) {
       st_.peerFingerprint = session.peerFingerprint();
       st_.issue = session.issue();
       st_.stats = session.stats();
+      st_.lanBeaconsHeard = beaconsHeard;
+      st_.typedPeers = typedCount;
       st_.closeReason = session.closeReason();
       st_.fail = f;
       if (finished || now - lastDiag > 500) {
@@ -491,14 +612,19 @@ void Connection::run(std::string code, ConnectionConfig cfg) {
         diag = buildDiag();
       }
       st_.diagnostics = diag;
-      st_.detail = newPhase == Phase::Failed || newPhase == Phase::Closed
+      st_.detail = cfg.lan ? std::string()
+                   : newPhase == Phase::Failed || newPhase == Phase::Closed
                        ? std::string("NAT: ") + natKindName(nat) + "; helper servers answered: " + std::to_string(stunAnswers) + " address, " +
                              std::to_string(ta) + " matchmaking"
                        : "";
       switch (newPhase) {
         case Phase::FindingAddress: st_.text = "Finding out how the internet sees this PC..."; break;
-        case Phase::WaitingForFriend: st_.text = "Waiting for your friend to join this room code..."; break;
-        case Phase::Connecting: st_.text = "Found your friend, opening the connection..."; break;
+        case Phase::WaitingForFriend:
+          st_.text = cfg.lan ? "Looking for your friend's game on this network..." : "Waiting for your friend to join this room code...";
+          break;
+        case Phase::Connecting:
+          st_.text = cfg.lan ? "Found your friend's game on this network, connecting..." : "Found your friend, opening the connection...";
+          break;
         case Phase::Connected: st_.text = "Connected."; break;
         case Phase::Closed:
           switch (session.closeReason()) {

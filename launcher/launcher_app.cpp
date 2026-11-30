@@ -6,6 +6,7 @@
 #include "launcher_pad.h"
 #include "launcher_reports.h"
 #include "launcher_sys.h"
+#include "launcher_text_check.h"
 
 #include <mods.h>
 #include <mod_layout.h>
@@ -324,9 +325,20 @@ void TouchStyle(float scale) {
 }
 #endif
 
-Fonts LoadFonts(float scale) {
+constexpr int kFontLevels = 4;
+const char* const kFontLevelNames[kFontLevels] = {"normal", "Japanese letters only for Japanese", "letters at half size",
+                                                   "built-in font"};
+
+Fonts LoadFonts(float scale, int level = 0) {
   ImGuiIO& io = ImGui::GetIO();
   Fonts f;
+  if (level >= 3) {
+    ImFontConfig fallback;
+    fallback.SizePixels = std::floor(15.0f * scale);
+    f.body = io.Fonts->AddFontDefault(&fallback);
+    f.heading = f.nav = f.caption = f.play = f.title = f.body;
+    return f;
+  }
   const fs::path own = sys::ProgramFolder();
   struct Choice {
     fs::path regular, strong, display;
@@ -340,16 +352,20 @@ Fonts LoadFonts(float scale) {
   ImFontConfig config;
   config.OversampleH = 2;
   config.OversampleV = 2;
+  if (level >= 2) config.RasterizerDensity = 0.5f;
   std::error_code ec;
   static ImVector<ImWchar> jpRanges;
   const fs::path jpFont = own / L"fonts" / L"NotoSansJP-Regular-subset.ttf";
   const bool haveJp = fs::exists(jpFont, ec);
   if (haveJp) {
     ImFontGlyphRangesBuilder builder;
-    const std::string_view ja = engine::i18n::EmbeddedLocaleText("ja");
-    builder.AddText(std::string(ja).c_str());
-    static const ImWchar kKana[] = {0x3000, 0x30FF, 0xFF00, 0xFF5F, 0};
-    builder.AddRanges(kKana);
+    jpRanges.clear();
+    if (level == 0 || std::string_view(engine::i18n::Language()) == "ja") {
+      const std::string_view ja = engine::i18n::EmbeddedLocaleText("ja");
+      builder.AddText(std::string(ja).c_str());
+      static const ImWchar kKana[] = {0x3000, 0x30FF, 0xFF00, 0xFF5F, 0};
+      builder.AddRanges(kKana);
+    }
     builder.AddText("\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E");
     builder.BuildRanges(&jpRanges);
   }
@@ -798,6 +814,9 @@ class App {
 #endif
   float baseScale_ = 1.0f;
   bool rescale_ = false;
+  int fontLevel_ = 0;
+  int lateCheckFrames_ = 0;
+  textcheck::TestSwitches textTest_;
   bool askMenu_ = false;
   bool focusPage_ = false;
   bool focusInNav_ = false;
@@ -1157,6 +1176,10 @@ class App {
 
   void SetController(bool on);
   void ApplyScale();
+  bool FontCheck(const char* why);
+  textcheck::Probe AtlasProbe(std::string* detail);
+  void LateFontCheck();
+  bool MakeRenderer();
   void ShowOpenDialog(SDL_DialogFileCallback callback, void* user, SDL_Window* window, const SDL_DialogFileFilter* filters,
                       int count, const char* start, bool many);
   void ShowSaveDialog(SDL_DialogFileCallback callback, void* user, SDL_Window* window, const SDL_DialogFileFilter* filters,
@@ -1433,8 +1456,12 @@ void App::FollowLanguage() {
     return;
   }
   languageApplied_ = value;
+  const bool wasJa = std::string_view(engine::i18n::Language()) == "ja";
   const bool table = engine::i18n::SetLanguage(value);
   Log("language: " + value + (table ? " (texts of this port translated)" : " (English)"));
+  if (renderer_ != nullptr && fontLevel_ >= 1 && fontLevel_ <= 2 && wasJa != (std::string_view(engine::i18n::Language()) == "ja")) {
+    rescale_ = true;
+  }
 }
 
 void App::SaveSettingsIfChanged() {
@@ -3882,6 +3909,11 @@ bool App::DoStep(const std::string& step) {
     page_ = Page::Controls;
     controls_.SetTesting(!fakeKeys_.empty());
   } else if (verb == "size") {
+    if (Lower(arg) == "max" || Lower(arg) == "restore") {
+      if (Lower(arg) == "max") SDL_MaximizeWindow(window_);
+      else SDL_RestoreWindow(window_);
+      return true;
+    }
     const size_t x = arg.find('x');
     const int w = std::atoi(arg.c_str()), h = x == std::string::npos ? 0 : std::atoi(arg.c_str() + x + 1);
     if (w < 400 || h < 300) {
@@ -4428,14 +4460,163 @@ void App::ApplyScale() {
   ImGuiIO& io = ImGui::GetIO();
 #endif
 
-  ImGui_ImplSDLRenderer3_DestroyDeviceObjects();
-  io.Fonts->Clear();
-  fonts_ = LoadFonts(scale_);
-  options_.headingFont = fonts_.heading;
+  (void)io;
+  FontCheck("sizes changed");
   ApplyStyle(scale_);
 #if defined(__ANDROID__)
   if (touch_) TouchStyle(scale_);
 #endif
+}
+
+textcheck::Probe App::AtlasProbe(std::string* detail) {
+  ImGuiIO& io = ImGui::GetIO();
+  unsigned char* pixels = nullptr;
+  int w = 0, h = 0;
+  io.Fonts->GetTexDataAsRGBA32(&pixels, &w, &h);
+  float u = 0, v = 0, us = 0, vs = 0;
+  *detail = "no letter-less and solid 3 x 3 spots in the texture";
+  if (io.Fonts->TexID == ImTextureID{} || !textcheck::FindSpot(pixels, w, h, 0, &u, &v) || !textcheck::FindSpot(pixels, w, h, 255, &us, &vs)) {
+    return textcheck::Probe::kCannot;
+  }
+  return textcheck::DrawCheck(renderer_, (SDL_Texture*)(intptr_t)io.Fonts->TexID, u, v, us, vs, detail, 0.5f / w, 0.5f / h);
+}
+
+void App::LateFontCheck() {
+  if (lateCheckFrames_ <= 0 || --lateCheckFrames_ > 0) return;
+  std::string detail;
+  textcheck::Probe probe = AtlasProbe(&detail);
+  if (fontLevel_ < textTest_.noAtlasBelow) {
+    probe = textcheck::Probe::kFail;
+    detail += " (test switch noatlas)";
+  }
+  Log(std::string("fonts: draw check after the window showed: ") +
+      (probe == textcheck::Probe::kPass ? "ok: " : probe == textcheck::Probe::kFail ? "WRONG: " : "could not run: ") + detail);
+  if (probe == textcheck::Probe::kFail && fontLevel_ < kFontLevels - 1) {
+    fontLevel_++;
+    FontCheck("the letters drew wrong");
+  }
+}
+
+bool App::FontCheck(const char* why) {
+  ImGuiIO& io = ImGui::GetIO();
+  const int maxTexture = textTest_.maxTexture > 0 ? textTest_.maxTexture : textcheck::MaxTextureSize(renderer_);
+#if defined(__ANDROID__)
+  const long long budget = 4096LL * 4096;
+#else
+  const long long budget = 0;
+#endif
+  for (int level = fontLevel_; level < kFontLevels; level++) {
+    const bool last = level == kFontLevels - 1;
+    const std::string name = std::string("level ") + std::to_string(level) + " (" + kFontLevelNames[level] + ")";
+    ImGui_ImplSDLRenderer3_DestroyDeviceObjects();
+    io.Fonts->Clear();
+    fonts_ = LoadFonts(scale_, level);
+    options_.headingFont = fonts_.heading;
+    const bool built = io.Fonts->Build();
+    char scaleText[32];
+    std::snprintf(scaleText, sizeof scaleText, " (scale %.3g)", scale_);
+    const std::string size = std::to_string(io.Fonts->TexWidth) + " x " + std::to_string(io.Fonts->TexHeight) + scaleText;
+    std::string reason;
+    if (!built || !textcheck::AtlasFits(io.Fonts->TexWidth, io.Fonts->TexHeight, maxTexture, last ? 0 : budget, &reason)) {
+      Log("fonts: " + name + ": the letters' texture " + size + " is " + (built ? reason : std::string("not packed")) +
+          (last ? " (tried anyway)" : ""));
+      if (!last) continue;
+    }
+    bool made = ImGui_ImplSDLRenderer3_CreateDeviceObjects() && io.Fonts->TexID != ImTextureID{};
+    std::string error = made ? std::string() : std::string(SDL_GetError());
+    if (made && level < textTest_.noTextureBelow) {
+      made = false;
+      error = "test switch notexture";
+    }
+    if (!made) {
+      Log("fonts: " + name + ": the letters' texture " + size + " could not be made: " + error);
+      continue;
+    }
+    std::string detail;
+    textcheck::Probe probe = AtlasProbe(&detail);
+    if (level < textTest_.noAtlasBelow) {
+      probe = textcheck::Probe::kFail;
+      detail += " (test switch noatlas)";
+    }
+    if (probe == textcheck::Probe::kFail) {
+      Log("fonts: " + name + ": the letters' texture " + size + " draws WRONG (letters would be blocks): " + detail);
+      continue;
+    }
+    if (level != fontLevel_ || level > 0) {
+      Log("fonts: " + std::string(why) + ": " + name + " taken, the letters' texture " + size);
+    } else {
+      Log("fonts: " + std::string(why) + ": the letters' texture " + size);
+    }
+    Log(std::string("fonts: draw check ") + (probe == textcheck::Probe::kPass ? "ok: " : "could not run: ") + detail);
+    lateCheckFrames_ = probe == textcheck::Probe::kCannot ? 5 : 0;
+    fontLevel_ = level;
+    return true;
+  }
+  fontLevel_ = kFontLevels - 1;
+  Log("fonts: " + std::string(why) + ": NO font level could be made and drawn by this renderer");
+  return false;
+}
+
+bool App::MakeRenderer() {
+  std::vector<std::string> names;
+  const char* forced = std::getenv("XD_LAUNCHER_RENDERER");
+  if (forced != nullptr && *forced != '\0') names.push_back(forced);
+  names.push_back(std::string());
+  for (int i = 0; i < SDL_GetNumRenderDrivers(); i++) {
+    if (const char* n = SDL_GetRenderDriver(i)) names.push_back(n);
+  }
+  std::vector<std::string> tried;
+  for (const std::string& want : names) {
+    SDL_Renderer* r = SDL_CreateRenderer(window_, want.empty() ? nullptr : want.c_str());
+    if (r == nullptr) {
+      Log("renderer " + (want.empty() ? std::string("(SDL's choice)") : want) + ": not made: " + SDL_GetError());
+      continue;
+    }
+    const std::string got = SDL_GetRendererName(r) != nullptr ? SDL_GetRendererName(r) : "?";
+    if (std::find(tried.begin(), tried.end(), got) != tried.end()) {
+      SDL_DestroyRenderer(r);
+      continue;
+    }
+    tried.push_back(got);
+    Log("renderer: " + textcheck::RendererInfo(r));
+    std::string detail;
+    textcheck::Probe probe = textcheck::SampleCheck(r, &detail);
+    if (textTest_.noSampleRenderer == got) {
+      probe = textcheck::Probe::kFail;
+      detail += " (test switch nosample)";
+    }
+    Log("renderer " + got + ": draw check " +
+        (probe == textcheck::Probe::kPass ? "ok: " : probe == textcheck::Probe::kFail ? "WRONG: " : "could not run: ") + detail);
+#if defined(__ANDROID__)
+    constexpr bool kCanSwitch = false;
+#else
+    constexpr bool kCanSwitch = true;
+#endif
+    if (probe == textcheck::Probe::kFail && kCanSwitch) {
+      SDL_DestroyRenderer(r);
+      continue;
+    }
+    renderer_ = r;
+    ImGui_ImplSDLRenderer3_Init(renderer_);
+    fontLevel_ = 0;
+    if (FontCheck("start") || !kCanSwitch) {
+      if (tried.size() > 1) Log("renderer: " + got + " taken (the ones before it could not draw the letters)");
+      return true;
+    }
+    ImGui_ImplSDLRenderer3_Shutdown();
+    SDL_DestroyRenderer(r);
+    renderer_ = nullptr;
+  }
+  for (const std::string& want : names) {
+    renderer_ = SDL_CreateRenderer(window_, want.empty() ? nullptr : want.c_str());
+    if (renderer_ != nullptr) break;
+  }
+  if (renderer_ == nullptr) return false;
+  Log("renderer: none passed the checks; " + textcheck::RendererInfo(renderer_) + " used anyway");
+  ImGui_ImplSDLRenderer3_Init(renderer_);
+  fontLevel_ = kFontLevels - 1;
+  FontCheck("start, no renderer passed");
+  return true;
 }
 
 #if defined(__ANDROID__)
@@ -4755,6 +4936,15 @@ void App::DrawFirstStart() {
                                 "press Choose. Android's own file window opens; the file stays where it is (nothing is copied, no space "
                                 "is used twice)."));
     ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    if (ImGui::Button(Lbl(Tr("Save a report..."), "firstreport").c_str())) {
+      AskToSavePhoneZip(1);
+    }
+    if (!phoneMessage_.empty() && phonePickedKind_ == 1) {
+      ImGui::PushStyleColor(ImGuiCol_Text, phoneOk_ ? kGood : kBad);
+      ImGui::TextWrapped("%s", phoneMessage_.c_str());
+      ImGui::PopStyleColor();
+    }
     ImGui::SetCursorPosY(bottomY);
     ImGui::SetCursorPosX(ImGui::GetWindowWidth() - buttonWidth(360) - (portrait_ ? 22 : 28) * scale_);
     if (primary(Tr("Choose the disc file..."), "firstchoose", buttonWidth(360))) {
@@ -6165,7 +6355,9 @@ void App::DrawExtraPage() {
       const bool select = !wantExtraTab_.empty() && wantExtraTab_ == t.id;
       if (ImGui::BeginTabItem(Lbl(Tr(t.english), t.english).c_str(), nullptr, select ? ImGuiTabItemFlags_SetSelected : 0)) {
         curExtraTab_ = t.id;
-        ImGui::BeginChild("##extrascroll", ImVec2(0, 0), ImGuiChildFlags_NavFlattened);
+        const float minListH = 340 * scale_;
+        const float listH = ImGui::GetContentRegionAvail().y < minListH ? minListH : 0.0f;
+        ImGui::BeginChild("##extrascroll", ImVec2(0, listH), ImGuiChildFlags_NavFlattened);
         for (int i : t.rows) {
           DrawExtraRow(i);
         }
@@ -11046,8 +11238,19 @@ int App::Run() {
 #else
   SDL_SetWindowMinimumSize(window_, static_cast<int>(820 * baseScale_), static_cast<int>(560 * baseScale_));
 #endif
-  renderer_ = SDL_CreateRenderer(window_, nullptr);
-  if (renderer_ == nullptr) {
+  sys::Start();
+  IMGUI_CHECKVERSION();
+  ImGui::CreateContext();
+  ImGuiIO& io = ImGui::GetIO();
+  io.IniFilename = nullptr;
+  io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+  ApplyStyle(scale_);
+#if defined(__ANDROID__)
+  if (touch_) TouchStyle(scale_);
+#endif
+  textTest_ = textcheck::TestSwitches::FromEnv();
+  if (textTest_.any) Log(std::string("text test switches: ") + std::getenv("XD_LAUNCHER_TEXT_TEST"));
+  if (!MakeRenderer()) {
     Log("no renderer: " + std::string(SDL_GetError()));
     return 1;
   }
@@ -11077,7 +11280,6 @@ int App::Run() {
       }
     }
   }
-  sys::Start();
   if (game_.offscreen) {
     SDL_SetWindowPosition(window_, -20000, -20000);
   } else {
@@ -11085,24 +11287,12 @@ int App::Run() {
   }
   SDL_ShowWindow(window_);
 
-  IMGUI_CHECKVERSION();
-  ImGui::CreateContext();
-  ImGuiIO& io = ImGui::GetIO();
-  io.IniFilename = nullptr;
-  io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
-  ApplyStyle(scale_);
-#if defined(__ANDROID__)
-  if (touch_) TouchStyle(scale_);
-#endif
-  fonts_ = LoadFonts(scale_);
-  options_.headingFont = fonts_.heading;
   options_.textInput = [](const char* label, std::string* text) { return pad::InputText(label, text); };
   options_.afterRowUser = this;
   options_.afterRow = [](void* user, const std::string& id) {
     if (id == "system.stream_overlay_look") static_cast<App*>(user)->DrawOverlayHelpRow();
   };
   ImGui_ImplSDL3_InitForSDLRenderer(window_, renderer_);
-  ImGui_ImplSDLRenderer3_Init(renderer_);
   ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, nullptr, 0);
 
   if (!DiscPath().empty()) {
@@ -11172,6 +11362,10 @@ int App::Run() {
         bool toImGui = true;
         switch (e.type) {
         case SDL_EVENT_QUIT: quit_ = true; break;
+        case SDL_EVENT_RENDER_DEVICE_RESET:
+          Log("renderer: device reset, the fonts are made again");
+          rescale_ = true;
+          break;
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
           if (e.window.windowID == SDL_GetWindowID(window_)) {
             quit_ = true;
@@ -11280,6 +11474,7 @@ int App::Run() {
     if (rescale_) {
       ApplyScale();
     }
+    LateFontCheck();
     PresenceFrame();
     padIn_.Update(PadInfos(), (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0 && !gameRunning_);
     if (padIn_.Activity() && !controllerFixed_) {

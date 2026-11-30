@@ -17,6 +17,7 @@ int CaughtSpeciesNow();
 void ThrowBegin(bool shadow);
 uint32_t ShakeRand();
 uint8_t ShakesShown(uint8_t mode, uint8_t shakes);
+void AfterShakes(uint8_t mode);
 void BeforeShakes(uint8_t mode);
 
 void AppendTexts(std::vector<std::pair<uint32_t, std::string>>& texts);

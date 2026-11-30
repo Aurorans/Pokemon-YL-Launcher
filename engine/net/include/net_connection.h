@@ -38,6 +38,7 @@ struct ConnectionConfig {
   std::vector<std::string> directPeers;
   bool useGoBetween = true;
   uint16_t localPort = 0;
+  bool lan = false;
   uint32_t findFriendTimeoutMs = 180000;
   uint32_t connectTimeoutMs = 25000;
   uint32_t announceIntervalMs = 4000;
@@ -61,6 +62,10 @@ struct ConnectionStatus {
   std::vector<uint8_t> peerFingerprint;
   Issue issue = Issue::None;
   SessionStats stats;
+  bool lan = false;
+  uint16_t localPort = 0;
+  int lanBeaconsHeard = 0;
+  int typedPeers = 0;
 };
 
 class Connection {
@@ -73,6 +78,7 @@ class Connection {
   bool send(const uint8_t* data, size_t size, bool reliable = true);
   bool send(const std::string& s, bool reliable = true) { return send((const uint8_t*)s.data(), s.size(), reliable); }
   bool receive(std::vector<uint8_t>& out, bool* reliable = nullptr);
+  bool addPeer(const std::string& typed);
   void close();
 
  private:
@@ -90,6 +96,7 @@ class Connection {
   std::deque<Out> out_;
   size_t outBytes_ = 0;
   std::deque<In> in_;
+  std::vector<std::string> typed_;
   std::atomic<bool> stop_{false};
   std::thread th_;
 };

@@ -39,6 +39,7 @@ struct Throw {
   bool critical = false;
   bool checked = false;
   bool caught = false;
+  bool hideMiss = false;
   uint32_t value = 0, threshold = 0;
 };
 Throw sThrow;
@@ -89,7 +90,13 @@ uint32_t ShakeRand() {
 }
 
 uint8_t ShakesShown(uint8_t mode, uint8_t shakes) {
-  return (mode == 1 && sThrow.critical && sThrow.caught && shakes >= 4) ? 1 : shakes;
+  const bool one = mode == 1 && sThrow.critical && sThrow.caught && shakes >= 4;
+  sThrow.hideMiss = one;
+  return one ? 1 : shakes;
+}
+
+void AfterShakes(uint8_t mode) {
+  if (mode == 1) sThrow.hideMiss = false;
 }
 
 void BeforeShakes(uint8_t mode) {
@@ -116,7 +123,7 @@ extern "C" double PortXD_CatchSqrt(double x) {
   if (t.phase == 0) {
     t.phase = 1;
     t.value = xd::catching::ValueFromQuotient(x);
-    if (t.value == 0 || t.shadow || sBattleCount < 0 || !xd::catching::RulesHave() || PortXD_CheatCatchOn() != 0 || fightFloor_GetTrainer(nullptr) != 0) {
+    if (t.value == 0 || sBattleCount < 0 || !xd::catching::RulesHave() || PortXD_CheatCatchOn() != 0 || (fightFloor_GetTrainer(nullptr) != 0 && !t.shadow)) {
       if (Log() && xd::catching::RulesHave())
         std::fprintf(stderr, "[catch] no critical check (value %u, shadow %d, count %d, trainer battle %d)\n", t.value, t.shadow ? 1 : 0, sBattleCount,
                      fightFloor_GetTrainer(nullptr) != 0 ? 1 : 0);
@@ -131,13 +138,24 @@ extern "C" double PortXD_CatchSqrt(double x) {
     }
     t.eligible = true;
     const uint32_t state = __hsd_rand_seed_hold != nullptr ? *__hsd_rand_seed_hold : 0u;
-    const uint32_t roll = xd::catching::CriticalRoll(HSD_Rand());
+    uint32_t roll = xd::catching::CriticalRoll(HSD_Rand());
+    static const char* testRoll = std::getenv("XD_CATCH_TEST_ROLL");
+    if (testRoll != nullptr && testRoll[0] != 0) {
+      roll = static_cast<uint32_t>(std::strtoul(testRoll, nullptr, 0)) & 0xFF;
+      std::fprintf(stderr, "[catch] test switch XD_CATCH_TEST_ROLL: the roll counts as %u\n", roll);
+    }
     t.critical = roll < cc;
-    std::fprintf(stderr, "[catch] species %u value %u: %d species caught, P %d/4, chance %u/256, roll %u -> %s (random state 0x%08x)\n", species, t.value,
-                 sBattleCount, xd::catching::MultiplierQuarters(sBattleCount), cc, roll, t.critical ? "CRITICAL CAPTURE" : "normal shakes", state);
+    std::fprintf(stderr, "[catch] %sspecies %u value %u: %d species caught, P %d/4, chance %u/256, roll %u -> %s (random state 0x%08x)\n",
+                 t.shadow ? "snag: Shadow " : "", species, t.value, sBattleCount, xd::catching::MultiplierQuarters(sBattleCount), cc, roll, t.critical ? "CRITICAL CAPTURE" : "normal shakes", state);
   } else if (t.phase == 1) {
     t.phase = 2;
     t.threshold = 0xFFFF0u / static_cast<uint32_t>(r);
   }
   return r;
+}
+
+extern "C" uint32_t itemBallDB_GetSnatchMissWzxDataId(uint16_t ball);
+extern "C" uint32_t PortXD_SnatchMissWzx(uint16_t ball) {
+  if (sThrow.hideMiss) return 0;
+  return itemBallDB_GetSnatchMissWzxDataId(ball);
 }

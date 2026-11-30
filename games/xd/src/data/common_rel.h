@@ -62,6 +62,7 @@ bool PortXD_ConvertCommonRel(const uint8_t* relFile, size_t relSize, XDCommonTab
 
 bool PortXD_LoadCommonRel(XDCommonTables* out, char* error, size_t errorSize);
 bool PortXD_LoadCommonRelOriginal(XDCommonTables* out, char* error, size_t errorSize);
+int PortXD_DiscSpeciesModelRows(uint16_t* national, uint32_t* pkxRow, int maxRows);
 
 #ifdef __cplusplus
 }

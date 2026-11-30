@@ -3,7 +3,7 @@ namespace ol {
 using xd::online::Peer;
 using xd::online::RoomRules;
 
-enum class Step { Menu, Settings, Details, Typing, Connect, HostView, JoinView, SavePick, Choose, Team, Ready, Preview, FormatList, TeamCheck, Restart, Message };
+enum class Step { Menu, Settings, Details, Typing, Connect, Address, HostView, JoinView, SavePick, Choose, Team, Ready, Preview, FormatList, TeamCheck, Restart, Message };
 
 struct Slot {
   std::string name;
@@ -56,6 +56,8 @@ struct State {
   std::vector<engine::rulesets::MemberProblem> tcProblems;
   bool cardSent = false, haveFriendCard = false;
   std::string friendCardLine;
+  ot::AddrEntry addr;
+  std::string tried;
 };
 State L;
 bool gClose = false;
@@ -117,6 +119,7 @@ void Open(void*) {
   if (resume != nullptr && resume[0] != '\0') {
     const std::string r = resume;
     UnsetResume();
+    if (const char* lan = std::getenv("XD_ONLINE_ROOM_RESUME_LAN")) ot::sLan = lan[0] == '1';
     const size_t a = r.find('|'), b = r.find('|', a + 1);
     const std::string what = r.substr(0, a), code = r.substr(a + 1, b == std::string::npos ? std::string::npos : b - a - 1);
     Note("back from the restart: " + what + " room " + code);
@@ -149,6 +152,9 @@ xdnet::ConnectionConfig MakeConfig(const xd::online::Fingerprint& fp) {
   }
   if (const char* lp = std::getenv("XD_ONLINE_LOCAL_PORT")) cfg.localPort = static_cast<uint16_t>(std::atoi(lp));
   if (std::getenv("XD_ONLINE_NO_GO_BETWEEN")) cfg.useGoBetween = false;
+  if (ot::sLan) ot::UseLan(cfg);
+  L.addr = ot::AddrEntry();
+  L.tried.clear();
   return cfg;
 }
 
@@ -195,6 +201,8 @@ void Reset() {
 void Follow() {
   if (!L.conn) return;
   const xdnet::ConnectionStatus st = L.conn->status();
+  if (L.step == Step::Address && st.phase != xdnet::Phase::Connecting && st.phase != xdnet::Phase::WaitingForFriend && st.phase != xdnet::Phase::FindingAddress)
+    L.step = Step::Connect;
   if (L.step == Step::Connect && st.phase == xdnet::Phase::Connected && !L.judged) {
     L.judged = true;
     xd::online::Fingerprint peer;
@@ -255,8 +263,8 @@ void Follow() {
 
 void Title(ImDrawList* dl, const Screen& sc, const char* t) { kit::Header(dl, sc, t, L.code.empty() ? "" : Fmt(Tr("Room %s"), xdnet::formatRoomCode(L.code).c_str())); }
 void Hint(ImDrawList* dl, const Screen& sc, const char* t) { kit::HintBar(dl, sc, t); }
-void Buttons(ImDrawList* dl, const Screen& sc, float y, const std::vector<std::string>& labels, int cursor, float w = 240.f) {
-  for (size_t i = 0; i < labels.size(); i++) kit::Button(dl, sc, 320.f - w / 2.f, y + 44.f * static_cast<float>(i), w, labels[i], static_cast<int>(i) == cursor);
+void Buttons(ImDrawList* dl, const Screen& sc, float y, const std::vector<std::string>& labels, int cursor, float w = 240.f, float pitch = 44.f) {
+  for (size_t i = 0; i < labels.size(); i++) kit::Button(dl, sc, 320.f - w / 2.f, y + pitch * static_cast<float>(i), w, labels[i], static_cast<int>(i) == cursor);
 }
 
 bool Back(const PortMenuInput* in) {
@@ -274,6 +282,7 @@ void Move(const PortMenuInput* in, int& cursor, int n) {
 bool StepMenu(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
   const char* items[3] = {"Make a room", "Join a room", "Back"};
   Move(in, L.menuCursor, 3);
+  ot::ToggleHow(in);
   if (Back(in)) return false;
   if (in->pressed & PAD_BUTTON_A) {
     PlayMenuSound(kTitleMenu, kSoundChoose);
@@ -282,14 +291,13 @@ bool StepMenu(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
     else return false;
   }
   Title(dl, sc, Tr("BATTLE A FRIEND"));
-  kit::Window(dl, sc, 100.f, 82.f, 540.f, 162.f);
+  kit::Window(dl, sc, 100.f, 82.f, 540.f, 198.f);
   kit::Text(dl, sc, 124.f, 98.f, Tr("Make a room and tell your friend its code,"), kit::kText, 0.8f, 392.f);
   kit::Text(dl, sc, 124.f, 124.f, Tr("or join the room your friend made."), kit::kText, 0.8f, 392.f);
-  Buttons(dl, sc, 184.f, {Tr(items[0]), Tr(items[1]), Tr(items[2])}, L.menuCursor);
-  kit::Window(dl, sc, 60.f, 340.f, 580.f, 436.f);
-  kit::Para(dl, sc, 86.f, 351.f, 468.f, ot::IpWarning(), kit::kBad, 0.76f, 19.f, 2);
-  kit::Para(dl, sc, 86.f, 393.f, 468.f, Tr("Your friend needs the same game and this screen too."), kit::kDim, 0.66f, 16.f, 2);
-  Hint(dl, sc, Tr("A: choose   B: back"));
+  ot::HowRow(dl, sc, 158.f);
+  Buttons(dl, sc, 212.f, {Tr(items[0]), Tr(items[1]), Tr(items[2])}, L.menuCursor, 240.f, 42.f);
+  ot::HowNote(dl, sc, ot::IpWarning());
+  Hint(dl, sc, Tr("A: choose   Left/Right: how to connect   B: back"));
   return true;
 }
 
@@ -465,6 +473,13 @@ std::vector<std::string> RoomLinesTr(const RoomRules& r);
 bool StepConnect(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
   if (Back(in)) { Reset(); return true; }
   const xdnet::ConnectionStatus st = L.conn->status();
+  const bool lan = st.lan;
+  if (lan && st.phase != xdnet::Phase::Failed && st.phase != xdnet::Phase::Closed && (in->pressed & PAD_BUTTON_Y)) {
+    PlayMenuSound(kTitleMenu, kSoundChoose);
+    L.addr = ot::AddrEntry();
+    L.step = Step::Address;
+    return true;
+  }
   Title(dl, sc, L.host ? Tr("YOUR ROOM") : Tr("JOINING A ROOM"));
   const bool failed = st.phase == xdnet::Phase::Failed;
   kit::Window(dl, sc, 90.f, 80.f, 550.f, 336.f, failed);
@@ -476,11 +491,25 @@ bool StepConnect(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
   } else {
     kit::TextC(dl, sc, 90.f, 100.f, 460.f, Fmt(Tr("Room code: %s"), xdnet::formatRoomCode(L.code).c_str()), kit::kGold, 1.f, 1);
   }
+  if (lan) {
+    if (!failed) kit::Ring(dl, sc, 150.f, 244.f, 26.f);
+    kit::Para(dl, sc, failed ? 116.f : 196.f, 208.f, failed ? 410.f : 330.f, ot::LanStatus(st, L.host), failed ? kit::kBad : kit::kText, 0.85f, 24.f, 3);
+    ot::LanConnect(dl, sc, st, L.tried);
+    Hint(dl, sc, failed ? Tr("B: cancel") : Tr("Y: type the other PC's address   B: cancel"));
+    return true;
+  }
   if (!failed) kit::Ring(dl, sc, 150.f, 258.f, 26.f);
   kit::Para(dl, sc, failed ? 116.f : 196.f, 214.f, failed ? 410.f : 330.f, st.text + (st.detail.empty() ? "" : " " + st.detail), failed ? kit::kBad : kit::kText, 0.85f, 24.f, 4);
   kit::Window(dl, sc, 90.f, 346.f, 550.f, 432.f);
   kit::Para(dl, sc, 114.f, 362.f, 412.f, ot::IpWarning(), kit::kBad, 0.78f, 21.f, 3);
   Hint(dl, sc, Tr("B: cancel"));
+  return true;
+}
+
+bool StepAddress(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
+  const int r = ot::AddressStep(dl, sc, in, L.addr, L.host ? Tr("YOUR ROOM") : Tr("JOINING A ROOM"));
+  if (r == 1 && L.conn && L.conn->addPeer(L.addr.typed)) L.tried = L.addr.typed, Note("an address was typed (same network)");
+  if (r != 0) L.step = Step::Connect;
   return true;
 }
 
@@ -691,6 +720,11 @@ bool StepRestart(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
         _putenv_s("XD_ONLINE_ROOM_RESUME", resume.c_str());
 #else
         setenv("XD_ONLINE_ROOM_RESUME", resume.c_str(), 1);
+#endif
+#ifdef _WIN32
+        _putenv_s("XD_ONLINE_ROOM_RESUME_LAN", ot::sLan ? "1" : "0");
+#else
+        setenv("XD_ONLINE_ROOM_RESUME_LAN", ot::sLan ? "1" : "0", 1);
 #endif
         Note("restarting into the room: " + resume);
         L.conn.reset();
@@ -1331,6 +1365,7 @@ bool Frame(void*, const PortMenuInput* in) {
   case Step::Details: return StepDetails(dl, sc, in);
   case Step::Typing: return StepTyping(dl, sc, in);
   case Step::Connect: return StepConnect(dl, sc, in);
+  case Step::Address: return StepAddress(dl, sc, in);
   case Step::HostView: return StepHostView(dl, sc, in);
   case Step::JoinView: return StepJoinView(dl, sc, in);
   case Step::SavePick: return StepSavePick(dl, sc, in);

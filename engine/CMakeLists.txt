@@ -241,10 +241,10 @@ target_link_libraries(randomizer_test PRIVATE engine_randomizer)
 
 find_package(Threads REQUIRED)
 add_library(engine_net STATIC net/net_types.cpp net/net_crypto.cpp net/net_session.cpp net/net_udp.cpp net/net_proto.cpp
-  net/net_connection.cpp net/net_trade.cpp)
+  net/net_connection.cpp net/net_trade.cpp net/net_lan.cpp)
 target_include_directories(engine_net PUBLIC net/include)
 target_link_libraries(engine_net PUBLIC monocypher Threads::Threads)
-xd_link_windows_libs(engine_net PUBLIC ws2_32 bcrypt)
+xd_link_windows_libs(engine_net PUBLIC ws2_32 bcrypt iphlpapi)
 
 add_executable(net_test net/tests/net_test.cpp)
 target_link_libraries(net_test PRIVATE engine_net)

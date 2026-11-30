@@ -704,6 +704,7 @@ void Install(const engine::mods::LoadResult& result) {
   sPendingBattle = 0, sLastBattle = LastBattle{};
   PortXD_OnFloorReady = nullptr, PortXD_OnBattleStart = nullptr, PortXD_OnBattleEnd = nullptr, PortXD_FieldItemUseFunc = nullptr, PortXD_OnHeroStep = nullptr;
   PortXD_ScriptOnFlag = nullptr, PortXD_ScriptOnMoney = nullptr, PortXD_ScriptOnCaught = nullptr, PortXD_ScriptOnMenu = nullptr;
+  PortXD_FieldItemUseFunc = PortXD_HiddenItemUse;
   PortXD_WildDisarm();
   xd::teams::Clear();
   xd::scriptext::Reset();

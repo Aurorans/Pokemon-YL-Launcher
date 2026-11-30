@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "net_connection.h"
+#include "net_lan.h"
 #include "net_crypto.h"
 #include "net_proto.h"
 #include "net_session.h"
@@ -592,6 +593,35 @@ static void testConnectionBadCode() {
   CHECK(s.phase == Phase::Failed && s.fail == Fail::BadCode);
 }
 
+
+static void testLan() {
+  std::vector<Endpoint> e;
+  CHECK(lan::parseTyped("192.168.1.20", e) && e.size() == (size_t)lan::kPorts && e[0].port == lan::kBasePort && e[0].ip[0] == 192 && e[0].ip[3] == 20);
+  CHECK(e[lan::kPorts - 1].port == lan::kBasePort + lan::kPorts - 1);
+  CHECK(lan::parseTyped(" 10.0.0.5:48651 ", e) && e.size() == 1 && e[0].port == 48651 && e[0].ip[0] == 10);
+  CHECK(lan::parseTyped("127.0.0.1", e) && e[0].ip[0] == 127);
+  CHECK(!lan::parseTyped("", e));
+  CHECK(!lan::parseTyped("192.168.1", e));
+  CHECK(!lan::parseTyped("192.168.1.256", e));
+  CHECK(!lan::parseTyped("192.168.1.2x", e));
+  CHECK(!lan::parseTyped("192.168.1.2:0", e));
+  CHECK(!lan::parseTyped("192.168.1.2:70000", e));
+  CHECK(!lan::parseTyped("192.168.1.2:5:6", e));
+  CHECK(!lan::parseTyped("1..2.3", e));
+  uint8_t tag[8] = {1, 2, 3, 4, 5, 6, 7, 8}, id[8] = {9, 9, 9, 9, 9, 9, 9, 9}, t2[8], i2[8];
+  auto b = lan::makeBeacon(0x1234, tag, id);
+  uint16_t v = 0;
+  CHECK(b.size() == lan::kBeaconSize && lan::looksLikeBeacon(b.data(), b.size()));
+  CHECK(lan::parseBeacon(b.data(), b.size(), v, t2, i2) && v == 0x1234 && std::memcmp(t2, tag, 8) == 0 && std::memcmp(i2, id, 8) == 0);
+  b[3] ^= 1;
+  CHECK(!lan::parseBeacon(b.data(), b.size(), v, t2, i2));
+  CHECK(!lan::parseBeacon(b.data(), b.size() - 1, v, t2, i2));
+  for (const lan::LocalAddress& a : lan::localAddresses()) {
+    CHECK(a.ip.family == 4 && a.ip.ip[0] != 127 && a.ip.ip[0] != 0);
+    std::printf("  this PC's address: %s%s (rank %d)\n", a.privateRange ? "home network " : "", a.ip.maskedStr().c_str(), a.rank);
+  }
+}
+
 int main() {
   std::printf("net_test\n");
   testRoomCodes();
@@ -602,6 +632,7 @@ int main() {
   testAttacks();
   testNatPunching();
   testConnectionBadCode();
+  testLan();
   std::printf("%d checks, %d failed\n", g_checks, g_fail);
   return g_fail ? 1 : 0;
 }

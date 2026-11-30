@@ -16,6 +16,7 @@ class UdpSocket {
   void close();
   bool isOpen() const { return fd_ != -1; }
   uint16_t localPort() const { return port_; }
+  bool enableBroadcast();
   bool sendTo(const Endpoint& to, const void* data, size_t size);
   int recvFrom(Endpoint& from, void* buf, size_t cap);
 

@@ -31,7 +31,7 @@ def _plane_quadrics(pos, tris):
     return Q
 
 
-def decimate(pos, uv, wts, tris, target, uv_weight=4.0, skin_weight=2.0):
+def decimate(pos, uv, wts, tris, target, uv_weight=4.0, skin_weight=2.0, keep_still=None):
     pos = np.asarray(pos, float)
     tris = [tuple(int(x) for x in t) for t in tris]
     if len(tris) <= target or len(tris) < 8:
@@ -55,6 +55,8 @@ def decimate(pos, uv, wts, tris, target, uv_weight=4.0, skin_weight=2.0):
             locked.add(a)
             locked.add(b)
 
+    if keep_still:
+        locked |= set(int(x) for x in keep_still)
     alive = len(faces)
     ver = [0] * n
 

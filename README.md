@@ -13,7 +13,7 @@ This repository contains **no game assets, ROMs, ISOs or executables**, and none
 You need your own legally obtained copy of the game (USA, `GXXE01`); the port reads everything from your disc
 image while it runs.
 
-## Status: public beta — version 0.8.9
+## Status: public beta — version 0.8.10
 
 **Playable from New Game into the story, with known bugs.** It is not finished: expect crashes, stalls and
 graphics differences, and keep backups of saves you care about. Downloads are on the [Releases](../../releases)
@@ -159,6 +159,25 @@ Saves, settings, mods, logs and bug reports live in one data folder (`%APPDATA%\
 - Launcher, Save page, "Where your data is kept": "Open data folder"; "Move my data..." (user folder <-> portable: it
   copies everything, checks the copy, switches, and puts the old folder in the recycle bin / trash so nothing is lost; the
   launcher then starts again); "Remove all game data..." (asks first, names the folder, offers to export your saves first).
+
+### New in 0.8.10
+
+- Online: battles and trades can now connect "On the same network" (two PCs at home on one Wi-Fi or cable, no internet needed). Choose "Connect: Over the internet / On the same network" with left / right on the first row of the battle or trade page. The games find each other by themselves; if they don't, press Y and type the other PC's address shown on its screen. Your firewall may ask once to let the game use the network.
+- Gen 4 rules: Aqua Ring, Healing Wish, Lunar Dance and the Gen 4 berry heals could stop the game when they healed. Fixed.
+- Ultra Sun / Ultra Moon models: Metagross had no eyes (the converter slimmed its body over them). The launcher now asks you to make the Ultra Sun / Ultra Moon packs again (Extra assets, all three: models, Gen 4 and Gen 5-7); made again, Metagross has its eyes and the eyes of other models look right. The old packs still work meanwhile.
+- Model picks per species (Looks): a pick for a Hoenn Pokemon (Treecko to Deoxys) used the wrong model, for example Groudon showed Lairon. Fixed.
+- Launcher: the Extra assets list keeps a usable height in a small window.
+- Android: on some phones the launcher showed blocks instead of letters. The launcher now checks its letters before showing them and picks a font size the phone can draw. The first page also has a "Save a report..." button.
+- Older Intel graphics on Windows (Direct3D 11): some floors were drawn black or flickering. Textures are now made at full size only on those chips.
+- Online over the internet: when two copies on one PC or on one home network cannot connect, the message now says so and points to "On the same network".
+- Ability Patch (Gen 5-7 rules): using it from the bag did not work in a game without script mods. Fixed.
+- Critical captures (Gen 5-7 rules) now also happen when you snag a Shadow Pokemon: one shake, then the snag.
+- Gen 4 rules with a randomized starter that is not an Eevee: the opening's offer now shows all its choices.
+- Dragon Ascent's description now fits the move tutor's box, in every language.
+- A boss's Shadow Pokemon given its Mega Stone can Mega Evolve (this is now tested).
+- Fast-forward: during loads the game's own timers now count game time; the speedrun timer counts game time while fast-forward is held.
+- Online: 0.8.10 plays only with 0.8.10 (the Gen 4 heal fix changes battles with the Gen 4 rules).
+- Thank you to everyone who sent bug reports and crash reports.
 
 ### New in 0.8.9
 

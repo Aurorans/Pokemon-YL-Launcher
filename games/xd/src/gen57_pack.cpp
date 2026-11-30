@@ -142,6 +142,27 @@ std::string JsonEscape(const std::string& s) {
   return out;
 }
 
+void ShortMoveTexts(std::string& text) {
+  struct Short { const char* name; const char* key; std::string doc; };
+  const Short kShort[] = {
+      {"Dragon Ascent", "\"Dragon Ascent\": {", Tr("Dives from high in the sky,{00}but lowers DEF and SP. DEF.")},
+  };
+  for (const auto& s : kShort) {
+    const size_t at = text.find(s.key);
+    if (at == std::string::npos) continue;
+    const std::string docKey = "\"doc\": \"";
+    const size_t entryEnd = text.find("\"text\"", at) == std::string::npos ? std::string::npos : text.find('}', text.find("\"text\"", at));
+    const size_t doc = text.find(docKey, at);
+    if (doc == std::string::npos || entryEnd == std::string::npos || doc > entryEnd) continue;
+    const size_t from = doc + docKey.size();
+    size_t to = from;
+    while (to < text.size() && text[to] != '"') to += text[to] == '\\' ? 2 : 1;
+    if (to >= text.size()) continue;
+    text.replace(from, to - from, JsonEscape(s.doc));
+    std::fprintf(stderr, "[gen57] move text: %s's description is the port's shorter one (fits the move tutor's box)\n", s.name);
+  }
+}
+
 std::string NormKey(const std::string& s) {
   std::string out;
   for (char c : s) {
@@ -589,6 +610,7 @@ void Prepare(bool wanted, bool spots, engine::mods::LoadOptions& options, std::v
     if (f.filename() == "01_moves.json") {
       const int n = xd::movetargets::PatchPackMoves(d.text, true);
       if (n > 0) std::fprintf(stderr, "[gen57] move targets: %d field(s) of the pack's moves put right (a pack made before 0.7.5)\n", n);
+      ShortMoveTexts(d.text);
     }
     if (!xd::xg::On()) {
       if (const int n = xd::gen4::SwapPackAbilityNumbers(d.text); n > 0)

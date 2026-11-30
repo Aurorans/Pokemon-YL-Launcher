@@ -88,6 +88,17 @@ bool UdpSocket::open(uint16_t localPort) {
   return true;
 }
 
+bool UdpSocket::enableBroadcast() {
+  if (fd_ == -1) return false;
+#if defined(_WIN32)
+  BOOL on = TRUE;
+  return setsockopt((SOCKET)fd_, SOL_SOCKET, SO_BROADCAST, (const char*)&on, sizeof on) == 0;
+#else
+  int on = 1;
+  return setsockopt((int)fd_, SOL_SOCKET, SO_BROADCAST, &on, sizeof on) == 0;
+#endif
+}
+
 void UdpSocket::close() {
   if (fd_ == -1) return;
 #if defined(_WIN32)

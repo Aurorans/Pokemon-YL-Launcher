@@ -551,9 +551,9 @@ size_t BuildSuckerPunch(uint8_t* out) {
 
 size_t BuildHealScript(uint8_t* out, uint32_t msg) {
   const auto* src = static_cast<const uint8_t*>(PortXD_GameAddress(0x80417E41u));
-  if (src == nullptr || src[0] != 0x46 || src[0x13] != 0x11 || src[0x20] != 0x3D) return 0;
+  if (src == nullptr || src[0] != 0x46 || src[0x13] != 0x11 || src[0x14] != 0x11 || src[0x20] != 0x3D) return 0;
   std::memcpy(out, src, 0x21);
-  PutBe32(out + 0x14, kBank | msg);
+  PutBe32(out + 0x15, kBank | msg);
   return 0x21;
 }
 size_t BuildAquaHeal(uint8_t* out) { return BuildHealScript(out, kMsgAquaHeal); }

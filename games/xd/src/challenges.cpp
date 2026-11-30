@@ -983,6 +983,7 @@ extern "C" void PortXD_HokakuEffect(void* fightOutPokemon, u8 shakes, u16 ball, 
   }
   xd::catching::BeforeShakes(mode);
   fightOutPokemonHokakuEffect(fightOutPokemon, xd::catching::ShakesShown(mode, shakes), static_cast<u8>(ball), mode, work);
+  xd::catching::AfterShakes(mode);
 }
 extern "C" void PortXD_HokakuFlag(void* fightPokemon, u8 value) {
   using namespace xd::challenges;

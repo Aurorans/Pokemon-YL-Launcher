@@ -10639,3 +10639,81 @@
 = Save a report...
 > Guardar un informe...
 
+
+= A: choose   Left/Right: how to connect   B: back
+> A: elegir   Izquierda/Derecha: cómo conectar   B: atrás
+
+= Y: type the other PC's address   B: cancel
+> Y: escribir la dirección del otro PC   B: cancelar
+
+= On the same network
+> En la misma red
+
+= Over the internet
+> Por Internet
+
+= Connect:
+> Conexión:
+
+= Same network: nothing goes over the internet. Both games must be on the same router or Wi-Fi, or on this PC.
+> Misma red: nada pasa por Internet. Los dos juegos deben estar en el mismo router o Wi-Fi, o en este PC.
+
+= Waiting for your friend's game on this network...
+> Esperando el juego de tu amigo en esta red...
+
+= Looking for the room on this network...
+> Buscando la sala en esta red...
+
+= Found your friend's game on this network. Connecting...
+> Encontrado el juego de tu amigo en esta red. Conectando...
+
+= Connected.
+> Conectado.
+
+= No game with this room code answered on this network.
+> Ningún juego con este código de sala ha respondido en esta red.
+
+= Found your friend's game but could not connect. A firewall is probably blocking it.
+> Encontrado el juego de tu amigo, pero no se pudo conectar. Seguramente lo bloquea un cortafuegos.
+
+= Your friend has a different online version. Both need the same version of the game.
+> Tu amigo tiene otra versión en línea. Los dos necesitáis la misma versión del juego.
+
+= This PC would not open a network port. Check the firewall or other programs.
+> Este PC no pudo abrir un puerto de red. Revisa el cortafuegos u otros programas.
+
+= This PC on the network: %s
+> Este PC en la red: %s
+
+= (no network found)
+> (no se encontró ninguna red)
+
+= Also trying the address you typed: %s
+> Probando también la dirección que escribiste: %s
+
+= If Windows asks whether to allow Pokemon XD, allow it on private networks. Nothing found? Both must be on the same Wi-Fi. Allow the game in Windows Security > Firewall > Allow an app (Private), or press Y and type the other PC's address.
+> Si Windows pregunta si permitir Pokemon XD, permítelo en redes privadas. ¿No se encuentra nada? Los dos deben estar en el mismo Wi-Fi. Permite el juego en Seguridad de Windows > Firewall > Permitir una aplicación (Privada), o pulsa Y y escribe la dirección del otro PC.
+
+= Nothing found? Both must be on the same Wi-Fi, and a firewall must let the game in. Or press Y and type the other PC's address.
+> ¿No se encuentra nada? Los dos deben estar en el mismo Wi-Fi y un cortafuegos debe dejar pasar el juego. O pulsa Y y escribe la dirección del otro PC.
+
+= That is not an address. It looks like 192.168.1.20: four numbers with dots.
+> Eso no es una dirección. Se parece a 192.168.1.20: cuatro números con puntos.
+
+= Type the other PC's address (its screen shows it)
+> Escribe la dirección del otro PC (su pantalla la muestra)
+
+= Use this only when the game does not find the other one by itself. Both games keep looking meanwhile.
+> Úsalo solo si el juego no encuentra al otro por sí mismo. Los dos juegos siguen buscando mientras tanto.
+
+= D-pad: choose  A: type  X: delete  START: OK  B: back
+> D-pad: elegir  A: escribir  X: borrar  START: OK  B: atrás
+
+= Trade Pokemon with a friend on the same network.
+> Intercambia Pokémon con un amigo en la misma red.
+
+= Dives from high in the sky,{00}but lowers DEF and SP. DEF.
+> Cae en picado del cielo,{00}pero baja DEF. y DEF. ESP.
+
+= It was made by an older version of the converter. Made again, Metagross gets its eyes back and the eyes of other models look right. It still works as it is; press Make to make it again.
+> Se hizo con una versión anterior del conversor. Al rehacerlo, Metagross recupera los ojos y los ojos de otros modelos se ven bien. Todavía funciona así; pulsa Crear para rehacerlo.

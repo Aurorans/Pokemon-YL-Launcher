@@ -42,6 +42,8 @@ class OnlineTrade {
   const Trader& trader() const { return trader_; }
   const std::string& code() const { return code_; }
   std::string connectionText() const;
+  const std::string& refusal() const { return refusal_; }
+  bool AddPeer(const std::string& typed) { return conn_ && conn_->addPeer(typed); }
   const Result& result() const { return trader_.result(); }
 
   bool Offer(int entryIndex);

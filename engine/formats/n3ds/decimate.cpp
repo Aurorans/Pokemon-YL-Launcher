@@ -34,7 +34,8 @@ double py_sum(const std::vector<double>& v) {
 }
 
 DecimateResult decimate(const std::vector<V3>& pos, const std::vector<std::array<double, 2>>& uv, const std::vector<Weights>& wts,
-                        const std::vector<std::array<int, 3>>& tris, int target, double uv_weight, double skin_weight) {
+                        const std::vector<std::array<int, 3>>& tris, int target, double uv_weight, double skin_weight,
+                        const std::vector<int>& keep_still) {
   DecimateResult res;
   int n = (int)pos.size();
   if ((int)tris.size() <= target || tris.size() < 8) {
@@ -84,6 +85,7 @@ DecimateResult decimate(const std::vector<V3>& pos, const std::vector<std::array
       locked.insert(kv.first.first);
       locked.insert(kv.first.second);
     }
+  for (int v : keep_still) locked.insert(v);
   int alive = (int)faces.size();
   std::vector<int> ver(n, 0);
 

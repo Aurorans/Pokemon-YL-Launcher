@@ -65,6 +65,7 @@ int main(int argc, char** argv) {
   std::string cmd = argv[1], code, mode = "chat";
   int seconds = 10;
   ConnectionConfig cfg = Connection::defaultConfig();
+  std::string typedAddr;
   int ai = 2;
   if (cmd == "join") {
     if (argc < 3) return 2;
@@ -83,6 +84,8 @@ int main(int argc, char** argv) {
     else if (a == "--no-go-between") cfg.useGoBetween = false;
     else if (a == "--local-port") cfg.localPort = (uint16_t)std::atoi(next().c_str());
     else if (a == "--code") code = next();
+    else if (a == "--lan") cfg.lan = true;
+    else if (a == "--type") typedAddr = next();
     else if (a == "--trackers") cfg.trackers = splitList(next());
     else if (a == "--stun") cfg.stunServers = splitList(next());
     else if (a == "--find-timeout") cfg.findFriendTimeoutMs = (uint32_t)std::atoi(next().c_str()) * 1000;
@@ -101,6 +104,7 @@ int main(int argc, char** argv) {
   }
   std::printf("ROOM CODE: %s\n", c.status().roomCode.c_str());
   std::fflush(stdout);
+  if (!typedAddr.empty() && !c.addPeer(typedAddr)) std::printf("not an address: %s\n", typedAddr.c_str());
 
   Phase last = Phase::Idle;
   std::string lastText;

@@ -189,7 +189,7 @@ const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
     usum.thirdRecipe = kGen57Make;
     usum.thirdRecipeWhy = [](const std::filesystem::path& assets) { return Gen57RemakeWhy(assets / "usum_gen57"); };
     usum.thirdRecipeReason = Tr("It was made by an older version of the converter. It still works (the Gen 7 level-up moves then come from the built-in table, the same lists); press Make to make it again.");
-    usum.updateReason = Tr("It was made by an older version of the converter. Made again, the models also keep their walking and running animations, for followers. It still works as it is; press Make to make it again.");
+    usum.updateReason = Tr("It was made by an older version of the converter. Made again, Metagross gets its eyes back and the eyes of other models look right. It still works as it is; press Make to make it again.");
     usum.thirdWarning = Tr("There are a lot of assets to unpack and convert for the Gen 5, 6 and 7 Pokemon. This may take a while "
                            "(often 45 minutes to 1.5 hours, longer on slower PCs). You can keep using the launcher or play while it works; "
                            "the launcher stays open until it is done. If you close it, it continues where it stopped next time.");

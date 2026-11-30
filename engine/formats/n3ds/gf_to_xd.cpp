@@ -766,6 +766,30 @@ Built build(const Species& sp, const std::vector<uint8_t>& xd_bytes, const Opts&
     }
     ratio = std::min(1.0, (double)opts.decimate / (double)std::max<long long>(tot, 1));
   }
+  bool have_eye_box = false;
+  double eye_lo[3] = {0, 0, 0}, eye_hi[3] = {0, 0, 0};
+  if (ratio < 1.0) {
+    for (auto& me_ : gm.meshes) {
+      if (hidden_mesh(me_)) continue;
+      for (auto& sm : me_.subs) {
+        auto mit = mat_index.find(sm.name);
+        if (mit == mat_index.end()) continue;
+        const std::string& mn = gm.materials[mit->second].name;
+        if ((mn.find("Eye") == std::string::npos && mn.find("Iris") == std::string::npos) || mn.find("Inc") != std::string::npos) continue;
+        const Arr& P = sm.verts.get("pos");
+        for (auto& t : triangles(sm))
+          for (int k = 0; k < 3; k++)
+            for (int c = 0; c < 3; c++) {
+              double x = P.at((int)t[k], c);
+              if (!have_eye_box) { eye_lo[c] = eye_hi[c] = x; }
+              else { eye_lo[c] = std::min(eye_lo[c], x); eye_hi[c] = std::max(eye_hi[c], x); }
+              if (c == 2) have_eye_box = true;
+            }
+      }
+    }
+    if (have_eye_box)
+      for (int c = 0; c < 3; c++) { eye_lo[c] = eye_lo[c] - 0.05 * my_h; eye_hi[c] = eye_hi[c] + 0.05 * my_h; }
+  }
   std::vector<std::string> hidden;
   for (auto& me_ : gm.meshes) {
     if (hidden_mesh(me_)) { hidden.push_back(me_.name); continue; }
@@ -885,7 +909,9 @@ Built build(const Species& sp, const std::vector<uint8_t>& xd_bytes, const Opts&
         }
       }
       tri_before += (int)keep.size();
-      if (ratio < 1.0 && keep.size() > 40) {
+      const bool eye_plate = (mt.name.find("Eye") != std::string::npos || mt.name.find("Iris") != std::string::npos) &&
+                             mt.name.find("Inc") == std::string::npos;
+      if (ratio < 1.0 && keep.size() > 40 && !eye_plate) {
         int tgt = std::max((int)((double)keep.size() * ratio), 30);
         std::vector<std::array<double, 3>> dp;
         std::vector<std::array<double, 2>> du;
@@ -895,7 +921,17 @@ Built build(const Species& sp, const std::vector<uint8_t>& xd_bytes, const Opts&
           if (has_uv) du.push_back(*v.uv);
           dw.push_back(*v.weights);
         }
-        DecimateResult dr = decimate(dp, du, dw, keep, tgt);
+        std::vector<int> still;
+        if (have_eye_box)
+          for (size_t k = 0; k < used.size(); k++) {
+            bool in = true;
+            for (int c = 0; c < 3; c++) {
+              double x = pos.at((int)used[k], c);
+              if (!(x >= eye_lo[c] && x <= eye_hi[c])) in = false;
+            }
+            if (in) still.push_back((int)k);
+          }
+        DecimateResult dr = decimate(dp, du, dw, keep, tgt, 4.0, 2.0, still);
         std::vector<pbr::Vertex> nv;
         for (int i : dr.keep) nv.push_back(me.verts[i]);
         me.verts = std::move(nv);

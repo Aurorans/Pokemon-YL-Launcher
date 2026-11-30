@@ -1,4 +1,5 @@
 #include "data/xd_data_mods.h"
+#include "data/common_rel.h"
 #include "data/xd_flag_scan.h"
 #include "disc_verify.h"
 #include "data/xd_faces.h"
@@ -461,12 +462,26 @@ extern "C" bool PortXD_LoadMods(void) {
       }
       size_t dolSize = 0;
       const uint8_t* dol = PortDisc_Dol(&dolSize);
+      std::map<int, uint32_t> modelRowOf;
+      {
+        std::vector<uint16_t> nats(1024);
+        std::vector<uint32_t> pkx(1024);
+        const int n = PortXD_DiscSpeciesModelRows(nats.data(), pkx.data(), 1024);
+        for (int r = 1; r < n; r++) {
+          const int d = nats[r];
+          const bool home = (d >= 1 && d <= 251 && r == d) || (d >= 252 && d <= 386 && r >= 277 && r <= 411);
+          if (home && modelRowOf.find(d) == modelRowOf.end()) modelRowOf[d] = pkx[r];
+        }
+        if (n < 0) std::fprintf(stderr, "[looks] pins: the disc's species table could not be read; pins not applied\n");
+      }
       for (const auto& pin : looks.overrides) {
         const int nat = pin.first;
         std::string archive;
         uint32_t group = 0;
         uint8_t row[8] = {};
-        if (nat >= 1 && nat <= 386 && dol != nullptr && PortDol_Read(dol, dolSize, 0x8040D0A8u + 8u * static_cast<uint32_t>(nat), row, 8)) {
+        const auto mr = modelRowOf.find(nat);
+        if (nat >= 1 && nat <= 386 && mr != modelRowOf.end() && mr->second < 419 && dol != nullptr &&
+            PortDol_Read(dol, dolSize, 0x8040D0A8u + 8u * mr->second, row, 8)) {
           group = uint32_t(row[0]) << 24 | uint32_t(row[1]) << 16 | uint32_t(row[2]) << 8 | row[3];
           const auto it = toc.find(group);
           if (it != toc.end()) { archive = it->second; for (char& c : archive) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); if (archive.size() < 5 || archive.compare(archive.size() - 5, 5, ".fsys") != 0) archive += ".fsys"; }

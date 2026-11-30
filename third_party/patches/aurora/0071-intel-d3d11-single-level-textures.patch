@@ -1,0 +1,134 @@
+diff --git a/lib/webgpu/gpu.hpp b/lib/webgpu/gpu.hpp
+--- a/lib/webgpu/gpu.hpp
++++ b/lib/webgpu/gpu.hpp
+@@ -47,6 +47,9 @@
+ extern wgpu::Adapter g_adapter;
+ extern wgpu::TextureFormat g_efbFormat;
+ extern wgpu::BackendType g_backendType;
++// (patch 0071) Textures made with their full-size level only (the game's smaller levels are not given to the GPU):
++// on for Intel + D3D11 (gpu.cpp), AURORA_TEXTURE_MIPS=keep|single overrides it.
++extern bool g_singleLevelTextures;
+ extern GraphicsConfig g_graphicsConfig;
+ extern TextureWithSampler g_frameBuffer;
+ extern TextureWithSampler g_frameBufferResolved;
+diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
+--- a/lib/webgpu/gpu.cpp
++++ b/lib/webgpu/gpu.cpp
+@@ -42,6 +42,7 @@
+ wgpu::Queue g_queue;
+ wgpu::TextureFormat g_efbFormat = wgpu::TextureFormat::RGBA8Unorm;
+ wgpu::BackendType g_backendType;
++bool g_singleLevelTextures = false;
+ GraphicsConfig g_graphicsConfig;
+ TextureWithSampler g_frameBuffer;
+ TextureWithSampler g_frameBufferResolved;
+@@ -1061,6 +1062,20 @@
+         Log.info("Intel GPU on D3D11: texture uploads without Dawn's draw-based copy (use_blit_for_b2t off)");
+       }
+     }
++    // (patch 0071) The same player's HD Graphics 4400 still drew the mipmapped ground black and flickering with
++    // use_blit_for_b2t off (0.8.8), while every texture that has only its full-size level was right. So on Intel +
++    // D3D11 a texture is made with its full-size level only: the GPU never samples a smaller level (far-away ground
++    // shimmers a little more, as without mipmaps). AURORA_TEXTURE_MIPS=keep: as before; =single: on any GPU (tests).
++    {
++      const char* mipsEnv = std::getenv("AURORA_TEXTURE_MIPS");
++      const std::string_view mipsMode = mipsEnv != nullptr ? std::string_view{mipsEnv} : std::string_view{};
++      g_singleLevelTextures = mipsMode == "single" ||
++                              (mipsMode != "keep" && g_backendType == wgpu::BackendType::D3D11 && g_adapterInfo.vendorID == 0x8086);
++      if (g_singleLevelTextures) {
++        Log.info("Textures with their full-size level only ({})",
++                 mipsMode == "single" ? "AURORA_TEXTURE_MIPS=single" : "Intel GPU on D3D11; AURORA_TEXTURE_MIPS=keep turns it off");
++      }
++    }
+     std::vector<const char*> enabledList(enableToggles.begin(), enableToggles.end());
+     std::vector<const char*> disabledList(disableToggles.begin(), disableToggles.end());
+     for (const auto& t : extraOn) {
+diff --git a/lib/gfx/texture.cpp b/lib/gfx/texture.cpp
+--- a/lib/gfx/texture.cpp
++++ b/lib/gfx/texture.cpp
+@@ -124,7 +124,8 @@
+   }
+ 
+   uint32_t offset = 0;
+-  for (uint32_t mip = 0; mip < mips; ++mip) {
++  const uint32_t gpuLevels = ref.texture.GetMipLevelCount(); // (patch 0071: may be 1 while the data holds `mips` levels)
++  for (uint32_t mip = 0; mip < mips && mip < gpuLevels; ++mip) {
+     const wgpu::Extent3D mipSize{
+         .width = std::max(ref.size.width >> mip, 1u),
+         .height = std::max(ref.size.height >> mip, 1u),
+@@ -153,7 +154,7 @@
+     }
+     offset += dataSize;
+   }
+-  if (data.size() != UINT32_MAX && offset < data.size()) {
++  if (data.size() != UINT32_MAX && offset < data.size() && gpuLevels >= mips) {
+     Log.warn("new_static_texture_2d[{}]: texture used {} bytes, but given {} bytes", label, offset, data.size());
+   }
+   return handle;
+@@ -168,13 +169,16 @@
+       .height = height,
+       .depthOrArrayLayers = 1,
+   };
++  // (patch 0071) webgpu::g_singleLevelTextures: the GPU texture has the full-size level only; the TextureRef keeps the
++  // game's level count (the layout of the data handed to write_texture), and the uploads stop after the GPU's levels.
++  const uint32_t gpuLevels = webgpu::g_singleLevelTextures ? 1u : mips;
+   const wgpu::TextureDescriptor textureDescriptor{
+       .label = label,
+       .usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,
+       .dimension = wgpu::TextureDimension::e2D,
+       .size = size,
+       .format = wgpuFormat,
+-      .mipLevelCount = mips,
++      .mipLevelCount = gpuLevels,
+       .sampleCount = 1,
+   };
+   auto texture = g_device.CreateTexture(&textureDescriptor);
+@@ -183,7 +187,7 @@
+       .label = viewLabel.c_str(),
+       .format = wgpuFormat,
+       .dimension = wgpu::TextureViewDimension::e2D,
+-      .mipLevelCount = mips,
++      .mipLevelCount = gpuLevels,
+   };
+   wgpu::TextureComponentSwizzleDescriptor swizzle;
+   if (setup_swizzle(swizzle, gxFormat)) {
+@@ -273,7 +277,8 @@
+   }
+ 
+   uint32_t offset = 0;
+-  for (uint32_t mip = 0; mip < ref.mipCount; ++mip) {
++  const uint32_t gpuLevels = ref.texture.GetMipLevelCount(); // (patch 0071: may be 1 while the data holds mipCount levels)
++  for (uint32_t mip = 0; mip < ref.mipCount && mip < gpuLevels; ++mip) {
+     const wgpu::Extent3D mipSize{
+         .width = std::max(ref.size.width >> mip, 1u),
+         .height = std::max(ref.size.height >> mip, 1u),
+@@ -302,7 +307,7 @@
+     }
+     offset += dataSize;
+   }
+-  if (data.size() != UINT32_MAX && offset < data.size()) {
++  if (data.size() != UINT32_MAX && offset < data.size() && gpuLevels >= ref.mipCount) {
+     Log.warn("write_texture: texture used {} bytes, but given {} bytes", offset, data.size());
+   }
+ }
+diff --git a/lib/gfx/texture_replacement.cpp b/lib/gfx/texture_replacement.cpp
+--- a/lib/gfx/texture_replacement.cpp
++++ b/lib/gfx/texture_replacement.cpp
+@@ -978,7 +978,7 @@
+       .dimension = wgpu::TextureDimension::e2D,
+       .size = size,
+       .format = replacement.format,
+-      .mipLevelCount = replacement.mips,
++      .mipLevelCount = webgpu::g_singleLevelTextures ? 1u : replacement.mips, // (patch 0071)
+       .sampleCount = 1,
+   };
+   auto texture = webgpu::g_device.CreateTexture(&textureDescriptor);
+@@ -987,7 +987,7 @@
+       .label = viewLabel.c_str(),
+       .format = replacement.format,
+       .dimension = wgpu::TextureViewDimension::e2D,
+-      .mipLevelCount = replacement.mips,
++      .mipLevelCount = webgpu::g_singleLevelTextures ? 1u : replacement.mips, // (patch 0071)
+   };
+   auto textureView = texture.CreateView(&textureViewDescriptor);
+   auto handle = std::make_shared<gfx::TextureRef>(std::move(texture), std::move(textureView), wgpu::TextureView{}, size,

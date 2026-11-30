@@ -11,6 +11,7 @@
 #include <port_speedrun.h>
 #include <port_speedups.h>
 
+#include <aurora/time.hpp>
 #include <imgui.h>
 #include <port_imgui.h>
 
@@ -75,6 +76,8 @@ DarkPokemon* darkPokemonGetDarkPokemon(uint32_t id);
 }
 
 namespace {
+
+constexpr bool kSpeedrunTimerCountsGameTimeInFastForward = true;
 
 namespace ep = engine::playthrough;
 namespace es = engine::settings;
@@ -1050,6 +1053,7 @@ void Frame() {
   sLast = now;
   sLastFrozen = frozen;
   if (dt < 0.0) dt = 0.0;
+  if (const float speed = aurora::time::scale(); kSpeedrunTimerCountsGameTimeInFastForward && speed > 1.0f) dt *= static_cast<double>(speed);
   if (!sFinished && sStarted) {
     sRta += dt;
     if (loading || sLoadPrev) sLoad += dt;

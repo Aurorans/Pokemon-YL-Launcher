@@ -2,6 +2,7 @@
 #include <settings.h>
 
 #include <cstdint>
+#include <cstdio>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -21,6 +22,7 @@ uint8_t GSgfxVideoGetLockFrameActive(void);
 int32_t GSgfxVideoGetLockFrameRate(void);
 uint8_t GSgfxVideoGetXFBCount(void);
 void PortVI_SetFramePeriodQuery(int (*query)(void));
+int floorGetFloorState(void);
 }
 
 namespace {
@@ -59,8 +61,25 @@ int SafeBattleAnimation() {
   }
 }
 
+int SafeFloorState() {
+  PORT_SEH_TRY {
+    return floorGetFloorState();
+  } PORT_SEH_EXCEPT {
+    return -1;
+  }
+}
+
+uint64_t sLoadFrames = 0;
+
 int FramePeriod() {
   if (GSgfxVideoGetXFBCount() < 2 || GSgfxVideoGetLockFrameActive() != 1) return 0;
+  const int state = SafeFloorState();
+  if (state != 4 && state != 5) {
+    if (++sLoadFrames == 1 || sLoadFrames % 2000 == 0)
+      std::fprintf(stderr, "[speedups] sped-up clock during a load (floor state %d): %llu frame(s) measured whole so far (game time)\n", state,
+                   static_cast<unsigned long long>(sLoadFrames));
+    return 0;
+  }
   const int32_t rate = GSgfxVideoGetLockFrameRate();
   return rate >= 0 && rate < 60 ? rate + 1 : 0;
 }

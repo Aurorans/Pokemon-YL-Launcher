@@ -39,6 +39,7 @@
 #include <filesystem>
 #include <memory>
 #include <net_crypto.h>
+#include <net_lan.h>
 #include <save_slots.h>
 #include <mod_layout.h>
 #include <xd_legality_disc.h>

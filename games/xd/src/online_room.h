@@ -12,7 +12,7 @@
 namespace xd::online {
 
 constexpr int kExtrasProtocol = 3;
-constexpr int kBattleProtocol = 8;
+constexpr int kBattleProtocol = 9;
 
 struct RoomRules {
   std::string ruleSet = "classic";

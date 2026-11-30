@@ -10638,3 +10638,81 @@
 = Save a report...
 > レポートを保存...
 
+
+= A: choose   Left/Right: how to connect   B: back
+> A: 選ぶ   左/右: つなぎかた   B: もどる
+
+= Y: type the other PC's address   B: cancel
+> Y: 相手のPCのアドレスを入力   B: キャンセル
+
+= On the same network
+> 同じネットワークで
+
+= Over the internet
+> インターネットで
+
+= Connect:
+> つなぎかた:
+
+= Same network: nothing goes over the internet. Both games must be on the same router or Wi-Fi, or on this PC.
+> 同じネットワーク: インターネットは使いません。2つのゲームが同じルーターかWi-Fi、またはこのPCにある必要があります。
+
+= Waiting for your friend's game on this network...
+> このネットワークで友だちのゲームを待っています...
+
+= Looking for the room on this network...
+> このネットワークで部屋をさがしています...
+
+= Found your friend's game on this network. Connecting...
+> このネットワークで友だちのゲームが見つかりました。接続中...
+
+= Connected.
+> 接続しました。
+
+= No game with this room code answered on this network.
+> このネットワークでは、この部屋コードのゲームが応答しませんでした。
+
+= Found your friend's game but could not connect. A firewall is probably blocking it.
+> 友だちのゲームは見つかりましたが、接続できません。ファイアウォールがふさいでいるようです。
+
+= Your friend has a different online version. Both need the same version of the game.
+> 友だちのオンラインのバージョンがちがいます。同じバージョンのゲームが必要です。
+
+= This PC would not open a network port. Check the firewall or other programs.
+> このPCはネットワークのポートを開けませんでした。ファイアウォールやほかのプログラムを確認してください。
+
+= This PC on the network: %s
+> このPCのネットワーク上のアドレス: %s
+
+= (no network found)
+> (ネットワークが見つかりません)
+
+= Also trying the address you typed: %s
+> 入力したアドレスもためしています: %s
+
+= If Windows asks whether to allow Pokemon XD, allow it on private networks. Nothing found? Both must be on the same Wi-Fi. Allow the game in Windows Security > Firewall > Allow an app (Private), or press Y and type the other PC's address.
+> WindowsがPokemon XDを許可するか聞いてきたら、プライベート ネットワークで許可してください。見つからないときは: 2台とも同じWi-Fiにつなぎ、Windows セキュリティ > ファイアウォール > アプリを許可 (プライベート) でゲームを許可するか、Yを押して相手のPCのアドレスを入力してください。
+
+= Nothing found? Both must be on the same Wi-Fi, and a firewall must let the game in. Or press Y and type the other PC's address.
+> 見つからないときは: 2台とも同じWi-Fiにつなぎ、ファイアウォールでゲームを許可するか、Yを押して相手のPCのアドレスを入力してください。
+
+= That is not an address. It looks like 192.168.1.20: four numbers with dots.
+> アドレスではありません。192.168.1.20 のように、点でくぎった4つの数字です。
+
+= Type the other PC's address (its screen shows it)
+> 相手のPCのアドレスを入力 (相手の画面に出ています)
+
+= Use this only when the game does not find the other one by itself. Both games keep looking meanwhile.
+> ゲームが自分で相手を見つけられないときだけ使ってください。その間も2つのゲームはさがし続けます。
+
+= D-pad: choose  A: type  X: delete  START: OK  B: back
+> 十字キー: 選ぶ  A: 入力  X: 消す  START: OK  B: もどる
+
+= Trade Pokemon with a friend on the same network.
+> 同じネットワークの友だちとポケモンを交換します。
+
+= Dives from high in the sky,{00}but lowers DEF and SP. DEF.
+> そらから　きゅうらっか　する。{00}ぼうぎょと　とくぼうが　さがる。
+
+= It was made by an older version of the converter. Made again, Metagross gets its eyes back and the eyes of other models look right. It still works as it is; press Make to make it again.
+> 古いバージョンの変換ツールで作られています。作り直すと、メタグロスの目がもどり、ほかのモデルの目も正しく見えます。このままでも使えます。作り直すには「作成」を押してください。

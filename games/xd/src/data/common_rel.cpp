@@ -1663,6 +1663,50 @@ static bool LoadCommonRelImpl(bool original, XDCommonTables* out, char* error, s
 extern "C" bool PortXD_LoadCommonRel(XDCommonTables* out, char* error, size_t errorSize) { return LoadCommonRelImpl(false, out, error, errorSize); }
 extern "C" bool PortXD_LoadCommonRelOriginal(XDCommonTables* out, char* error, size_t errorSize) { return LoadCommonRelImpl(true, out, error, errorSize); }
 
+extern "C" int PortXD_DiscSpeciesModelRows(uint16_t* national, uint32_t* pkxRow, int maxRows) {
+  size_t size = 0;
+  uint8_t* file = PortDisc_ReadOriginalFile("common.fsys", &size);
+  if (file == nullptr) return -1;
+  std::vector<uint8_t> fsysFile(file, file + size);
+  PortDisc_Free(file);
+  FsysArchive fsys;
+  int index = -1;
+  if (!Fsys_Open(fsysFile.data(), fsysFile.size(), &fsys) || (index = Fsys_Find(&fsys, "common_rel")) < 0) return -1;
+  uint32_t relSize = 0;
+  uint8_t* relData = Fsys_Extract(&fsys, (uint32_t)index, &relSize);
+  if (relData == nullptr) return -1;
+  int rows = -1;
+  RelModule rel{};
+  std::vector<RelPrologStore> all(512);
+  int numAll = -1;
+  const bool parsed = Rel_Parse(relData, relSize, &rel);
+  if (parsed) numAll = Rel_ReadPrologStores(&rel, all.data(), 512);
+  int table = -1, count = -1;
+  for (int i = 0; i < numAll; i++) {
+    const char* name = relglobal_name(all[i].dolAddress);
+    if (name == nullptr || !all[i].isRelAddress || all[i].section >= rel.numSections) continue;
+    if (std::strcmp(name, "pokemon_data") == 0) table = i;
+    if (std::strcmp(name, "pokemon_data_number") == 0) count = i;
+  }
+  if (table >= 0 && count >= 0) {
+    const RelSection& ts = rel.sections[all[table].section];
+    const RelSection& cs = rel.sections[all[count].section];
+    if (ts.data != nullptr && cs.data != nullptr && all[count].offset + 4 <= cs.size) {
+      const uint32_t n = be32(cs.data + all[count].offset);
+      const uint32_t stride = kPokemonData.gcSize;
+      rows = 0;
+      for (uint32_t r = 0; r < n && static_cast<int>(r) < maxRows && all[table].offset + stride * (r + 1) <= ts.size; r++, rows++) {
+        const uint8_t* p = ts.data + all[table].offset + stride * r;
+        national[r] = static_cast<uint16_t>(p[0x12] << 8 | p[0x13]);
+        pkxRow[r] = be32(p + 0x2C);
+      }
+    }
+  }
+  if (parsed) Rel_Free(&rel);
+  std::free(relData);
+  return rows;
+}
+
 extern "C" size_t PortXD_DescribedTables(const TableDesc* const** out) {
   *out = kDescribed;
   return sizeof(kDescribed) / sizeof(kDescribed[0]);

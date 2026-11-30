@@ -862,7 +862,18 @@ systems' launcher programs are the ones they were (checked object by object, doc
   and the pages (Dear ImGui, the same version Aurora uses). The look (colours, spacing, the header, the page
   list's line-drawn glyphs, the Play button) is `ApplyStyle`, `DrawHeader`, `DrawNav`, `PlayButton` in
   launcher_app.cpp; the font is Inter (third_party/fonts, copied as `fonts\` next to the program), sized by the
-  display's scale. The game fills in a `launcher::GameInfo`
+  display's scale. **The letters are checked before they are shown** (`launcher_text_check.cpp`, `App::MakeRenderer` /
+  `App::FontCheck`; docs/ANDROID.md 35): every letter is drawn from one texture (ImGui's font atlas); a driver that cannot
+  make it (too big: a phone's GPU takes 8192 px a side, the atlas was 4096 x 16384 at a phone's 2.75x density) or samples
+  it wrongly draws every letter as a block. So: SDL's renderer draws a test texture into a render target and reads it back
+  (else the next renderer SDL has; not on Android, where a window can't change renderer in one run); then the fonts are made at the first "font level" whose atlas fits the driver (and, on
+  Android, 16 M pixels), is made, and draws a letter-less spot dark and a solid spot white (on Android again 5 frames
+  after the window shows: the check can not draw before). Levels: 0 normal; 1 Japanese
+  letters only while the language is Japanese (same look otherwise); 2 letters' pictures at half size
+  (`RasterizerDensity`: same layout, softer); 3 ImGui's built-in font. Each step is in the launcher log ("renderer:",
+  "fonts:" lines). Test switches: `XD_LAUNCHER_TEXT_TEST=maxtexture:<px>,notexture:<n>,noatlas:<n>,nosample:<renderer>`,
+  `XD_LAUNCHER_RENDERER=<SDL renderer name>`; unit test `launcher_text_check_test` (every renderer of the PC, a texture
+  that draws blocks on purpose). The game fills in a `launcher::GameInfo`
   (`include/launcher.h`): names, folders, its settings, its disc check and save reader.
 - `engine/settings_ui/` draws presets, settings and controls from the settings registry
   (engine/settings). It only needs Dear ImGui, so the in-game overlay can reuse it.
