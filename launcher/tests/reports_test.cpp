@@ -650,9 +650,7 @@ static void TestPhoneReport(const fs::path& root) {
   who.userName = "sam";
   const fs::path zipPath = base / L"report.zip";
   std::string error;
-  CHECK(rp::WritePhoneReport(zipPath, "Report saved from the phone launcher
-\ndevice: Test Phone
-\n", files, who, error));
+  CHECK(rp::WritePhoneReport(zipPath, "Report saved from the phone launcher\r\ndevice: Test Phone\r\n", files, who, error));
   auto zip = ReadZip(zipPath);
   CHECK(zip.count("info.txt") == 1);
   CHECK(zip["info.txt"].find("device: Test Phone") != std::string::npos);

@@ -397,9 +397,7 @@ static void TestUnfinishedLogs(const fs::path& root) {
   Write(dir / "bad.log", "progress 1 2 a\nerror The disc is damaged\n");
   Write(dir / "empty.log", "");
   Write(dir / "other.txt", "progress 1 2 a\n");
-  Write(dir / "crlf.log", "progress 1 2 a
-\ndone 1 0 5
-\n");
+  Write(dir / "crlf.log", "progress 1 2 a\r\ndone 1 0 5\r\n");
   CHECK(!ex::LogFinished(dir / "cut.log"));
   CHECK(ex::LogFinished(dir / "good.log"));
   CHECK(ex::LogFinished(dir / "bad.log"));
