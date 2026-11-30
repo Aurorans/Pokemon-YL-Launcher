@@ -38,6 +38,8 @@ struct PackTables {
 
 bool ReadText(const std::filesystem::path& p, std::string& out);
 std::map<uint32_t, uint32_t>& TocGroupRemap();
+bool TutorBitsByMark(const std::string& manifestText);
+int TutorRowsToMarks(std::string& dataFileText, int* skipped = nullptr);
 bool ParseTables(const std::string& text, PackTables& out, std::string& error);
 
 }

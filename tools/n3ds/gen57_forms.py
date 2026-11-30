@@ -85,6 +85,11 @@ def stone_for(u, items, name, form, nat):
     return (cands[0][1], cands[0][2]) if cands else (None, None)
 
 
+def mega_move_line(key, f):
+    """forms.txt's line for a Mega that needs no stone (0.8.7 Mega Rayquaza): 'megamove <key>|<move>|<level>' (usum_forms.cpp writes the same)."""
+    return 'megamove %s|%s|%d' % (key, f['move'], int(f.get('move_level', 0)))
+
+
 
 
 STONE_DOC = {
@@ -326,7 +331,11 @@ def main():
         if row.get('pkxDataId') is None:
             row.pop('pkxDataId')
         line = 'form %s|%s|%s' % (key, pr['name'], kind)
-        if kind == 'mega':
+        move_line = None
+        if kind == 'mega' and f.get('move'):
+
+            move_line = mega_move_line(key, f)
+        elif kind == 'mega':
             sid, sname = stone_for(u, stone_items, pr['name'], f['form'], f['nat'])
             if sid is None:
                 pr['notes'].append('no Mega Stone found')
@@ -340,6 +349,8 @@ def main():
             item_rows[oname] = dict(copy=plan.get('stone_copy', 'Moon Stone'), price=0, id=oid, nat=f['nat'])
             line += '|' + oname
         form_lines.append(line)
+        if move_line:
+            form_lines.append(move_line)
     if any(pr['f']['kind'] == 'alola' for pr in prepared):
 
         item_rows['Alola Charm'] = dict(copy=plan.get('stone_copy', 'Moon Stone'), price=0, id=None, nat=0,

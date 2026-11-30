@@ -117,6 +117,7 @@ struct GameInfo {
 
   std::filesystem::path reportsFolder;
   std::filesystem::path logsFolder, recordingsFolder;
+  std::function<std::string()> buildInfo;
   std::filesystem::path saveBackupsFolder;
   std::function<std::filesystem::path(const std::string& card)> cardFolder;
   struct SaveRow {

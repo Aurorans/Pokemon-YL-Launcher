@@ -4,6 +4,7 @@
 #include "launcher_reports.h"
 #include "port_zip.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -615,6 +616,66 @@ static void TestShortenedSession(const fs::path& root) {
   fs::remove_all(root, ec);
 }
 
+
+static void TestPhoneReport(const fs::path& root) {
+  const fs::path base = root / L"phone";
+  std::error_code ec;
+  fs::remove_all(base, ec);
+  fs::create_directories(base / L"logs", ec);
+  fs::create_directories(base / L"extra_assets", ec);
+  for (const char* n : {"launcher_2026-11-27_10-00-00_p1.log", "launcher_2026-11-28_10-00-00_p2.log", "launcher_2026-11-29_10-00-00_p3.log",
+                        "play_2026-11-28_10-00-00_p2.log", "play_2026-11-29_10-00-00_p3.log", "test_2026-11-29_10-00-00_p4.log"}) {
+    Write(base / L"logs" / fs::u8path(n), std::string("log ") + n + "\n");
+  }
+  Write(base / L"extra_assets" / L"pbr.log",
+        "progress 1 106 absol\ncontent://com.android.providers.media.documents/document/primary%3ADownload%2FSam%20Games%2Fdisc.wbfs 1\n"
+        "opened /storage/emulated/0/Download/disc.wbfs and /sdcard/x and /data/user/0/net.pokemonxdpc.port/files/y\n");
+  Write(base / L"extra_assets" / L"pbr_version.txt", "0.2.11\n");
+  Write(base / L"settings.ini", "[system]\ndisc_path=/storage/emulated/0/Games/xd.iso\n");
+  std::string big;
+  for (int i = 0; i < 60000; i++) big += std::string(99, 'x') + "\n";
+  big += "last line\n";
+  Write(base / L"extra_assets" / L"big.log", big);
+  const auto files = rp::PhoneReportFiles(base / L"logs", base / L"extra_assets", base / L"settings.ini", base / L"mods.ini");
+  std::vector<std::string> names;
+  for (const auto& f : files) names.push_back(f.name);
+  const auto has = [&](const std::string& n) { return std::find(names.begin(), names.end(), n) != names.end(); };
+  CHECK(has("logs/launcher_2026-11-29_10-00-00_p3.log") && has("logs/launcher_2026-11-28_10-00-00_p2.log"));
+  CHECK(!has("logs/launcher_2026-11-27_10-00-00_p1.log"));
+  CHECK(has("logs/play_2026-11-29_10-00-00_p3.log") && has("logs/play_2026-11-28_10-00-00_p2.log"));
+  CHECK(!has("logs/test_2026-11-29_10-00-00_p4.log"));
+  CHECK(has("pack_making/pbr.log") && !has("pack_making/pbr_version.txt"));
+  CHECK(has("settings.ini") && !has("mods.ini"));
+  rp::Identity who;
+  who.userName = "sam";
+  const fs::path zipPath = base / L"report.zip";
+  std::string error;
+  CHECK(rp::WritePhoneReport(zipPath, "Report saved from the phone launcher
+\ndevice: Test Phone
+\n", files, who, error));
+  auto zip = ReadZip(zipPath);
+  CHECK(zip.count("info.txt") == 1);
+  CHECK(zip["info.txt"].find("device: Test Phone") != std::string::npos);
+  CHECK(zip["info.txt"].find("pack_making/pbr.log") != std::string::npos);
+  CHECK(zip["info.txt"].find("Nothing was sent anywhere") != std::string::npos);
+  CHECK(zip["info.txt"].find("big.log") != std::string::npos && zip["info.txt"].find("shortened") != std::string::npos);
+  const std::string pbr = zip["pack_making/pbr.log"];
+  CHECK(pbr.find("content://(hidden)/disc.wbfs 1") != std::string::npos);
+  CHECK(pbr.find("Sam") == std::string::npos && pbr.find("providers") == std::string::npos);
+  CHECK(pbr.find("opened %USERPROFILE%/Download/disc.wbfs and %USERPROFILE%/x and /data/user/0/net.pokemonxdpc.port/files/y") != std::string::npos);
+  CHECK(zip["settings.ini"] == "[system]\ndisc_path=%USERPROFILE%/Games/xd.iso\n");
+  const std::string cut = zip["pack_making/big.log"];
+  CHECK(cut.rfind("(the start of this file is left out", 0) == 0 && cut.size() < 4300000 && cut.size() > 4000000);
+  CHECK(cut.find("last line") != std::string::npos);
+  CHECK_EQ(rp::ScrubPhone("a content://x/y%2Fz.zip, b", who), "a content://(hidden)/z.zip, b");
+  CHECK_EQ(rp::ScrubPhone("content://media/external/file/1234", who), "content://(hidden)/1234");
+  CHECK(rp::PhoneReportName("phone_report").rfind("phone_report_20", 0) == 0);
+  CHECK(rp::PhoneReportName("pack_log").find(".zip") != std::string::npos);
+
+  CHECK(!rp::WritePhoneReport(base / L"no folder" / L"x" / L"r.zip", "i", files, who, error) && !error.empty());
+  fs::remove_all(base, ec);
+}
+
 int main(int argc, char** argv) {
 
 
@@ -637,6 +698,7 @@ int main(int argc, char** argv) {
   TestFolder(root);
   TestSessions(root);
   TestShortenedSession(root);
+  TestPhoneReport(root);
   if (sFailures == 0) {
     std::printf("reports_test: all passed\n");
     return 0;

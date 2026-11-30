@@ -33,6 +33,7 @@ GEN4_FIRST, GEN4_LAST = 387, 493
 BONSLY, MUNCHLAX = 438, 446
 XD_BONSLY, XD_MUNCHLAX = 413, 414
 FIRST_NEW_ID = 415
+TUTOR_ROW_TO_MARK = [3, 5, 2, 7, 6, 4, 8, 0, 11, 9, 1, 10]
 FIRST_NEW_PKX = 419
 FIRST_NEW_NAME_MSG = 1391
 FLAG_BASE = 2324
@@ -452,8 +453,10 @@ class Conv:
 
 
         tm_of = {m: k for k, m in enumerate(p.tmlist)}
-        for i, mv in enumerate(self.x.tutors):
-            r[0x6E + i] = 1 if (mv in learned or (mv in tm_of and tm_of[mv] in tmbits)) else 0
+
+
+        for i, mv in enumerate(self.x.tutors[:12]):
+            r[0x6E + TUTOR_ROW_TO_MARK[i]] = 1 if (mv in learned or (mv in tm_of and tm_of[mv] in tmbits)) else 0
 
         held = []
         for k, it in enumerate(pr['items']):

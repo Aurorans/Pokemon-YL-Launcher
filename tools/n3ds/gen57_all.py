@@ -514,7 +514,7 @@ def main():
     HID.write(u, tmp)
     open(os.path.join(tmp, 'tables.txt'), 'w').write('\n'.join(['format 1', 'pkxcount 419'] + cry_rows + pkx_rows + name_lines) + '\n')
     json.dump([dict(species=n, level=lv, usum_move=m, xd_row=m + 20) for n, lv, m in pending], open(os.path.join(tmp, 'pending_moves.json'), 'w'))
-    json.dump(dict(id='ultra-sun-moon-gen57', version=P.PACK_VERSION, species=len(nats), moves=len(mreport_moves), fairy_moves=fairy, abilities=len(abil_ids), game='GXXE01',
+    json.dump(dict(id='ultra-sun-moon-gen57', version=P.PACK_VERSION, tutor_order='mark', species=len(nats), moves=len(mreport_moves), fairy_moves=fairy, abilities=len(abil_ids), game='GXXE01',
                    generated_from=u.prod, needs='gen4-rows', evolution_rule=EVO_NOTES,
                    **(dict(cry_archive='own', cry_rows_reserved=CRY_RESERVED, gen4_toc=g4toc_hash) if a.cries else {})),
               open(os.path.join(tmp, 'gen57.json'), 'w'), indent=1)

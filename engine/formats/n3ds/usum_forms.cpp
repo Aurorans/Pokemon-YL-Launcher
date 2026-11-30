@@ -227,7 +227,12 @@ void make_gen57_forms_data(const DataOptions& o, const Plan& plan, const ModelRe
       o2.erase(std::remove_if(o2.begin(), o2.end(), [](auto& kv) { return kv.first == "pkxDataId"; }), o2.end());
     }
     std::string line = "form " + p.key + "|" + p.name + "|" + p.kind;
-    if (p.kind == "mega") {
+    std::string move_line;
+    const Json* mega_move = p.f->find("move");
+    if (p.kind == "mega" && mega_move && !mega_move->s.empty()) {
+      const Json* lv = p.f->find("move_level");
+      move_line = "megamove " + p.key + "|" + mega_move->s + "|" + std::to_string(lv ? (int)lv->i : 0);
+    } else if (p.kind == "mega") {
       StoneHit h = stone_for(stone_items, p.name, p.form, p.nat);
       if (h.id < 0) p.notes.push_back("no Mega Stone found");
       else {
@@ -267,6 +272,7 @@ void make_gen57_forms_data(const DataOptions& o, const Plan& plan, const ModelRe
       spawn_species.insert(p.name);
     }
     form_lines.push_back(line);
+    if (!move_line.empty()) form_lines.push_back(move_line);
   }
   {
     const Json* sb = fplan.find("spawn_base");

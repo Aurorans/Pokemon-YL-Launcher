@@ -301,6 +301,9 @@ void Prepare(bool wanted, bool spots, engine::mods::LoadOptions& options, std::v
     if (e.path().extension() == ".json") files.push_back(e.path());
   }
   std::sort(files.begin(), files.end());
+  std::string manifest;
+  const bool tutorByMark = ReadText(pack / L"gen4.json", manifest) && xd::pack::TutorBitsByMark(manifest);
+  int tutorTurned = 0, tutorSkipped = 0;
   for (const auto& f : files) {
     engine::mods::DataModFile d;
     d.mod = "gen4";
@@ -315,12 +318,19 @@ void Prepare(bool wanted, bool spots, engine::mods::LoadOptions& options, std::v
       const int n = xd::movetargets::PatchPackMoves(d.text, false);
       if (n > 0) std::fprintf(stderr, "[gen4] move targets: %d field(s) of the pack's moves put right (a pack made before 0.7.5; Make it again to have them in the file)\n", n);
     }
+    if (!tutorByMark) tutorTurned += xd::pack::TutorRowsToMarks(d.text, &tutorSkipped);
     GuardMunchlaxFace(d.text);
     if (!xd::xg::On()) {
       if (const int n = xd::gen4::SwapPackAbilityNumbers(d.text); n > 0)
         std::fprintf(stderr, "[gen4] %s: %d ability number(s) read as XD's (Tangled Feet 76, Air Lock 77)\n", d.label.c_str(), n);
     }
     dataFiles.push_back(std::move(d));
+  }
+  if (tutorByMark) {
+    std::fprintf(stderr, "[gen4] tutor moves: the pack stores them by the game's mark\n");
+  } else {
+    std::fprintf(stderr, "[gen4] tutor moves: %d species row(s) of a pack made before 0.8.8 turned from the tutor table's row order to the game's "
+                 "mark order (%d left: not 12 values; Make the pack again to have them in the file)\n", tutorTurned, tutorSkipped);
   }
   if (xd::xg::On()) spots = false;
   if (spots) {

@@ -38,6 +38,7 @@ u32 wazaDataBiosGetName(void* waza);
 void* itemDataBiosGetPtr(u16 id);
 u32 itemDataBiosGetName(void* item);
 uint32_t itemDataBiosGetWazaIDByWazaMachineNo(uint32_t machineNo);
+extern int (*PortXD_TeachWazaExtra)(u16 species, u16 tutor);
 bool pokemonDataBiosGetWazaMcn(void* pdata, uint16_t index);
 uint16_t memoDataGetCount(void* memo);
 uint16_t memoDataGetPokemonID(void* memo, uint16_t index);
@@ -345,6 +346,15 @@ void Build() {
       m.name = MoveName(m.move);
       s.moves.push_back(m);
     }
+    for (int row = 12; wazaoshie_data != nullptr && wazaoshie_data_number != nullptr && row < *wazaoshie_data_number && PortXD_TeachWazaExtra != nullptr; row++) {
+      if (tutors[row].id == 0 || !PortXD_TeachWazaExtra(static_cast<u16>(id), static_cast<u16>(row))) continue;
+      ep::LearnedMove m;
+      m.source = ep::MoveSource::Tutor;
+      m.number = static_cast<uint16_t>(row);
+      m.move = tutors[row].id;
+      m.name = MoveName(m.move);
+      s.moves.push_back(m);
+    }
     for (const Sinka& e : d.sinka) {
       if (e.kind == 0 || e.pokemonDataId == 0) continue;
       s.evolutions.push_back(MakeEvolution(e.kind, e.buff, e.pokemonDataId));
@@ -376,6 +386,23 @@ void Build() {
       fs.entry = bs.entry;
       bs.forms.push_back(fs.index);
     }
+  }
+  for (ep::Species& vs : sAll) {
+    const uint32_t c = xd::forms::VariantOf(vs.index);
+    const auto bi = c != 0 ? sByIndex.find(static_cast<uint16_t>(c)) : sByIndex.end();
+    if (bi == sByIndex.end() || vs.formOf != 0) continue;
+    ep::Species& bs = sAll[bi->second];
+    vs.formOf = bs.index;
+    vs.formName = vs.name == bs.name ? FormWord(vs.index >= 252 && vs.index <= 276 ? "Alola" : "Form") : vs.name;
+    vs.national = bs.national;
+    vs.gen = bs.gen;
+    if (vs.entry.empty()) vs.entry = bs.entry;
+    bool twice = false;
+    for (uint16_t f : bs.forms) {
+      const auto fi = sByIndex.find(f);
+      twice = twice || (fi != sByIndex.end() && sAll[fi->second].formName == vs.formName);
+    }
+    if (!twice) bs.forms.push_back(vs.index);
   }
   for (const ep::Species& s : sAll) {
     for (const ep::Evolution& e : s.evolutions) {
@@ -565,6 +592,8 @@ bool RefreshPlayer() {
   sPlayer.caught = sCaught;
   sPlayer.shinyOwned = sShiny;
   for (uint16_t c : sCaught) sPlayer.seen.insert(c);
+  for (uint16_t c : std::set<uint16_t>(sPlayer.caught)) sPlayer.caught.insert(static_cast<uint16_t>(xd::forms::SpeciesBaseOf(c)));
+  for (uint16_t c : std::set<uint16_t>(sPlayer.seen)) sPlayer.seen.insert(static_cast<uint16_t>(xd::forms::SpeciesBaseOf(c)));
   sPlayer.battleFought = [](uint32_t b) { return xd::battles::Won(b); };
   const bool changed = sCaught.size() + sShiny.size() != before;
   if (changed) sChanged++;
@@ -612,7 +641,9 @@ extern "C" s32 PortXD_TeachWazaIndex(s32 waza) {
       if (tutors[row].id != 0 && static_cast<s32>(tutors[row].id) == waza) return row;
     }
   }
-  return scriptPokemonTeachWazaIndex(waza);
+  s32 r = scriptPokemonTeachWazaIndex(waza);
+  if (r < 0) r = xd::forms::AddedTutorRow(waza);
+  return r;
 }
 
 extern "C" void PortXD_LogTypesTable() {

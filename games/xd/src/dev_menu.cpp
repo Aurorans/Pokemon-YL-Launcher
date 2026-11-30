@@ -104,6 +104,7 @@ void* pcboxGetPokemonBoxName(void* pcbox, s8 box);
 s32 pcboxAddPokemon(void* pcbox, void* pokemon, s8 box);
 void pcboxDebugPokemonSetupFull(void);
 void pokemonCreate(void* pokemon, u16 species, u8 level, void* attest);
+uint16_t pokemon_GetPokemonWazaDataId(void* pokemon, uint32_t slot);
 u32 pokemonCheckRare(void* pokemon);
 uint32_t pokemonCreateRndFit(void* pokemon, int8_t sex, int8_t seikaku, int8_t rare, uint32_t trainerRnd);
 void pokemonSetStatus(void* pokemon, u16 a, u16 id, u16 b, u32 value);
@@ -147,6 +148,7 @@ s32 dbgMenuFightStopTimeOut(void);
 s32 dbgMenuDbgPokemonGet(void);
 s32 dbgMenuFlagCheck(void);
 s32 dbgMenuMenuTestEeveeMenu(void);
+s32 PortXD_TutorTestScreen(void);
 #ifdef XD_ADDR_WINDOW
 s32 dbgMenuMenuTestPokemonChangeMenu(void);
 #endif
@@ -190,6 +192,7 @@ s32 windowGetActiveID(void);
 int32_t menuOpenCustom(int32_t id, int32_t a, void* cursor, int32_t b, int32_t c, int32_t d, void* work);
 int32_t menuCloseCustom(int32_t id, int32_t a, int32_t b);
 void menuShopOpen(s32 shop);
+void menuBattleDeBingo(void);
 
 extern void* floordata;
 extern s32* floordata_number;
@@ -225,6 +228,7 @@ struct Screen {
 const Screen kScreens[] = {
     {"dbgMenuFlagCheck", "Flag: story list (hold R: flag editor)", dbgMenuFlagCheck},
     {"dbgMenuMenuTestEeveeMenu", "Menu: the Eevee offer (floor 0x97 only)", dbgMenuMenuTestEeveeMenu},
+    {"PortXD_TutorTestScreen", "Menu: move tutor (its list, then ABLE / NOT ABLE; nothing taught)", PortXD_TutorTestScreen},
     {"dbgMenuFightEncountSelect", "Fight: choose a battle", dbgMenuFightEncountSelect},
     {"dbgMenuHeroCreateItem", "ItemCreate: item and count", dbgMenuHeroCreateItem},
     {"dbgMenuHeroIncMoney", "Hero: add money", dbgMenuHeroIncMoney},
@@ -466,9 +470,37 @@ void Perform(const std::string& action) {
         std::fprintf(stderr, "[devmenu] give: shiny PID against the hero's trainer number %08X\n", ot);
       }
     }
+    if (std::find(w.begin() + std::min<size_t>(w.size(), 3), w.end(), std::string("party1")) != w.end()) {
+      const uintptr_t a = heroGetStatus(nullptr, 3, 0), c = heroGetStatus(nullptr, 3, 1);
+      if (a == 0 || c <= a || c - a > sizeof pokemon) {
+        sStatus = "give ... party1: no party slot 1";
+        return;
+      }
+      std::memcpy(reinterpret_cast<void*>(a), pokemon, c - a);
+      memoDataSet(0, pokemon);
+      sStatus = "give: species " + std::to_string(species) + " level " + std::to_string(level) + " into party slot 1";
+      std::fprintf(stderr, "[devmenu] give: species %ld level %ld into party slot 1\n", species, level);
+      return;
+    }
     heroCatchPokemon(reinterpret_cast<void*>(hero), pokemon, 0, 4, 1);
     memoDataSet(0, pokemon);
     sStatus = "give: species " + std::to_string(species) + " level " + std::to_string(level);
+  } else if (k == "partyset") {
+    const long slot = Num(w, 1, 0), species = Num(w, 2, 0), level = Num(w, 3, 5);
+    void* dst = slot >= 1 && slot <= 6 ? reinterpret_cast<void*>(heroGetStatus(nullptr, 3, static_cast<u16>(slot - 1))) : nullptr;
+    if (dst == nullptr || species < 1 || species > 0x3FFF || level < 1 || level > 100) {
+      sStatus = "partyset: <party slot 1-6> <species number> [level 1..100]";
+      return;
+    }
+    alignas(16) static uint8_t pokemon[1024];
+    std::memset(pokemon, 0, sizeof pokemon);
+    pokemonCreate(pokemon, static_cast<u16>(species), static_cast<u8>(level), reinterpret_cast<void*>(gamedataGetStatus(nullptr, 1)));
+    std::memcpy(dst, pokemon, 0xC4);
+    memoDataSet(0, pokemon);
+    std::fprintf(stderr, "[devmenu] partyset: party slot %ld is species %ld level %ld, moves %u %u %u %u\n", slot, species, level,
+                 static_cast<unsigned>(pokemon_GetPokemonWazaDataId(dst, 0)), static_cast<unsigned>(pokemon_GetPokemonWazaDataId(dst, 1)),
+                 static_cast<unsigned>(pokemon_GetPokemonWazaDataId(dst, 2)), static_cast<unsigned>(pokemon_GetPokemonWazaDataId(dst, 3)));
+    sStatus = "partyset: slot " + std::to_string(slot) + " species " + std::to_string(species);
   } else if (k == "spawnlooks") {
     const long species = Num(w, 1, 0), count = Num(w, 2, 100);
     const bool force = w.size() > 3 && w[3] == "force";
@@ -583,6 +615,23 @@ void Perform(const std::string& action) {
     }
     sStatus = "tutorcheck: species " + std::to_string(species) + ": " + std::to_string(agree) + " agree, " + std::to_string(differ) + " differ, " +
               std::to_string(able) + " ABLE";
+  } else if (k == "dexcheck") {
+    const long species = Num(w, 1, 0);
+    xd::pokedex::Invalidate();
+    const engine::pokedex::Species* dex = xd::pokedex::Find(static_cast<uint16_t>(species));
+    const engine::pokedex::Species* page = dex != nullptr && dex->formOf != 0 ? xd::pokedex::Find(dex->formOf) : dex;
+    std::string forms, megas;
+    for (uint16_t f : page != nullptr ? page->forms : std::vector<uint16_t>()) {
+      const engine::pokedex::Species* fs = xd::pokedex::Find(f);
+      if (fs != nullptr) forms += (forms.empty() ? "" : ", ") + std::to_string(f) + " " + fs->formName;
+    }
+    for (const xd::forms::Form& f : xd::forms::All()) {
+      if (f.kind == xd::forms::Kind::Mega && f.base == xd::forms::SpeciesBaseOf(static_cast<uint32_t>(species))) megas += (megas.empty() ? "" : ", ") + f.key + " (stone item " + std::to_string(f.stone) + ")";
+    }
+    std::fprintf(stderr, "[devmenu] dexcheck row %ld \"%s\": No. %u, listed %s, page of row %u \"%s\", forms [%s], Mega [%s]\n", species,
+                 dex != nullptr ? dex->name.c_str() : "?", dex != nullptr ? dex->national : 0u, dex != nullptr && dex->formOf == 0 ? "on its own" : "as a form",
+                 page != nullptr ? page->index : 0u, page != nullptr ? page->name.c_str() : "?", forms.c_str(), megas.c_str());
+    sStatus = "dexcheck: row " + std::to_string(species) + (megas.empty() ? ": no Mega" : ": Mega " + megas);
   } else if (k == "lost") {
     const long species = Num(w, 1, 0);
     sStatus = "lost: " + xd::challenges::DevMarkLost(static_cast<uint32_t>(species));
@@ -826,6 +875,8 @@ void Perform(const std::string& action) {
       return;
     }
     menuShopOpen(shop);
+  } else if (k == "bingo") {
+    menuBattleDeBingo();
   } else if (k == "movie") {
     floorMoviePlay(static_cast<u32>(Num(w, 1)), 0, 1, 0x19bf1005u, 192, 144);
   } else if (k == "mailpopup") {

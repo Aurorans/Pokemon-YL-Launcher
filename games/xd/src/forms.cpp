@@ -23,6 +23,11 @@ void* pcboxGetPokemonBoxName(void* pcbox, int8_t box);
 uint8_t fightIsFight(void);
 int32_t GSfloorGetCurrent(void);
 extern void* floordata;
+void* pokemonDataBiosGetPtr(uint16_t pokeNum);
+uint16_t pokemonDataBiosGetNumPokemon(void* pdata);
+uint32_t pokemonDataBiosGetPkxDataId(void* pdata);
+const char* pokemonDB_GetName(uint16_t id);
+const uint16_t* GSmsgGetGSchar(uint32_t id);
 }
 namespace es = engine::settings;
 
@@ -77,9 +82,12 @@ void Load(const engine::mods::LoadResult& result) {
   if (!xd::gen57::Loaded()) return;
   std::ifstream in(xd::gen57::PackFolder() / L"forms.txt");
   if (!in) return;
-  std::map<std::string, uint32_t> species, items, baseOfRow;
+  std::map<std::string, uint32_t> species, items, baseOfRow, moves;
+  std::vector<std::vector<std::string>> megaMoves;
   for (const auto& r : result.addedRows) {
-    if (r.table == "pokemon_data") {
+    if (r.table == "waza_data") {
+      moves[r.key] = r.id;
+    } else if (r.table == "pokemon_data") {
       species[r.key] = r.id;
       baseOfRow[r.key] = r.copyOf;
     } else if (r.table.find("item") != std::string::npos) {
@@ -105,6 +113,10 @@ void Load(const engine::mods::LoadResult& result) {
     if (line.rfind("memory ", 0) == 0) {
       const auto st = items.find(line.substr(7));
       if (st != items.end()) sMemories.push_back(st->second);
+      continue;
+    }
+    if (line.rfind("megamove ", 0) == 0) {
+      megaMoves.push_back(Split(line.substr(9), '|'));
       continue;
     }
     if (line.rfind("charm ", 0) == 0) {
@@ -135,6 +147,18 @@ void Load(const engine::mods::LoadResult& result) {
       baseRowOfName[f[1]] = form.base;
     }
   }
+  for (const auto& m : megaMoves) {
+    if (m.size() < 2) continue;
+    const auto mv = moves.find(m[1]);
+    for (Form& f : sForms) {
+      if (f.key != m[0] || f.kind != Kind::Mega) continue;
+      if (mv == moves.end()) { std::fprintf(stderr, "[forms] %s: its move %s is not in this run: no Mega for it\n", f.key.c_str(), m[1].c_str()); break; }
+      f.move = mv->second;
+      f.moveLevel = m.size() > 2 ? static_cast<uint32_t>(std::atoi(m[2].c_str())) : 0;
+      std::fprintf(stderr, "[forms] %s: Mega Evolves knowing move row %u (%s), no stone; learnt at level %u and from the tutor\n", f.key.c_str(), f.move,
+                   m[1].c_str(), f.moveLevel);
+    }
+  }
   for (const auto& l : looks) {
     const uint32_t base = baseRowOfName[l.first];
     const auto bw = baseWeight.find(l.first);
@@ -156,10 +180,63 @@ uint32_t BaseOf(uint32_t row) {
   const auto it = sBase.find(row);
   return it == sBase.end() ? row : it->second;
 }
+uint32_t VariantOf(uint32_t row) {
+  static std::vector<uint32_t> canon;
+  static uint32_t madeFor = 0;
+  void* first = pokemonDataBiosGetPtr(1);
+  if (first == nullptr) return 0;
+  uint32_t n = 0;
+  while (n < 415 && pokemonDataBiosGetPtr(static_cast<uint16_t>(n)) != nullptr) n++;
+  if (madeFor != n) {
+    madeFor = n;
+    canon.assign(n, 0);
+    auto name = [](uint32_t r) {
+      const char* m = pokemonDB_GetName(static_cast<uint16_t>(r));
+      const uint16_t* s = m != nullptr ? GSmsgGetGSchar(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(m))) : nullptr;
+      std::u16string out;
+      for (; s != nullptr && *s != 0 && out.size() < 32; s++) out.push_back(static_cast<char16_t>(*s));
+      return out;
+    };
+    std::map<uint32_t, uint32_t> canonOf;
+    for (uint32_t r = 1; r < n; r++) {
+      const uint32_t dex = pokemonDataBiosGetNumPokemon(pokemonDataBiosGetPtr(static_cast<uint16_t>(r)));
+      if (dex == 0) continue;
+      const bool home = (dex <= 251 && r == dex) || (dex >= 252 && dex <= 386 && r >= 277 && r <= 411);
+      if (home && canonOf.find(dex) == canonOf.end()) canonOf[dex] = r;
+    }
+    for (uint32_t r = 1; r < n; r++) {
+      void* d = pokemonDataBiosGetPtr(static_cast<uint16_t>(r));
+      const uint32_t dex = pokemonDataBiosGetNumPokemon(d);
+      const auto c = canonOf.find(dex);
+      if (dex == 0 || c == canonOf.end() || c->second == r) continue;
+      const uint32_t b = c->second;
+      const bool sameName = name(r) == name(b) && !name(r).empty();
+      const bool sameModel = pokemonDataBiosGetPkxDataId(d) == pokemonDataBiosGetPkxDataId(pokemonDataBiosGetPtr(static_cast<uint16_t>(b)));
+      bool typeShared = false;
+      for (uint16_t i = 0; i < 2; i++)
+        for (uint16_t j = 0; j < 2; j++)
+          typeShared = typeShared || pokemonDB_GetZokuseiDataId(static_cast<uint16_t>(r), i) == pokemonDB_GetZokuseiDataId(static_cast<uint16_t>(b), j);
+      if (sameName || (sameModel && typeShared)) {
+        canon[r] = b;
+        std::fprintf(stderr, "[forms] disc row %u is No. %u under a second row number: a variant of row %u (%s)\n", r, dex, b, sameName ? "same name" : "same model");
+      }
+    }
+  }
+  return row < canon.size() ? canon[row] : 0;
+}
+uint32_t SpeciesBaseOf(uint32_t row) {
+  if (IsForm(row)) return BaseOf(row);
+  const uint32_t v = VariantOf(row);
+  return v != 0 ? v : row;
+}
 uint32_t CharmItem() { return sCharm; }
 uint32_t PatchItem() { return sPatch; }
 const std::vector<uint32_t>& MemoryItems() { return sMemories; }
 bool IsForm(uint32_t row) { return sBase.find(row) != sBase.end(); }
+const Form* MoveMegaOf(uint32_t baseRow) {
+  for (const Form& f : sForms) if (f.kind == Kind::Mega && f.move != 0 && f.base == baseRow) return &f;
+  return nullptr;
+}
 std::vector<uint32_t> PlateItems() {
   std::vector<uint32_t> out;
   for (const Form& f : sForms) if (f.kind == Kind::Plate && f.stone != 0) out.push_back(f.stone);

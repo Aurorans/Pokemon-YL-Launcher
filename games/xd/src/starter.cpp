@@ -186,6 +186,14 @@ namespace xd::starter {
 void SetPlan(const xr::StarterPlan& plan) { sPlan = plan; }
 const xr::StarterPlan& Plan() { return sPlan; }
 bool Randomized() { return sPlan.on; }
+bool RandomizedNotEevee() {
+  if (!sPlan.on || sPlan.count == 0) return false;
+  for (uint32_t k = 0; k < sPlan.count && k < 3; k++) {
+    if (sPlan.species[k] == xr::kStarterEevee) return false;
+  }
+  return true;
+}
+uint32_t RandomizedSpecies() { return sPlan.on && sPlan.count == 1 ? sPlan.species[0] : 0; }
 
 std::string SpeciesName(uint32_t species) {
   auto* data = pokemonDataBiosGetPtr(static_cast<uint16_t>(species));

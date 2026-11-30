@@ -192,6 +192,18 @@ there is no upload, no email and no network code. To share one, the player expor
     PNGs stay JPEG). Tester 1's session (23 reports): 27.9 MB -> 3.6 MB, exported in 0.7 s; all 123 other files came
     back identical. Measure one: `launcher_reports_test.exe --export-session <data folder> <out.zip>`.
   - Nothing is sent: the player saves the file and gives it to the developer. The game's own files are only read.
+- **On a phone (Android, 0.8.7)**: the first page has a "Save a report..." button (card "Something went wrong?") that writes ONE zip through
+  the system's Save window (the same hand-over as Export): `info.txt` (app version, build commit and decomp snapshot, device
+  and Android version, free / used memory, the Extra assets state, which pack-making logs finished), the newest 2 launcher logs and 2
+  game logs (each at most its last 4 MB), every pack-making log (`pack_making/<id>.log`), `settings.ini`, `mods.ini`. Personal paths are
+  hidden as on a PC (`launcher::reports::ScrubPhone`: the shared storage's folder is `%USERPROFILE%`, a picked file's `content://`
+  address is cut to its file name; no checkbox, always on). Nothing is sent. A pack maker (Extra assets page) keeps its log
+  `extra_assets/<id>.log` after a run that failed or was cut off (the app ended); at the next start a log without a `done` or `error`
+  line (`extra::LogFinished` / `UnfinishedLogs`) shows the note "The last pack making did not finish. You can save its log for a bug
+  report." at the top of the first page ("Save the log..." / "Not now"; Not now writes `<id>.log.seen` with the log's size, so only a
+  newer or longer log asks again). The same log can be saved as a zip with "Save the pack-making log..." on the Extra assets page (shown
+  while a log exists). Script steps: `phonereport:<file.zip>`, `packlog:<file.zip>`, `packnote:look`. Tests: `launcher_reports_test`
+  (TestPhoneReport), `launcher_extra_test` (TestUnfinishedLogs); docs/ANDROID.md 34.
 - Code: `launcher/launcher_reports.cpp` (game-neutral: folders, info.txt lines, scrubbing, the export zip, play
   sessions: `ListSessions`, `BundleFor`, `ExportSession`) and `DrawReportsPage` / `DrawSessionWindow` in
   launcher_app.cpp; the folders come from `GameInfo::reportsFolder`, `logsFolder`, `recordingsFolder` (XD: the

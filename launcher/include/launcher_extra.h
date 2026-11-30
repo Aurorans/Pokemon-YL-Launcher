@@ -27,6 +27,10 @@ Line ParseLine(std::string_view line);
 
 std::string ParseVersionOutput(std::string_view output);
 
+bool LogFinished(const std::filesystem::path& logFile);
+std::vector<std::filesystem::path> UnfinishedLogs(const std::filesystem::path& folder);
+void MarkLogSeen(const std::filesystem::path& logFile);
+
 const Source* FindSource(const std::vector<Source>& sources, std::string_view id);
 bool AcceptsGameId(const Source& source, std::string_view gameId);
 std::filesystem::path ConverterPath(const Source& source, const std::filesystem::path& programFolder);

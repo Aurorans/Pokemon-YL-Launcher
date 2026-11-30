@@ -138,7 +138,12 @@ RowOut build_row(Ctx& c, int nat, int standin, int rec, int pkx_row, std::vector
   while (evo.size() < 5) evo.push_back({0, 0, ""});
   std::vector<int> mcn, teach;
   for (int m : c.xd.tm_moves) mcn.push_back(std::any_of(learn.begin(), learn.end(), [&](auto& l) { return l.second == m; }) ? 1 : 0);
-  for (int m : c.xd.tutors) teach.push_back(std::any_of(learn.begin(), learn.end(), [&](auto& l) { return l.second == m; }) ? 1 : 0);
+  static constexpr int kTutorRowToMark[12] = {3, 5, 2, 7, 6, 4, 8, 0, 11, 9, 1, 10};
+  teach.assign(12, 0);
+  for (size_t i = 0; i < c.xd.tutors.size() && i < 12; i++) {
+    const int m = c.xd.tutors[i];
+    teach[kTutorRowToMark[i]] = std::any_of(learn.begin(), learn.end(), [&](auto& l) { return l.second == m; }) ? 1 : 0;
+  }
   Json row = Json::object();
   row.set("copy", Json(standin));
   row.set("growDataId", Json(p.growth));
@@ -819,6 +824,7 @@ void make_gen57_data(const DataOptions& o, const Plan& plan, const ModelResults&
     Json g = Json::object();
     g.set("id", Json("ultra-sun-moon-gen57"));
     g.set("version", Json(PACK_VERSION));
+    g.set("tutor_order", Json("mark"));
     g.set("species", Json((int)nats.size()));
     g.set("moves", Json((int)mreport_moves.a.size()));
     g.set("fairy_moves", jstrs(fairy));

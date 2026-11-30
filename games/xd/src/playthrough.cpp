@@ -1666,6 +1666,7 @@ void PortXD_PlaythroughFrame(void) {
   xd::speedrun::Frame();
   xd::challenges::Frame();
   xd::forms::PlateFrame();
+  xd::forms::MoveFrame();
   if (sRestartNow) {
     const bool stop = EnvIs("XD_TEST_RESTART_STOP", "1");
     if (stop) std::fprintf(stderr, "[playthrough] XD_TEST_RESTART_STOP: ending instead of starting the game again (exit at field %u)\n", PortInput_ScriptNow());

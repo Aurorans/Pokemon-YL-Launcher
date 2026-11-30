@@ -121,6 +121,53 @@ std::string ParseVersionOutput(std::string_view output) {
   return {};
 }
 
+bool LogFinished(const fs::path& logFile) {
+  std::ifstream in(logFile, std::ios::binary);
+  if (!in) return false;
+  for (std::string line; std::getline(in, line);) {
+    if (line.rfind("done ", 0) != 0 && line.rfind("error", 0) != 0) continue;
+    const Line l = ParseLine(line);
+    if (l.kind == Line::Kind::Done || l.kind == Line::Kind::Error) return true;
+  }
+  return false;
+}
+
+namespace {
+std::string SeenText(const fs::path& logFile) {
+  std::error_code ec;
+  return std::to_string(static_cast<unsigned long long>(fs::file_size(logFile, ec)));
+}
+fs::path SeenFile(const fs::path& logFile) {
+  fs::path p = logFile;
+  p += ".seen";
+  return p;
+}
+}
+
+std::vector<fs::path> UnfinishedLogs(const fs::path& folder) {
+  std::vector<fs::path> found;
+  std::error_code ec;
+  for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+    const fs::path p = it->path();
+    if (p.extension() != ".log" || !it->is_regular_file(ec) || LogFinished(p)) continue;
+    std::ifstream seen(SeenFile(p), std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(seen)), std::istreambuf_iterator<char>());
+    if (seen && Trim(text) == SeenText(p)) continue;
+    if (fs::file_size(p, ec) == 0) continue;
+    found.push_back(p);
+  }
+  std::sort(found.begin(), found.end(), [](const fs::path& a, const fs::path& b) {
+    std::error_code e1, e2;
+    return fs::last_write_time(a, e1) > fs::last_write_time(b, e2);
+  });
+  return found;
+}
+
+void MarkLogSeen(const fs::path& logFile) {
+  std::ofstream out(SeenFile(logFile), std::ios::binary | std::ios::trunc);
+  out << SeenText(logFile) << "\n";
+}
+
 const Source* FindSource(const std::vector<Source>& sources, std::string_view id) {
   for (const Source& s : sources) {
     if (Lower(s.id) == Lower(std::string(id))) return &s;

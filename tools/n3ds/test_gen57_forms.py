@@ -31,4 +31,7 @@ check(F.stone_for(None, STONES, 'Latias', 1, 380)[1] == 'Latiasite', 'Latiasite,
 check(F.stone_for(None, STONES, 'Latios', 1, 381)[1] == 'Latiosite', 'Latiosite')
 check(F.stone_for(None, STONES, 'Absol', 1, 359)[1] == 'Absolite', 'Absolite')
 check(F.stone_for(None, STONES, 'Pikachu', 1, 25)[1] is None, 'no stone for Pikachu')
+check(F.stone_for(None, STONES, 'Rayquaza', 1, 384)[1] is None, 'no stone for Rayquaza (its Mega is by the move)')
+check(F.mega_move_line(F.form_key('Rayquaza', 'mega', 1, 384), {'move': 'Dragon Ascent', 'move_level': 55}) == 'megamove Rayquaza (Mega)|Dragon Ascent|55',
+      'Mega Rayquaza line (same text as usum_forms.cpp)')
 sys.exit(1 if fails else 0)

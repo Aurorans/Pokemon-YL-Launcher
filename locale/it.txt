@@ -10596,3 +10596,46 @@
 
 = Recommended on Pokemon XG. A boss battle with only one Pokemon sets the cap while it is ahead of you, but once it is beaten it no longer holds the cap up. Without this, Chobin's Robo Groudon (one level 50 Pokemon on XG) keeps the cap at 50 until the Cipher Key Lair, although the bosses in between are at most level 45; with it the cap falls back to 45. With the randomizer's higher trainer levels (+30%) the same happens with Eagun's lone Pikachu (33, while the Cipher Lab's admin is 31) and Robo Groudon (65, the bosses after it 47 to 55). Kept with this playthrough.
 > Consigliato su Pokémon XG. Una lotta contro un boss con un solo Pokémon fissa il limite finché è davanti a te, ma una volta battuto non tiene più alto il limite. Senza questo, il Robo Groudon di Chobin (un solo Pokémon di livello 50 su XG) tiene il limite a 50 fino al Covo Cipher, anche se i boss nel mezzo sono al massimo di livello 45; con questo il limite torna a 45. Con i livelli più alti degli allenatori del randomizer (+30%) succede lo stesso con il Pikachu solitario di Eagun (33, mentre l'admin del Laboratorio Cipher è 31) e con Robo Groudon (65, i boss dopo da 47 a 55). Resta con questa partita.
+
+= It was made by an older version of the converter. It still works as it is (the game puts the move tutor's lists right by itself; a very old copy lacks the Gen 4 rule set's level-up moves from your Battle Revolution disc). Press Make to make it again.
+> Sono stati creati da una versione precedente del convertitore. Funzionano ancora così come sono (il gioco sistema da solo le liste dell'insegnante di mosse; a una copia molto vecchia mancano le mosse per livello delle regole della 4ª generazione prese dal tuo disco di Battle Revolution). Premi Crea per ricrearli.
+
+= It was made by an older version of the converter. It still works as it is (the game puts the move tutor's lists right by itself; a copy from before 0.8.6 has noise on the cries from the 3DS games). Press Make to make it again.
+> Sono stati creati da una versione precedente del convertitore. Funzionano ancora così come sono (il gioco sistema da solo le liste dell'insegnante di mosse; una copia di prima della 0.8.6 ha del rumore sui versi presi dai giochi 3DS). Premi Crea per ricrearli.
+
+= Your pack was made by an older version. It still works as it is (the game puts the move tutor's lists right by itself); press Make when you like to bring it up to date.
+> Il tuo pacchetto è stato creato da una versione precedente. Funziona ancora così com'è (il gioco sistema da solo le liste dell'insegnante di mosse); premi Crea quando vuoi per aggiornarlo.
+
+= Your pack was made by an older version: make it again to add Mega Rayquaza (with the Mega Evolution rule, a Rayquaza that knows Dragon Ascent can Mega Evolve). It still works until then (the game puts the move tutor's lists right by itself).
+> Il tuo pacchetto è stato creato da una versione precedente: ricrealo per aggiungere Mega-Rayquaza (con la regola Megaevoluzione, un Rayquaza che conosce Ascesa del Drago può megaevolversi). Fino ad allora continua a funzionare (il gioco sistema da solo le liste dell'insegnante di mosse).
+
+= Making it again also adds Mega Rayquaza.
+> Ricrearlo aggiunge anche Mega-Rayquaza.
+
+= The trainer's fervent wish{00}has reached {10}!
+> Il desiderio ardente dell'Allenatore{00}ha raggiunto {10}!
+
+= Save the pack-making log...
+> Salva il registro della creazione del pack...
+
+= A pack maker that failed or did not finish leaves its log. This saves it as one file to give to the developer.
+> Uno strumento di creazione di pack che è fallito o non è finito lascia il suo registro. Questo lo salva in un unico file da dare allo sviluppatore.
+
+= There is no pack-making log to save.
+> Non c'è nessun registro di creazione di pack da salvare.
+
+= The last pack making did not finish. You can save its log for a bug report.
+> L'ultima creazione di un pack non è finita. Puoi salvare il suo registro per una segnalazione di bug.
+
+= Save the log...
+> Salva il registro...
+
+= Something went wrong?
+> Qualcosa è andato storto?
+
+= This makes one .zip file for a bug report: the logs of this app and of the pack making, your settings and mod list, and a note of your phone (model, Android version, memory) and of what is installed. Your folder names are hidden. Nothing is sent: you save the file and give it to the developer yourself.
+> Questo crea un unico file .zip per una segnalazione di bug: i registri di questa app e della creazione dei pack, le tue impostazioni e l'elenco delle mod, più una nota sul tuo telefono (modello, versione di Android, memoria) e su ciò che è installato. I nomi delle tue cartelle vengono nascosti. Non viene inviato nulla: salvi il file e lo dai tu stesso allo sviluppatore.
+
+= Save a report...
+> Salva una segnalazione...
+

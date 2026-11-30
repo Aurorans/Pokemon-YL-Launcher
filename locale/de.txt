@@ -10596,3 +10596,46 @@
 
 = Recommended on Pokemon XG. A boss battle with only one Pokemon sets the cap while it is ahead of you, but once it is beaten it no longer holds the cap up. Without this, Chobin's Robo Groudon (one level 50 Pokemon on XG) keeps the cap at 50 until the Cipher Key Lair, although the bosses in between are at most level 45; with it the cap falls back to 45. With the randomizer's higher trainer levels (+30%) the same happens with Eagun's lone Pikachu (33, while the Cipher Lab's admin is 31) and Robo Groudon (65, the bosses after it 47 to 55). Kept with this playthrough.
 > Empfohlen auf Pokémon XG. Ein Bosskampf mit nur einem Pokémon setzt das Limit, solange er noch vor dir liegt, aber nach dem Sieg hält er es nicht mehr oben. Ohne dies hält Chobins Robo Groudon (ein einziges Pokémon auf Level 50 in XG) das Limit bis zum Cipher-Versteck auf 50, obwohl die Bosse dazwischen höchstens Level 45 haben; damit fällt das Limit auf 45 zurück. Mit den höheren Trainer-Leveln des Randomizers (+30%) geschieht dasselbe mit Eaguns einzelnem Pikachu (33, während der Admin des Cipher-Labors 31 hat) und Robo Groudon (65, die Bosse danach 47 bis 55). Bleibt bei diesem Spielstand.
+
+= It was made by an older version of the converter. It still works as it is (the game puts the move tutor's lists right by itself; a very old copy lacks the Gen 4 rule set's level-up moves from your Battle Revolution disc). Press Make to make it again.
+> Sie wurden mit einer älteren Version des Konverters erstellt. Sie funktionieren so weiter (das Spiel bringt die Listen des Attacken-Lehrers selbst in Ordnung; einer sehr alten Kopie fehlen die per Level erlernten Attacken der Regeln der 4. Generation von deiner Battle-Revolution-Disc). Drücke Erstellen, um sie neu zu erstellen.
+
+= It was made by an older version of the converter. It still works as it is (the game puts the move tutor's lists right by itself; a copy from before 0.8.6 has noise on the cries from the 3DS games). Press Make to make it again.
+> Sie wurden mit einer älteren Version des Konverters erstellt. Sie funktionieren so weiter (das Spiel bringt die Listen des Attacken-Lehrers selbst in Ordnung; eine Kopie von vor 0.8.6 hat Rauschen auf den Rufen aus den 3DS-Spielen). Drücke Erstellen, um sie neu zu erstellen.
+
+= Your pack was made by an older version. It still works as it is (the game puts the move tutor's lists right by itself); press Make when you like to bring it up to date.
+> Dein Paket wurde mit einer älteren Version erstellt. Es funktioniert so weiter (das Spiel bringt die Listen des Attacken-Lehrers selbst in Ordnung); drücke Erstellen, wann du willst, um es auf den neuesten Stand zu bringen.
+
+= Your pack was made by an older version: make it again to add Mega Rayquaza (with the Mega Evolution rule, a Rayquaza that knows Dragon Ascent can Mega Evolve). It still works until then (the game puts the move tutor's lists right by itself).
+> Dein Paket wurde mit einer älteren Version gemacht: mach es neu, um Mega-Rayquaza hinzuzufügen (mit der Regel Mega-Entwicklung kann ein Rayquaza, das Zenitstürmer kennt, eine Mega-Entwicklung durchführen). Bis dahin funktioniert es weiter (das Spiel bringt die Listen des Attacken-Lehrers selbst in Ordnung).
+
+= Making it again also adds Mega Rayquaza.
+> Wenn du es neu machst, kommt auch Mega-Rayquaza hinzu.
+
+= The trainer's fervent wish{00}has reached {10}!
+> Der innige Wunsch des Trainers{00}hat {10} erreicht!
+
+= Save the pack-making log...
+> Protokoll der Pack-Erstellung speichern...
+
+= A pack maker that failed or did not finish leaves its log. This saves it as one file to give to the developer.
+> Ein Pack-Ersteller, der fehlgeschlagen ist oder nicht fertig wurde, hinterlässt sein Protokoll. Das speichert es als eine Datei, die du dem Entwickler geben kannst.
+
+= There is no pack-making log to save.
+> Es gibt kein Protokoll einer Pack-Erstellung zum Speichern.
+
+= The last pack making did not finish. You can save its log for a bug report.
+> Die letzte Pack-Erstellung wurde nicht fertig. Du kannst ihr Protokoll für einen Fehlerbericht speichern.
+
+= Save the log...
+> Protokoll speichern...
+
+= Something went wrong?
+> Ist etwas schiefgelaufen?
+
+= This makes one .zip file for a bug report: the logs of this app and of the pack making, your settings and mod list, and a note of your phone (model, Android version, memory) and of what is installed. Your folder names are hidden. Nothing is sent: you save the file and give it to the developer yourself.
+> Das erstellt eine einzige .zip-Datei für einen Fehlerbericht: die Protokolle dieser App und der Pack-Erstellung, deine Einstellungen und Mod-Liste sowie eine Notiz zu deinem Handy (Modell, Android-Version, Speicher) und zu dem, was installiert ist. Deine Ordnernamen werden verborgen. Es wird nichts gesendet: Du speicherst die Datei und gibst sie selbst dem Entwickler.
+
+= Save a report...
+> Bericht speichern...
+

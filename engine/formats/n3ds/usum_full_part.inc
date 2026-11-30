@@ -14,7 +14,8 @@ struct FullArgs {
   bool eol_crlf = false;
 };
 
-const int GEN57_MAKE_VERSION = 14;
+const int kUsumGen4Recipe = 5;
+const int GEN57_MAKE_VERSION = 15;
 const char* kConverterVersion = "0.2.11";
 
 int run_process(const std::string& exe, const std::vector<std::string>& args, const std::map<std::string, std::string>* env, const std::string& logfile,
@@ -419,7 +420,8 @@ int run_full(FullArgs& a) {
       Json g4 = Json::parse(read_all(fs::path(a.gen4_pack) / "gen4.json"));
       base_done = m.find("version") && m.find("version")->s == kConverterVersion && m.find("count") && m.find("count")->i >= 1 &&
                   (!m.find("dump") || m.find("dump")->s == fp) && g4.find("version") && g4.find("version")->i == 2 &&
-                  g4.find("cries") && g4.find("cries")->i >= 1;
+                  g4.find("cries") && g4.find("cries")->i >= 1 &&
+                  g4.find("recipe") && g4.find("recipe")->i >= kUsumGen4Recipe;
     } catch (const std::exception&) {}
   }
   say("stage base 0 8");
@@ -563,7 +565,7 @@ int run_full(FullArgs& a) {
       {
         const fs::path gj = fs::path(a.gen4_pack) / "gen4.json";
         Json g4j = Json::parse(read_all(gj));
-        g4j.set("recipe", Json(4));
+        g4j.set("recipe", Json(kUsumGen4Recipe));
         write_all(gj, eolfix(g4j.dump(1, true), a.eol_crlf));
       }
       if (!std::getenv("USUM_KEEP_SOURCE")) wipe(src);

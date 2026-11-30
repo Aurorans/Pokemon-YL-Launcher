@@ -29,6 +29,7 @@ import gen57_abilities as AB
 import gen57_hidden as HID
 
 PACK_VERSION = 1
+TUTOR_ROW_TO_MARK = [3, 5, 2, 7, 6, 4, 8, 0, 11, 9, 1, 10]
 LANG_DIRS = {'ge': 'de', 'fr': 'fr', 'it': 'it', 'sp': 'es', 'jp': 'ja'}
 GEN3_MOVES = 354
 GEN4_LAST = 467
@@ -74,8 +75,13 @@ def evo_entry(e, target_name, level_fallback=EVO_LEVEL_FALLBACK):
 
 
 def machine_bits(learned, tm_moves, tutors):
-    """The 58 TM bytes and 12 tutor bytes: set when the species learns that move by level (phase 1; USUM's own TM flags need its TM list)."""
-    return [1 if m in learned else 0 for m in tm_moves], [1 if m in learned else 0 for m in tutors]
+    """The 58 TM bytes and 12 tutor bytes: set when the species learns that move by level (phase 1; USUM's own TM flags need its TM list).
+    The tutor bytes by the game's MARK, not by the tutor table's row (0.8.8; the decomp's scriptPokemonTeachWazaIndex: row i -> mark
+    TUTOR_ROW_TO_MARK[i]; the C++ usum_pack.cpp the same)."""
+    teach = [0] * 12
+    for i, m in enumerate(tutors[:12]):
+        teach[TUTOR_ROW_TO_MARK[i]] = 1 if m in learned else 0
+    return [1 if m in learned else 0 for m in tm_moves], teach
 
 
 def species_row(u, nat, standin_id, model_row, moves_by_row, tm_moves, tutors, in_pack, new_rows, notes, record=None):
@@ -277,7 +283,7 @@ def main():
     json.dump(areport, open(os.path.join(tmp, 'abilities_report.json'), 'w'), indent=1)
     HID.write(u, tmp)
     open(os.path.join(tmp, 'tables.txt'), 'w').write('\n'.join(['format 1', 'pkxcount 419'] + pkx_rows) + '\n')
-    json.dump(dict(id='ultra-sun-moon-gen57', version=PACK_VERSION, species=len(plan['species']), moves=len(mreport_moves), fairy_moves=fairy,
+    json.dump(dict(id='ultra-sun-moon-gen57', version=PACK_VERSION, tutor_order='mark', species=len(plan['species']), moves=len(mreport_moves), fairy_moves=fairy,
                    abilities=len(abil_ids), game='GXXE01', generated_from=u.prod, needs='gen4-rows'),
               open(os.path.join(tmp, 'gen57.json'), 'w'), indent=1)
     json.dump(report, open(os.path.join(tmp, 'report.json'), 'w'), indent=1)

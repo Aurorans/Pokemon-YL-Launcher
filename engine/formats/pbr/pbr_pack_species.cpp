@@ -8,6 +8,7 @@ namespace {
 
 constexpr int kGen4First = 387, kGen4Last = 493, kBonsly = 438, kMunchlax = 446, kXdBonsly = 413, kXdMunchlax = 414;
 constexpr int kFirstNewId = 415, kFirstNewPkx = 419, kFirstNewNameMsg = 1391, kFlagBase = 2324;
+constexpr int kTutorRowToMark[12] = {3, 5, 2, 7, 6, 4, 8, 0, 11, 9, 1, 10};
 
 uint16_t be16(const uint8_t* p) { return (uint16_t)((p[0] << 8) | p[1]); }
 uint32_t be32(const uint8_t* p) { return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]; }
@@ -248,10 +249,10 @@ class Conv {
     }
     std::map<int, int> tm_of;
     for (size_t k2 = 0; k2 < p_.tmlist.size(); k2++) tm_of[p_.tmlist[k2]] = (int)k2;
-    for (size_t i = 0; i < x_.tutors.size(); i++) {
+    for (size_t i = 0; i < x_.tutors.size() && i < 12; i++) {
       auto f = tm_of.find(x_.tutors[i]);
       const bool by_machine = f != tm_of.end() && tmbits.count(f->second) != 0;
-      r[0x6E + i] = (learned.count(x_.tutors[i]) || by_machine) ? 1 : 0;
+      r[0x6E + kTutorRowToMark[i]] = (learned.count(x_.tutors[i]) || by_machine) ? 1 : 0;
     }
     for (int k = 0; k < 2; k++) {
       const int it = pr.items[k];

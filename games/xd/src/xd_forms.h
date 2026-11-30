@@ -17,6 +17,8 @@ struct Form {
   uint32_t base = 0;
   Kind kind = Kind::None;
   uint32_t stone = 0;
+  uint32_t move = 0;
+  uint32_t moveLevel = 0;
   std::string key;
 };
 
@@ -26,6 +28,8 @@ const std::vector<Form>& All();
 uint32_t BaseOf(uint32_t row);
 uint32_t AlolaEvolution(uint32_t current, uint32_t held, uint32_t result);
 bool IsForm(uint32_t row);
+uint32_t VariantOf(uint32_t row);
+uint32_t SpeciesBaseOf(uint32_t row);
 uint32_t CharmItem();
 uint32_t PatchItem();
 const std::vector<uint32_t>& MemoryItems();
@@ -42,6 +46,9 @@ uint32_t ShopSpareRows();
 void AppendTexts(std::vector<std::pair<uint32_t, std::string>>& texts);
 
 bool MegaRule();
+void MoveFrame();
+int32_t AddedTutorRow(int32_t waza);
+const Form* MoveMegaOf(uint32_t baseRow);
 void BattleEnded();
 void TurnStart();
 void FriendMega(void* fop);

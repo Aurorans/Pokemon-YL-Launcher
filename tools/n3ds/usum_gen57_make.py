@@ -37,7 +37,7 @@ sys.path.insert(0, HERE)
 BASE_END = 8
 STAGES = [('tables', 8, 9), ('models', 9, 44), ('data', 44, 47), ('forms', 47, 55), ('faces', 55, 76), ('entries', 76, 78), ('pictures', 78, 95), ('check', 95, 100)]
 
-GEN57_VERSION = 5
+GEN57_VERSION = 6
 FIRST_PICTURE_ROW = 1
 
 

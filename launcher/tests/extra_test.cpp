@@ -387,6 +387,34 @@ static void TestMake(const fs::path& standin, const fs::path& root) {
   CHECK(!fs::exists(fs::path(out.string() + ".tmp")) && fs::exists(out / "keep"));
 }
 
+
+static void TestUnfinishedLogs(const fs::path& root) {
+  const fs::path dir = root / "extra_assets";
+  std::error_code ec;
+  fs::create_directories(dir, ec);
+  Write(dir / "cut.log", "stage models 0 50\nprogress 1 106 absol\nprogress 2 106 darkrai\n");
+  Write(dir / "good.log", "progress 1 2 a\ndone 388 0 131537536\n");
+  Write(dir / "bad.log", "progress 1 2 a\nerror The disc is damaged\n");
+  Write(dir / "empty.log", "");
+  Write(dir / "other.txt", "progress 1 2 a\n");
+  Write(dir / "crlf.log", "progress 1 2 a
+\ndone 1 0 5
+\n");
+  CHECK(!ex::LogFinished(dir / "cut.log"));
+  CHECK(ex::LogFinished(dir / "good.log"));
+  CHECK(ex::LogFinished(dir / "bad.log"));
+  CHECK(ex::LogFinished(dir / "crlf.log"));
+  CHECK(!ex::LogFinished(dir / "empty.log"));
+  CHECK(!ex::LogFinished(dir / "missing.log"));
+  auto found = ex::UnfinishedLogs(dir);
+  CHECK(found.size() == 1 && found[0].filename() == "cut.log");
+  ex::MarkLogSeen(dir / "cut.log");
+  CHECK(ex::UnfinishedLogs(dir).empty());
+  Write(dir / "cut.log", "stage models 0 50\nprogress 1 106 absol\nprogress 2 106 darkrai\nprogress 3 106 more\n");
+  CHECK(ex::UnfinishedLogs(dir).size() == 1);
+  CHECK(ex::UnfinishedLogs(dir / "none").empty());
+}
+
 int main(int argc, char** argv) {
   const fs::path self = fs::absolute(argv[0]);
   const fs::path root = argc > 1 ? fs::absolute(argv[1]) : self.parent_path() / "launcher_extra_test_work";
@@ -404,6 +432,7 @@ int main(int argc, char** argv) {
   TestSecond(root);
   TestGameDisc();
   TestDiscCheck();
+  TestUnfinishedLogs(root);
   if (fs::is_regular_file(standin, ec)) {
     TestMake(standin, root);
   } else {

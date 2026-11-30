@@ -29,6 +29,8 @@
 #include <misc/cpp/imgui_stdlib.h>
 #if defined(__ANDROID__)
 #include <port_android_install.h>
+#include <sys/system_properties.h>
+#include <unistd.h>
 #include <imgui_internal.h>
 #endif
 
@@ -137,9 +139,19 @@ constexpr const char* kGroundSetting = "system.launcher_background";
 constexpr const char* kIconSetting = "system.app_icon";
 constexpr const char* kUpdateSetting = "system.update_check";
 
+#if defined(__ANDROID__)
+std::FILE* sLauncherLog = nullptr;
+#endif
+
 void Log(const std::string& text) {
   std::fprintf(stderr, "[launcher] %s\n", text.c_str());
   std::fflush(stderr);
+#if defined(__ANDROID__)
+  if (sLauncherLog != nullptr) {
+    std::fprintf(sLauncherLog, "[launcher] %s\n", text.c_str());
+    std::fflush(sLauncherLog);
+  }
+#endif
 }
 
 std::string Utf8(const fs::path& p) {
@@ -841,6 +853,21 @@ class App {
   bool sessionOk_ = false;
   std::string sessionPicked_;
   bool sessionPickedReady_ = false;
+#if defined(__ANDROID__)
+  void DrawPhoneReportCard();
+  void DrawPhonePackNote();
+  std::string PhoneReportInfo();
+  void SavePhoneReport(const std::string& file);
+  void SavePackLog(const std::string& file);
+  void LookForUnfinishedPackLogs();
+  void AskToSavePhoneZip(int kind);
+  std::vector<fs::path> unfinishedLogs_;
+  std::string phonePicked_;
+  int phonePickedKind_ = 0;
+  bool phonePickedReady_ = false;
+  std::string phoneMessage_;
+  bool phoneOk_ = false;
+#endif
   std::vector<bk::Backup> backups_;
   uint64_t backupsLookedAt_ = 0;
   std::string backupSel_;
@@ -3906,6 +3933,21 @@ bool App::DoStep(const std::string& step) {
   } else if (verb == "savesession") {
     SaveSession(arg);
     Log(sessionMessage_);
+#if defined(__ANDROID__)
+  } else if (verb == "phonereport") {
+    page_ = Page::Disc;
+    phonePickedKind_ = 1;
+    SavePhoneReport(arg);
+    return phoneOk_;
+  } else if (verb == "packlog") {
+    page_ = Page::Disc;
+    phonePickedKind_ = 2;
+    SavePackLog(arg);
+    return phoneOk_;
+  } else if (verb == "packnote") {
+    page_ = Page::Disc;
+    LookForUnfinishedPackLogs();
+#endif
   } else if (verb == "backup") {
     page_ = Page::Save;
     if (SlotsOn()) {
@@ -5927,6 +5969,29 @@ void App::DrawExtraPhoneCard() {
   if (!extraZipMessage_.empty()) {
     ImGui::TextColored(extraZipOk_ ? kGood : kBad, "%s", extraZipMessage_.c_str());
   }
+  {
+    static uint64_t lookedAt = 0;
+    static bool haveLog = false;
+    const uint64_t now = SDL_GetTicks();
+    if (lookedAt == 0 || now - lookedAt > 2000) {
+      lookedAt = now;
+      haveLog = !reports::PhoneReportFiles(fs::path(), game_.settingsFolder / "extra_assets", fs::path(), fs::path()).empty();
+    }
+    if (haveLog) {
+      ImGui::Spacing();
+      if (ImGui::Button(Lbl(Tr("Save the pack-making log..."), "Save the pack-making log...").c_str())) {
+        AskToSavePhoneZip(2);
+      }
+      if (Hot()) {
+        ImGui::SetTooltip("%s", Tr("A pack maker that failed or did not finish leaves its log. This saves it as one file to give to the developer."));
+      }
+      if (!phoneMessage_.empty() && phonePickedKind_ == 2) {
+        ImGui::PushStyleColor(ImGuiCol_Text, phoneOk_ ? kGood : kBad);
+        ImGui::TextWrapped("%s", phoneMessage_.c_str());
+        ImGui::PopStyleColor();
+      }
+    }
+  }
   EndCard();
   ImGui::Spacing();
 }
@@ -6116,6 +6181,9 @@ void App::DrawExtraPage() {
 
 void App::DrawDiscPage() {
   PageTitle(Tr("Your disc"), Tr(game_.discHelp));
+#if defined(__ANDROID__)
+  DrawPhonePackNote();
+#endif
   std::string path = DiscPath();
   ImGui::TextColored(kDim, "%s", Tr("Disc image file"));
   const float checkW = ImGui::CalcTextSize(Tr("Check again")).x + ImGui::GetStyle().FramePadding.x * 2;
@@ -6223,6 +6291,9 @@ void App::DrawDiscPage() {
   }
   EndCard();
   ImGui::Spacing();
+#if defined(__ANDROID__)
+  DrawPhoneReportCard();
+#endif
   Dim(Tr("The game never changes your disc image: mods and settings are kept separately."));
 #if defined(__ANDROID__)
   if (!touch_ && (game_.readDiscPictures || !game_.shortcutTarget.empty())) {
@@ -10029,6 +10100,166 @@ void App::DrawSessionWindow() {
   ImGui::EndPopup();
 }
 
+#if defined(__ANDROID__)
+
+namespace {
+std::string ProcValue(const char* file, const char* key) {
+  std::ifstream in(file);
+  const size_t n = std::strlen(key);
+  for (std::string line; std::getline(in, line);) {
+    if (line.compare(0, n, key) == 0) {
+      size_t i = n;
+      while (i < line.size() && !std::isdigit(static_cast<unsigned char>(line[i]))) i++;
+      size_t e = i;
+      while (e < line.size() && std::isdigit(static_cast<unsigned char>(line[e]))) e++;
+      return line.substr(i, e - i);
+    }
+  }
+  return "";
+}
+std::string MegaBytes(const std::string& kb) { return kb.empty() ? std::string("?") : std::to_string(std::strtoull(kb.c_str(), nullptr, 10) / 1024) + " MB"; }
+std::string Property(const char* name) {
+  char value[PROP_VALUE_MAX] = "";
+  __system_property_get(name, value);
+  return value;
+}
+}
+
+std::string App::PhoneReportInfo() {
+  std::string info = "Report saved from the phone launcher\r\n";
+  info += "app version: " + (game_.updates.version.empty() ? std::string("unknown") : game_.updates.version) + "\r\n";
+  if (game_.buildInfo) {
+    info += "build: " + game_.buildInfo() + "\r\n";
+  }
+  info += "device: " + Property("ro.product.manufacturer") + " " + Property("ro.product.model") + ", Android " +
+          Property("ro.build.version.release") + " (API " + Property("ro.build.version.sdk") + "), " + Property("ro.product.cpu.abi") +
+          ", hardware " + Property("ro.hardware") + "\r\n";
+  info += "memory: the phone has " + MegaBytes(ProcValue("/proc/meminfo", "MemAvailable:")) + " free of " +
+          MegaBytes(ProcValue("/proc/meminfo", "MemTotal:")) + "; this app uses " + MegaBytes(ProcValue("/proc/self/status", "VmRSS:")) +
+          " now (most so far " + MegaBytes(ProcValue("/proc/self/status", "VmHWM:")) + ")\r\n";
+  info += "screen: " + std::string(touch_ ? "touch" : "no touch") + (portrait_ ? ", upright" : ", sideways") + "\r\n";
+  info += "extra assets:\r\n";
+  for (size_t i = 0; i < game_.extra.sources.size() && i < extras_.size(); i++) {
+    ExtraState& e = *extras_[i];
+    std::lock_guard<std::mutex> lock(e.mutex);
+    info += "  " + game_.extra.sources[i].id + ": " + (e.looked ? e.status.text : std::string("(not looked at yet)"));
+    if (!e.status.version.empty()) info += " (mod version " + e.status.version + ")";
+    info += "\r\n";
+    for (const extra::SecondStatus* more : {&e.second, &e.third}) {
+      if (!more->text.empty()) info += "    " + more->text + "\r\n";
+    }
+    if (e.workLeft) info += "    work of a stopped run is kept (Make continues it)\r\n";
+  }
+  std::error_code ec;
+  info += "pack-making logs:\r\n";
+  bool any = false;
+  for (fs::directory_iterator it(game_.settingsFolder / "extra_assets", ec), end; !ec && it != end; it.increment(ec)) {
+    if (it->path().extension() != ".log") continue;
+    any = true;
+    info += "  " + Utf8(it->path().filename()) + ": " + std::to_string(fs::file_size(it->path(), ec)) + " bytes, " +
+            (extra::LogFinished(it->path()) ? "ended with a done / error line" : "NO done or error line: that run did not finish") + "\r\n";
+  }
+  if (!any) info += "  (none)\r\n";
+  return info;
+}
+
+void App::SavePhoneReport(const std::string& file) {
+  fs::path to = PathOf(file);
+  if (!to.has_extension()) to += L".zip";
+  const std::vector<reports::PhoneFile> files =
+      reports::PhoneReportFiles(game_.logsFolder, game_.settingsFolder / "extra_assets", game_.settingsFolder / L"settings.ini", game_.modListFile);
+  std::string error;
+  phoneOk_ = reports::WritePhoneReport(to, PhoneReportInfo(), files, reports::CurrentIdentity(), error);
+  phoneMessage_ = phoneOk_ ? Fmt(Tr("Saved %s. You can send that file to whoever asked for it."), Utf8(to.filename()).c_str()) : error;
+  Log("phone report: " + (phoneOk_ ? "written to " + Utf8(to) + " (" + std::to_string(files.size()) + " files)" : "FAILED: " + error));
+}
+
+void App::SavePackLog(const std::string& file) {
+  fs::path to = PathOf(file);
+  if (!to.has_extension()) to += L".zip";
+  const std::vector<reports::PhoneFile> files =
+      reports::PhoneReportFiles(fs::path(), game_.settingsFolder / "extra_assets", fs::path(), fs::path());
+  if (files.empty()) {
+    phoneOk_ = false;
+    phoneMessage_ = Tr("There is no pack-making log to save.");
+    return;
+  }
+  std::string error;
+  phoneOk_ = reports::WritePhoneReport(to, PhoneReportInfo(), files, reports::CurrentIdentity(), error);
+  phoneMessage_ = phoneOk_ ? Fmt(Tr("Saved %s. You can send that file to whoever asked for it."), Utf8(to.filename()).c_str()) : error;
+  Log("pack log: " + (phoneOk_ ? "written to " + Utf8(to) : "FAILED: " + error));
+}
+
+void App::LookForUnfinishedPackLogs() {
+  unfinishedLogs_ = extra::UnfinishedLogs(game_.settingsFolder / "extra_assets");
+  for (const fs::path& p : unfinishedLogs_) {
+    Log("pack making: " + Utf8(p.filename()) + " has no done or error line: the last run did not finish");
+  }
+}
+
+void App::AskToSavePhoneZip(int kind) {
+  static SDL_DialogFileFilter kZip[1];
+  kZip[0] = {Tr("Zip files"), "zip"};
+  const fs::path start = sys::KnownFolder(sys::Folder::Documents, false);
+  const std::string where = Utf8(start / PathOf(reports::PhoneReportName(kind == 1 ? "phone_report" : "pack_log")));
+  phoneMessage_.clear();
+  phonePickedKind_ = kind;
+  ShowSaveDialog(
+      [](void* user, const char* const* files, int) {
+        App* app = static_cast<App*>(user);
+        if (files != nullptr && files[0] != nullptr) {
+          std::lock_guard<std::mutex> lock(app->pickMutex_);
+          app->phonePicked_ = files[0];
+          app->phonePickedReady_ = true;
+        }
+      },
+      this, window_, kZip, 1, where.c_str());
+}
+
+void App::DrawPhonePackNote() {
+  if (unfinishedLogs_.empty()) {
+    return;
+  }
+  BeginCard("##packnote");
+  ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+  ImGui::TextWrapped("%s", Tr("The last pack making did not finish. You can save its log for a bug report."));
+  ImGui::PopStyleColor();
+  if (ImGui::Button(Lbl(Tr("Save the log..."), "Save the log...").c_str())) {
+    AskToSavePhoneZip(2);
+  }
+  ImGui::SameLine();
+  if (ImGui::Button(Lbl(Tr("Not now"), "Not now").c_str())) {
+    for (const fs::path& p : unfinishedLogs_) extra::MarkLogSeen(p);
+    unfinishedLogs_.clear();
+  }
+  if (!phoneMessage_.empty() && phonePickedKind_ == 2) {
+    ImGui::PushStyleColor(ImGuiCol_Text, phoneOk_ ? kGood : kBad);
+    ImGui::TextWrapped("%s", phoneMessage_.c_str());
+    ImGui::PopStyleColor();
+  }
+  EndCard();
+  ImGui::Spacing();
+}
+
+void App::DrawPhoneReportCard() {
+  BeginCard("##phonereport");
+  Heading(Tr("Something went wrong?"));
+  Dim(Tr("This makes one .zip file for a bug report: the logs of this app and of the pack making, your settings and mod list, and a "
+         "note of your phone (model, Android version, memory) and of what is installed. Your folder names are hidden. Nothing is "
+         "sent: you save the file and give it to the developer yourself."));
+  if (ImGui::Button(Lbl(Tr("Save a report..."), "Save a report...").c_str())) {
+    AskToSavePhoneZip(1);
+  }
+  if (!phoneMessage_.empty() && phonePickedKind_ == 1) {
+    ImGui::PushStyleColor(ImGuiCol_Text, phoneOk_ ? kGood : kBad);
+    ImGui::TextWrapped("%s", phoneMessage_.c_str());
+    ImGui::PopStyleColor();
+  }
+  EndCard();
+  ImGui::Spacing();
+}
+#endif
+
 void App::DrawReportsPage() {
   PageTitle(Tr("Reports"), Tr("Reports help find problems in the game. They stay on this PC, in their folder: nothing is "
                               "ever sent anywhere. To share one, export it and send the file yourself."));
@@ -10707,7 +10938,33 @@ void App::Frame() {
   }
 }
 
+#if defined(__ANDROID__)
+static void OpenLauncherLog(const fs::path& folder) {
+  std::error_code ec;
+  fs::create_directories(folder, ec);
+  std::vector<fs::path> old;
+  for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+    const std::string name = it->path().filename().string();
+    if (name.rfind("launcher_", 0) == 0 && it->path().extension() == ".log") old.push_back(it->path());
+  }
+  std::sort(old.begin(), old.end(), [](const fs::path& a, const fs::path& b) { return a.filename() > b.filename(); });
+  for (size_t i = 9; i < old.size(); i++) fs::remove(old[i], ec);
+  const std::time_t now = std::time(nullptr);
+  std::tm local{};
+  localtime_r(&now, &local);
+  char stamp[32];
+  std::strftime(stamp, sizeof stamp, "%Y-%m-%d_%H-%M-%S", &local);
+  const fs::path file = folder / (std::string("launcher_") + stamp + "_p" + std::to_string(getpid()) + ".log");
+  sLauncherLog = std::fopen(file.c_str(), "wb");
+}
+#endif
+
 int App::Run() {
+#if defined(__ANDROID__)
+  if (!game_.logsFolder.empty() && std::getenv("XD_LOG") == nullptr) {
+    OpenLauncherLog(game_.logsFolder);
+  }
+#endif
   Log(std::string("user folder: ") + PortUser_FolderUtf8(game_.title.c_str()) + " (" + PortUser_FolderNote(game_.title.c_str()) + ")");
   LoadSettings();
   options_.gameId = game_.gameId;
@@ -10722,6 +10979,9 @@ int App::Run() {
   InitModTools();
   modUpd_.OnStart();
   ExtraStart();
+#if defined(__ANDROID__)
+  LookForUnfinishedPackLogs();
+#endif
   LookAtSlots(true);
   if (SlotsOn()) {
     Log("save: \"" + slots_.Active().name + "\" of " + std::to_string(slots_.slots.size()) + " (" +
@@ -11086,6 +11346,16 @@ int App::Run() {
         SaveSession(sessionPicked_);
         Log(sessionMessage_);
       }
+#if defined(__ANDROID__)
+      if (phonePickedReady_) {
+        phonePickedReady_ = false;
+        if (phonePickedKind_ == 2) {
+          SavePackLog(phonePicked_);
+        } else {
+          SavePhoneReport(phonePicked_);
+        }
+      }
+#endif
     }
     {
       std::string file;

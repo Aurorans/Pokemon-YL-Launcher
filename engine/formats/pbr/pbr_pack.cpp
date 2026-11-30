@@ -34,7 +34,7 @@ const std::map<std::string, std::pair<int, std::string>> kItemEvolutions = {
 };
 
 constexpr int kPackVersion = 2;
-constexpr int kPbrRecipe = 4;
+constexpr int kPbrRecipe = 5;
 constexpr int kPkxGroupFirst = 4000, kCryGroup = 1966;
 constexpr uint32_t kPkxRes = 0x00011E00;
 constexpr int kFirstNewSpecies = 415;
@@ -699,6 +699,7 @@ void make_gen4_pack(const std::string& out_folder, const DiscSource& pbr, const 
     g.set("id", from_source ? "usum-gen4" : "battle-revolution-gen4");
     g.set("version", kPackVersion);
     if (!from_source) g.set("recipe", kPbrRecipe);
+    g.set("tutor_order", "mark");
     g.set("species", ss.species.size());
     g.set("models", pkx.size());
     g.set("cries", cries.size());

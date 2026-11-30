@@ -12,6 +12,8 @@ namespace xd::starter {
 void SetPlan(const xd::randomizer::StarterPlan& plan);
 const xd::randomizer::StarterPlan& Plan();
 bool Randomized();
+bool RandomizedNotEevee();
+uint32_t RandomizedSpecies();
 
 std::string SpeciesName(uint32_t species);
 

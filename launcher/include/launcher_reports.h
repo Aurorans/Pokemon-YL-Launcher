@@ -97,6 +97,20 @@ bool ExportSession(const std::vector<Session>& sessions, size_t index, const Ses
                    const std::filesystem::path& zipPath, bool hideUserName, const std::string& version,
                    const Identity& who, std::string& error);
 
+struct PhoneFile {
+  std::string name;
+  std::filesystem::path from;
+  std::string english;
+  uint64_t cap = 0;
+};
+std::vector<PhoneFile> PhoneReportFiles(const std::filesystem::path& logsFolder, const std::filesystem::path& extraFolder,
+                                        const std::filesystem::path& settingsIni, const std::filesystem::path& modsIni,
+                                        size_t launcherLogs = 2, size_t gameLogs = 2);
+std::string ScrubPhone(const std::string& text, const Identity& who);
+bool WritePhoneReport(const std::filesystem::path& zipPath, const std::string& info, const std::vector<PhoneFile>& files,
+                      const Identity& who, std::string& error);
+std::string PhoneReportName(const char* prefix);
+
 }
 
 #endif

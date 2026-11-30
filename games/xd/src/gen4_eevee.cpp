@@ -101,7 +101,7 @@ constexpr int kStandInPosition = 2;
 
 uint16_t sFace[kExtMax] = {0, 0, 0};
 
-bool Active() { return sOn && xd::challenges::Active("gen4_pokemon") && !xd::starter::Randomized() && (!sLaidOut || sLaidRows == Rows()); }
+bool Active() { return sOn && xd::challenges::Active("gen4_pokemon") && !xd::starter::RandomizedNotEevee() && (!sLaidOut || sLaidRows == Rows()); }
 
 Item* Real(int idx) { return static_cast<Item*>(PortXD_RealMenuItemPtr(kEeveeMenu, static_cast<uint32_t>(idx))); }
 
@@ -326,7 +326,14 @@ extern "C" void* menuItemBiosGetPtr(int32_t menuID, uint32_t index) {
 extern "C" int32_t menuScriptEevee(void) {
   if (sOn && xd::challenges::Active("gen4_pokemon") && xd::starter::Randomized()) {
     static bool said = false;
-    if (!said) std::fprintf(stderr, "[gen4] Eevee offer: the starter is randomized, the game's own five choices are shown\n"), said = true;
+    if (!said) {
+      said = true;
+      const uint32_t species = xd::starter::RandomizedSpecies();
+      if (xd::starter::RandomizedNotEevee())
+        std::fprintf(stderr, "[gen4] Eevee offer: the starter is randomized, the game's own five choices are shown (the starter is not an Eevee: %s)\n",
+                     species != 0 ? xd::starter::SpeciesName(species).c_str() : "one of three");
+      else std::fprintf(stderr, "[gen4] Eevee offer: the starter is randomized but is an Eevee: all %d choices are shown\n", Rows());
+    }
   }
   if (!Active()) return PortXD_RealEevee();
   LayOut();

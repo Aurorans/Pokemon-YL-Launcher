@@ -30,13 +30,17 @@ long long ManifestNumber(const std::filesystem::path& file, const char* key) {
   return std::strtoll(json.c_str() + at, nullptr, 10);
 }
 
-constexpr int kGen57Make = 14;
+constexpr int kGen57Make = 15;
 std::string Gen57RemakeWhy(const std::filesystem::path& folder) {
   const long long make = ManifestNumber(folder / "gen57.json", "make");
   if (make < 7 || make >= kGen57Make) return {};
   if (ManifestNumber(folder / "gen57.json", "version") != xd::packmatch::kGen57PackVersion) return {};
-  const std::string fix13 = std::string(" ") + Tr("Making it again also removes the noise heard on Gen 4 to 7 cries and makes Freeze-Dry hit Water Pokemon super effectively.");
-  if (make >= 12) return Tr("Your pack was made by an older version: make it again to remove the noise heard on the Gen 4 to 7 cries and to make Freeze-Dry hit Water Pokemon super effectively. It still works until then.");
+  if (make == 14)
+    return Tr("Your pack was made by an older version: make it again to add Mega Rayquaza (with the Mega Evolution rule, a Rayquaza that knows "
+              "Dragon Ascent can Mega Evolve). It still works until then (the game puts the move tutor's lists right by itself).");
+  const std::string fix14 = std::string(" ") + Tr("Making it again also adds Mega Rayquaza.");
+  const std::string fix13 = std::string(" ") + Tr("Making it again also removes the noise heard on Gen 4 to 7 cries and makes Freeze-Dry hit Water Pokemon super effectively.") + fix14;
+  if (make >= 12) return Tr("Your pack was made by an older version: make it again to remove the noise heard on the Gen 4 to 7 cries and to make Freeze-Dry hit Water Pokemon super effectively. It still works until then.") + fix14;
   const std::string also = (make < 11 ? std::string(" ") + Tr("Making it again also brings the Gen 7 rule set's own level-up lists.") : std::string()) + fix13;
   std::error_code ec;
   if (!std::filesystem::is_regular_file(folder / "mega" / "usum_mega.bin", ec))
@@ -78,8 +82,8 @@ const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
     pbr.secondManifestId = "battle-revolution-gen4";
     pbr.secondProvides = Tr("Gen 4 Pokemon");
     pbr.secondVersion = 2;
-    pbr.secondRecipe = 4;
-    pbr.secondRecipeReason = Tr("It was made by an older version of the converter. Made again, the Gen 4 rule set also takes its level-up moves from your Battle Revolution disc. It still works as it is; press Make to make it again.");
+    pbr.secondRecipe = 5;
+    pbr.secondRecipeReason = Tr("It was made by an older version of the converter. It still works as it is (the game puts the move tutor's lists right by itself; a very old copy lacks the Gen 4 rule set's level-up moves from your Battle Revolution disc). Press Make to make it again.");
     pbr.tab = "models";
     pbr.tabOrder = 1;
     v.push_back(pbr);
@@ -175,8 +179,8 @@ const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
     usum.secondManifestId = "usum-gen4";
     usum.secondProvides = Tr("Gen 4 Pokemon");
     usum.secondVersion = 2;
-    usum.secondRecipe = 4;
-    usum.secondRecipeReason = Tr("It was made by an older version of the converter: the cries from the 3DS games have noise on them (very old copies also lack the Pokemon's own box pictures). It still works; press Make to make it again.");
+    usum.secondRecipe = 5;
+    usum.secondRecipeReason = Tr("It was made by an older version of the converter. It still works as it is (the game puts the move tutor's lists right by itself; a copy from before 0.8.6 has noise on the cries from the 3DS games). Press Make to make it again.");
     usum.thirdFolder = "usum_gen57";
     usum.thirdManifestFile = "gen57.json";
     usum.thirdManifestId = "ultra-sun-moon-gen57";

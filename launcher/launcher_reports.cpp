@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <ctime>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <system_error>
@@ -1104,6 +1105,144 @@ bool ExportSession(const std::vector<Session>& sessions, size_t index, const Ses
     return false;
   }
   return true;
+}
+
+std::string ScrubPhone(const std::string& text, const Identity& who) {
+  Identity phone = who;
+  for (const char* shared : {"/storage/emulated/0", "/storage/self/primary", "/sdcard"}) {
+    phone.profilePaths.push_back(shared);
+  }
+  std::string out = Scrub(text, phone);
+  static const char kStart[] = "content://";
+  for (size_t at = out.find(kStart); at != std::string::npos; at = out.find(kStart, at + 1)) {
+    size_t end = at + sizeof(kStart) - 1;
+    while (end < out.size() && out[end] != ' ' && out[end] != '\t' && out[end] != '\r' && out[end] != '\n' && out[end] != '"' &&
+           out[end] != '\'' && out[end] != ')' && out[end] != ',' && out[end] != ';') {
+      end++;
+    }
+    const std::string address = out.substr(at, end - at);
+    size_t cut = 0;
+    for (const char* mark : {"/", "%2F", "%2f", "%3A", "%3a", ":"}) {
+      const size_t p = address.rfind(mark);
+      if (p != std::string::npos && p + std::strlen(mark) > cut && p + std::strlen(mark) > sizeof(kStart) - 1) {
+        cut = p + std::strlen(mark);
+      }
+    }
+    const std::string name = cut > 0 ? address.substr(cut) : std::string();
+    const std::string hidden = std::string(kStart) + "(hidden)/" + name;
+    out.replace(at, end - at, hidden);
+    at += hidden.size() - 1;
+  }
+  return out;
+}
+
+namespace {
+
+std::vector<fs::path> NewestLogs(const fs::path& folder, const std::string& prefix, size_t count) {
+  std::vector<fs::path> found;
+  std::error_code ec;
+  for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+    const std::string name = Utf8(it->path().filename());
+    if (name.rfind(prefix, 0) == 0 && it->path().extension() == ".log" && it->is_regular_file(ec)) {
+      found.push_back(it->path());
+    }
+  }
+  std::sort(found.begin(), found.end(), [](const fs::path& a, const fs::path& b) { return a.filename() > b.filename(); });
+  if (found.size() > count) {
+    found.resize(count);
+  }
+  return found;
+}
+
+constexpr uint64_t kPhoneLogCap = 4ull << 20;
+
+}
+
+std::vector<PhoneFile> PhoneReportFiles(const fs::path& logsFolder, const fs::path& extraFolder, const fs::path& settingsIni,
+                                        const fs::path& modsIni, size_t launcherLogs, size_t gameLogs) {
+  std::vector<PhoneFile> out;
+  const auto add = [&](const std::string& name, const fs::path& from, const std::string& what, uint64_t cap) {
+    std::error_code ec;
+    if (fs::is_regular_file(from, ec)) {
+      out.push_back({name, from, what, cap});
+    }
+  };
+  for (const fs::path& f : NewestLogs(logsFolder, "launcher_", launcherLogs)) {
+    add("logs/" + Utf8(f.filename()), f, "the launcher's log (its start-up, the pages, the pack-making lines)", kPhoneLogCap);
+  }
+  for (const fs::path& f : NewestLogs(logsFolder, "play_", gameLogs)) {
+    add("logs/" + Utf8(f.filename()), f, "a game log (what the game wrote about itself)", kPhoneLogCap);
+  }
+  for (const fs::path& f : NewestLogs(extraFolder, "", 64)) {
+    add("pack_making/" + Utf8(f.filename()), f,
+        "the pack maker's log (what the converter said while it ran; no \"done\" or \"error\" line = it did not finish)", kPhoneLogCap);
+  }
+  add("settings.ini", settingsIni, "the settings as they are now", 0);
+  add("mods.ini", modsIni, "the mod list as it is now", 0);
+  return out;
+}
+
+bool WritePhoneReport(const fs::path& zipPath, const std::string& infoText, const std::vector<PhoneFile>& files, const Identity& who,
+                      std::string& error) {
+  std::vector<port_zip::File> zip;
+  std::string listing, cut;
+  for (const PhoneFile& f : files) {
+    std::error_code ec;
+    const uint64_t size = fs::file_size(f.from, ec);
+    if (ec) {
+      continue;
+    }
+    const uint64_t from = f.cap > 0 && size > f.cap ? size - f.cap : 0;
+    port_zip::File z;
+    z.name = f.name;
+    z.data = ReadPart(f.from, from, static_cast<size_t>(size - from));
+    if (from > 0) {
+      const size_t newline = z.data.find('\n');
+      z.data.erase(0, newline == std::string::npos ? 0 : newline + 1);
+      z.data = "(the start of this file is left out: it was " + SizeEnglish(size) + ", the last " + SizeEnglish(f.cap) + " are here)\n" +
+               z.data;
+      cut += f.name + "\r\n";
+    }
+    z.data = ScrubPhone(z.data, who);
+    port_zip::Time(f.from, &z.time, &z.date);
+    std::string padded = f.name;
+    padded.resize(std::max<size_t>(padded.size() + 2, 40), ' ');
+    listing += padded + SizeEnglish(z.data.size()) + ", " + f.english + "\r\n";
+    zip.push_back(std::move(z));
+  }
+  std::string info = infoText;
+  if (!info.empty() && info.back() != '\n') {
+    info += "\r\n";
+  }
+  info += "\r\nFiles in this zip:\r\n" + listing;
+  if (!cut.empty()) {
+    info += "\r\nLong files were shortened to their last 4 MB: " + cut;
+  }
+  info += "\r\nPersonal paths are hidden in every text file (the shared storage's folder is written %USERPROFILE%, a picked file's address is cut\r\n"
+          "to its name, the user name is written %USERNAME%). Nothing was sent anywhere: the player saved this file.\r\n";
+  port_zip::File z;
+  z.name = "info.txt";
+  z.data = ScrubPhone(info, who);
+  port_zip::Time(fs::path(), &z.time, &z.date);
+  zip.insert(zip.begin(), std::move(z));
+  if (!port_zip::Store(zipPath, zip)) {
+    error = Fmt(Tr("Could not write %s (is the place writable, and is there room?)."), Utf8(zipPath).c_str());
+    return false;
+  }
+  return true;
+}
+
+std::string PhoneReportName(const char* prefix) {
+  const std::time_t now = std::time(nullptr);
+  std::tm local{};
+#if defined(_WIN32)
+  localtime_s(&local, &now);
+#else
+  localtime_r(&now, &local);
+#endif
+  char stamp[32];
+  std::strftime(stamp, sizeof stamp, "%Y-%m-%d_%H-%M-%S", &local);
+  return std::string(prefix) + "_" + stamp + ".zip";
 }
 
 bool Delete(const Report& report, std::string& error) {

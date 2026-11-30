@@ -197,6 +197,30 @@ Saves, settings, mods, logs and bug reports live in one data folder: {p['data']}
 """
 
 
+NEW_088 = """New in 0.8.8
+------------
+- Fixed: Battle Bingo could crash when the cursor was moved up past the top of the card, and on the PC every Bingo
+  game marked the panel next to the one you won (winning the top-left panel broke the card).
+- Battle Revolution and Ultra Sun / Ultra Moon packs: the Pokemon from the packs now learn the right moves from the
+  move tutor (before, Chatot for example was offered Substitute and Dream Eater instead of Mimic, Substitute and
+  Swagger). Packs you already have are put right by the game when it starts; making them again is not needed for this.
+- Mega Rayquaza (Gen 5-7 pack, with the Mega Evolution rule): a Rayquaza that knows Dragon Ascent Mega Evolves without
+  a Mega Stone, as in the later games. It learns Dragon Ascent at level 55 and from the move tutor. Make the Gen 5-7
+  pack again on the Extra assets page to get it.
+- Pokemon XG: Pokemon that XG keeps under a second number (Lovrina's Mawile "Kiss", the "Bae" Kirlia and Gardevoir)
+  now count as their species: their Mega Stones work and are sold at the desk, and the Pokedex lists them with their
+  species. A Mega Evolution no longer lowers such a Pokemon's HP.
+- Randomizer: when "Eevee family only" gives you Eevee itself as the starter, all eight evolution items are offered
+  again (it was only five).
+- Android: "Save a report..." on the launcher's first page puts the logs and settings into one file you can send; the
+  log of a pack making can be saved from the Extra assets page, and the launcher tells you at the next start when a
+  pack making did not finish.
+- Online: 0.8.8 plays with 0.8.8 only (the battles changed). Older versions are turned away with a clear message on
+  both sides.
+- Thank you to everyone who sent bug reports and crash reports.
+"""
+
+
 NEW_087 = """New in 0.8.7
 ------------
 - Pokemon XG: a new choice on the New Game screen, right under "Level caps": "Level cap: lone bosses let go". It
@@ -818,7 +842,7 @@ The full history is on the GitHub releases page: """ + RELEASES_URL + """
 
 
 def new_in():
-    return NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
+    return NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
 
 
 def known_issues(system):

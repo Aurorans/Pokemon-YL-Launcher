@@ -80,6 +80,10 @@
 
 extern "C" void* PortMem_LowAlloc(size_t size, size_t align);
 extern "C" bool PortMem_LowIsOrdinary(void);
+#if defined(__ANDROID__)
+extern "C" const char* PortXD_PortCommit(void);
+extern "C" const char* PortXD_SnapshotId(void);
+#endif
 
 namespace {
 
@@ -1353,6 +1357,9 @@ int main(int argc, char** argv) {
   game.iconFolder = xd::UserFolder() / L"icons";
   game.backgroundFolder = xd::UserFolder() / L"backgrounds";
   game.reportsFolder = xd::UserFolder() / L"reports";
+#if defined(__ANDROID__)
+  game.buildInfo = [] { return std::string("port commit ") + PortXD_PortCommit() + ", game code " + PortXD_SnapshotId(); };
+#endif
   game.logsFolder = xd::UserFolder() / L"logs";
   game.recordingsFolder = xd::UserFolder() / L"recordings";
   game.saveBackupsFolder = engine::memcard::backups::FolderFor(xd::CardRoot());

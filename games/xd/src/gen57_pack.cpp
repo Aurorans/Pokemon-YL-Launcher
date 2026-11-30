@@ -572,6 +572,9 @@ void Prepare(bool wanted, bool spots, engine::mods::LoadOptions& options, std::v
   }
   std::sort(files.begin(), files.end());
   std::vector<engine::mods::DataModFile> mine;
+  std::string manifest;
+  const bool tutorByMark = ReadText(pack / L"gen57.json", manifest) && xd::pack::TutorBitsByMark(manifest);
+  int tutorTurned = 0, tutorSkipped = 0;
   for (const auto& f : files) {
     engine::mods::DataModFile d;
     d.mod = "gen57";
@@ -591,7 +594,14 @@ void Prepare(bool wanted, bool spots, engine::mods::LoadOptions& options, std::v
       if (const int n = xd::gen4::SwapPackAbilityNumbers(d.text); n > 0)
         std::fprintf(stderr, "[gen57] %s: %d ability number(s) read as XD's (Tangled Feet 76, Air Lock 77)\n", d.label.c_str(), n);
     }
+    if (!tutorByMark) tutorTurned += xd::pack::TutorRowsToMarks(d.text, &tutorSkipped);
     mine.push_back(std::move(d));
+  }
+  if (tutorByMark) {
+    std::fprintf(stderr, "[gen57] tutor moves: the pack stores them by the game's mark\n");
+  } else {
+    std::fprintf(stderr, "[gen57] tutor moves: %d species / form row(s) of a pack made before 0.8.8 turned from the tutor table's row order to the "
+                 "game's mark order (%d left: not 12 values; Make the pack again to have them in the file)\n", tutorTurned, tutorSkipped);
   }
   if (mine.empty()) {
     std::fprintf(stderr, "[gen57] no data files in %s: the game starts without the Gen 5-7 Pokemon\n", dataDir.string().c_str());

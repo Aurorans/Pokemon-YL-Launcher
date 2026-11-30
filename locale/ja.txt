@@ -10595,3 +10595,46 @@
 
 = Recommended on Pokemon XG. A boss battle with only one Pokemon sets the cap while it is ahead of you, but once it is beaten it no longer holds the cap up. Without this, Chobin's Robo Groudon (one level 50 Pokemon on XG) keeps the cap at 50 until the Cipher Key Lair, although the bosses in between are at most level 45; with it the cap falls back to 45. With the randomizer's higher trainer levels (+30%) the same happens with Eagun's lone Pikachu (33, while the Cipher Lab's admin is 31) and Robo Groudon (65, the bosses after it 47 to 55). Kept with this playthrough.
 > ポケモンXGでおすすめ。ポケモンが1匹だけのボス戦は、まだ先にある間は上限を決めますが、倒した後は上限を高いままにしません。これがないと、XGではチョビンのロボグラードン（レベル50のポケモン1匹）がシャドーのアジトまで上限を50に保ちます。その間のボスは最高でもレベル45なのに。これがあると上限は45に戻ります。ランダマイザーのトレーナーのレベルを上げる設定（+30%）では、エーガンのピカチュウ1匹（33、シャドー研究所の幹部は31）とロボグラードン（65、その後のボスは47から55）で同じことが起きます。このプレイデータに保存されます。
+
+= It was made by an older version of the converter. It still works as it is (the game puts the move tutor's lists right by itself; a very old copy lacks the Gen 4 rule set's level-up moves from your Battle Revolution disc). Press Make to make it again.
+> 古いバージョンの変換ツールで作られています。このままでも使えます(技を教える人のリストはゲームが自動で正しく直します。とても古いものには、バトルレボリューションのディスクから取る第4世代のルールのレベル技がありません)。作り直すには「作成」を押してください。
+
+= It was made by an older version of the converter. It still works as it is (the game puts the move tutor's lists right by itself; a copy from before 0.8.6 has noise on the cries from the 3DS games). Press Make to make it again.
+> 古いバージョンの変換ツールで作られています。このままでも使えます(技を教える人のリストはゲームが自動で正しく直します。0.8.6より前のものは、3DSのゲームから取った鳴き声にノイズがあります)。作り直すには「作成」を押してください。
+
+= Your pack was made by an older version. It still works as it is (the game puts the move tutor's lists right by itself); press Make when you like to bring it up to date.
+> 古いバージョンで作られたパックです。このままでも使えます(技を教える人のリストはゲームが自動で正しく直します)。最新にするには、いつでも「作成」を押してください。
+
+= Your pack was made by an older version: make it again to add Mega Rayquaza (with the Mega Evolution rule, a Rayquaza that knows Dragon Ascent can Mega Evolve). It still works until then (the game puts the move tutor's lists right by itself).
+> このパックは古いバージョンで作られました。作り直すとメガレックウザが加わります（メガシンカのルールで、ガリョウテンセイを覚えたレックウザがメガシンカできます）。それまではこのまま使えます(技を教える人のリストはゲームが自動で正しく直します)。
+
+= Making it again also adds Mega Rayquaza.
+> 作り直すとメガレックウザも加わります。
+
+= The trainer's fervent wish{00}has reached {10}!
+> トレーナーの　強い願いが{00}{10}に　届いた！
+
+= Save the pack-making log...
+> パック作成のログを保存...
+
+= A pack maker that failed or did not finish leaves its log. This saves it as one file to give to the developer.
+> パック作成が失敗したり最後まで終わらなかったりすると、そのログが残ります。ここで1つのファイルとして保存し、開発者に渡せます。
+
+= There is no pack-making log to save.
+> 保存できるパック作成のログはありません。
+
+= The last pack making did not finish. You can save its log for a bug report.
+> 前回のパック作成は最後まで終わりませんでした。バグ報告用にそのログを保存できます。
+
+= Save the log...
+> ログを保存...
+
+= Something went wrong?
+> 問題がありましたか?
+
+= This makes one .zip file for a bug report: the logs of this app and of the pack making, your settings and mod list, and a note of your phone (model, Android version, memory) and of what is installed. Your folder names are hidden. Nothing is sent: you save the file and give it to the developer yourself.
+> バグ報告用の.zipファイルを1つ作ります。中身は、このアプリとパック作成のログ、設定とMODの一覧、お使いのスマートフォン(機種、Androidのバージョン、メモリ)とインストール済みの内容のメモです。フォルダー名は隠されます。何も送信されません。ファイルを保存して、ご自身で開発者に渡してください。
+
+= Save a report...
+> レポートを保存...
+

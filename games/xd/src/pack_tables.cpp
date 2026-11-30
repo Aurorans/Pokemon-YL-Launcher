@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
+#include <utility>
 
 namespace xd::pack {
 
@@ -19,6 +20,54 @@ bool ReadText(const std::filesystem::path& p, std::string& out) {
   ss << f.rdbuf();
   out = ss.str();
   return true;
+}
+
+bool TutorBitsByMark(const std::string& manifest) {
+  size_t at = manifest.find("\"tutor_order\"");
+  if (at == std::string::npos) return false;
+  at = manifest.find(':', at);
+  if (at == std::string::npos) return false;
+  const size_t q = manifest.find('"', at + 1);
+  return q != std::string::npos && manifest.compare(q, 6, "\"mark\"") == 0;
+}
+
+int TutorRowsToMarks(std::string& text, int* skipped) {
+  static const int kRowToMark[12] = {3, 5, 2, 7, 6, 4, 8, 0, 11, 9, 1, 10};
+  static const std::string kKey = "\"teachWaza\"";
+  const auto space = [&](size_t& p) {
+    while (p < text.size() && (text[p] == ' ' || text[p] == '\t' || text[p] == '\r' || text[p] == '\n')) p++;
+  };
+  int changed = 0;
+  size_t pos = 0;
+  while ((pos = text.find(kKey, pos)) != std::string::npos) {
+    size_t p = pos + kKey.size();
+    pos = p;
+    space(p);
+    if (p >= text.size() || text[p] != ':') continue;
+    p++;
+    space(p);
+    if (p >= text.size() || text[p] != '[') continue;
+    p++;
+    std::vector<std::pair<size_t, size_t>> tokens;
+    while (p < text.size() && text[p] != ']') {
+      if (text[p] == ',' || text[p] == ' ' || text[p] == '\t' || text[p] == '\r' || text[p] == '\n') {
+        p++;
+        continue;
+      }
+      const size_t start = p;
+      while (p < text.size() && text[p] != ',' && text[p] != ']' && text[p] != ' ' && text[p] != '\t' && text[p] != '\r' && text[p] != '\n') p++;
+      tokens.emplace_back(start, p - start);
+    }
+    if (tokens.size() != 12) {
+      if (skipped) (*skipped)++;
+      continue;
+    }
+    std::string byMark[12];
+    for (int r = 0; r < 12; r++) byMark[kRowToMark[r]] = text.substr(tokens[static_cast<size_t>(r)].first, tokens[static_cast<size_t>(r)].second);
+    for (int i = 11; i >= 0; i--) text.replace(tokens[static_cast<size_t>(i)].first, tokens[static_cast<size_t>(i)].second, byMark[i]);
+    changed++;
+  }
+  return changed;
 }
 
 bool ParseTables(const std::string& text, PackTables& out, std::string& error) {

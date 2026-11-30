@@ -2,7 +2,8 @@
  "_note": "Forms the builder makes: national number, form number of the dump's own list, kind. Numbers only.",
  "stone_copy": "Moon Stone",
  "spawn_note": "0.8.0 random look when a Pokemon appears (setting gameplay.random_forms): the chance weights of the look-only sets; a form with no model of its own is never chosen. Numbers only.",
- "spawn_base": {"25": 96, "201": 10, "666": 10, "676": 10},
+ "move_note": "0.8.7 Mega Rayquaza (the last row, so no other row's number moves): \"move\" = a Mega that needs no stone, only this move known (forms.txt megamove line); \"move_level\" = the level its base species learns the move at (the games teach it by tutor only).",
+ "spawn_base":{"25": 96, "201": 10, "666": 10, "676": 10},
  "forms": [
   {
    "nat": 19,
@@ -1684,6 +1685,13 @@
    "nth": 6,
    "look": true,
    "spawn": 1
+  },
+  {
+   "nat": 384,
+   "form": 1,
+   "kind": "mega",
+   "move": "Dragon Ascent",
+   "move_level": 55
   }
  ]
 }

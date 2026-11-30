@@ -13,7 +13,7 @@ This repository contains **no game assets, ROMs, ISOs or executables**, and none
 You need your own legally obtained copy of the game (USA, `GXXE01`); the port reads everything from your disc
 image while it runs.
 
-## Status: public beta — version 0.8.7
+## Status: public beta — version 0.8.8
 
 **Playable from New Game into the story, with known bugs.** It is not finished: expect crashes, stalls and
 graphics differences, and keep backups of saves you care about. Downloads are on the [Releases](../../releases)
@@ -159,6 +159,17 @@ Saves, settings, mods, logs and bug reports live in one data folder (`%APPDATA%\
 - Launcher, Save page, "Where your data is kept": "Open data folder"; "Move my data..." (user folder <-> portable: it
   copies everything, checks the copy, switches, and puts the old folder in the recycle bin / trash so nothing is lost; the
   launcher then starts again); "Remove all game data..." (asks first, names the folder, offers to export your saves first).
+
+### New in 0.8.8
+
+- Fixed: Battle Bingo could crash when the cursor was moved up past the top of the card, and on the PC every Bingo game marked the panel next to the one you won (winning the top-left panel broke the card).
+- Battle Revolution and Ultra Sun / Ultra Moon packs: the Pokemon from the packs now learn the right moves from the move tutor (before, Chatot for example was offered Substitute and Dream Eater instead of Mimic, Substitute and Swagger). Packs you already have are put right by the game when it starts; making them again is not needed for this.
+- Mega Rayquaza (Gen 5-7 pack, with the Mega Evolution rule): a Rayquaza that knows Dragon Ascent Mega Evolves without a Mega Stone, as in the later games. It learns Dragon Ascent at level 55 and from the move tutor. Make the Gen 5-7 pack again on the Extra assets page to get it.
+- Pokemon XG: Pokemon that XG keeps under a second number (Lovrina's Mawile "Kiss", the "Bae" Kirlia and Gardevoir) now count as their species: their Mega Stones work and are sold at the desk, and the Pokedex lists them with their species. A Mega Evolution no longer lowers such a Pokemon's HP.
+- Randomizer: when "Eevee family only" gives you Eevee itself as the starter, all eight evolution items are offered again (it was only five).
+- Android: "Save a report..." on the launcher's first page puts the logs and settings into one file you can send; the log of a pack making can be saved from the Extra assets page, and the launcher tells you at the next start when a pack making did not finish.
+- Online: 0.8.8 plays with 0.8.8 only (the battles changed). Older versions are turned away with a clear message on both sides.
+- Thank you to everyone who sent bug reports and crash reports.
 
 ### New in 0.8.7
 
