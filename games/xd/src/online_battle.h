@@ -80,7 +80,8 @@ struct SpectatorFeed {
   std::map<uint32_t, std::string> choices;
   std::map<uint32_t, int> switches;
   std::map<uint32_t, uint32_t> choiceSeeds, switchSeeds;
-  std::map<uint32_t, uint64_t> digests;
+  std::map<uint32_t, std::vector<uint64_t>> digests;
+  size_t DigestEntries() const { size_t n = 0; for (const auto& t : digests) n += t.second.size(); return n; }
   bool complete = false;
   unsigned result = 0;
   bool lost = false;

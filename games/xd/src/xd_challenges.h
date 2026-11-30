@@ -39,6 +39,7 @@ void SetState(const std::vector<std::string>& lines, const char* why);
 int LevelCapAt(unsigned story, unsigned* bossBattle);
 int BattleMaxLevel(unsigned battle, std::string* who);
 void LogLevelCaps();
+int SpotLevelCap();
 
 }
 

@@ -27,6 +27,8 @@ SaveId SaveIdOnCard();
 bool RemapCardSave(const SaveId& id, const xd::save::IdRemap& map, size_t& changed, std::string& error);
 bool KeepExtensionPaired(const std::vector<uint8_t>& oldFile, const std::vector<uint8_t>& newFile);
 std::filesystem::path SetupFileFor(const SaveId& id);
+bool SaveDataOf(const SaveId& id, std::vector<uint8_t>& data, std::vector<uint8_t>* fileBytes = nullptr);
+bool BackupCardSave(const SaveId& id, std::string& error);
 
 bool LooksOrSound(const std::string& path, int fsysType);
 

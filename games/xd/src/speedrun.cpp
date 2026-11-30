@@ -630,6 +630,8 @@ bool MapStarted() {
   return floor >= 0 && floor != 0x384 && floor != 0x399 && floor != 0x39A;
 }
 
+bool FieldMapUp() { return MapStarted() && SafeFloor() != 0x390; }
+
 ep::Speedrun NewGameDefault() {
   ep::Speedrun s;
   const int m = SettingMode();

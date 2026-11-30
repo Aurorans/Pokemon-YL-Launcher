@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -320,6 +321,39 @@ int CopyCard(const fs::path& dest) {
         files++;
       }
     }
+  }
+  const fs::path pt = sCardRoot / L"playthroughs";
+  if (fs::is_directory(pt, ec)) {
+    fs::create_directories(dest / L"playthroughs", ec);
+    std::string list = "Everything in the playthroughs folder when the recording started (size in bytes, last written, UTC):\n";
+    for (auto it = fs::recursive_directory_iterator(pt, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+      if (it.depth() > 3) {
+        it.disable_recursion_pending();
+        continue;
+      }
+      const fs::path rel = it->path().lexically_relative(pt);
+      const auto u8 = rel.generic_u8string();
+      std::string line(reinterpret_cast<const char*>(u8.data()), u8.size());
+      std::error_code fe;
+      if (it->is_directory(fe)) {
+        list += line + "/\n";
+        continue;
+      }
+      const uintmax_t size = it->file_size(fe);
+      const auto written = it->last_write_time(fe);
+      const auto when = std::chrono::time_point_cast<std::chrono::system_clock::duration>(written - fs::file_time_type::clock::now() +
+                                                                                           std::chrono::system_clock::now());
+      const std::time_t t = std::chrono::system_clock::to_time_t(when);
+      char stamp[32] = "?";
+      if (std::tm* g = std::gmtime(&t)) std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H:%M:%S", g);
+      list += line + "  " + std::to_string(size) + "  " + stamp + "\n";
+      if (it.depth() == 0 && size <= 256 * 1024) {
+        fs::copy_file(it->path(), dest / L"playthroughs" / it->path().filename(), fs::copy_options::overwrite_existing, fe);
+        if (!fe) files++;
+      }
+    }
+    std::ofstream out(dest / L"playthroughs" / L"folder_list.txt", std::ios::binary | std::ios::trunc);
+    out.write(list.data(), static_cast<std::streamsize>(list.size()));
   }
   return files;
 }

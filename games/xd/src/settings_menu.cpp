@@ -2723,6 +2723,7 @@ void BuildRows() {
       if (swId == "abilities.rules") continue;
       if (swId == "learnsets" || swId == "learnsets.gen4") continue;
       if (swId == "move_kinds_xg") continue;
+      if (swId == "shadow.moves_cover") continue;
       if (swId == "shadow.lugia_dex_order") continue;
       if ((swId == "gens_5" || swId == "gens_6" || swId == "gens_7") && rs.Get(schema, "gen57") == 0) continue;
       if ((swId == "battle_similar" || swId == "battle_moves") && rs.Get(schema, "battles_mt") + rs.Get(schema, "battles_colosseum") == 0) {
@@ -2743,6 +2744,10 @@ void BuildRows() {
   for (int i = 0; i < static_cast<int>(xd::challenges::Rules().size()); i++) {
     if (xd::rulesets::IsOwnedId(xd::challenges::Rules()[i].id)) continue;
     if (!xd::xg::On() && std::strcmp(xd::challenges::Rules()[i].id, "level_cap_solo") == 0) continue;
+    if (std::strcmp(xd::challenges::Rules()[i].id, "level_cap_spots") == 0) {
+      const int cap = RuleIndex("level_cap");
+      if (cap < 0 || !s.rules[cap]) continue;
+    }
     s.rows.push_back({Kind::Challenges, nullptr, -1, i});
   }
   s.rows.push_back({Kind::Start});
@@ -2801,12 +2806,16 @@ engine::playthrough::Setup Chosen() {
       rs.Set(schema, "move_kinds_xg", 1);
       changed = true;
     }
+    if (rs.Get(schema, "shadow") != 0 && rs.Get(schema, "shadow.moves_cover") == 0) {
+      rs.Set(schema, "shadow.moves_cover", 1);
+      changed = true;
+    }
     if (changed) {
       setup.seed = engine::randomizer::EncodeCode(schema, rs);
       setup.randomizerVersion = std::to_string(xd::randomizer::CodeVersionOf(setup.seed));
     }
   }
-  if (s.moreShadows != 0 && xd::xg::Off(xd::xg::Feature::Randomizer) == nullptr) setup.moreShadows = xd::randomizer::MoreShadowsText(s.moreShadows, s.moreShadowsSeed, s.moreShadowsPct);
+  if (s.moreShadows != 0 && xd::xg::Off(xd::xg::Feature::Randomizer) == nullptr) setup.moreShadows = xd::randomizer::MoreShadowsText(s.moreShadows, s.moreShadowsSeed, s.moreShadowsPct, true);
   setup.pcBoxes = s.engine == engine::playthrough::Engine::Enhanced ? xd::pcboxes::Clamp(s.pcBoxes) : 8;
   if (setup.pcBoxes <= 8) setup.pcBoxes = 0;
   setup.speedrun.present = setup.speedrun.on = s.timer[0] != 0;
@@ -3656,6 +3665,7 @@ bool Frame(void*, const PortMenuInput* in) {
       const bool on = !s.rules[r.sw];
       if (on && NeededOff(r.sw) != nullptr) break;
       SetRule(r.sw, on);
+      if (std::strcmp(xd::challenges::Rules()[r.sw].id, "level_cap") == 0) BuildRows();
       event = kSoundMove;
     }
     break;

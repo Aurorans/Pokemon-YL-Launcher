@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "savestate_features.h"
+#include "xd_forms.h"
 
 extern "C" {
 extern void* floordata;
@@ -150,6 +151,7 @@ int32_t heroCatchPokemon(void* hero, void* pokemon, uint32_t a3, uint32_t a4, ui
     std::fprintf(stderr, "[cheats] received Pokemon %u: IVs %s, EVs %s\n", pokemonBiosGetPokemonDataId(pokemon), PortXD_CheatOn(kIvs) ? "31" : "as drawn",
                  PortXD_CheatOn(kEvs) ? "100" : "as drawn");
   }
+  xd::forms::SexLookSync(pokemon);
   return PortXD_RealHeroCatch(hero, pokemon, a3, a4, allowPCBox);
 }
 

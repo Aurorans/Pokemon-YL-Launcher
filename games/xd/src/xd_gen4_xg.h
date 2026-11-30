@@ -30,6 +30,7 @@ struct Gen57Info {
   std::map<uint32_t, std::pair<int, int>> types;
   std::map<std::string, std::pair<int, int>> formTypes;
   std::set<uint32_t> abilityIds;
+  std::string taughtText;
 };
 
 struct MoveRef {

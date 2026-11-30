@@ -10,6 +10,7 @@
 #include "pack_tables.h"
 #include "xd_gen4.h"
 #include "xd_gen4_abilities.h"
+#include "xd_gen4_machines.h"
 #include "xd_gen4_xg.h"
 #include "../../../engine/mods/json.h"
 #include "xd_languages.h"
@@ -650,6 +651,7 @@ void Prepare(bool wanted, bool spots, engine::mods::LoadOptions& options, std::v
   std::string abilities;
   if (ReadText(pack / L"abilities.txt", abilities)) ParseAbilities(abilities);
   ReadEffectIds(pack);
+  if (!xd::xg::On()) xd::gen4::machines::AddBits(pack);
   options.extraLayers.push_back({"usum_gen57", "Gen 5-7 Pokemon", pack});
   options.builtInFolders["gen57"] = pack;
   sRowsAll.clear();
@@ -738,6 +740,7 @@ bool XgInfo(xd::gen4::xg::Gen57Info& out) {
     }
   }
   for (const std::string& n : FairyMoveNames()) out.fairyMoves.insert(n);
+  ReadText(pack / L"taught.txt", out.taughtText);
   root = J::Value();
   if (readJson(pack / L"report.json", root) && root.kind == J::Value::Kind::Array) {
     for (const J::Value& e : root.items) {

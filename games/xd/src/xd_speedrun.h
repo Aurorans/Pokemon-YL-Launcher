@@ -17,6 +17,7 @@ void BattleEnded(bool won, unsigned result, unsigned battle);
 void SaveWritten();
 bool TitleWatchNeeded(bool cardHasTimer);
 bool MapStarted();
+bool FieldMapUp();
 engine::playthrough::Speedrun NewGameDefault();
 
 bool Active();

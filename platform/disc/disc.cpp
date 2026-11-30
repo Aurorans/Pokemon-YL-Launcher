@@ -215,6 +215,18 @@ uint8_t* PortDisc_ReaderReadFile(PortDiscReader* reader, const char* path, size_
   return reader != nullptr ? ReadFromPartition(reader->partition, path, size) : nullptr;
 }
 
+uint8_t* PortDisc_ReaderDol(PortDiscReader* reader, size_t* size) {
+  NodPartitionMeta meta{};
+  if (reader == nullptr || reader->partition == nullptr || nod_partition_meta(reader->partition, &meta) != NOD_RESULT_OK || meta.raw_dol.data == nullptr) {
+    return nullptr;
+  }
+  auto* data = static_cast<uint8_t*>(std::malloc(meta.raw_dol.size ? meta.raw_dol.size : 1));
+  if (data == nullptr) return nullptr;
+  std::memcpy(data, meta.raw_dol.data, meta.raw_dol.size);
+  if (size != nullptr) *size = meta.raw_dol.size;
+  return data;
+}
+
 void PortDisc_ReaderClose(PortDiscReader* reader) {
   if (reader == nullptr) return;
   if (reader->partition != nullptr) nod_free(reader->partition);

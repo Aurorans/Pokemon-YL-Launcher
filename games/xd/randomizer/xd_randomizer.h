@@ -110,13 +110,14 @@ struct MoreShadowsPlan {
   uint64_t seed = 0;
   int percent = 0;
   bool capacityOnly = false;
+  bool coverMoves = false;
 };
 struct MoreShadowsCapacity {
   uint32_t trainers = 0, slots = 0, species = 0, rows = 0, count = 0;
   uint32_t speciesStory = 0, speciesMt = 0;
 };
 bool ParseMoreShadows(const std::string& text, MoreShadowsPlan& plan);
-std::string MoreShadowsText(int amount, uint64_t seed, int percent = 0);
+std::string MoreShadowsText(int amount, uint64_t seed, int percent = 0, bool coverMoves = false);
 uint32_t MoreShadowsRows();
 bool GenerateMoreShadows(const engine::mods::DataCatalog& catalog, const engine::mods::EntryReader& read, const MoreShadowsPlan& plan,
                          const Result* rando, bool gen4, engine::randomizer::ModOutput& out, std::string& error, bool gen57 = false,

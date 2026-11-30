@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "xd_challenges.h"
 #include "xd_hidden_ability.h"
 
 struct HeroPokemonGetParam {
@@ -159,10 +160,19 @@ u32 PortXD_WildEsabaRnd(s32 index) {
     if (sWild.armed) return 0;
     return esabaGetPokemonRnd(index);
 }
+u16 fightFloor_GetFightFloorDataId(void* side);
 void PortXD_WildPokemonCreate(void* pokemon, u16 id, u8 level, u32 trainer) {
     if (sWild.armed && id == sWild.species) {
         level = sWild.level;
         sWild.armed = false;
+    } else if (sSpotNext) {
+        const int cap = xd::challenges::SpotLevelCap();
+        const u16 floor = cap > 0 ? fightFloor_GetFightFloorDataId(nullptr) : 0;
+        if (cap > 0 && floor >= 0x39 && floor <= 0x3B && level > cap) {
+            std::fprintf(stderr, "[challenge] level_cap_spots: Poke Spot Pokemon %u (floor 0x%X) level %u -> %d (the level cap)\n",
+                         static_cast<unsigned>(id), static_cast<unsigned>(floor), static_cast<unsigned>(level), cap);
+            level = static_cast<u8>(cap);
+        }
     }
     pokemonCreate(pokemon, id, level, trainer);
     if (sSpotNext) {

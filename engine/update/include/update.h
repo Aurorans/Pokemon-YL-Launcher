@@ -59,6 +59,16 @@ bool Sha256File(const std::filesystem::path& file, std::string& hex, std::string
 bool ExtractZip(const std::filesystem::path& zip, const std::filesystem::path& folder, std::string& error,
                 const std::function<bool()>& stop = {});
 
+struct ZipExtractOptions {
+  std::function<bool(const std::string& name)> keep;
+  std::function<bool(size_t files, uint64_t bytes, std::string& error)> plan;
+  std::function<void(size_t filesDone, size_t files, uint64_t bytesDone, uint64_t bytes)> progress;
+  std::function<bool()> stop;
+  uint64_t maxUnpacked = 0;
+  bool allowZip64 = false;
+};
+bool ExtractZip(const std::filesystem::path& zip, const std::filesystem::path& folder, std::string& error, const ZipExtractOptions& options);
+
 bool ZipFolderEntries(const std::filesystem::path& root, const std::vector<std::string>& names, const std::filesystem::path& zip,
                       std::string& error, const std::function<void(uint64_t, uint64_t)>& progress = {},
                       const std::function<bool()>& stop = {});

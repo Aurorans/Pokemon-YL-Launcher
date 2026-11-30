@@ -842,6 +842,11 @@ systems' launcher programs are the ones they were (checked object by object, doc
   the document the player chose when it is complete (`AndroidFlush`).
 - **Mods**: "Add a mod (.zip)..." runs the downloaded-mod safety scan and the mod checker on the zip (`engine/modcheck`), then puts the mod's folder in
   the mods list, switched off. There is no "Open the mods folder".
+- **HD texture packs** (0.8.11): "Add a texture pack (.zip)..." (Extra assets HD card; on a phone also on the Mods page) unpacks a pack's zip into
+  `textures/GXXE01/<name>`: the picked document is read where it is (`pickKeepUri_`, never copied), streamed file by file with a progress bar and
+  Cancel, ZIP64 too, free space checked, pictures only; the pack is then ON in the list. Each pack row has "Remove this pack..." on a phone. The
+  "Make HD textures" card is a plain "make it on a PC" card there (docs/HD_TEXTURES.md step 6). Script steps: `texpack:<zip>`, `wait:texpack`,
+  `texpackcancel`, `packremove:<folder name>`.
 - **Saves**: the Save page's list, Export... / Import..., backups and Restore work as on a PC; "Open folder" buttons, desktop shortcuts, window icons,
   "Where your data is kept" (user or portable), "Keep this window open", shader preparation and the picture-drawing run are left out.
 - **Controls**: a "Touch buttons" card (layout, show, size, see-through, stick, fast-forward button); moving the buttons is in the game's pause menu.

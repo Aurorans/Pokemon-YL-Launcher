@@ -335,6 +335,7 @@ void RecordSetupChanged(const std::string& what) {
 
 extern "C" void PortXD_PlaythroughSaveWritten(const uint8_t* file, size_t size);
 extern "C" void PortXD_SetSaveWrittenHook(void (*hook)(const uint8_t* file, size_t size));
+extern "C" void PortXD_PlaythroughGuardAdvice(void);
 
 extern "C" void PortXD_SetSaveExtHooks(int (*before)(const uint8_t*, size_t), void (*after)(int),
                                        int (*onRead)(const uint8_t*, size_t, size_t, char*, size_t));
@@ -346,6 +347,7 @@ void RandomizerFixAtContinue();
 
 extern "C" void PortXD_PlaythroughBoot(void) {
   PortXD_SetSaveWrittenHook(PortXD_PlaythroughSaveWritten);
+  PortXD_PlaythroughGuardAdvice();
   xd::memo::RegisterSaveExt();
   xd::shadowrows::RegisterSaveExt();
   xd::pcboxes::Install();
@@ -1000,6 +1002,7 @@ static bool RestartAlreadyDone(const ep::Setup& setup) {
   return a == b && LooksKey(xd::rulesets::ChoiceOf(setup).looks) == LooksKey(xd::rulesets::ChoiceOf(sRestartSetup).looks);
 }
 
+void BeginPending(const ep::Setup& setup, const std::string& settingsChanged);
 void Begin(const ep::Setup& setup, const std::string& settingsChanged) {
   if (NeedsRestart(setup) && RestartAlreadyDone(setup)) {
     std::fprintf(stderr, "[playthrough] this New Game setup (%s) already started the game again once and still wants packs or mods that are not loaded "
@@ -1020,6 +1023,10 @@ void Begin(const ep::Setup& setup, const std::string& settingsChanged) {
     }
     std::fprintf(stderr, "[playthrough] could not write %ls: the new game keeps the mods loaded now\n", file.wstring().c_str());
   }
+  BeginPending(setup, settingsChanged);
+}
+
+void BeginPending(const ep::Setup& setup, const std::string& settingsChanged) {
   if (!settingsChanged.empty()) PortInput_SettingsNote(settingsChanged.c_str());
   sPending = true;
   sPendingSetup = setup;
@@ -1112,12 +1119,39 @@ void ContinueSetUp(const ep::Setup* setup, const char* why) {
 
 bool ContinueWatch() { return sCardState == CardState::Setup && !sRestarted; }
 void NoteTitleSeen() { sTitleSeen = true; }
-void NoteNewGameCreated() { sNewGameCreated = true; }
+void NoteNewGameCreated() {
+  sNewGameCreated = true;
+  xd::pokedex::NewPlaythrough();
+  if (sChosen != Chosen::NewGame) {
+    xd::scriptext::ClearValues("new game (no setup screen)");
+    xd::challenges::SetState({}, "new game (no setup screen)");
+    if (xd::pcboxes::Count() > xd::pcboxes::kGameBoxes) {
+      xd::pcboxes::Forget();
+      if (const char* e = std::getenv("XD_PC_BOXES"); e != nullptr && std::atoi(e) > 8) xd::pcboxes::Configure(std::atoi(e));
+    }
+  }
+  if (!sScreen || sPending || EnvIs("XD_REQUIRE_ORIGINAL", "1")) return;
+  if (EnvIs("XD_NO_LATE_NEWGAME", "1")) return;
+  ep::Setup s;
+  if (sRestarted) {
+    s = sRestartSetup;
+  } else {
+    s = SetupOf(EngineNow(), {}, sLoadedRandomizer, xd::challenges::TestSwitch(), TestOptions());
+    s.moreShadows = sLoadedMoreShadows;
+  }
+  s.mods = sLoaded;
+  std::fprintf(stderr, "[playthrough] LATE NEW GAME NET: the game makes a new game but no New Game setup was begun this run (%s): "
+                       "set up now, so the first save gets its setup file: %s\n",
+               sRestarted ? "the run was started again for a New Game setup" : "the title menu never saw NEW GAME", ep::Label(s).c_str());
+  std::fflush(stderr);
+  BeginPending(s, "");
+  Note("new game set up late (the title menu did not see NEW GAME): " + ep::Label(s));
+}
 
 void LateContinueNet() {
   if (sLateDone || sChosen != Chosen::None || sCardState != CardState::Setup || sRestarted || !sTitleSeen || sNewGameCreated) return;
   if (std::getenv("XD_SAVESTATE_SCRIPT") != nullptr || std::getenv("XD_NO_LATE_CONTINUE") != nullptr) return;
-  if (!xd::speedrun::MapStarted()) return;
+  if (!xd::speedrun::FieldMapUp()) return;
   sLateDone = true;
   std::fprintf(stderr, "[playthrough] CONTINUE reached the game without the title menu seeing it: the save's set-up is applied now (late safety net)\n");
   if (HasGen4(sCardSetup.challenges) && !xd::gen4::PackPresent()) {
@@ -1240,6 +1274,7 @@ bool TitleInput(PADStatus* status, int select, u16 newButtons) {
 bool TitleInputImpl(PADStatus* status, int select, u16 newButtons) {
   if ((newButtons & PAD_BUTTON_A) == 0) return false;
   if (select == 1 && EnvIs("XD_TEST_MISS_CONTINUE", "1")) return false;
+  if (select == 0 && EnvIs("XD_TEST_MISS_NEWGAME", "1")) return false;
   if (select == 0 && sNewGamePassOn) {
     sNewGamePassOn = false;
     return false;
@@ -1377,6 +1412,55 @@ bool TitleInputImpl(PADStatus* status, int select, u16 newButtons) {
 
 }
 
+namespace {
+fs::path sSetupRetryFile;
+int sSetupRetry = 0;
+uint32_t sSetupRetryAt = 0;
+
+void PendingSetupKept(const fs::path& f) {
+  std::fprintf(stderr, "[playthrough] the new playthrough's setup is kept next to its save: %ls%s\n", f.wstring().c_str(),
+               sSetupRetry > 0 ? " (after the write failed before)" : "");
+  Note("setup kept for " + sPendingSetup.trainer + ": " + ep::Label(sPendingSetup));
+  if (sSetupRetry > 0) PortXD_ShowNote(Tr("The save's setup file was written this time."), 4.f);
+  sCardSetup = sPendingSetup;
+  sCardState = CardState::Setup;
+  sPending = false;
+  sSetupRetry = 0;
+  if (sRestarted) {
+    SetEnvironmentVariableW(L"XD_NEWGAME_SETUP", nullptr);
+    std::error_code ec;
+    fs::remove(sRestartFile, ec);
+  }
+}
+
+void SetupWriteFailed(const fs::path& f) {
+  std::error_code ec;
+  const fs::space_info space = fs::space(f.parent_path(), ec);
+  std::fprintf(stderr, "[playthrough] COULD NOT WRITE THE SETUP FILE %ls (try %d; free space there: %s). Without it the next CONTINUE does not know "
+                       "this playthrough's packs, rules or randomizer: trying again every second and with the next save\n",
+               f.wstring().c_str(), sSetupRetry + 1, ec ? "unknown" : (std::to_string(space.available / (1024 * 1024)) + " MB").c_str());
+  std::fflush(stderr);
+  if (sSetupRetry == 0) {
+    PortXD_ShowNote(Tr("The game could not write this save's setup file (is the storage full?). It keeps trying. Please don't close the game yet."), 8.f);
+  }
+  sSetupRetryFile = f;
+  sSetupRetry++;
+  sSetupRetryAt = PortVI_GetFlipCount() + 60;
+}
+
+void RetrySetupWrite() {
+  if (sSetupRetry == 0 || !sPending || PortVI_GetFlipCount() < sSetupRetryAt) return;
+  if (WriteSetup(sSetupRetryFile, sPendingSetup)) {
+    PendingSetupKept(sSetupRetryFile);
+  } else if (sSetupRetry < 600) {
+    SetupWriteFailed(sSetupRetryFile);
+  } else if (sSetupRetry == 600) {
+    std::fprintf(stderr, "[playthrough] the setup file still can't be written after %d tries: the next save tries again\n", sSetupRetry);
+    sSetupRetry++;
+  }
+}
+}
+
 extern "C" {
 
 int PortXD_SaveBoundToOtherRows(char* text, size_t size) {
@@ -1413,6 +1497,138 @@ int PortXD_SaveBoundToOtherRows(char* text, size_t size) {
   std::snprintf(text, size, "%s", out.c_str());
   return 1;
 }
+
+}
+namespace {
+constexpr uint32_t kGameSpecies = 415, kGameMoves = 375, kGameItems = 594;
+constexpr uint32_t kGen4SpeciesEnd = 520, kGen4MovesEnd = 488;
+struct Missing {
+  bool checked = false, holdsRows = false, gen57 = false;
+  std::vector<std::string> unknown;
+} sMissing;
+
+const Missing& MissingSetup() {
+  if (sMissing.checked) return sMissing;
+  sMissing.checked = true;
+  if (sCardState != CardState::NoFile || !sCardId.found || EnvIs("XD_REQUIRE_ORIGINAL", "1")) return sMissing;
+  if (xd::gen4::Loaded() || xd::xg::On()) return sMissing;
+  std::vector<uint8_t> data;
+  xd::save::Save save;
+  xd::save::ReadReport report;
+  std::string error;
+  if (!xp::SaveDataOf(sCardId, data) || !xd::save::ReadSave(data, save, report, error)) return sMissing;
+  sMissing.unknown = xd::save::UnknownIds(save, {kGameSpecies, kGameMoves, kGameItems});
+  sMissing.holdsRows = !sMissing.unknown.empty();
+  sMissing.gen57 = !xd::save::UnknownIds(save, {kGen4SpeciesEnd, kGen4MovesEnd, 0xFFFF}).empty();
+  if (sMissing.holdsRows) {
+    std::fprintf(stderr, "[playthrough] the save on the card has no setup file and holds Pokemon / moves / items past the game's own tables "
+                         "(first: %s; needs the Gen 4 pack%s)\n", sMissing.unknown.front().c_str(), sMissing.gen57 ? " and the Gen 5-7 pack" : "");
+  }
+  return sMissing;
+}
+
+bool PacksForMissing() {
+  const Missing& m = MissingSetup();
+  return m.holdsRows && xd::gen4::PackPresent() && (!m.gen57 || xd::gen57::PackPresent());
+}
+
+std::string MissingSetupText() {
+  return Tr("This save's setup file is missing, so the game doesn't know which extra Pokemon, moves and items it was played with.");
+}
+const char* GuardAdvice() {
+  static std::string text;
+  if (sCardState != CardState::NoFile && sCardState != CardState::Unreadable) return nullptr;
+  text = MissingSetupText() + " " +
+         Tr("If it was played with Gen 4 or Gen 5-7 Pokemon: add your Battle Revolution disc or your Ultra Sun / Ultra Moon dump in the "
+            "launcher (Extra assets), then start the game again and it offers to rebuild the setup file. Or start a New Game.");
+  return text.c_str();
+}
+}
+
+extern "C" {
+int PortXD_SaveSetupMissing(char* text, size_t size, int* canRebuild) {
+  *canRebuild = 0;
+  const Missing& m = MissingSetup();
+  if (!m.holdsRows) return 0;
+  std::string out;
+  if (PacksForMissing()) {
+    *canRebuild = 1;
+    out = MissingSetupText() + " " +
+          Fmt(Tr("It holds %s Pokemon, and those packs are there: the game can rebuild the setup file from the save and start again with them. "
+                 "Rules chosen at its New Game that the save doesn't show (rule set, level cap...) may need checking afterwards. A copy of the "
+                 "save goes into the save backups first. Rebuild it now?"),
+              m.gen57 ? Tr("Gen 4 and Gen 5-7") : Tr("Gen 4"));
+  } else {
+    out = MissingSetupText() + " " +
+          Fmt(Tr("It holds %s Pokemon: add your Battle Revolution disc or your Ultra Sun / Ultra Moon dump in the launcher (Extra assets), "
+                 "then start the game again and it offers to rebuild the setup file. Or start a New Game. Until then CONTINUE stops to keep "
+                 "the save safe."),
+              m.gen57 ? Tr("Gen 4 and Gen 5-7") : Tr("Gen 4"));
+  }
+  std::snprintf(text, size, "%s", out.c_str());
+  return 1;
+}
+
+int PortXD_SaveSetupRebuild(void) {
+  if (!PacksForMissing()) return 0;
+  const Missing& m = MissingSetup();
+  std::string error;
+  if (!xp::BackupCardSave(sCardId, error)) {
+    std::fprintf(stderr, "[playthrough] rebuild: no backup of the save could be made (%s): nothing written\n", error.c_str());
+    return 0;
+  }
+  ep::Setup s;
+  bool fromNext = false;
+  {
+    const fs::path next = xd::CardRoot() / L"playthroughs" / L"next_new_game.json";
+    ep::Setup n;
+    std::error_code ec;
+    if (fs::exists(next, ec) && ep::ReadFile(next, n, error)) {
+      xd::rulesets::Resolve(n);
+      if (xd::pt::HasGen4(n.challenges) && (!m.gen57 || xd::pt::HasGen57(n.challenges))) {
+        s = n;
+        fromNext = true;
+      } else {
+        std::fprintf(stderr, "[playthrough] rebuild: next_new_game.json (%s) doesn't have the Pokemon this save holds: not used\n", ep::Label(n).c_str());
+      }
+    }
+  }
+  if (!fromNext) {
+    s.engine = sPlayersEngine;
+    s.challenges.push_back("gen4_pokemon");
+    if (m.gen57) s.challenges.push_back("gen57_pokemon");
+    s.portVersion = XD_PORT_VERSION;
+  }
+  s.trainer = sCardId.trainer;
+  s.trainerId = sCardId.trainerId;
+  s.secretId = sCardId.secretId;
+  s.chosenBy = "rebuilt";
+  s.battlesWonKept = false;
+  s.battlesWon.clear();
+  s.dexKept = false;
+  s.setupChanged.push_back(ep::Now() + ": setup file rebuilt (it was missing) " +
+                           (fromNext ? std::string("from the New Game setup still kept in next_new_game.json")
+                                     : std::string("from the save's Pokemon: Gen 4") + (m.gen57 ? " and Gen 5-7" : "") + " Pokemon"));
+  const fs::path file = xp::SetupFileFor(sCardId);
+  if (!WriteSetup(file, s)) {
+    std::fprintf(stderr, "[playthrough] rebuild: COULD NOT WRITE %ls: nothing changed\n", file.wstring().c_str());
+    return 0;
+  }
+  std::fprintf(stderr, "[playthrough] rebuild: the setup file of %s was missing and is rebuilt (%s): %s; the save is in the backups. Starting again with it\n",
+               sCardId.trainer.c_str(), fromNext ? "from next_new_game.json" : "from the save's Pokemon", ep::Label(s).c_str());
+  Note("setup file rebuilt for " + sCardId.trainer + ": " + ep::Label(s));
+  if (fromNext) {
+    std::error_code ec;
+    fs::remove(xd::CardRoot() / L"playthroughs" / L"next_new_game.json", ec);
+  }
+  SetEnvironmentVariableW(L"XD_NEWGAME_SETUP", nullptr);
+  xd::picker::SetForRestart(xd::picker::Intent::Continue);
+  sRestartNow = true;
+  return 1;
+}
+
+void PortXD_SetSaveGuardAdviceHook(const char* (*hook)(void));
+void PortXD_PlaythroughGuardAdvice(void) { PortXD_SetSaveGuardAdviceHook(GuardAdvice); }
 
 int PortXD_SaveRoomsChanged(char* text, size_t size) {
   if (sCardState != CardState::Setup || sCardSetup.roomRecipes.empty()) return 0;
@@ -1481,32 +1697,36 @@ void PortXD_PlaythroughSaveWritten(const uint8_t* file, size_t size) {
       sPendingSetup.dexKept = true;
       sPendingSetup.dexCaught = xd::pokedex::CaughtText();
       sPendingSetup.dexShiny = xd::pokedex::ShinyText();
+      std::fprintf(stderr, "[playthrough] Pokedex caught list kept with the new save: %s\n", sPendingSetup.dexCaught.c_str());
     }
     sPendingSetup.modData = xd::scriptext::ExportValues();
     sPendingSetup.speedrun = xd::speedrun::TimerState();
     sPendingSetup.stats = xd::speedrun::StatsState();
     if (WriteSetup(f, sPendingSetup)) {
-      std::fprintf(stderr, "[playthrough] the new playthrough's setup is kept next to its save: %ls\n", f.wstring().c_str());
-      Note("setup kept for " + id.trainer + ": " + ep::Label(sPendingSetup));
-      sCardSetup = sPendingSetup;
-      sCardState = CardState::Setup;
-      sPending = false;
-      if (sRestarted) {
-        SetEnvironmentVariableW(L"XD_NEWGAME_SETUP", nullptr);
-        std::error_code ec;
-        fs::remove(sRestartFile, ec);
-      }
+      PendingSetupKept(f);
     } else {
-      std::fprintf(stderr, "[playthrough] could not write %ls\n", f.wstring().c_str());
+      SetupWriteFailed(f);
     }
-  } else if (!sPending && !sScreen && id.key != sBootKey) {
+  } else if (!sPending && id.key != sBootKey && (!sScreen || (sChosen != Chosen::Continue && !EnvIs("XD_NO_LATE_NEWGAME", "1")))) {
     const fs::path f = xp::SetupFileFor(id);
     std::error_code ec;
     if (!fs::exists(f, ec)) {
       std::vector<std::string> runOptions = xd::shiny::Active();
       for (const std::string& o : xd::expshare::TestSwitch()) runOptions.push_back(o);
       for (const std::string& o : xd::pt::CurrentOptions()) runOptions.push_back(o);
-      ep::Setup s = xd::pt::SetupOf(EngineNow(), {}, sLoadedRandomizer, xd::challenges::TestSwitch(), runOptions);
+      const bool restartSetup = sScreen && sRestarted;
+      if (sScreen) {
+        std::fprintf(stderr, "[playthrough] WARNING: a new save (%s) with no New Game setup begun in a run with the setup screen: its setup file is "
+                             "made from %s\n", id.trainer.c_str(), restartSetup ? "the setup this run was started for" : "what this run loaded");
+      }
+      if (restartSetup) {
+        for (const std::string& o : sRestartSetup.options) {
+          if (std::find(runOptions.begin(), runOptions.end(), o) == runOptions.end()) runOptions.push_back(o);
+        }
+      }
+      ep::Setup s = xd::pt::SetupOf(restartSetup ? sRestartSetup.engine : EngineNow(), {}, sLoadedRandomizer,
+                                    restartSetup ? sRestartSetup.challenges : xd::challenges::TestSwitch(), runOptions);
+      if (restartSetup && sRestartSetup.rules.present) s.rules = sRestartSetup.rules;
       s.moreShadows = sLoadedMoreShadows;
       s.mods = sLoaded;
       s.roomRecipes = CurrentRoomRecipes();
@@ -1524,6 +1744,7 @@ void PortXD_PlaythroughSaveWritten(const uint8_t* file, size_t size) {
         s.dexKept = true;
         s.dexCaught = xd::pokedex::CaughtText();
         s.dexShiny = xd::pokedex::ShinyText();
+        std::fprintf(stderr, "[playthrough] Pokedex caught list kept with the new save: %s\n", s.dexCaught.c_str());
       }
       s.modData = xd::scriptext::ExportValues();
       s.speedrun = xd::speedrun::TimerState();
@@ -1540,6 +1761,11 @@ void PortXD_PlaythroughSaveWritten(const uint8_t* file, size_t size) {
         }
       } else {
         std::fprintf(stderr, "[playthrough] could not write %ls\n", f.wstring().c_str());
+        if (sScreen) {
+          sPending = true;
+          sPendingSetup = s;
+          SetupWriteFailed(f);
+        }
       }
     }
   }
@@ -1581,6 +1807,7 @@ void PortXD_PlaythroughSaveWritten(const uint8_t* file, size_t size) {
       sCardSetup.dexKept = true;
       sCardSetup.dexCaught = xd::pokedex::CaughtText();
       sCardSetup.dexShiny = xd::pokedex::ShinyText();
+      std::fprintf(stderr, "[playthrough] Pokedex caught list kept with the save: %s\n", sCardSetup.dexCaught.c_str());
       if (!WriteSetup(xp::SetupFileFor(id), sCardSetup)) {
         std::fprintf(stderr, "[playthrough] could not write %ls\n", xp::SetupFileFor(id).wstring().c_str());
       }
@@ -1644,11 +1871,13 @@ void PortXD_PlaythroughFrame(void) {
       xd::tablesfile::Write(xp::SetupFolder() / (sCardId.key + ".tables"), ep::TablesStamp(sCardSetup));
     }
   }
+  RetrySetupWrite();
   xd::picker::ThumbnailFrame();
   xd::discord::Frame();
   xd::stream::Frame();
   xd::battles::Frame();
   xd::pt::LateContinueNet();
+  xd::pokedex::CheckAgainstSave();
   if (!xd::speedrun::PlaythroughChosen() && xd::speedrun::MapStarted()) {
     if (sCardState == CardState::NoSave) {
       xd::speedrun::NewGame(xd::speedrun::NewGameDefault());

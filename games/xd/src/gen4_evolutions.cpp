@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <string>
 #include <vector>
 
 extern "C" {
@@ -21,6 +22,11 @@ int8_t pokemonSearchWazaDataId(void* pokemon, uint16_t move);
 void* pokemonDataBiosGetPtr(uint16_t species);
 uint8_t pokemonDataBiosGetZokuseiDataId(void* data, uint16_t index);
 uintptr_t heroGetStatus(void* hero, uint32_t selector, uint16_t index);
+uint8_t pokemonDataBiosGetSexRatio(void* data);
+uint8_t pokemonDataBiosGetSinkaKind(void* data, uint16_t index);
+uint16_t pokemonDataBiosGetSinkaBuff(void* data, uint16_t index);
+uint16_t pokemonDataBiosGetSinkaPokemonDataId(void* data, uint16_t index);
+uint32_t pokemon_GetRnd(void* pokemon);
 }
 
 namespace {
@@ -54,6 +60,52 @@ bool DarkInParty() {
 
 bool Gen4On() { return xd::challenges::Active("gen4_pokemon"); }
 
+constexpr uint16_t kFirstPackRow = 415;
+int OneSex(uint16_t species) {
+  void* data = species != 0 ? pokemonDataBiosGetPtr(species) : nullptr;
+  if (data == nullptr) return 2;
+  const uint8_t r = pokemonDataBiosGetSexRatio(data);
+  return r == 0 ? 0 : r == 254 ? 1 : 2;
+}
+bool BothSexes(uint16_t species) {
+  void* data = species != 0 ? pokemonDataBiosGetPtr(species) : nullptr;
+  if (data == nullptr) return false;
+  const uint8_t r = pokemonDataBiosGetSexRatio(data);
+  return r != 0 && r != 254 && r != 255;
+}
+int SexRule(uint16_t from, uint16_t to) {
+  if (to < kFirstPackRow || !BothSexes(from)) return 2;
+  return OneSex(to);
+}
+
+uint16_t FixSex(void* pokemon, int32_t mode, uint16_t result, EvolutionInfo* info) {
+  if (result == 0) return 0;
+  const uint16_t species = pokemonBiosGetPokemonDataId(pokemon);
+  const int need = SexRule(species, result);
+  const int sex = static_cast<int>(pokemonGetSex(pokemon) & 0xFF);
+  if (need == 2 || need == sex) return result;
+  uint16_t other = 0;
+  void* data = mode == 0 ? pokemonDataBiosGetPtr(species) : nullptr;
+  for (uint16_t i = 0; data != nullptr && i < 5; i++) {
+    const uint8_t k = pokemonDataBiosGetSinkaKind(data, i);
+    const uint16_t to = pokemonDataBiosGetSinkaPokemonDataId(data, i);
+    const uint16_t level = pokemonDataBiosGetSinkaBuff(data, i);
+    if ((k == 4 || k == 11 || k == 12) && to != 0 && to != result && pokemonBiosGetLevel(pokemon) >= level && SexRule(species, to) == sex) {
+      other = to;
+      if (info != nullptr) { info->kind = 4; info->parameter = level; }
+      break;
+    }
+  }
+  static std::vector<uint32_t> told;
+  const uint32_t key = (static_cast<uint32_t>(species) << 18) ^ (static_cast<uint32_t>(result) << 2) ^ static_cast<uint32_t>(sex);
+  for (uint32_t t : told) if (t == key) return other;
+  told.push_back(key);
+  std::fprintf(stderr, "[gen4] evolution of species %u into %u refused: that one is %s only, this Pokemon is %s%s\n", static_cast<unsigned>(species),
+               static_cast<unsigned>(result), need == 1 ? "female" : "male", sex == 1 ? "female" : sex == 0 ? "male" : "neither",
+               other != 0 ? (" (it becomes " + std::to_string(other) + " instead)").c_str() : "");
+  return other;
+}
+
 }
 
 namespace xd::gen4 {
@@ -65,6 +117,8 @@ void SetExtraEvolutions(const std::vector<ExtraEvolution>& list, int32_t linking
 
 const std::vector<ExtraEvolution>& ExtraEvolutions() { return sList; }
 
+int EvolutionSex(uint16_t from, uint16_t to) { return Gen4On() ? SexRule(from, to) : 2; }
+
 void AddExtraEvolution(const ExtraEvolution& e) {
   for (const ExtraEvolution& x : sList) if (x.species == e.species && x.kind == e.kind && x.param == e.param && x.target == e.target) return;
   sList.push_back(e);
@@ -73,14 +127,18 @@ void AddExtraEvolution(const ExtraEvolution& e) {
 }
 
 static uint16_t Gen4EvolutionCheck(void* pokemon, int32_t mode, uint16_t item, uint16_t* extra, void* infoPtr) {
-  if (!Gen4On() || (sList.empty() && sCord < 0)) return PortXD_RealEvolutionCheck(pokemon, mode, item, extra, infoPtr);
+  if (!Gen4On()) return PortXD_RealEvolutionCheck(pokemon, mode, item, extra, infoPtr);
+  if (sList.empty() && sCord < 0) {
+    const uint16_t r = PortXD_RealEvolutionCheck(pokemon, mode, item, extra, infoPtr);
+    return (pokemonCheckValid(pokemon) & 0xFF) ? FixSex(pokemon, mode, r, static_cast<EvolutionInfo*>(infoPtr)) : r;
+  }
   const bool cord = mode == 1 && sCord >= 0 && item == static_cast<uint16_t>(sCord);
   const int32_t askMode = cord ? 2 : mode;
   uint16_t result = PortXD_RealEvolutionCheck(pokemon, askMode, item, extra, infoPtr);
   if (!(pokemonCheckValid(pokemon) & 0xFF)) return result;
   const uint16_t heldFor = pokemonGetSoubiItemDataId(pokemon);
   const bool stoneHeld = heldFor != 0 && itemDataBiosGetItemSoubiDataId(itemDataBiosGetPtr(heldFor)) == kEverstoneEffect;
-  if (stoneHeld && result != 0) return result;
+  if (stoneHeld && result != 0) return FixSex(pokemon, askMode, result, static_cast<EvolutionInfo*>(infoPtr));
   const uint16_t species = pokemonBiosGetPokemonDataId(pokemon);
   auto* info = static_cast<EvolutionInfo*>(infoPtr);
   for (const xd::gen4::ExtraEvolution& e : sList) {
@@ -138,11 +196,12 @@ static uint16_t Gen4EvolutionCheck(void* pokemon, int32_t mode, uint16_t item, u
     info->kind = reportKind;
     info->parameter = e.kind == kKnowsMove ? 0 : e.param;
   }
-  return result;
+  return FixSex(pokemon, askMode, result, info);
 }
 
 extern "C" uint16_t pokemonEvolutionCheck(void* pokemon, int32_t mode, uint16_t item, uint16_t* extra, void* infoPtr) {
   const uint16_t result = Gen4EvolutionCheck(pokemon, mode, item, extra, infoPtr);
   if (result == 0 || !xd::forms::Loaded()) return result;
-  return static_cast<uint16_t>(xd::forms::AlolaEvolution(pokemonBiosGetPokemonDataId(pokemon), pokemonGetSoubiItemDataId(pokemon), result));
+  const uint32_t to = xd::forms::AlolaEvolution(pokemonBiosGetPokemonDataId(pokemon), pokemonGetSoubiItemDataId(pokemon), result);
+  return static_cast<uint16_t>(xd::forms::SexLookRow(to, pokemon_GetRnd(pokemon)));
 }

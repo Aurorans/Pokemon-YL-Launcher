@@ -486,6 +486,25 @@ bool Translator::RunPack(bool gen57, std::vector<engine::mods::DataModFile>& fil
   }
   for (uint16_t m : mT.tutorMoves) xgTutor.push_back(m < mT.moves.size() ? Key(mT.moves[m]) : std::string());
 
+  std::map<std::string, std::set<std::string>> taught;
+  if (gen57 && !mInfo.taughtText.empty()) {
+    std::istringstream in(mInfo.taughtText);
+    std::string line;
+    while (std::getline(in, line)) {
+      if (!line.empty() && line.back() == '\r') line.pop_back();
+      std::istringstream ls(line);
+      std::string kind, sp;
+      ls >> kind >> sp;
+      if (kind != "taught" || sp.empty()) continue;
+      std::set<std::string>& moves = taught[Key(sp)];
+      uint32_t n = 0;
+      while (ls >> n) {
+        const std::string name = XdMoveName(n);
+        if (!name.empty()) moves.insert(Key(name));
+      }
+    }
+  }
+
   J::Value sroot;
   {
     J::Reader rd(species->text);
@@ -576,6 +595,8 @@ bool Translator::RunPack(bool gen57, std::vector<engine::mods::DataModFile>& fil
     }
     const auto xdBits = numbers(Get(s, "wazaMcn"));
     const auto bitsIt = extraBits.find(Key(sname));
+    const auto taughtIt = taught.find(Key(sname));
+    const auto taughtHas = [&](const std::string& mk) { return taughtIt != taught.end() && taughtIt->second.count(mk) != 0; };
     const auto can = [&](const std::string& moveKey, const std::vector<std::string>& xdSlots, const std::vector<uint32_t>& slotBits) {
       if (moveKey.empty()) return false;
       for (size_t i = 0; i < xdSlots.size() && i < slotBits.size(); i++) {
@@ -595,7 +616,7 @@ bool Translator::RunPack(bool gen57, std::vector<engine::mods::DataModFile>& fil
               if (extraMoveKeys[e] == mk && bitsIt->second[e] == '1') bit = true;
             }
           }
-          if (!bit) bit = learns.count(mk) != 0 || ownXd.count(mk) != 0;
+          if (!bit) bit = learns.count(mk) != 0 || ownXd.count(mk) != 0 || taughtHas(mk);
         }
         arr.items.push_back(Num(bit ? 1 : 0));
       }
@@ -606,7 +627,7 @@ bool Translator::RunPack(bool gen57, std::vector<engine::mods::DataModFile>& fil
       J::Value arr = Arr();
       for (size_t k = 0; k < 12; k++) {
         const std::string mk = k < xgTutor.size() ? xgTutor[k] : std::string();
-        bool bit = !mk.empty() && (can(mk, xdTutor, xdTeach) || learns.count(mk) != 0 || ownXd.count(mk) != 0);
+        bool bit = !mk.empty() && (can(mk, xdTutor, xdTeach) || learns.count(mk) != 0 || ownXd.count(mk) != 0 || taughtHas(mk));
         arr.items.push_back(Num(bit ? 1 : 0));
       }
       Set(s, "teachWaza", std::move(arr));

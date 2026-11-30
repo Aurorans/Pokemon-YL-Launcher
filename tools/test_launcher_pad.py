@@ -92,6 +92,9 @@ class Run:
 
 
             'SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS': '1',
+
+
+            'SDL_WINDOW_ACTIVATE_WHEN_SHOWN': '0',
             'XD_LAUNCHER_SCRIPT': script.replace('%SHOTS%', self.shots.replace('\\', '/')).replace(
                 '%FILES%', os.path.join(self.dir, 'files').replace('\\', '/')),
         })
@@ -564,6 +567,8 @@ def scenario_extrausum(r):
 
 BUILD_DIR = ['']
 DUMP = ''
+if not os.path.exists(DUMP):
+    DUMP = ''
 
 def scenario_extragen57(r):
 

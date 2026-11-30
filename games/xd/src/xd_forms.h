@@ -42,6 +42,9 @@ void PlateFrame();
 void RandomLook(void* pokemon, uint32_t pid);
 uint32_t PickLook(uint32_t row, uint32_t pid, bool force);
 size_t LookSpecies();
+uint32_t SexLookRow(uint32_t row, uint32_t pid);
+void SexLookSync(void* pokemon);
+size_t SexLookSpecies();
 uint32_t ShopSpareRows();
 void AppendTexts(std::vector<std::pair<uint32_t, std::string>>& texts);
 

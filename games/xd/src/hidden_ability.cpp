@@ -2,6 +2,7 @@
 
 #include "xd_forms.h"
 #include "xd_gen4_abilities.h"
+#include "xd_gen4_xg.h"
 #include "xd_gen_rules.h"
 #include "xd_xg.h"
 
@@ -40,6 +41,19 @@ void SetTables(const std::map<int, int>& byNational, const std::map<int, int>& b
   }
   if (!sNat.empty() || !sRow.empty()) PortXD_FieldItemUseFunc = PortXD_HiddenItemUse;
 }
+int OnThisDisc(int packNumber) {
+  if (!xd::xg::On()) return packNumber;
+  const xd::gen4::xg::Translator* tr = xd::gen4::xg::Active();
+  if (tr == nullptr) return packNumber;
+  static std::map<int, int> mapped;
+  static const xd::gen4::xg::Translator* mappedBy = nullptr;
+  if (mappedBy != tr) { mapped.clear(); mappedBy = tr; }
+  if (const auto it = mapped.find(packNumber); it != mapped.end()) return it->second;
+  const int to = static_cast<int>(tr->MapAbility(static_cast<uint32_t>(packNumber)));
+  mapped[packNumber] = to;
+  if (std::getenv("XD_HIDDEN_LOG") != nullptr) std::fprintf(stderr, "[hidden] XG: the pack's ability %d is XG's %d\n", packNumber, to);
+  return to;
+}
 bool Enabled() { return (!sNat.empty() || !sRow.empty()) && xd::rulegen::Gen() >= kMinGen; }
 
 int OfRow(uint32_t row) {
@@ -48,7 +62,7 @@ int OfRow(uint32_t row) {
   void* data = pokemonDataBiosGetPtr(static_cast<uint16_t>(row));
   if (data == nullptr) return 0;
   const auto it = sNat.find(pokemonDataBiosGetNumPokemon(data));
-  return it == sNat.end() ? 0 : it->second;
+  return it == sNat.end() ? 0 : OnThisDisc(it->second);
 }
 
 static bool AllHidden() { static const bool on = std::getenv("XD_HIDDEN_ALL") != nullptr && std::getenv("XD_SETTINGS_DIR") != nullptr; return on; }

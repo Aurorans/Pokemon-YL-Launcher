@@ -1,8 +1,10 @@
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <map>
 #include <regex>
 #include <set>
 #include <sstream>
@@ -45,6 +47,30 @@ int move_row(int usum_id) {
   return -1;
 }
 
+int nat_of_row(int row) {
+  if (row >= 1 && row <= 354) return row;
+  if (row >= 375 && row <= 748) return row - 20;
+  return -1;
+}
+
+constexpr int kTm7[100] = {526, 337, 473, 347, 46, 92, 258, 339, 474, 237, 241, 269, 58, 59, 63, 113, 182, 240, 355, 219, 218, 76, 479, 85, 87,
+                           89, 216, 141, 94, 247, 280, 104, 115, 482, 53, 188, 201, 126, 317, 332, 259, 263, 488, 156, 213, 168, 490, 496, 497, 315,
+                           211, 411, 412, 206, 503, 374, 451, 507, 510, 511, 261, 512, 373, 153, 421, 371, 684, 416, 397, 694, 444, 521, 86, 360, 14,
+                           19, 244, 523, 524, 157, 404, 525, 611, 398, 138, 447, 207, 214, 369, 164, 430, 433, 528, 57, 555, 267, 399, 127, 605, 590};
+constexpr int kTypeTutor[8] = {520, 519, 518, 338, 307, 308, 434, 620};
+constexpr int kTutorUsum[67] = {450, 343, 162, 530, 324, 442, 402, 529, 340, 67, 441, 253, 9, 7, 8, 277, 335, 414, 492, 356, 393, 334, 387, 276,
+                                527, 196, 401, 428, 406, 304, 231, 20, 173, 282, 235, 257, 272, 215, 366, 143, 220, 202, 409, 264, 351, 352, 380,
+                                388, 180, 495, 270, 271, 478, 472, 283, 200, 278, 289, 446, 285, 477, 502, 432, 710, 707, 675, 673};
+std::set<int> gen7_taught(Usum& u, int rec) {
+  const Bytes d = u.personal_raw(rec);
+  std::set<int> out;
+  auto bit = [&](size_t base, int k) { return d.size() > base + (size_t)k / 8 && ((d[base + (size_t)k / 8] >> (k % 8)) & 1) != 0; };
+  for (int k = 0; k < 100; k++) if (bit(0x28, k)) out.insert(kTm7[k]);
+  for (int k = 0; k < 8; k++) if (bit(0x38, k)) out.insert(kTypeTutor[k]);
+  for (int k = 0; k < 67; k++) if (bit(0x3C, k)) out.insert(kTutorUsum[k]);
+  return out;
+}
+
 const Json* evo_rule(const Json& tables, const std::string& source, const std::string& target) {
   for (const Json& r : jget(jget(tables, "evolutions"), "rules").a) {
     if (r.a.at(0).s == source && r.a.at(1).s == target) return &r;
@@ -69,6 +95,7 @@ int evo_move_row(int usum_id) { return usum_id >= 1 && usum_id <= 354 ? usum_id 
 struct RowOut {
   Json row, rep;
   std::vector<std::string> notes;
+  std::set<int> can_learn;
 };
 
 struct Ctx {
@@ -136,13 +163,17 @@ RowOut build_row(Ctx& c, int nat, int standin, int rec, int pkx_row, std::vector
   }
   if (evo.size() > 5) evo.resize(5);
   while (evo.size() < 5) evo.push_back({0, 0, ""});
+  r.can_learn = gen7_taught(u, rec);
+  for (auto& lm : u.levelup(rec)) r.can_learn.insert(lm.second);
+  for (auto& l : learn) if (nat_of_row(l.second) > 0) r.can_learn.insert(nat_of_row(l.second));
+  auto can = [&](int xd_row) { const int n = nat_of_row(xd_row); return n > 0 && r.can_learn.count(n) != 0; };
   std::vector<int> mcn, teach;
-  for (int m : c.xd.tm_moves) mcn.push_back(std::any_of(learn.begin(), learn.end(), [&](auto& l) { return l.second == m; }) ? 1 : 0);
+  for (int m : c.xd.tm_moves) mcn.push_back(can(m) ? 1 : 0);
   static constexpr int kTutorRowToMark[12] = {3, 5, 2, 7, 6, 4, 8, 0, 11, 9, 1, 10};
   teach.assign(12, 0);
   for (size_t i = 0; i < c.xd.tutors.size() && i < 12; i++) {
     const int m = c.xd.tutors[i];
-    teach[kTutorRowToMark[i]] = std::any_of(learn.begin(), learn.end(), [&](auto& l) { return l.second == m; }) ? 1 : 0;
+    teach[kTutorRowToMark[i]] = can(m) ? 1 : 0;
   }
   Json row = Json::object();
   row.set("copy", Json(standin));
@@ -369,7 +400,55 @@ bool write_pack_learnsets(const std::string& rom, const std::string& pack_dir, s
 RowBridge build_row_bridge(Usum& u, const Json& tables, const XdTablesCache& xd, const std::set<int>& pre, int nat, int record, int pkx_row, int standin) {
   Ctx c{u, tables, xd, pre};
   RowOut r = build_row(c, nat, standin, record, pkx_row, nullptr);
-  return {r.row, r.rep, r.notes};
+  return {r.row, r.rep, r.notes, r.can_learn};
+}
+
+ExtraMachines read_extra_machines(Usum& u, const std::string& gen4_pack) {
+  ExtraMachines em;
+  if (gen4_pack.empty()) return em;
+  std::error_code ec;
+  if (!fs::is_regular_file(fs::path(gen4_pack) / "machines.txt", ec)) return em;
+  auto low = [](std::string s) { for (char& ch : s) ch = ch == '_' ? ' ' : (char)std::tolower((unsigned char)ch); return s; };
+  std::map<std::string, int> by_name;
+  for (int i = 1; i <= 728; i++) by_name.emplace(low(u.move_name(i, "en")), i);
+  std::stringstream in(slurp_lines_lf((fs::path(gen4_pack) / "machines.txt").string()));
+  std::string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    std::istringstream ls(line);
+    std::string key, no, tm, ref;
+    ls >> key;
+    if (key == "format") {
+      if (line != "format 1") return {};
+      continue;
+    }
+    if (key != "machine" || !(ls >> no >> tm >> ref)) continue;
+    em.lines.push_back(line);
+    int n = -1;
+    if (std::isdigit((unsigned char)ref[0])) n = nat_of_row(atoi(ref.c_str()));
+    else if (auto it = by_name.find(low(ref)); it != by_name.end()) n = it->second;
+    em.moves.push_back(n);
+  }
+  return em;
+}
+
+std::string machine_bits_line(const std::string& key, const ExtraMachines& em, const std::set<int>& can_learn) {
+  std::string k = key, bits;
+  for (char& ch : k) if (ch == ' ') ch = '_';
+  for (int m : em.moves) bits += m > 0 && can_learn.count(m) ? '1' : '0';
+  return "bits " + k + " " + bits + "\n";
+}
+
+std::string taught_line(Usum& u, const std::string& key, const std::set<int>& can_learn) {
+  std::string k = key;
+  for (char& ch : k) if (ch == ' ') ch = '_';
+  std::string line = "taught " + k;
+  (void)u;
+  for (int m : can_learn) {
+    const int row = move_row(m);
+    if (row > 0) line += " " + std::to_string(row);
+  }
+  return line + "\n";
 }
 
 std::map<int, DumpCry> dump_cries(Usum& u, const std::string& data_dir, const std::vector<int>& nats) {
@@ -584,6 +663,9 @@ void make_gen57_data(const DataOptions& o, const Plan& plan, const ModelResults&
   MovesBuilt mb = build_all_moves(u, tables, xd.moves, mlangs);
   mbattle = mb.battle;
   mreport_moves = mb.report;
+  const ExtraMachines extra = read_extra_machines(u, o.gen4_pack);
+  std::string machine_bits;
+  std::string taught;
   for (int li = 0; li < 6; li++) {
     const std::string lg = kLangs[li], dl = kDumpLang[li];
     const std::string folder = lg == "us" ? "data" : "data_" + lg;
@@ -615,6 +697,8 @@ void make_gen57_data(const DataOptions& o, const Plan& plan, const ModelResults&
       }
       species.set(u.species_name(nat, "en"), row);
       if (lg == "us") {
+        if (!extra.lines.empty()) machine_bits += machine_bits_line(u.species_name(nat, "en"), extra, r.can_learn);
+        taught += taught_line(u, u.species_name(nat, "en"), r.can_learn);
         rows_us[nat] = row;
         for (auto& p : pend) pending.push_back(p);
         Json rep = r.rep;
@@ -840,7 +924,13 @@ void make_gen57_data(const DataOptions& o, const Plan& plan, const ModelResults&
     }
     pf.write("gen57.json", g.dump(1, true));
   }
+  pf.write("taught.txt", "format 1\n" + taught, true);
   pf.write("learnsets_gen7.txt", learnsets_gen7_text(u), true);
+  if (!extra.lines.empty()) {
+    std::string t = "format 1\n";
+    for (const std::string& l : extra.lines) t += l + "\n";
+    pf.write("machines.txt", t + machine_bits, true);
+  }
   {
     std::string why;
     if (write_pack_sounds(u.rom(), tmp, &why)) log("sound/mega_evolution.wav written");

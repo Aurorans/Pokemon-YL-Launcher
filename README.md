@@ -13,7 +13,7 @@ This repository contains **no game assets, ROMs, ISOs or executables**, and none
 You need your own legally obtained copy of the game (USA, `GXXE01`); the port reads everything from your disc
 image while it runs.
 
-## Status: public beta — version 0.8.10
+## Status: public beta — version 0.8.11
 
 **Playable from New Game into the story, with known bugs.** It is not finished: expect crashes, stalls and
 graphics differences, and keep backups of saves you care about. Downloads are on the [Releases](../../releases)
@@ -159,6 +159,24 @@ Saves, settings, mods, logs and bug reports live in one data folder (`%APPDATA%\
 - Launcher, Save page, "Where your data is kept": "Open data folder"; "Move my data..." (user folder <-> portable: it
   copies everything, checks the copy, switches, and puts the old folder in the recycle bin / trash so nothing is lost; the
   launcher then starts again); "Remove all game data..." (asks first, names the folder, offers to export your saves first).
+
+### New in 0.8.11
+
+- Ultra Sun / Ultra Moon packs: please make them again once (Extra assets, Ultra Sun / Ultra Moon, Make). Made again, Kyogre, Zygarde and Golett / Golurk look right (no more dark bands, white lines or white patches, Kyogre's eyes show), Primal Kyogre has its own colour, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (before, most of them could learn only the few they also learn by level up), also on Pokemon XG. The launcher says so on the pack. The old packs still work meanwhile.
+- Gen 4 and Gen 5-7 Pokemon: a male Combee no longer evolves into Vespiquen, and Burmy becomes Wormadam or Mothim by its sex; the Pokedex says which sex an evolution needs.
+- Pokemon XG with the Gen 5-7 Pokemon: their hidden abilities (Ability Patch) were wrong for many species. Fixed.
+- Meowstic: a female Meowstic now has the female look.
+- Randomizer and "More Shadow Pokemon": a Shadow Pokemon could have an empty move under a Shadow move, and healing it at a Pokemon Center could leave that Shadow move with 0 PP. New playthroughs fill those moves with moves the Pokemon can learn (codes of older playthroughs work as before).
+- Level caps: a new New Game option "Poke Spot Pokemon too": a wild Pokemon at a Poke Spot is never above the level cap.
+- Pokedex: a New Game over an old save started with the old playthrough's caught list (and the prize desk sold Mega Stones for Pokemon never owned in the new one). A New Game now starts empty, and lists mixed up this way are put right when you continue.
+- Saves: a save that lost its playthrough's setup file ("this save needs its mods") can now rebuild it when you start the game, and a new game whose setup file was not written gets it after all.
+- Battle replays: a replay could say DIFFERENT although it played exactly as recorded (a forced switch right before the last Pokemon fainted). Fixed.
+- Online rooms: the "Free pick" list showed no Pokemon names. Fixed.
+- Launcher: with a controller, "Remove what was made" on the Extra assets page can be reached again in small windows.
+- Launcher: a Pokemon XG disc is recognised as XG in every case (it was sometimes taken for the plain game: the plain game's saves and "the disc chosen is Pokemon XD").
+- Android: "Add a texture pack (.zip)..." (HD texture packs, also large ones, with progress and Cancel; Remove this pack). Making HD textures needs a PC: the card says so. Picking a disc works in every language of the app.
+- Android: the phone's own backup now keeps your saves and settings only (not the packs, caches or logs).
+- Online: 0.8.11 plays only with 0.8.11 (on Pokemon XG the hidden ability fix changes battles).
 
 ### New in 0.8.10
 

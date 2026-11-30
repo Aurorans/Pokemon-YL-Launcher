@@ -18,8 +18,12 @@ bool jtruthy(const Json* v);
 Json jints(const std::vector<int>& v);
 Json jstrs(const std::vector<std::string>& v);
 
-struct RowBridge { Json row, rep; std::vector<std::string> notes; };
+struct RowBridge { Json row, rep; std::vector<std::string> notes; std::set<int> can_learn; };
 RowBridge build_row_bridge(Usum& u, const Json& tables, const XdTablesCache& xd, const std::set<int>& pre, int nat, int record, int pkx_row, int standin);
+struct ExtraMachines { std::vector<std::string> lines; std::vector<int> moves; };
+ExtraMachines read_extra_machines(Usum& u, const std::string& gen4_pack);
+std::string machine_bits_line(const std::string& key, const ExtraMachines& em, const std::set<int>& can_learn);
+std::string taught_line(Usum& u, const std::string& key, const std::set<int>& can_learn);
 
 struct MovesBuilt {
   std::vector<std::vector<std::pair<std::string, Json>>> rows;

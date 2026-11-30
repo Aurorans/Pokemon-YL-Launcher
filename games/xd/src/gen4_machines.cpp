@@ -71,6 +71,7 @@ void Clear() {
 }
 
 bool Active() { return sActive; }
+size_t Count() { return sActive ? sMachines.size() : 0; }
 
 bool Load(const std::filesystem::path& pack) {
   Clear();
@@ -120,6 +121,47 @@ bool Load(const std::filesystem::path& pack) {
   }
   sActive = !sMachines.empty();
   return true;
+}
+
+void AddBits(const std::filesystem::path& pack) {
+  if (!sActive) return;
+  std::ifstream in(pack / L"machines.txt");
+  if (!in) return;
+  std::string line;
+  size_t machine = 0, added = 0;
+  bool same = true;
+  std::vector<SpeciesBits> bits;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    std::istringstream ls(line);
+    std::string key;
+    ls >> key;
+    if (key == "format") {
+      uint32_t v = 0;
+      ls >> v;
+      if (v != 1) same = false;
+    } else if (key == "machine") {
+      uint32_t no = 0, tm = 0;
+      std::string ref;
+      ls >> no >> tm >> ref;
+      if (machine >= sMachines.size() || no != kOwnMachines + machine || tm != sMachines[machine].tm || ref != sMachines[machine].moveRef) same = false;
+      machine++;
+    } else if (key == "bits") {
+      SpeciesBits b;
+      ls >> b.key >> b.bits;
+      if (b.bits.size() != sMachines.size()) same = false;
+      bits.push_back(std::move(b));
+    }
+  }
+  if (!same || machine != sMachines.size()) {
+    std::fprintf(stderr, "[gen57] machines.txt lists other extra TMs than the Gen 4 pack: the Gen 5-7 Pokemon learn none of them\n");
+    return;
+  }
+  for (SpeciesBits& b : bits) {
+    sPending.push_back(std::move(b));
+    added++;
+  }
+  std::fprintf(stderr, "[gen57] extra TMs: %zu Gen 5-7 species / forms with bits\n", added);
 }
 
 void Resolve(const engine::mods::LoadResult& result) {

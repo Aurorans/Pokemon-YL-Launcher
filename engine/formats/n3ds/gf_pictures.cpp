@@ -293,10 +293,29 @@ const GfCoord* colour_coord(const GfMaterial& mt) {
   if (c0 && starts(c0->name, "DummyTex")) {
     for (auto& c : mt.coords) if (c.unit == 1 && !starts(c.name, "DummyTex")) return &c;
   }
+  if (c0 && c0->mapping != 0) {
+    for (auto& c : mt.coords)
+      if (c.unit == 1 && c.mapping == 0 && !starts(c.name, "DummyTex") && !contains(c.name, "Mask") && !contains(c.name, "Nor") && !contains(c.name, "Inc") &&
+          !contains(c.name, "Alpha"))
+        return &c;
+  }
   return c0;
 }
 
-bool is_effect_layer(const GfMaterial& mt) {
+static bool effect_layer_before_0213(const GfMaterial& mt);
+bool is_additive_glow(const GfMaterial& mt) {
+  return mt.has_blend && ((mt.blend >> 20) & 0xFu) == 1u && contains(mt.name, "Inc") && !effect_layer_before_0213(mt);
+}
+
+bool is_constant_glow(const GfMaterial& mt) {
+  if (mt.coords.empty() || !contains(mt.name, "Inc")) return false;
+  for (auto& c : mt.coords) if (!starts(c.name, "DummyTex")) return false;
+  return true;
+}
+
+bool is_effect_layer(const GfMaterial& mt) { return effect_layer_before_0213(mt) || is_additive_glow(mt); }
+
+static bool effect_layer_before_0213(const GfMaterial& mt) {
   const GfCoord* c0 = nullptr;
   for (auto& c : mt.coords) if (c.unit == 0) { c0 = &c; break; }
   std::string n0 = c0 ? c0->name : "";
@@ -541,7 +560,7 @@ MadeImages make_images(const GfModel& gm, const std::map<std::string, pbr::Rgba>
     auto flat = opts.hand ? flat_for(nat, mt.name) : std::nullopt;
     bool plate = opts.hand && hand_plates_follow(nat, mt.name);
     bool do_match = mplan != nullptr && (match_piece_ok(mt, fixes) || (plate && fixes.empty())) && !ghost;
-    if (!in_texs) {
+    if (!in_texs || is_constant_glow(mt)) {
       out.mat_img.push_back({-1, "opa"});
       continue;
     }

@@ -1,4 +1,5 @@
 #include "xd_hidden_ability.h"
+#include "xd_gen4_machines.h"
 #include "xd_forms.h"
 #include "xd_challenges.h"
 #include "xd_pc_boxes.h"
@@ -124,6 +125,8 @@ u8 pokemonBiosGetLevel(void* pokemon);
 void pokemon_SetPokemonWazaDataId(void* pokemon, u32 index, u16 waza);
 void pokemon_SetPokemonWazaPp(void* pokemon, u32 index, u8 pp);
 u8 wazaDB_GetPp(u16 waza);
+void pokemonAllKaihuku(void* pokemon);
+u8 pokemon_GetPokemonWazaPp(void* pokemon, u32 index);
 void* fightFloorGetFightOutBanmeToValidFightOutPokemon(void* floor, u16 banme);
 void fightOutPokemonWriteJoutaiDataId(void* fop, u16 id, u32 value);
 void fightOutPokemonSetKaisuuJoutaiDataId(void* fop, u16 id, u8 value);
@@ -205,6 +208,8 @@ extern s32* wazaoshie_data_number;
 u8 pokemonDB_GetTeachWaza(u16 species, u16 mark);
 s32 PortXD_TeachWazaIndex(s32 waza);
 s32 scriptPokemonTeachWazaIndex(s32 waza);
+bool pokemonDataBiosGetWazaMcn(void* pdata, u16 index);
+u32 itemDataBiosGetWazaIDByWazaMachineNo(u32 machineNo);
 
 u32 fightGetFightResultId(void);
 
@@ -432,6 +437,20 @@ void Perform(const std::string& action) {
       pokemon_SetPokemonWazaPp(p, static_cast<u32>(i), mv != 0 ? wazaDB_GetPp(mv) : 0);
     }
     sStatus = "setmoves: party slot " + std::to_string(slot);
+  } else if (k == "heal") {
+    const long slot = Num(w, 1, 1);
+    void* p = slot >= 1 && slot <= 6 ? reinterpret_cast<void*>(heroGetStatus(nullptr, 3, static_cast<u16>(slot - 1))) : nullptr;
+    if (p == nullptr) {
+      sStatus = "heal: <party slot 1-6>";
+      return;
+    }
+    pokemonAllKaihuku(p);
+    std::string text = "heal: party slot " + std::to_string(slot) + ":";
+    for (u32 i = 0; i < 8; i++) {
+      text += " " + std::to_string(i) + "=" + std::to_string(pokemon_GetPokemonWazaDataId(p, i)) + "/" + std::to_string(pokemon_GetPokemonWazaPp(p, i));
+    }
+    sStatus = text;
+    std::fprintf(stderr, "[devmenu] %s\n", text.c_str());
   } else if (k == "lua") {
     if (w.size() < 2) {
       sStatus = "lua: <function name> [a b c]";
@@ -615,6 +634,21 @@ void Perform(const std::string& action) {
     }
     sStatus = "tutorcheck: species " + std::to_string(species) + ": " + std::to_string(agree) + " agree, " + std::to_string(differ) + " differ, " +
               std::to_string(able) + " ABLE";
+  } else if (k == "tmcheck") {
+    const long species = Num(w, 1, 0);
+    void* pd = species >= 1 && species <= 0x3FFF ? pokemonDataBiosGetPtr(static_cast<u16>(species)) : nullptr;
+    const uint32_t machines = 58 + static_cast<uint32_t>(xd::gen4::machines::Count());
+    int able = 0, ableExtra = 0;
+    for (uint32_t i = 0; pd != nullptr && i < machines; i++) {
+      const bool yes = pokemonDataBiosGetWazaMcn(pd, static_cast<u16>(i));
+      const u32 move = itemDataBiosGetWazaIDByWazaMachineNo(i);
+      able += yes ? 1 : 0;
+      ableExtra += yes && i >= 58 ? 1 : 0;
+      std::fprintf(stderr, "[devmenu] tmcheck species %ld machine %u move %u: %s\n", species, i, move, yes ? "ABLE" : "NOT ABLE");
+    }
+    sStatus = "tmcheck: species " + std::to_string(species) + ": " + std::to_string(able - ableExtra) + " of 58 machines ABLE, " +
+              std::to_string(ableExtra) + " of " + std::to_string(machines - 58) + " extra TMs ABLE";
+    std::fprintf(stderr, "[devmenu] %s\n", sStatus.c_str());
   } else if (k == "dexcheck") {
     const long species = Num(w, 1, 0);
     xd::pokedex::Invalidate();
@@ -628,6 +662,11 @@ void Perform(const std::string& action) {
     for (const xd::forms::Form& f : xd::forms::All()) {
       if (f.kind == xd::forms::Kind::Mega && f.base == xd::forms::SpeciesBaseOf(static_cast<uint32_t>(species))) megas += (megas.empty() ? "" : ", ") + f.key + " (stone item " + std::to_string(f.stone) + ")";
     }
+    std::string evos;
+    for (const engine::pokedex::Evolution& e : dex != nullptr ? dex->evolutions : std::vector<engine::pokedex::Evolution>()) {
+      evos += (evos.empty() ? "" : "; ") + std::to_string(e.to) + " " + e.text;
+    }
+    std::fprintf(stderr, "[devmenu] dexcheck row %ld evolutions [%s]\n", species, evos.c_str());
     std::fprintf(stderr, "[devmenu] dexcheck row %ld \"%s\": No. %u, listed %s, page of row %u \"%s\", forms [%s], Mega [%s]\n", species,
                  dex != nullptr ? dex->name.c_str() : "?", dex != nullptr ? dex->national : 0u, dex != nullptr && dex->formOf == 0 ? "on its own" : "as a form",
                  page != nullptr ? page->index : 0u, page != nullptr ? page->name.c_str() : "?", forms.c_str(), megas.c_str());

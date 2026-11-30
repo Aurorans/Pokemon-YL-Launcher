@@ -10716,3 +10716,127 @@
 
 = It was made by an older version of the converter. Made again, Metagross gets its eyes back and the eyes of other models look right. It still works as it is; press Make to make it again.
 > 古いバージョンの変換ツールで作られています。作り直すと、メタグロスの目がもどり、ほかのモデルの目も正しく見えます。このままでも使えます。作り直すには「作成」を押してください。
+
+= Your pack was made by an older version: make it again so the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (until then most of them can learn only the few they also learn by level up). It still works until then.
+> 古い版で作られたパックです。作り直すと、第5〜7世代のポケモンがウルトラサン／ウルトラムーンで覚えられるわざマシンと教え技を覚えられるようになります（それまでは、ほとんどのポケモンがレベルアップでも覚える一部しか覚えられません）。それまでもそのまま使えます。
+
+= Making it again also lets the Gen 5-7 Pokemon learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon.
+> 作り直すと、第5〜7世代のポケモンがウルトラサン／ウルトラムーンで覚えられるわざマシンと教え技も覚えられるようになります。
+= Level cap: Poke Spot Pokemon too
+> レベル上限：ポケスポットのポケモンも
+
+= A wild Pokemon at a Poke Spot is never above the level cap: one that would be higher comes at the cap's level. Kept with this playthrough.
+> ポケスポットの野生のポケモンは、レベル上限を超えません。上限より高いはずのポケモンは、上限のレベルで出てきます。このプレイデータに保存されます。
+= The save's setup file was written this time.
+> 今回はセーブの設定ファイルを書き込めました。
+
+= The game could not write this save's setup file (is the storage full?). It keeps trying. Please don't close the game yet.
+> このセーブの設定ファイルを書き込めませんでした（ストレージがいっぱいかもしれません）。書き込みを続けて試みます。まだゲームを閉じないでください。
+
+= This save's setup file is missing, so the game doesn't know which extra Pokemon, moves and items it was played with.
+> このセーブの設定ファイルがないため、どの追加のポケモン・わざ・どうぐで遊ばれたかがわかりません。
+
+= It holds %s Pokemon, and those packs are there: the game can rebuild the setup file from the save and start again with them. Rules chosen at its New Game that the save doesn't show (rule set, level cap...) may need checking afterwards. A copy of the save goes into the save backups first. Rebuild it now?
+> %sのポケモンが入っていて、そのパックはあります。セーブから設定ファイルを作り直し、パックを使ってゲームを再起動できます。はじめから のときに選んだルールでセーブからわからないもの（ルールセット、レベル上限など）は、あとで確認が必要かもしれません。先にセーブのコピーをバックアップに保存します。いま作り直しますか？
+
+= Gen 4 and Gen 5-7
+> 第4世代と第5～7世代
+
+= It holds %s Pokemon: add your Battle Revolution disc or your Ultra Sun / Ultra Moon dump in the launcher (Extra assets), then start the game again and it offers to rebuild the setup file. Or start a New Game. Until then CONTINUE stops to keep the save safe.
+> %sのポケモンが入っています。ランチャー（追加アセット）でバトルレボリューションのディスクかウルトラサン・ウルトラムーンのダンプを追加して、ゲームを再起動すると、設定ファイルの作り直しを提案します。または はじめから 遊んでください。それまではセーブを守るため つづきから は止まります。
+
+= If it was played with Gen 4 or Gen 5-7 Pokemon: add your Battle Revolution disc or your Ultra Sun / Ultra Moon dump in the launcher (Extra assets), then start the game again and it offers to rebuild the setup file. Or start a New Game.
+> 第4世代か第5～7世代のポケモンで遊んでいた場合：ランチャー（追加アセット）でバトルレボリューションのディスクかウルトラサン・ウルトラムーンのダンプを追加して、ゲームを再起動すると、設定ファイルの作り直しを提案します。または はじめから 遊んでください。
+
+= This save holds Pokemon, moves or items that this game does not have (the game has %d Pokemon, %d moves, %d items):\n\n%s\n%s Nothing was read into the game and nothing on the card was changed. The game stops here.
+> このセーブには、このゲームにないポケモン・わざ・どうぐが入っています（ゲームにはポケモン%d、わざ%d、どうぐ%d）:\n\n%s\n%s ゲームには何も読み込まれず、カードも何も変わっていません。ゲームはここで止まります。
+
+= Rebuild it
+> 作り直す
+
+= The setup file could not be rebuilt (the log says why). Nothing was changed.
+> 設定ファイルを作り直せませんでした（理由はログにあります）。何も変わっていません。
+= There are no texture pictures in this zip (files named tex1_....png or .dds, as Dolphin names them).
+> このzipにはテクスチャ画像がありません(Dolphinの名前どおり tex1_....png または .dds という名前のファイル)。
+
+= Not enough free space: the pack needs %s MB and %s MB are free.
+> 空き容量が足りません: パックには %s MB 必要で、空きは %s MB です。
+
+= This zip is a mod (it has a mod.json): add it with "Add a mod (.zip)..." on the Mods page.
+> このzipはMODです(mod.jsonがあります): MODページの「MODを追加 (.zip)...」で追加してください。
+
+= Stopped. Nothing was added.
+> 中止しました。何も追加されていません。
+
+= The zip could not be unpacked.
+> zipを展開できませんでした。
+
+= A pack of that name is there and could not be replaced.
+> 同じ名前のパックがあり、置き換えられませんでした。
+
+= The pack could not be put in the textures folder.
+> パックをテクスチャフォルダに入れられませんでした。
+
+= That pack is not in the textures folder.
+> そのパックはテクスチャフォルダの中にありません。
+
+= The pack could not be removed.
+> パックを削除できませんでした。
+
+= Texture packs made for Dolphin work here with the same file names. Add one with "Add a texture pack (.zip)...": a zip of the pack (its pictures, any size). It is listed on the Mods page like a mod, on from the start, and the order there says which pack wins when two replace the same picture. The plain GameCube game (the Original preset) never uses a pack. No pictures from the game are shipped with the port.
+> Dolphin用に作られたテクスチャパックは、同じファイル名のままここで使えます。「テクスチャパックを追加 (.zip)...」で追加してください: パックのzip(画像、サイズは自由)です。MODページにMODと同じように表示され、最初からオンになります。2つのパックが同じ画像を置き換えるときは、そこでの順番でどちらが勝つかが決まります。そのままのゲームキューブ版(Originalプリセット)はパックを使いません。ゲームの画像はこの移植版に含まれていません。
+
+= Packs of DDS pictures: many phones' graphics can't show the compressed DDS kind that PC packs use; those pictures then stay as they were. A PNG pack works on every phone.
+> DDS画像のパック: 多くのスマホのグラフィックは、PC用パックが使う圧縮DDS形式を表示できません。その画像は元のままになります。PNGのパックはどのスマホでも使えます。
+
+= Making HD textures needs a PC: it runs an upscaler program that a phone app can't start. Make the pack on a PC (the launcher's Extra assets page there), zip its folder from the PC's textures folder, copy the zip to this phone and add it here with "Add a texture pack (.zip)...".
+> HDテクスチャを作るにはPCが必要です: スマホアプリでは起動できないアップスケーラーを使います。PCでパックを作り(PCのランチャーの「追加データ」ページ)、PCのテクスチャフォルダからそのフォルダをzipにして、このスマホにコピーし、ここで「テクスチャパックを追加 (.zip)...」から追加してください。
+
+= Texture pack zips (*.zip)
+> テクスチャパックのzip (*.zip)
+
+= Replaced the texture pack "%s" (%llu pictures).
+> テクスチャパック「%s」を置き換えました(画像 %llu 枚)。
+
+= Added the texture pack "%s" (%llu pictures). It is on the Mods page, switched on.
+> テクスチャパック「%s」を追加しました(画像 %llu 枚)。MODページにあり、オンになっています。
+
+= %llu of its pictures are DDS files. Many phones' graphics can't show the compressed kind; those pictures then stay as they were.
+> 画像のうち %llu 枚はDDSファイルです。多くのスマホのグラフィックは圧縮形式を表示できず、その画像は元のままになります。
+
+= The Original preset (the plain GameCube game) never uses a texture pack: choose another preset to see it.
+> Originalプリセット(そのままのゲームキューブ版)はテクスチャパックを使いません: 見るには別のプリセットを選んでください。
+
+= %llu / %llu files, %llu / %llu MB
+> %llu / %llu ファイル、%llu / %llu MB
+
+= Reading the zip...
+> zipを読み込み中...
+
+= Adding the texture pack...
+> テクスチャパックを追加中...
+
+= Add a texture pack (.zip)...
+> テクスチャパックを追加 (.zip)...
+
+= A zip of an HD texture pack made for Dolphin (PNG or DDS pictures). It is unpacked into your data folder's textures folder; a big pack takes a few minutes.
+> Dolphin用に作られたHDテクスチャパックのzip(PNGまたはDDS画像)。データフォルダのテクスチャフォルダに展開されます。大きなパックは数分かかります。
+
+= Remove this pack?
+> このパックを削除しますか?
+
+= Remove the texture pack "%s"?
+> テクスチャパック「%s」を削除しますか?
+
+= Its pictures are deleted from this phone. You can add it again from its zip.
+> 画像はこのスマホから削除されます。zipからもう一度追加できます。
+
+= Removed the texture pack "%s".
+> テクスチャパック「%s」を削除しました。
+
+= Remove this pack...
+> このパックを削除...
+
+= It was made by an older version of the converter. Made again, Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
+> 古いバージョンの変換ツールで作られています。作り直すと、カイオーガ、ジガルデ、ゴビット / ゴルーグが正しく表示され（暗い帯や白い斑点がなくなり、ゲンシカイオーガは本来の色に）、メタグロスに目が戻り、第5～7世代のポケモンがウルトラサン / ウルトラムーンで覚えられるわざマシンと教え技を覚えられるようになります（ポケモンXGでも）。このままでも使えます。作り直すには「作成」を押してください。
+

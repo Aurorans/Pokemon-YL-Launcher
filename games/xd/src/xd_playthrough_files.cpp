@@ -148,6 +148,42 @@ bool RemapCardSave(const SaveId& id, const xd::save::IdRemap& map, size_t& chang
 
 fs::path SetupFileFor(const SaveId& id) { return SetupFolder() / (id.key + ".json"); }
 
+bool SaveDataOf(const SaveId& id, std::vector<uint8_t>& data, std::vector<uint8_t>* fileBytes) {
+  namespace mc = engine::memcard;
+  data.clear();
+  if (!id.found || id.file.empty()) return false;
+  std::vector<uint8_t> bytes;
+  if (!mc::ReadWholeFile(id.file.string(), bytes)) return false;
+  std::vector<mc::CardFile> cardFiles;
+  mc::CardImageInfo info;
+  std::string error;
+  if (!mc::LoadCardFiles(bytes, cardFiles, info, error)) return false;
+  for (const mc::CardFile& f : cardFiles) {
+    if (f.entry.fileName == "PokemonXD" && f.entry.gameCode.compare(0, 3, "GXX") == 0) {
+      data = f.data;
+      if (fileBytes != nullptr) *fileBytes = std::move(bytes);
+      return true;
+    }
+  }
+  return false;
+}
+
+bool BackupCardSave(const SaveId& id, std::string& error) {
+  namespace mc = engine::memcard;
+  std::vector<uint8_t> data, bytes;
+  if (!SaveDataOf(id, data, &bytes)) {
+    error = "the save file can't be read";
+    return false;
+  }
+  const fs::path backups = mc::backups::FolderFor(xd::CardRoot());
+  std::string backupError;
+  if (mc::backups::Add(backups, "Card A", id.file.filename().string(), bytes, std::time(nullptr), 10, &backupError).empty() && !backupError.empty()) {
+    error = backupError;
+    return false;
+  }
+  return true;
+}
+
 bool LooksOrSound(const std::string& path, int fsysType) {
   if (fsysType == -1) {
     std::string ext = fs::path(path).extension().string();

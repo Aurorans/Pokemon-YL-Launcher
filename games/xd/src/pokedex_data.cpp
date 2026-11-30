@@ -4,6 +4,7 @@
 #include "xd_forms.h"
 #include "xd_gen4.h"
 #include "xd_rulesets.h"
+#include "xd_speedrun.h"
 #include "xd_user_folder.h"
 
 #include <i18n.h>
@@ -95,6 +96,8 @@ ep::PlayerState sPlayer;
 std::set<uint16_t> sCaught, sShiny;
 bool sKept = false;
 unsigned sChanged = 0;
+std::set<uint16_t> sCheckAgainstSave;
+bool sCheckPending = false;
 std::map<uint16_t, ep::Where> sWhere;
 std::map<uint16_t, std::vector<ep::WhereLine>> sYours;
 bool sWhereBuilt = false;
@@ -358,6 +361,8 @@ void Build() {
     for (const Sinka& e : d.sinka) {
       if (e.kind == 0 || e.pokemonDataId == 0) continue;
       s.evolutions.push_back(MakeEvolution(e.kind, e.buff, e.pokemonDataId));
+      const int sex = xd::gen4::EvolutionSex(static_cast<uint16_t>(id), e.pokemonDataId);
+      if (sex != 2 && (e.kind == 4 || e.kind == 11 || e.kind == 12)) s.evolutions.back().text += sex == 1 ? Tr(" (FEMALE)") : Tr(" (MALE)");
     }
     for (const xd::gen4::ExtraEvolution& e : extra) {
       if (e.species == id) s.evolutions.push_back(MakeEvolution(e.kind, e.param, e.target));
@@ -563,8 +568,50 @@ namespace {
 constexpr size_t kBoxBytes = 20 + 30 * 0xC4;
 }
 
+template <class F> void ForEachOwned(F fn) {
+  for (int slot = 0; slot < 6; slot++) fn(reinterpret_cast<void*>(heroGetStatus(nullptr, 3, static_cast<u16>(slot))));
+  if (uint8_t* base = static_cast<uint8_t*>(savedataGetStatus(0, 3))) {
+    for (int box = 0; box < 8; box++) {
+      for (int i = 0; i < 30; i++) fn(base + static_cast<size_t>(box) * kBoxBytes + 20 + static_cast<size_t>(i) * 0xC4);
+    }
+  }
+}
+
+bool CheckAgainstSave() {
+  if (!sCheckPending || !xd::speedrun::FieldMapUp()) return false;
+  sCheckPending = false;
+  const uint16_t count = memoDataGetCount(nullptr);
+  if (count == 0 || count >= 500) {
+    std::fprintf(stderr, "[pokedex] caught list not checked against the save (Strategy Memo holds %u)\n", static_cast<unsigned>(count));
+    return false;
+  }
+  std::set<uint32_t> inSave;
+  for (uint16_t id : MetOrder()) {
+    if (id != 0) { inSave.insert(id); inSave.insert(xd::forms::SpeciesBaseOf(id)); }
+  }
+  ForEachOwned([&](void* rec) {
+    if (rec == nullptr || !(pokemonCheckValid(rec) & 0xFF)) return;
+    const uint16_t sp = pokemonBiosGetPokemonDataId(rec);
+    if (sp != 0) { inSave.insert(sp); inSave.insert(xd::forms::SpeciesBaseOf(sp)); }
+  });
+  std::set<uint16_t> gone;
+  for (uint16_t c : sCheckAgainstSave) {
+    if (inSave.count(c) == 0 && inSave.count(xd::forms::SpeciesBaseOf(c)) == 0) gone.insert(c);
+  }
+  sCheckAgainstSave.clear();
+  if (gone.empty()) {
+    std::fprintf(stderr, "[pokedex] caught list checked against the save: all %zu belong to it\n", sCaught.size());
+    return false;
+  }
+  for (uint16_t c : gone) { sCaught.erase(c); sShiny.erase(c); }
+  std::fprintf(stderr, "[pokedex] caught list checked against the save: %zu species dropped (never met in this save: from another playthrough): %s\n",
+               gone.size(), ep::ListToText(gone).c_str());
+  return true;
+}
+
 bool RefreshPlayer() {
   const size_t before = sCaught.size() + sShiny.size();
+  const bool dropped = CheckAgainstSave();
   sPlayer.seen.clear();
   for (uint16_t id : MetOrder()) {
     if (id != 0) sPlayer.seen.insert(id);
@@ -595,12 +642,13 @@ bool RefreshPlayer() {
   for (uint16_t c : std::set<uint16_t>(sPlayer.caught)) sPlayer.caught.insert(static_cast<uint16_t>(xd::forms::SpeciesBaseOf(c)));
   for (uint16_t c : std::set<uint16_t>(sPlayer.seen)) sPlayer.seen.insert(static_cast<uint16_t>(xd::forms::SpeciesBaseOf(c)));
   sPlayer.battleFought = [](uint32_t b) { return xd::battles::Won(b); };
-  const bool changed = sCaught.size() + sShiny.size() != before;
+  const bool changed = dropped || sCaught.size() + sShiny.size() != before;
   if (changed) sChanged++;
   return changed;
 }
 
 void MarkCaught(uint16_t species) {
+  sCheckAgainstSave.erase(species);
   if (species != 0 && sCaught.insert(species).second) sChanged++;
 }
 
@@ -628,6 +676,14 @@ void SetLists(const std::string& caught, const std::string& shiny, bool kept) {
   sShiny = ep::ListFromText(shiny);
   sKept = kept;
   sChanged++;
+  sCheckAgainstSave = sCaught;
+  for (uint16_t c : sShiny) sCheckAgainstSave.insert(c);
+  sCheckPending = !sCheckAgainstSave.empty();
+  if (!sCaught.empty()) std::fprintf(stderr, "[pokedex] caught list read: %s\n", ep::ListToText(sCaught).c_str());
+}
+void NewPlaythrough() {
+  SetLists("", "", true);
+  std::fprintf(stderr, "[pokedex] a new game: the caught list starts empty\n");
 }
 bool ListsKept() { return sKept; }
 unsigned ListsChanged() { return sChanged; }

@@ -10717,3 +10717,127 @@
 
 = It was made by an older version of the converter. Made again, Metagross gets its eyes back and the eyes of other models look right. It still works as it is; press Make to make it again.
 > Se hizo con una versión anterior del conversor. Al rehacerlo, Metagross recupera los ojos y los ojos de otros modelos se ven bien. Todavía funciona así; pulsa Crear para rehacerlo.
+
+= Your pack was made by an older version: make it again so the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (until then most of them can learn only the few they also learn by level up). It still works until then.
+> Tu paquete se creó con una versión anterior: vuelve a crearlo para que los Pokémon de Gen 5-7 puedan aprender las MT y los movimientos del Tutor de movimientos que pueden aprender en Ultrasol / Ultraluna (hasta entonces la mayoría solo puede aprender los pocos que también aprende al subir de nivel). Sigue funcionando hasta entonces.
+
+= Making it again also lets the Gen 5-7 Pokemon learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon.
+> Volver a crearlo también permite a los Pokémon de Gen 5-7 aprender las MT y los movimientos del Tutor de movimientos que pueden aprender en Ultrasol / Ultraluna.
+= Level cap: Poke Spot Pokemon too
+> Límite: también los Pokémon de los Poké Spots
+
+= A wild Pokemon at a Poke Spot is never above the level cap: one that would be higher comes at the cap's level. Kept with this playthrough.
+> Un Pokémon salvaje de un Poké Spot nunca supera el límite de nivel: si fuera a ser más alto, aparece con el nivel del límite. Se guarda con esta partida.
+= The save's setup file was written this time.
+> Esta vez se ha escrito el archivo de configuración de la partida.
+
+= The game could not write this save's setup file (is the storage full?). It keeps trying. Please don't close the game yet.
+> El juego no pudo escribir el archivo de configuración de esta partida (¿está llena la memoria?). Lo sigue intentando. No cierres el juego todavía.
+
+= This save's setup file is missing, so the game doesn't know which extra Pokemon, moves and items it was played with.
+> Falta el archivo de configuración de esta partida, así que el juego no sabe con qué Pokémon, movimientos y objetos adicionales se jugó.
+
+= It holds %s Pokemon, and those packs are there: the game can rebuild the setup file from the save and start again with them. Rules chosen at its New Game that the save doesn't show (rule set, level cap...) may need checking afterwards. A copy of the save goes into the save backups first. Rebuild it now?
+> Contiene Pokémon de %s, y esos paquetes están: el juego puede rehacer el archivo de configuración a partir de la partida y empezar de nuevo con ellos. Las reglas elegidas en su Nueva partida que la partida no muestra (conjunto de reglas, nivel máximo...) puede que haya que revisarlas después. Antes se guarda una copia de la partida en las copias de seguridad. ¿Rehacerlo ahora?
+
+= Gen 4 and Gen 5-7
+> Gen 4 y Gen 5-7
+
+= It holds %s Pokemon: add your Battle Revolution disc or your Ultra Sun / Ultra Moon dump in the launcher (Extra assets), then start the game again and it offers to rebuild the setup file. Or start a New Game. Until then CONTINUE stops to keep the save safe.
+> Contiene Pokémon de %s: añade tu disco de Battle Revolution o tu volcado de Ultrasol / Ultraluna en el lanzador (Recursos extra) y vuelve a iniciar el juego: te ofrecerá rehacer el archivo de configuración. O empieza una Nueva partida. Hasta entonces CONTINUAR se detiene para proteger la partida.
+
+= If it was played with Gen 4 or Gen 5-7 Pokemon: add your Battle Revolution disc or your Ultra Sun / Ultra Moon dump in the launcher (Extra assets), then start the game again and it offers to rebuild the setup file. Or start a New Game.
+> Si se jugó con Pokémon de la Gen 4 o de la Gen 5-7: añade tu disco de Battle Revolution o tu volcado de Ultrasol / Ultraluna en el lanzador (Recursos extra) y vuelve a iniciar el juego: te ofrecerá rehacer el archivo de configuración. O empieza una Nueva partida.
+
+= This save holds Pokemon, moves or items that this game does not have (the game has %d Pokemon, %d moves, %d items):\n\n%s\n%s Nothing was read into the game and nothing on the card was changed. The game stops here.
+> Esta partida contiene Pokémon, movimientos u objetos que este juego no tiene (el juego tiene %d Pokémon, %d movimientos, %d objetos):\n\n%s\n%s No se ha leído nada en el juego ni se ha cambiado nada en la tarjeta. El juego se detiene aquí.
+
+= Rebuild it
+> Rehacerlo
+
+= The setup file could not be rebuilt (the log says why). Nothing was changed.
+> No se pudo rehacer el archivo de configuración (el registro dice por qué). No se ha cambiado nada.
+= There are no texture pictures in this zip (files named tex1_....png or .dds, as Dolphin names them).
+> No hay imágenes de texturas en este zip (archivos llamados tex1_....png o .dds, como los nombra Dolphin).
+
+= Not enough free space: the pack needs %s MB and %s MB are free.
+> No hay suficiente espacio libre: el paquete necesita %s MB y hay %s MB libres.
+
+= This zip is a mod (it has a mod.json): add it with "Add a mod (.zip)..." on the Mods page.
+> Este zip es un mod (tiene un mod.json): añádelo con «Añadir un mod (.zip)...» en la página Mods.
+
+= Stopped. Nothing was added.
+> Detenido. No se ha añadido nada.
+
+= The zip could not be unpacked.
+> No se ha podido descomprimir el zip.
+
+= A pack of that name is there and could not be replaced.
+> Ya hay un paquete con ese nombre y no se ha podido sustituir.
+
+= The pack could not be put in the textures folder.
+> No se ha podido poner el paquete en la carpeta de texturas.
+
+= That pack is not in the textures folder.
+> Ese paquete no está en la carpeta de texturas.
+
+= The pack could not be removed.
+> No se ha podido quitar el paquete.
+
+= Texture packs made for Dolphin work here with the same file names. Add one with "Add a texture pack (.zip)...": a zip of the pack (its pictures, any size). It is listed on the Mods page like a mod, on from the start, and the order there says which pack wins when two replace the same picture. The plain GameCube game (the Original preset) never uses a pack. No pictures from the game are shipped with the port.
+> Los paquetes de texturas hechos para Dolphin funcionan aquí con los mismos nombres de archivo. Añade uno con «Añadir un paquete de texturas (.zip)...»: un zip del paquete (sus imágenes, de cualquier tamaño). Aparece en la página Mods como un mod, activado desde el principio, y el orden allí decide qué paquete gana cuando dos sustituyen la misma imagen. El juego de GameCube original (el ajuste Original) nunca usa un paquete. Con el port no se incluye ninguna imagen del juego.
+
+= Packs of DDS pictures: many phones' graphics can't show the compressed DDS kind that PC packs use; those pictures then stay as they were. A PNG pack works on every phone.
+> Paquetes de imágenes DDS: los gráficos de muchos móviles no pueden mostrar el tipo DDS comprimido que usan los paquetes para PC; esas imágenes se quedan entonces como estaban. Un paquete PNG funciona en todos los móviles.
+
+= Making HD textures needs a PC: it runs an upscaler program that a phone app can't start. Make the pack on a PC (the launcher's Extra assets page there), zip its folder from the PC's textures folder, copy the zip to this phone and add it here with "Add a texture pack (.zip)...".
+> Crear texturas HD necesita un PC: ejecuta un programa de escalado que una app de móvil no puede iniciar. Crea el paquete en un PC (allí, en la página Datos extra del lanzador), comprime su carpeta desde la carpeta de texturas del PC, copia el zip a este móvil y añádelo aquí con «Añadir un paquete de texturas (.zip)...».
+
+= Texture pack zips (*.zip)
+> Zips de paquetes de texturas (*.zip)
+
+= Replaced the texture pack "%s" (%llu pictures).
+> Paquete de texturas «%s» sustituido (%llu imágenes).
+
+= Added the texture pack "%s" (%llu pictures). It is on the Mods page, switched on.
+> Paquete de texturas «%s» añadido (%llu imágenes). Está en la página Mods, activado.
+
+= %llu of its pictures are DDS files. Many phones' graphics can't show the compressed kind; those pictures then stay as they were.
+> %llu de sus imágenes son archivos DDS. Los gráficos de muchos móviles no pueden mostrar el tipo comprimido; esas imágenes se quedan entonces como estaban.
+
+= The Original preset (the plain GameCube game) never uses a texture pack: choose another preset to see it.
+> El ajuste Original (el juego de GameCube original) nunca usa un paquete de texturas: elige otro ajuste para verlo.
+
+= %llu / %llu files, %llu / %llu MB
+> %llu / %llu archivos, %llu / %llu MB
+
+= Reading the zip...
+> Leyendo el zip...
+
+= Adding the texture pack...
+> Añadiendo el paquete de texturas...
+
+= Add a texture pack (.zip)...
+> Añadir un paquete de texturas (.zip)...
+
+= A zip of an HD texture pack made for Dolphin (PNG or DDS pictures). It is unpacked into your data folder's textures folder; a big pack takes a few minutes.
+> Un zip de un paquete de texturas HD hecho para Dolphin (imágenes PNG o DDS). Se descomprime en la carpeta de texturas de tu carpeta de datos; un paquete grande tarda unos minutos.
+
+= Remove this pack?
+> ¿Quitar este paquete?
+
+= Remove the texture pack "%s"?
+> ¿Quitar el paquete de texturas «%s»?
+
+= Its pictures are deleted from this phone. You can add it again from its zip.
+> Sus imágenes se borran de este móvil. Puedes añadirlo de nuevo desde su zip.
+
+= Removed the texture pack "%s".
+> Paquete de texturas «%s» quitado.
+
+= Remove this pack...
+> Quitar este paquete...
+
+= It was made by an older version of the converter. Made again, Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
+> Se hizo con una versión más antigua del conversor. Si lo vuelves a crear, Kyogre, Zygarde y Golett / Golurk se ven bien (sin bandas oscuras ni manchas blancas, Primal Kyogre con su propio color), Metagross tiene sus ojos, y los Pokémon de la Gen 5-7 pueden aprender las MT y los movimientos del Tutor que aprenden en Ultrasol / Ultraluna (también en Pokémon XG). Sigue funcionando tal como está; pulsa Crear para volver a crearlo.
+

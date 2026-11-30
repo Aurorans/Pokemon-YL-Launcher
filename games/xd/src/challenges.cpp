@@ -680,6 +680,9 @@ const std::vector<Rule>& Rules() {
        "Cipher Key Lair, although the bosses in between are at most level 45; with it the cap falls back to 45. With the randomizer's "
        "higher trainer levels (+30%) the same happens with Eagun's lone Pikachu (33, while the Cipher Lab's admin is 31) and Robo Groudon "
        "(65, the bosses after it 47 to 55). Kept with this playthrough."); }},
+      {"level_cap_spots", [] { return Tr("Level cap: Poke Spot Pokemon too"); },
+       [] { return Tr("A wild Pokemon at a Poke Spot is never above the level cap: one that would be higher comes at the cap's level. "
+       "Kept with this playthrough."); }},
   };
   return rules;
 }
@@ -694,7 +697,7 @@ const Rule* Find(const std::string& id) {
 const char* Requires(const std::string& id) {
   if (id == "gen4_rules" || id == "gen4_spots" || id == "gen57_pokemon") return "gen4_pokemon";
   if (id == "mega_evolution") return "gen57_pokemon";
-  if (id == "level_cap_solo") return "level_cap";
+  if (id == "level_cap_solo" || id == "level_cap_spots") return "level_cap";
   if (id == "gen5_rules" || id == "gen6_rules" || id == "gen7_rules" || id == "gen_numbers" || id == "gen_learnsets") return "gen4_rules";
   return nullptr;
 }
@@ -767,6 +770,13 @@ std::string ActiveIds() {
   std::string t;
   for (const std::string& id : ids) t += (t.empty() ? "" : ",") + id;
   return t;
+}
+
+int SpotLevelCap() {
+  if (!Active("level_cap") || !Active("level_cap_spots")) return 0;
+  if (PortXD_CheatIgnoresLevelCap() != 0) return 0;
+  if (!sCapInStory || sCapStory == 0xFFFFFFFFu || sCap >= 100) return 0;
+  return sCap;
 }
 
 namespace {

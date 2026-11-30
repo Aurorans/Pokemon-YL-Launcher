@@ -123,6 +123,8 @@ const char* PortXD_PlaythroughHeader(void);
 int PortXD_SaveRoomsChanged(char* text, size_t size);
 void PortXD_SaveRoomsKept(void);
 int PortXD_SaveBoundToOtherRows(char* text, size_t size);
+int PortXD_SaveSetupMissing(char* text, size_t size, int* canRebuild);
+int PortXD_SaveSetupRebuild(void);
 const char* PortXD_ActiveMods(void);
 const char* PortXD_ExtraAssetsText(void);
 bool PortInput_LoadScript(const char* script);
@@ -986,6 +988,21 @@ int aurora_main(int argc, char** argv) {
   }
   {
     char bound[1600];
+    char missing[1600];
+    int canRebuild = 0;
+    if (PortXD_SaveSetupMissing(missing, sizeof missing, &canRebuild)) {
+      const char* answer = getenv("XD_SETUP_REBUILD");
+      fprintf(stderr, "[playthrough] the save's setup file is missing: %s\n", missing);
+      if (canRebuild) {
+        const bool yes = (testRun || !interactive) ? (answer != NULL && strcmp(answer, "yes") == 0)
+                                                   : PortMessage_Ask(PORT_MESSAGE_WARNING, "Pok\xC3\xA9mon XD", missing, Tr("Rebuild it"), Tr("Not now"), false);
+        if (yes && !PortXD_SaveSetupRebuild()) {
+          PortMessage_Show(PORT_MESSAGE_ERROR, "Pok\xC3\xA9mon XD", Tr("The setup file could not be rebuilt (the log says why). Nothing was changed."));
+        }
+      } else if (!testRun && interactive) {
+        PortMessage_Show(PORT_MESSAGE_WARNING, "Pok\xC3\xA9mon XD", missing);
+      }
+    }
     if (PortXD_SaveBoundToOtherRows(bound, sizeof bound)) {
       fprintf(stderr, "[playthrough] CONTINUE refused, the card is not read: %s\n", bound);
       if (testRun || !interactive) {

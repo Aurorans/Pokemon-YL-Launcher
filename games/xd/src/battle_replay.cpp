@@ -345,6 +345,7 @@ struct Play {
   bool online = false;
   bool live = false;
   std::vector<Turn> turns;
+  std::vector<std::pair<uint32_t, Turn>> turnOrder;
   uint32_t seed0 = 0, encounter = 0, recordedResult = 0;
   std::string state;
   Phase phase = Phase::WaitTitle;
@@ -438,6 +439,7 @@ bool ParseBody(Play& p, std::string* why) {
       if (p.turns.size() <= t) p.turns.resize(t + 1);
       p.turns[t].seed = static_cast<uint32_t>(std::strtoul(seedText.c_str(), nullptr, 16));
       p.turns[t].digest = std::strtoull(digestText.c_str(), nullptr, 16);
+      p.turnOrder.emplace_back(t, p.turns[t]);
     } else if (word == "end") {
       std::string a;
       in >> a >> p.recordedResult;
@@ -502,7 +504,7 @@ bool ParseOnline(std::string* why) {
       uint32_t t = 0;
       std::string d, hex;
       in >> t >> d >> hex;
-      sFeed.digests[t] = std::strtoull(hex.c_str(), nullptr, 16);
+      sFeed.digests[t].push_back(std::strtoull(hex.c_str(), nullptr, 16));
     } else if (word == "end") {
       std::string a;
       in >> a >> sFeed.result;
@@ -828,15 +830,19 @@ void TurnEnd() {
     Log("turn %u seed %s digest %llx hp %s", turn, Hex8(seed).c_str(), static_cast<unsigned long long>(digest), probe.c_str());
     return;
   }
-  P.turnsSeen++;
+  const size_t nth = P.turnsSeen++;
   NoteTurn(turn);
-  const bool have = turn < P.turns.size() && P.turns[turn].digest != 0;
-  if (have && P.turns[turn].digest == digest && P.turns[turn].seed == seed) {
+  const bool have = nth < P.turnOrder.size() && P.turnOrder[nth].first == turn && P.turnOrder[nth].second.digest != 0;
+  const Turn rec = have ? P.turnOrder[nth].second : Turn();
+  if (have && rec.digest == digest && rec.seed == seed) {
     P.turnsMatched++;
     Log("turn %u seed %s digest %llx hp %s: matches the recording", turn, Hex8(seed).c_str(), static_cast<unsigned long long>(digest), probe.c_str());
   } else if (have) {
     Log("turn %u seed %s digest %llx hp %s: DIFFERENT (recorded seed %s digest %llx)", turn, Hex8(seed).c_str(), static_cast<unsigned long long>(digest), probe.c_str(),
-        Hex8(P.turns[turn].seed).c_str(), static_cast<unsigned long long>(P.turns[turn].digest));
+        Hex8(rec.seed).c_str(), static_cast<unsigned long long>(rec.digest));
+    Diverge("From turn " + std::to_string(turn) + " this replay plays differently on this PC. Watching stopped here; turns before it were as recorded.");
+  } else if (nth < P.turnOrder.size()) {
+    Log("turn %u: the recording's turn end %zu was turn %u", turn, nth + 1, P.turnOrder[nth].first);
     Diverge("From turn " + std::to_string(turn) + " this replay plays differently on this PC. Watching stopped here; turns before it were as recorded.");
   } else {
     Log("turn %u: the recording has no turn %u", turn, turn);
@@ -850,7 +856,7 @@ void BattleEnd(uint32_t result) {
     P.phase = Phase::Finished;
     P.finishedAt = std::chrono::steady_clock::now();
     uint32_t recordedTurns = 0;
-    for (const Turn& t : P.turns) recordedTurns += t.digest != 0 ? 1u : 0u;
+    for (const auto& t : P.turnOrder) recordedTurns += t.second.digest != 0 ? 1u : 0u;
     const bool same = !P.diverged && result == P.recordedResult && P.turnsMatched == recordedTurns;
     Log("RESULT: %s (battle result %u, recorded %u; %u of %u turns matched the recording) at game frame %u", same ? "SAME as recorded" : "DIFFERENT from recorded", result,
         P.recordedResult, P.turnsMatched, recordedTurns, PortVI_GetFlipCount());
@@ -1230,9 +1236,9 @@ void StartOnlineWatch() {
     P.finishedAt = std::chrono::steady_clock::now();
     const bool complete = P.liveNet ? f.complete : P.file.Get("complete") == "yes";
     const uint32_t recorded = P.liveNet ? f.result : P.recordedResult;
-    const bool same = f.turnsDifferent == 0 && f.turnsMatched == f.digests.size() && (!complete || f.endResult == recorded);
+    const bool same = f.turnsDifferent == 0 && f.turnsMatched == f.DigestEntries() && (!complete || f.endResult == recorded);
     Log("RESULT: %s (battle result %u, recorded %u; %u of %zu turns matched the %s, %u different) at game frame %u", same ? "SAME as recorded" : "DIFFERENT from recorded",
-        f.endResult, recorded, f.turnsMatched, f.digests.size(), P.liveNet ? "players' numbers" : "recording", f.turnsDifferent, PortVI_GetFlipCount());
+        f.endResult, recorded, f.turnsMatched, f.DigestEntries(), P.liveNet ? "players' numbers" : "recording", f.turnsDifferent, PortVI_GetFlipCount());
     if (same) PortVideo_Notice("Replay finished: it played exactly as recorded.  R = again, Esc = quit.", 8.0);
     if (P.exitAtEnd) Quit(same ? 0 : 4);
     PortPhoto_Request(true);
@@ -1244,7 +1250,7 @@ void StartOnlineWatch() {
     sFeed.poll = [inner](xd::online::SpectatorFeed& f) {
       if (inner) inner(f);
       static float lastFactor = 0.0f;
-      const bool behind = f.digests.size() > f.turnsSeen + 2u;
+      const bool behind = f.DigestEntries() > f.turnsSeen + 2u;
       const float factor = behind ? 8.0f : P.speed;
       if (factor != lastFactor) {
         lastFactor = factor;

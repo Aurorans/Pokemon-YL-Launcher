@@ -187,10 +187,32 @@ def colour_coord(mt):
         c1 = [c for c in mt['coords'] if c['unit'] == 1 and not c['name'].startswith('DummyTex')]
         if c1:
             return c1[0]
+    if co and co[0].get('mapping', 0) != 0:
+
+        c1 = [c for c in mt['coords'] if c['unit'] == 1 and c.get('mapping', 0) == 0 and not c['name'].startswith('DummyTex') and
+              not any(k in c['name'] for k in ('Mask', 'Nor', 'Inc', 'Alpha'))]
+        if c1:
+            return c1[0]
     return co[0] if co else None
 
 
+def is_additive_glow(mt):
+    """0.2.13 (C++ gf_pictures.cpp): a glow overlay ("...Inc") the 3DS draws additively (blend register 0x101: destination colour factor ONE).
+    Drawn opaque it laid black bands with white lines over Kyogre's head, jaw, fins and eye (and blotches on Zygarde's tail): left out."""
+    b = mt.get('blend')
+    return b is not None and ((b >> 20) & 15) == 1 and 'Inc' in mt['name'] and not _effect_layer_before_0213(mt)
+
+
+def is_constant_glow(mt):
+    """0.2.13 (C++ gf_pictures.cpp): a "...Inc" glow piece whose every texture unit is the blank DummyTex: its colour is the shader's c3 (Golett / Golurk: yellow)."""
+    return bool(mt['coords']) and 'Inc' in mt['name'] and all(c['name'].startswith('DummyTex') for c in mt['coords'])
+
+
 def is_effect_layer(mt):
+    return _effect_layer_before_0213(mt) or is_additive_glow(mt)
+
+
+def _effect_layer_before_0213(mt):
     """A material whose colour slot (texture unit 0) holds a mask (Grimer / Muk streaks) or that is a tail glow piece (pokabu_Tail: environment / glow map only): the 3DS shader
     mixes it with other pictures; used as a plain colour it is black noise (Grimer's / Muk's streak layer, Marill's tail glow)."""
     co = [c for c in mt['coords'] if c['unit'] == 0]
@@ -392,6 +414,9 @@ def make_images(gm, texs, log, max_side=256, opts=None):
     baked_ = {i for v in plan_.values() for i in v}
     for mt in gm['materials']:
         if mt['name'] in baked_:
+            out.append((None, 'opa'))
+            continue
+        if is_constant_glow(mt):
             out.append((None, 'opa'))
             continue
         co = [colour_coord(mt)] if colour_coord(mt) else []
@@ -886,7 +911,7 @@ def convert(gm, texs, mots, xd_bytes, mode='native', log=print, step=0.1, size_f
             ma.textures.append(tx)
         else:
             ma.rendermode = 0x2005
-            c = mt['colors']['diffuse']
+            c = mt['colors']['c3'] if is_constant_glow(mt) else mt['colors']['diffuse']
             ma.ambient = ma.diffuse = (c[0], c[1], c[2], 255)
         m.materials.append(ma)
     m.image_classes = classes
@@ -913,6 +938,9 @@ def convert(gm, texs, mots, xd_bytes, mode='native', log=print, step=0.1, size_f
             if (me_['name'] in idle['vis'] and not idle['vis'][me_['name']][0]) or me_.get('hidden'):
                 continue
             for sm in me_['subs']:
+                mts = [m for m in gm['materials'] if m['name'] == sm['name']]
+                if mts and is_additive_glow(mts[0]):
+                    continue
                 tot += len(gf_read.triangles(sm))
         ratio = min(1.0, float(opts['decimate']) / max(tot, 1))
 
@@ -925,7 +953,7 @@ def convert(gm, texs, mots, xd_bytes, mode='native', log=print, step=0.1, size_f
             for sm in me_['subs']:
                 mi = mat_index.get(sm['name'])
                 mn = gm['materials'][mi]['name'] if mi is not None else ''
-                if mi is None or not ('Eye' in mn or 'Iris' in mn) or 'Inc' in mn:
+                if mi is None or not ('Eye' in mn or 'Iris' in mn) or ('Inc' in mn and not is_constant_glow(gm['materials'][mi])):
                     continue
                 tl = gf_read.triangles(sm)
                 if not len(tl):
@@ -1024,7 +1052,7 @@ def convert(gm, texs, mots, xd_bytes, mode='native', log=print, step=0.1, size_f
                     ra, rb, rc = remap[int(a)], remap[int(b)], remap[int(c)]
                     keep.append((ra, rc, rb) if out_ccw else (ra, rb, rc))
             tri_before += len(keep)
-            eye_plate = ('Eye' in mt['name'] or 'Iris' in mt['name']) and 'Inc' not in mt['name']
+            eye_plate = ('Eye' in mt['name'] or 'Iris' in mt['name']) and ('Inc' not in mt['name'] or is_constant_glow(mt))
             if ratio < 1.0 and len(keep) > 40 and not eye_plate:
                 tgt = max(int(len(keep) * ratio), 30)
                 still = None

@@ -735,7 +735,7 @@ Built build(const Species& sp, const std::vector<uint8_t>& xd_bytes, const Opts&
       ma.textures.push_back(tx);
     } else {
       ma.rendermode = 0x2005;
-      const uint8_t* c = mt.colors[11];
+      const uint8_t* c = gfi::is_constant_glow(mt) ? mt.colors[3] : mt.colors[11];
       ma.ambient = ma.diffuse = {(double)c[0], (double)c[1], (double)c[2], 255.0};
     }
     m.materials.push_back(ma);
@@ -762,7 +762,11 @@ Built build(const Species& sp, const std::vector<uint8_t>& xd_bytes, const Opts&
     long long tot = 0;
     for (auto& me_ : gm.meshes) {
       if (hidden_mesh(me_)) continue;
-      for (auto& sm : me_.subs) tot += (long long)triangles(sm).size();
+      for (auto& sm : me_.subs) {
+        auto mit = mat_index.find(sm.name);
+        if (mit != mat_index.end() && gfi::is_additive_glow(gm.materials[mit->second])) continue;
+        tot += (long long)triangles(sm).size();
+      }
     }
     ratio = std::min(1.0, (double)opts.decimate / (double)std::max<long long>(tot, 1));
   }
@@ -775,7 +779,9 @@ Built build(const Species& sp, const std::vector<uint8_t>& xd_bytes, const Opts&
         auto mit = mat_index.find(sm.name);
         if (mit == mat_index.end()) continue;
         const std::string& mn = gm.materials[mit->second].name;
-        if ((mn.find("Eye") == std::string::npos && mn.find("Iris") == std::string::npos) || mn.find("Inc") != std::string::npos) continue;
+        if ((mn.find("Eye") == std::string::npos && mn.find("Iris") == std::string::npos) ||
+            (mn.find("Inc") != std::string::npos && !gfi::is_constant_glow(gm.materials[mit->second])))
+          continue;
         const Arr& P = sm.verts.get("pos");
         for (auto& t : triangles(sm))
           for (int k = 0; k < 3; k++)
@@ -910,7 +916,7 @@ Built build(const Species& sp, const std::vector<uint8_t>& xd_bytes, const Opts&
       }
       tri_before += (int)keep.size();
       const bool eye_plate = (mt.name.find("Eye") != std::string::npos || mt.name.find("Iris") != std::string::npos) &&
-                             mt.name.find("Inc") == std::string::npos;
+                             (mt.name.find("Inc") == std::string::npos || gfi::is_constant_glow(mt));
       if (ratio < 1.0 && keep.size() > 40 && !eye_plate) {
         int tgt = std::max((int)((double)keep.size() * ratio), 30);
         std::vector<std::array<double, 3>> dp;

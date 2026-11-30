@@ -137,7 +137,20 @@ DiscVerdict CheckDisc(const std::string& path, const std::function<bool(uint64_t
   out.text = v.text;
   out.gameId = v.gameId;
   out.title = v.title;
-  if (v.xg) {
+  bool xg = v.xg;
+  if (!xg && out.kind != DiscVerdict::Kind::Problem && !v.stopped) {
+    if (PortDiscReader* reader = PortDisc_ReaderOpen(path.c_str())) {
+      size_t size = 0;
+      if (uint8_t* dol = PortDisc_ReaderDol(reader, &size)) {
+        char sha1[41] = {};
+        PortSha1Hex(dol, size, sha1);
+        xg = std::strcmp(sha1, XD_DOL_SHA1_XG) == 0;
+        PortDisc_Free(dol);
+      }
+      PortDisc_ReaderClose(reader);
+    }
+  }
+  if (xg) {
     out.edition = "XG";
   }
   return out;

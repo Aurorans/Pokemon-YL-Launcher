@@ -261,6 +261,8 @@ struct State {
 State S;
 std::map<uint32_t, uint32_t> sEntrySeed;
 std::vector<std::pair<uint32_t, uint64_t>> sSpecPending;
+std::vector<uint32_t> sSpecPendingNth;
+std::map<uint32_t, uint32_t> sSpecTurnEnds;
 bool sLobbyPending = false;
 xd::online::LobbyHandOver sLobbyIn;
 
@@ -1537,6 +1539,8 @@ bool SpectatorStart(SpectatorFeed* feed, std::string* why) {
   }
   S = State();
   sSpecPending.clear();
+  sSpecPendingNth.clear();
+  sSpecTurnEnds.clear();
   S.room = S.lobby = S.active = S.connected = true;
   S.host = true;
   S.spectator = true;
@@ -1599,7 +1603,7 @@ void SpecClientPoll(SpecClient& c, xd::online::SpectatorFeed& F) {
     else if (w == "WC") { uint32_t seq = 0; in >> seq; std::string rest; std::getline(in, rest); while (!rest.empty() && rest.front() == ' ') rest.erase(0, 1); F.choices[seq] = rest; }
     else if (w == "WK" || w == "WX") { uint32_t seq = 0; std::string hex; in >> seq >> hex; (w == "WK" ? F.choiceSeeds : F.switchSeeds)[seq] = static_cast<uint32_t>(std::strtoul(hex.c_str(), nullptr, 16)); }
     else if (w == "WW") { uint32_t seq = 0; int r = 0; in >> seq >> r; F.switches[seq] = r; }
-    else if (w == "WD") { uint32_t t = 0; std::string hex; in >> t >> hex; F.digests[t] = std::strtoull(hex.c_str(), nullptr, 16); }
+    else if (w == "WD") { uint32_t t = 0; std::string hex; in >> t >> hex; F.digests[t].push_back(std::strtoull(hex.c_str(), nullptr, 16)); }
     else if (w == "WE") { in >> F.result; F.complete = true; }
   }
   if (ph == xdnet::Phase::Closed || ph == xdnet::Phase::Failed) {
@@ -1738,10 +1742,13 @@ void SpectatorCompare() {
   if (F.poll) F.poll(F);
   for (size_t i = 0; i < sSpecPending.size();) {
     auto it = F.digests.find(sSpecPending[i].first);
-    if (it == F.digests.end()) { i++; continue; }
-    if (it->second == sSpecPending[i].second) { F.turnsMatched++; Log("spectator: turn %u check number %016llx = the players': OK", sSpecPending[i].first, static_cast<unsigned long long>(it->second)); }
-    else { F.turnsDifferent++; Log("spectator: turn %u DIFFERENT: mine %016llx, the players' %016llx", sSpecPending[i].first, static_cast<unsigned long long>(sSpecPending[i].second), static_cast<unsigned long long>(it->second)); }
+    const uint32_t nth = sSpecPendingNth[i];
+    if (it == F.digests.end() || it->second.size() <= nth) { i++; continue; }
+    const uint64_t theirs = it->second[nth];
+    if (theirs == sSpecPending[i].second) { F.turnsMatched++; Log("spectator: turn %u%s check number %016llx = the players': OK", sSpecPending[i].first, nth ? " (again)" : "", static_cast<unsigned long long>(theirs)); }
+    else { F.turnsDifferent++; Log("spectator: turn %u%s DIFFERENT: mine %016llx, the players' %016llx", sSpecPending[i].first, nth ? " (again)" : "", static_cast<unsigned long long>(sSpecPending[i].second), static_cast<unsigned long long>(theirs)); }
     sSpecPending.erase(sSpecPending.begin() + static_cast<long>(i));
+    sSpecPendingNth.erase(sSpecPendingNth.begin() + static_cast<long>(i));
   }
 }
 template <class Ready> bool SpectatorWait(Ready ready) {
@@ -2120,6 +2127,7 @@ void PortXD_OnlineTurnEnd(void) {
   if (S.spectator) {
     S.feed->turnsSeen++;
     sSpecPending.emplace_back(turn, d);
+    sSpecPendingNth.push_back(sSpecTurnEnds[turn]++);
     xd::replay::NoteTurn(turn);
     SpectatorCompare();
     return;

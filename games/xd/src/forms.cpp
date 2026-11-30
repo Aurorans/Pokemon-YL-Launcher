@@ -28,6 +28,8 @@ uint16_t pokemonDataBiosGetNumPokemon(void* pdata);
 uint32_t pokemonDataBiosGetPkxDataId(void* pdata);
 const char* pokemonDB_GetName(uint16_t id);
 const uint16_t* GSmsgGetGSchar(uint32_t id);
+uint8_t pokemonDB_GetSexRatio(uint16_t id);
+uint32_t pokemon_GetRnd(void* pokemon);
 }
 namespace es = engine::settings;
 
@@ -40,6 +42,8 @@ std::vector<uint32_t> sMemories;
 uint32_t sCharm = 0;
 struct Look { uint32_t row, weight; };
 std::map<uint32_t, std::vector<Look>> sLooks;
+std::map<uint32_t, uint32_t> sFemaleOf;
+std::map<uint32_t, uint32_t> sFemaleBase;
 uint32_t LookHash(uint32_t pid, uint32_t row) {
   uint64_t x = (static_cast<uint64_t>(pid) << 32 | row) + 0x9E3779B97F4A7C15ull;
   x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
@@ -78,6 +82,8 @@ void Load(const engine::mods::LoadResult& result) {
   sPatch = 0;
   sMemories.clear();
   sLooks.clear();
+  sFemaleOf.clear();
+  sFemaleBase.clear();
   sLoaded = false;
   if (!xd::gen57::Loaded()) return;
   std::ifstream in(xd::gen57::PackFolder() / L"forms.txt");
@@ -142,6 +148,10 @@ void Load(const engine::mods::LoadResult& result) {
     if (form.base == 0) continue;
     sBase[form.row] = form.base;
     sForms.push_back(form);
+    if (form.key == f[1] + " (Female)") {
+      sFemaleOf[form.base] = form.row;
+      sFemaleBase[form.row] = form.base;
+    }
     if (f.size() > 4 && std::atoi(f[4].c_str()) > 0) {
       looks.push_back({f[1], {form.row, static_cast<uint32_t>(std::atoi(f[4].c_str()))}});
       baseRowOfName[f[1]] = form.base;
@@ -171,6 +181,7 @@ void Load(const engine::mods::LoadResult& result) {
   size_t megas = 0, alola = 0;
   for (const Form& f : sForms) { megas += f.kind == Kind::Mega; alola += f.kind == Kind::Alola; }
   std::fprintf(stderr, "[forms] %zu form rows (%zu Alolan, %zu Mega) numbered, %zu species with random looks\n", sForms.size(), alola, megas, sLooks.size());
+  for (const auto& [base, row] : sFemaleOf) std::fprintf(stderr, "[forms] species row %u: the female look is row %u (by sex, not by chance)\n", base, row);
 }
 
 bool Loaded() { return sLoaded; }
@@ -276,18 +287,51 @@ void PlateSyncOne(void* pokemon) {
   if (sSynced++ < 40) std::fprintf(stderr, "[forms] Arceus outside battle: species row %u -> %u (held item %u)\n", row, target, static_cast<unsigned>(pokemonBiosGetItemDataId(pokemon)));
 }
 
+uint32_t SexLookRow(uint32_t row, uint32_t pid) {
+  if (sFemaleOf.empty() || row == 0) return row;
+  const auto fb = sFemaleBase.find(row);
+  const uint32_t base = fb != sFemaleBase.end() ? fb->second : row;
+  const auto fo = sFemaleOf.find(base);
+  if (fo == sFemaleOf.end()) return row;
+  const uint32_t ratio = pokemonDB_GetSexRatio(static_cast<uint16_t>(base));
+  if (ratio == 255) return row;
+  const bool female = ratio == 254 || (ratio != 0 && ratio > (pid & 0xFF));
+  return female ? fo->second : base;
+}
+
+size_t SexLookSpecies() { return sFemaleOf.size(); }
+
+void SexLookSync(void* pokemon) {
+  if (sFemaleOf.empty() || pokemon == nullptr) return;
+  const uint32_t row = pokemonBiosGetPokemonDataId(pokemon);
+  const uint32_t want = SexLookRow(row, pokemon_GetRnd(pokemon));
+  if (want == row) return;
+  pokemonBiosSetPokemonDataId(pokemon, static_cast<uint16_t>(want));
+  static int told = 0;
+  if (told++ < 40) std::fprintf(stderr, "[forms] the look follows the sex: species row %u -> %u (%s)\n", row, want, sFemaleBase.count(want) != 0 ? "female" : "male");
+}
+
 void PlateFrame() {
   static bool any = false, known = false;
   static uint32_t frame = 0;
   if (!known || (frame & 255) == 0) { any = false; for (const Form& f : sForms) any |= f.kind == Kind::Plate; known = true; }
   frame++;
-  if (!sLoaded || !any || floordata == nullptr || fightIsFight() != 0 || GSfloorGetCurrent() == 0) return;
-  for (int i = 0; i < 6; i++) PlateSyncOne(reinterpret_cast<void*>(heroGetStatus(nullptr, 3, static_cast<uint16_t>(i))));
+  const bool sex = !sFemaleOf.empty();
+  if (!sLoaded || (!any && !sex) || floordata == nullptr || fightIsFight() != 0 || GSfloorGetCurrent() == 0) return;
+  for (int i = 0; i < 6; i++) {
+    void* p = reinterpret_cast<void*>(heroGetStatus(nullptr, 3, static_cast<uint16_t>(i)));
+    if (any) PlateSyncOne(p);
+    if (sex && p != nullptr && pokemonBiosGetPokemonDataId(p) != 0) SexLookSync(p);
+  }
   if (frame % 20 != 0) return;
   for (int b = 0; b < xd::pcboxes::Count(); b++) {
     uint8_t* box = static_cast<uint8_t*>(pcboxGetPokemonBoxName(nullptr, static_cast<int8_t>(b)));
     if (box == nullptr) continue;
-    for (int i = 0; i < 30; i++) PlateSyncOne(box + 20 + static_cast<size_t>(i) * kPokemonBytes);
+    for (int i = 0; i < 30; i++) {
+      void* p = box + 20 + static_cast<size_t>(i) * kPokemonBytes;
+      if (any) PlateSyncOne(p);
+      if (sex && pokemonBiosGetPokemonDataId(p) != 0) SexLookSync(p);
+    }
   }
 }
 

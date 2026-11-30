@@ -27,6 +27,8 @@ size_t CaughtSpeciesCount();
 std::string CaughtText();
 std::string ShinyText();
 void SetLists(const std::string& caught, const std::string& shiny, bool kept);
+void NewPlaythrough();
+bool CheckAgainstSave();
 bool ListsKept();
 unsigned ListsChanged();
 

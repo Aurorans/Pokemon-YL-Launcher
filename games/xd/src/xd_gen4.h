@@ -51,6 +51,8 @@ bool EeveeOfferSpecies(uint32_t& leaf, uint32_t& ice, uint32_t* sylveon = nullpt
 void SetEeveeSylveon(uint32_t species, uint32_t item);
 void AddExtraEvolution(const ExtraEvolution& e);
 
+int EvolutionSex(uint16_t from, uint16_t to);
+
 }
 
 extern "C" void PortXD_Gen4MainTables(void);

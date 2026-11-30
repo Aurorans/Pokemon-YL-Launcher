@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <set>
 #include <sstream>
 
 #include "usum_data_internal.h"
@@ -131,7 +132,7 @@ void make_gen57_forms_data(const DataOptions& o, const Plan& plan, const ModelRe
   for (auto& l : pkx_old) first_pkx = std::max(first_pkx, atoi(l.c_str() + 4));
   first_pkx += 1;
 
-  struct Prep { const Json* f; std::string key, kind, name; int nat, form, record, k; Json row, rep; std::vector<std::string> notes; bool no_pkx = false, look = false; };
+  struct Prep { const Json* f; std::string key, kind, name; int nat, form, record, k; Json row, rep; std::vector<std::string> notes; bool no_pkx = false, look = false; std::set<int> can_learn; };
   std::vector<Prep> prepared;
   const auto& forms = jget(fplan, "forms").a;
   for (size_t k = 0; k < forms.size(); k++) {
@@ -150,6 +151,7 @@ void make_gen57_forms_data(const DataOptions& o, const Plan& plan, const ModelRe
     p.row = rb.row;
     p.rep = rb.rep;
     p.notes = rb.notes;
+    p.can_learn = rb.can_learn;
     p.row.set("copy", Json(p.name));
     if (const Json* lk = f.find("look"); lk && jtruthy(lk)) {
       Json lr = Json::object();
@@ -377,6 +379,46 @@ void make_gen57_forms_data(const DataOptions& o, const Plan& plan, const ModelRe
       ptop.set("add", padd);
       pf.write(folder + "/08_arceus_plates.json", ptop.dump(1, false));
     }
+  }
+  if (fs::exists(pack + "/machines.txt")) {
+    const ExtraMachines extra = read_extra_machines(u, o.gen4_pack);
+    std::vector<std::string> lines = split_lines(slurp_lines_lf(pack + "/machines.txt"));
+    std::string t;
+    size_t machines = 0;
+    std::set<std::string> mine;
+    for (auto& p : prepared) {
+      std::string k = p.key;
+      for (char& ch : k) if (ch == ' ') ch = '_';
+      mine.insert("bits " + k + " ");
+    }
+    for (auto& l : lines) {
+      if (l.empty()) continue;
+      if (l.compare(0, 8, "machine ") == 0) machines++;
+      bool form_line = false;
+      for (auto& m : mine) if (l.compare(0, m.size(), m) == 0) form_line = true;
+      if (!form_line) t += l + "\n";
+    }
+    if (machines == extra.lines.size() && !extra.lines.empty()) {
+      for (auto& p : prepared) t += machine_bits_line(p.key, extra, p.can_learn);
+      pf.write("machines.txt", t, true);
+    }
+  }
+  if (fs::exists(pack + "/taught.txt")) {
+    std::set<std::string> mine;
+    for (auto& p : prepared) {
+      std::string k = p.key;
+      for (char& ch : k) if (ch == ' ') ch = '_';
+      mine.insert("taught " + k);
+    }
+    std::string t;
+    for (auto& l : split_lines(slurp_lines_lf(pack + "/taught.txt"))) {
+      if (l.empty()) continue;
+      const size_t sp = l.find(' ', 7);
+      if (mine.count(l.substr(0, sp)) != 0) continue;
+      t += l + "\n";
+    }
+    for (auto& p : prepared) t += taught_line(u, p.key, p.can_learn);
+    pf.write("taught.txt", t, true);
   }
   {
     std::string t = "format 1\npkxcount 419";

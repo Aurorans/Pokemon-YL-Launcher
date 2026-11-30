@@ -30,15 +30,19 @@ long long ManifestNumber(const std::filesystem::path& file, const char* key) {
   return std::strtoll(json.c_str() + at, nullptr, 10);
 }
 
-constexpr int kGen57Make = 15;
+constexpr int kGen57Make = 16;
 std::string Gen57RemakeWhy(const std::filesystem::path& folder) {
   const long long make = ManifestNumber(folder / "gen57.json", "make");
   if (make < 7 || make >= kGen57Make) return {};
   if (ManifestNumber(folder / "gen57.json", "version") != xd::packmatch::kGen57PackVersion) return {};
+  if (make == 15)
+    return Tr("Your pack was made by an older version: make it again so the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in "
+              "Ultra Sun / Ultra Moon (until then most of them can learn only the few they also learn by level up). It still works until then.");
+  const std::string fix15 = std::string(" ") + Tr("Making it again also lets the Gen 5-7 Pokemon learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon.");
   if (make == 14)
     return Tr("Your pack was made by an older version: make it again to add Mega Rayquaza (with the Mega Evolution rule, a Rayquaza that knows "
-              "Dragon Ascent can Mega Evolve). It still works until then (the game puts the move tutor's lists right by itself).");
-  const std::string fix14 = std::string(" ") + Tr("Making it again also adds Mega Rayquaza.");
+              "Dragon Ascent can Mega Evolve). It still works until then (the game puts the move tutor's lists right by itself).") + fix15;
+  const std::string fix14 = std::string(" ") + Tr("Making it again also adds Mega Rayquaza.") + fix15;
   const std::string fix13 = std::string(" ") + Tr("Making it again also removes the noise heard on Gen 4 to 7 cries and makes Freeze-Dry hit Water Pokemon super effectively.") + fix14;
   if (make >= 12) return Tr("Your pack was made by an older version: make it again to remove the noise heard on the Gen 4 to 7 cries and to make Freeze-Dry hit Water Pokemon super effectively. It still works until then.") + fix14;
   const std::string also = (make < 11 ? std::string(" ") + Tr("Making it again also brings the Gen 7 rule set's own level-up lists.") : std::string()) + fix13;
@@ -189,7 +193,7 @@ const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
     usum.thirdRecipe = kGen57Make;
     usum.thirdRecipeWhy = [](const std::filesystem::path& assets) { return Gen57RemakeWhy(assets / "usum_gen57"); };
     usum.thirdRecipeReason = Tr("It was made by an older version of the converter. It still works (the Gen 7 level-up moves then come from the built-in table, the same lists); press Make to make it again.");
-    usum.updateReason = Tr("It was made by an older version of the converter. Made again, Metagross gets its eyes back and the eyes of other models look right. It still works as it is; press Make to make it again.");
+    usum.updateReason = Tr("It was made by an older version of the converter. Made again, Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.");
     usum.thirdWarning = Tr("There are a lot of assets to unpack and convert for the Gen 5, 6 and 7 Pokemon. This may take a while "
                            "(often 45 minutes to 1.5 hours, longer on slower PCs). You can keep using the launcher or play while it works; "
                            "the launcher stays open until it is done. If you close it, it continues where it stopped next time.");

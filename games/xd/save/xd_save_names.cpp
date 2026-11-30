@@ -167,6 +167,10 @@ bool GameNames::LoadImpl(const std::string& discPath, bool running, std::string&
     }
   }
   impl_ = std::move(impl);
+  if (running) {
+    const std::string a = Species(1);
+    if (a.empty() || a[0] < 'A' || a[0] > 'Z') impl_->littleText = true;
+  }
   for (std::string& a : impl_->abilities) a = Message(static_cast<uint32_t>(std::stoul(a)));
   return true;
 }

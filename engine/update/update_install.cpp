@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 
 namespace engine::update {
 
@@ -44,8 +45,18 @@ struct File {
 #if defined(_WIN32)
   explicit File(const fs::path& path, const wchar_t* mode) : f(_wfopen(path.c_str(), mode)) {}
 #else
-  explicit File(const fs::path& path, const wchar_t* mode)
-      : f(std::fopen(path.c_str(), mode[0] == L'w' ? "wb" : "rb")) {}
+  explicit File(const fs::path& path, const wchar_t* mode) : f(std::fopen(path.c_str(), mode[0] == L'w' ? "wb" : "rb")) {
+    const std::string name = path.string();
+    if (f == nullptr && mode[0] != L'w' && name.rfind("/proc/self/fd/", 0) == 0) {
+      const int fd = std::atoi(name.c_str() + 14);
+      const int copy = fd > 2 ? dup(fd) : -1;
+      if (copy >= 0) {
+        f = fdopen(copy, "rb");
+        if (f == nullptr) close(copy);
+        else std::rewind(f);
+      }
+    }
+  }
 #endif
   ~File() {
     if (f != nullptr) {
@@ -71,9 +82,24 @@ uint32_t U32(const uint8_t* p) {
 }
 
 bool ExtractZip(const fs::path& zip, const fs::path& folder, std::string& error, const std::function<bool()>& stop) {
+  ZipExtractOptions o;
+  o.stop = stop;
+  return ExtractZip(zip, folder, error, o);
+}
+
+bool ExtractZip(const fs::path& zip, const fs::path& folder, std::string& error, const ZipExtractOptions& o) {
+  const std::function<bool()>& stop = o.stop;
   File in(zip, L"rb");
   std::error_code ec;
-  const uint64_t size = fs::file_size(zip, ec);
+  uint64_t size = fs::file_size(zip, ec);
+  if (ec && in.f != nullptr) {
+    ec.clear();
+#if defined(_WIN32)
+    size = _fseeki64(in.f, 0, SEEK_END) == 0 ? static_cast<uint64_t>(_ftelli64(in.f)) : 0;
+#else
+    size = fseeko(in.f, 0, SEEK_END) == 0 ? static_cast<uint64_t>(ftello(in.f)) : 0;
+#endif
+  }
   if (in.f == nullptr || ec || size < 22) {
     error = Tr("the package can't be read");
     return false;
@@ -95,13 +121,25 @@ bool ExtractZip(const fs::path& zip, const fs::path& folder, std::string& error,
     error = Tr("the package isn't a zip file");
     return false;
   }
-  const uint16_t count = U16(&tail[end + 10]);
-  const uint32_t dirSize = U32(&tail[end + 12]), dirOffset = U32(&tail[end + 16]);
-  if (count == 0xFFFF || dirOffset == 0xFFFFFFFF || U16(&tail[end + 4]) != 0 || U16(&tail[end + 6]) != 0) {
+  uint64_t count = U16(&tail[end + 10]);
+  uint64_t dirSize = U32(&tail[end + 12]), dirOffset = U32(&tail[end + 16]);
+  const bool zip64 = count == 0xFFFF || dirOffset == 0xFFFFFFFF || dirSize == 0xFFFFFFFF;
+  if (zip64 && o.allowZip64 && end >= 20 && U32(&tail[end - 20]) == 0x07064b50) {
+    const uint64_t at = static_cast<uint64_t>(U32(&tail[end - 20 + 8])) | (static_cast<uint64_t>(U32(&tail[end - 20 + 12])) << 32);
+    uint8_t rec[56];
+    if (at + sizeof rec > size || !in.Seek(at) || !in.Read(rec, sizeof rec) || U32(rec) != 0x06064b50) {
+      error = Tr("the package is damaged (its file list)");
+      return false;
+    }
+    const auto u64 = [](const uint8_t* q) { return static_cast<uint64_t>(U32(q)) | (static_cast<uint64_t>(U32(q + 4)) << 32); };
+    count = u64(rec + 32);
+    dirSize = u64(rec + 40);
+    dirOffset = u64(rec + 48);
+  } else if (zip64 || U16(&tail[end + 4]) != 0 || U16(&tail[end + 6]) != 0) {
     error = Tr("the package is a kind of zip this version can't unpack (ZIP64 or split)");
     return false;
   }
-  if (static_cast<uint64_t>(dirOffset) + dirSize > size) {
+  if (dirSize > (512ull << 20) || dirOffset + dirSize > size) {
     error = Tr("the package is damaged (its file list is outside it)");
     return false;
   }
@@ -114,13 +152,14 @@ bool ExtractZip(const fs::path& zip, const fs::path& folder, std::string& error,
     std::string name;
     bool directory;
     uint16_t method, flags;
-    uint32_t crc, packed, unpacked, offset;
+    uint32_t crc;
+    uint64_t packed, unpacked, offset;
     uint32_t unixMode;
   };
   std::vector<Entry> entries;
   uint64_t totalUnpacked = 0;
   size_t p = 0;
-  for (uint16_t i = 0; i < count; i++) {
+  for (uint64_t i = 0; i < count; i++) {
     if (p + 46 > dir.size() || U32(&dir[p]) != 0x02014b50) {
       error = Tr("the package is damaged (its file list)");
       return false;
@@ -139,6 +178,25 @@ bool ExtractZip(const fs::path& zip, const fs::path& folder, std::string& error,
       return false;
     }
     std::string raw(reinterpret_cast<const char*>(&dir[p + 46]), nameLen);
+    if (o.allowZip64 && (e.unpacked == 0xFFFFFFFF || e.packed == 0xFFFFFFFF || e.offset == 0xFFFFFFFF)) {
+      for (size_t x = p + 46 + nameLen, xe = x + extraLen; x + 4 <= xe;) {
+        const uint16_t id = U16(&dir[x]), len = U16(&dir[x + 2]);
+        if (x + 4 + len > xe) break;
+        if (id == 1) {
+          size_t q = x + 4;
+          const auto take = [&](uint64_t& v) {
+            if (v != 0xFFFFFFFF || q + 8 > x + 4 + len) return;
+            v = static_cast<uint64_t>(U32(&dir[q])) | (static_cast<uint64_t>(U32(&dir[q + 4])) << 32);
+            q += 8;
+          };
+          take(e.unpacked);
+          take(e.packed);
+          take(e.offset);
+          break;
+        }
+        x += 4 + len;
+      }
+    }
     p += 46 + nameLen + extraLen + commentLen;
     e.directory = !raw.empty() && (raw.back() == '/' || raw.back() == '\\');
     if (e.directory) {
@@ -152,20 +210,30 @@ bool ExtractZip(const fs::path& zip, const fs::path& folder, std::string& error,
         (e.name.size() > 10 && e.name.compare(e.name.size() - 10, 10, "/.DS_Store") == 0)) {
       continue;
     }
-    if ((e.flags & 1) != 0 || (e.method != 0 && e.method != 8) || e.packed == 0xFFFFFFFF || e.unpacked == 0xFFFFFFFF) {
+    if (o.keep && (e.directory || !o.keep(e.name))) {
+      continue;
+    }
+    if ((e.flags & 1) != 0 || (e.method != 0 && e.method != 8) || (!o.allowZip64 && (e.packed == 0xFFFFFFFF || e.unpacked == 0xFFFFFFFF))) {
       error = Fmt(Tr("the package holds a file this version can't unpack: %s"), e.name.c_str());
       return false;
     }
     totalUnpacked += e.unpacked;
-    if (totalUnpacked > 2 * kMaxPackageBytes) {
+    if (totalUnpacked > (o.maxUnpacked != 0 ? o.maxUnpacked : 2 * kMaxPackageBytes)) {
       error = Tr("the package is far too large when unpacked");
       return false;
     }
     entries.push_back(std::move(e));
   }
 
+  size_t fileCount = 0;
+  for (const Entry& e : entries) fileCount += e.directory ? 0 : 1;
+  if (o.plan && !o.plan(fileCount, totalUnpacked, error)) {
+    return false;
+  }
   fs::create_directories(folder, ec);
   std::vector<uint8_t> packed(1 << 16), unpacked(1 << 16);
+  size_t filesDone = 0;
+  uint64_t bytesDone = 0;
   for (const Entry& e : entries) {
     if (stop && stop()) {
       error = "stopped";
@@ -265,6 +333,9 @@ bool ExtractZip(const fs::path& zip, const fs::path& folder, std::string& error,
       error = Fmt(Tr("a file's permissions couldn't be set: %s"), e.name.c_str());
       return false;
     }
+    filesDone++;
+    bytesDone += e.unpacked;
+    if (o.progress) o.progress(filesDone, fileCount, bytesDone, totalUnpacked);
   }
   return true;
 }
