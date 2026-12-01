@@ -13,6 +13,11 @@ std::map<uint32_t, uint32_t>& TocGroupRemap() {
   return remap;
 }
 
+std::vector<LooksShiny>& LooksShinyModels() {
+  static std::vector<LooksShiny> list;
+  return list;
+}
+
 bool ReadText(const std::filesystem::path& p, std::string& out) {
   std::ifstream f(p, std::ios::binary);
   if (!f) return false;

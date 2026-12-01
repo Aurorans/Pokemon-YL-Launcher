@@ -87,15 +87,16 @@ bool MakeRules(xd::legality::DiscRules& rules, std::string& error) {
 
 void AddPlaythroughExtras(xd::legality::TablesFile& tables) {
   auto& names = *tables.names;
-  if (!xd::xg::On() && pokemon_tokusei_data_number > 0 && pokemon_tokusei_data_number <= 1024) {
+  if (pokemon_tokusei_data_number > 0 && pokemon_tokusei_data_number <= 1024) {
     const auto* rows = reinterpret_cast<const uint32_t*>(pokemon_tokusei_data);
+    const uint32_t stride = xd::xg::On() ? 2 : 3, nameAt = xd::xg::On() ? 0 : 1;
     const uint32_t n = pokemon_tokusei_data_number;
     if (names.abilities.size() < n) names.abilities.resize(n);
     names.abilityText.assign(n, std::string());
     for (uint32_t i = 1; i < n; i++) {
-      const std::string name = PortXD_LiveMessage(rows[3 * i + 1]);
+      const std::string name = PortXD_LiveMessage(rows[stride * i + nameAt]);
       if (!name.empty()) names.abilities[i] = name;
-      names.abilityText[i] = PortXD_LiveMessage(rows[3 * i + 2]);
+      names.abilityText[i] = PortXD_LiveMessage(rows[stride * i + nameAt + 1]);
     }
   }
   names.formKey.assign(tables.rules.species.size(), std::string());

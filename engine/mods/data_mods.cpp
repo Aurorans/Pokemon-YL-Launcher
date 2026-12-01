@@ -176,7 +176,13 @@ public:
       }
       const Value& tv = v.fields.at(key);
       uint32_t id = 0;
-      if (!ParseNumberText(key, id)) {
+      std::string language;
+      std::string_view number = key;
+      if (const size_t dot = key.rfind('.'); dot != std::string::npos && dot + 1 < key.size()) {
+        language = Lower(key.substr(dot + 1));
+        number = std::string_view(key).substr(0, dot);
+      }
+      if (!ParseNumberText(number, id)) {
         Problem(file, tv.line, "messages are named by number, like \"#1234\" (not " + Quote(key) + ")");
         continue;
       }
@@ -184,7 +190,7 @@ public:
         Problem(file, tv.line, "message #" + std::to_string(id) + " needs its new text in quotes");
         continue;
       }
-      const auto it = mTexts.find(id);
+      const auto it = mTexts.find({language, id});
       if (it != mTexts.end() && it->second.mod != file.mod && !BothBuiltIn(it->second.mod, file)) {
         Say(Message::Level::Warning, Fmt(Tr("Conflict: the mods %s and %s both change message #%d. %s (further down the list) is "
                                            "used."),
@@ -192,8 +198,8 @@ public:
                                          Quote(file.modName).c_str()));
       }
       mModNames[file.mod] = file.modName;
-      mTexts[id] = {id, tv.text, file.mod, Where(file, tv.line)};
-      mTextFiles[id] = file.modName;
+      mTexts[{language, id}] = {id, tv.text, language, file.mod, Where(file, tv.line)};
+      mTextFiles[{language, id}] = file.modName;
     }
   }
 
@@ -270,12 +276,16 @@ public:
     if (mTexts.empty()) {
       return;
     }
-    std::map<uint32_t, std::string> texts;
-    for (const auto& [id, t] : mTexts) {
-      texts.emplace(id, t.text);
+    std::map<std::string, std::map<uint32_t, std::string>> texts;
+    for (const auto& [key, t] : mTexts) {
+      texts[key.first].emplace(key.second, t.text);
     }
-    std::set<uint32_t> taken;
+    std::set<std::pair<std::string, uint32_t>> taken;
     for (const DataPlace& p : mCatalog.text.places) {
+      const auto mine = texts.find(p.language);
+      if (mine == texts.end()) {
+        continue;
+      }
       Work& w = WorkFor(p);
       if (!w.ok || p.offset >= w.now.size()) {
         continue;
@@ -283,20 +293,29 @@ public:
       std::vector<uint32_t> written;
       std::string error;
       std::vector<uint8_t> copy = w.now;
-      if (!mCatalog.text.write(copy.data() + p.offset, copy.size() - p.offset, texts, written, error)) {
+      bool ok = mCatalog.text.write(copy.data() + p.offset, copy.size() - p.offset, mine->second, written, error);
+      if (!ok && p.offset == 0 && mCatalog.text.writeGrow) {
+        copy = w.now;
+        std::string growError;
+        ok = mCatalog.text.writeGrow(copy, mine->second, written, growError);
+        if (!ok) error = growError;
+      }
+      if (!ok) {
         Say(Message::Level::Problem, Fmt(Tr("The mod %s: its message texts can't be used (%s)."),
                                          Quote(mTextFiles.begin()->second).c_str(), error.c_str()));
         continue;
       }
       w.now = std::move(copy);
-      taken.insert(written.begin(), written.end());
+      for (uint32_t id : written) taken.insert({p.language, id});
     }
-    for (const auto& [id, t] : mTexts) {
-      if (taken.count(id) != 0) {
+    for (const auto& [key, t] : mTexts) {
+      if (taken.count(key) != 0) {
         out.texts.push_back(t);
+      } else if (!key.first.empty()) {
+        continue;
       } else {
         Say(Message::Level::Problem, Fmt(Tr("The mod %s, %s: the game has no message #%d that can be changed."),
-                                         Quote(mTextFiles.at(id)).c_str(), t.where.c_str(), static_cast<int>(id)));
+                                         Quote(mTextFiles.at(key)).c_str(), t.where.c_str(), static_cast<int>(key.second)));
       }
     }
   }
@@ -415,8 +434,8 @@ private:
   std::map<std::tuple<std::string, uint32_t, uint32_t>, std::vector<Owner>> mOwners;
   std::map<std::tuple<std::string, uint32_t, uint32_t, uint8_t>, DataChange> mChanges;
   std::set<std::string> mSaid;
-  std::map<uint32_t, TextChange> mTexts;
-  std::map<uint32_t, std::string> mTextFiles;
+  std::map<std::pair<std::string, uint32_t>, TextChange> mTexts;
+  std::map<std::pair<std::string, uint32_t>, std::string> mTextFiles;
   std::map<std::string, std::map<uint32_t, std::string>> mReverse;
 
   std::string Hint() const { return mCatalog.toolHint.empty() ? "" : " (" + mCatalog.toolHint + ")"; }

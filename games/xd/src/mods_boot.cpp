@@ -44,6 +44,9 @@
 #include <cctype>
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <set>
 #include <string>
@@ -106,6 +109,56 @@ void AfterModsLoaded(const engine::mods::LoadResult& result, const std::filesyst
 }
 
 namespace {
+void TmTextsInLanguage(xd::randomizer::TextFix& fix, const engine::mods::DataCatalog& catalog, const engine::mods::EntryReader& read) {
+  const xd::languages::Language* l = xd::languages::Active();
+  if (fix.sources.empty() || l == nullptr || std::strcmp(l->id, "us") == 0 || !catalog.text.read) return;
+  const std::string lang = l->id;
+  const bool jp = lang == xd::languages::kJpId;
+  std::vector<std::vector<uint8_t>> banks;
+  for (const engine::mods::DataPlace& p : catalog.text.places) {
+    if (p.language != (jp ? std::string() : lang) || p.archive == engine::mods::kProgramArchive) continue;
+    std::vector<uint8_t> bytes;
+    if (read(p.archive, p.entry, bytes) && p.offset < bytes.size()) banks.emplace_back(bytes.begin() + p.offset, bytes.end());
+  }
+  for (const std::string base : {"common_tbl", "table_res"}) {
+    const std::string name = base + "_" + lang;
+    const auto& pack = xd::languages::LoadedPack();
+    std::ifstream in(jp ? xd::languages::JpTableFile(pack, name) : xd::languages::TableFile(pack, name), std::ios::binary);
+    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (!bytes.empty()) banks.push_back(std::move(bytes));
+  }
+  const auto text = [&](uint32_t id, std::string& out) {
+    for (const auto& b : banks) {
+      if (catalog.text.read(b.data(), b.size(), id, out)) return true;
+    }
+    return false;
+  };
+  std::map<uint32_t, std::string> made;
+  size_t english = 0, fitted = 0;
+  for (const auto& s : fix.sources) {
+    std::string words;
+    if (!text(s.source, words) || words.empty()) {
+      const auto e = fix.messages.find(s.own);
+      if (e == fix.messages.end()) continue;
+      made[s.own] = e->second;
+      english++;
+      std::fprintf(stderr, "[randomizer] TM text #%u: %s has no text #%u (the new move's): the English one\n", s.own, l->name, s.source);
+      continue;
+    }
+    if (s.fit && !jp) {
+      if (const std::string f = xd::randomizer::FitTmLines(words); !f.empty()) words = f, fitted++;
+    }
+    made[s.own] = words;
+  }
+  if (jp) {
+    for (auto& [id, words] : made) fix.messages[id] = words;
+  } else {
+    fix.byLanguage[lang] = made;
+  }
+  std::fprintf(stderr, "[randomizer] TM texts in %s: %zu of %zu from its own words (%zu made to fit), %zu English\n", l->name, made.size() - english,
+               fix.sources.size(), fitted, english);
+}
+
 bool MakeMoreShadows(const engine::mods::DataCatalog& catalog, const engine::mods::EntryReader& read, const std::string& text, const xd::randomizer::Result* rando,
                      std::vector<engine::mods::DataModFile>& out, std::string& error, std::set<uint32_t>& takenRows) {
   if (rando != nullptr) {
@@ -355,6 +408,89 @@ void RepairDuplicateTocIds(engine::mods::LoadResult& result) {
     }
     return;
   }
+}
+void AddLooksShinyArchives(engine::mods::LoadResult& result) {
+  auto& noted = xd::pack::LooksShinyModels();
+  noted.clear();
+  auto lower = [](std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+  };
+  auto bytesOf = [](const engine::mods::Replacement& r, std::vector<uint8_t>& out) { return r.rebuilt ? (out = r.data, true) : ReadAll(r.file, out); };
+  engine::mods::Replacement* tocFile = nullptr;
+  std::map<std::string, const engine::mods::Replacement*> byName;
+  for (engine::mods::Replacement& r : result.files) {
+    const std::string l = lower(r.discPath);
+    if (l == "gsfsys.toc") tocFile = &r;
+    byName[l] = &r;
+  }
+  if (tocFile == nullptr) return;
+  std::vector<std::pair<std::string, const engine::mods::Replacement*>> shinies;
+  for (const auto& [name, r] : byName) {
+    if (name.rfind("pkx_g4_", 0) == 0 && name.size() > 14 && name.compare(name.size() - 7, 7, "_s.fsys") == 0 && r->from.rfind("extra-assets:", 0) == 0)
+      shinies.push_back({name, r});
+  }
+  if (shinies.empty()) return;
+  std::vector<uint8_t> d;
+  uint32_t count = 0, groups = 0;
+  if (!bytesOf(*tocFile, d) || !TocValid(d, count, groups)) return;
+  std::map<std::string, uint32_t> idOf;
+  std::set<uint32_t> ids;
+  for (uint32_t i = 0; i < count; i++) {
+    const uint32_t id = TocBe32(d.data() + groups + 16 * i), at = TocBe32(d.data() + groups + 16 * i + 4);
+    std::string n;
+    for (size_t k = at; k < d.size() && d[k] != 0; k++) n.push_back(static_cast<char>(std::tolower(d[k])));
+    idOf[n] = id;
+    ids.insert(id);
+  }
+  std::vector<uint8_t> names(d.begin() + 0x20, d.begin() + groups), rows;
+  for (const auto& [name, r] : shinies) {
+    const std::string stem = name.substr(0, name.size() - 7);
+    const auto normal = byName.find(stem + ".fsys");
+    const auto normalId = idOf.find(stem);
+    const std::string layer = r->from.substr(0, r->from.find(','));
+    std::vector<uint8_t> a;
+    const char* why = nullptr;
+    if (normal == byName.end() || normalId == idOf.end()) why = "the Gen 4 pack has no such species";
+    else if (normal->second->from.find(layer) == std::string::npos) why = "another source shows this species";
+    else if (!bytesOf(*r, a) || a.size() < 0x60 || std::memcmp(a.data(), "FSYS", 4) != 0) why = "not an archive";
+    uint32_t group = 0, res = 0;
+    if (why == nullptr) {
+      group = TocBe32(a.data() + 8);
+      const uint32_t table = TocBe32(a.data() + 0x40);
+      const uint32_t hdr = table + 4 <= a.size() ? TocBe32(a.data() + table) : 0;
+      res = hdr != 0 && hdr + 4 <= a.size() ? TocBe32(a.data() + hdr) : 0;
+      if (group == 0 || res == 0) why = "no group or resource in it";
+      else if (ids.count(group) != 0) why = "its group number is taken";
+    }
+    if (why != nullptr) {
+      std::fprintf(stderr, "[looks] own shiny model %s: not used (%s)\n", name.c_str(), why);
+      continue;
+    }
+    uint8_t row[16] = {0};
+    TocPut32(row, group);
+    TocPut32(row + 4, static_cast<uint32_t>(0x20 + names.size()));
+    names.insert(names.end(), stem.begin(), stem.end());
+    names.push_back('_'), names.push_back('s'), names.push_back(0);
+    rows.insert(rows.end(), row, row + 16);
+    ids.insert(group);
+    noted.push_back({normalId->second, group, res, name});
+  }
+  if (noted.empty()) return;
+  while (names.size() % 16 != 0) names.push_back(0);
+  std::vector<uint8_t> out(d.begin(), d.begin() + 0x20);
+  TocPut32(out.data() + 8, count + static_cast<uint32_t>(noted.size()));
+  TocPut32(out.data() + 0x10, static_cast<uint32_t>(0x20 + names.size()));
+  out.insert(out.end(), names.begin(), names.end());
+  out.insert(out.end(), d.begin() + groups, d.begin() + groups + 16 * count);
+  out.insert(out.end(), rows.begin(), rows.end());
+  out.insert(out.end(), d.begin() + groups + 16 * count, d.end());
+  tocFile->data = std::move(out);
+  tocFile->rebuilt = true;
+  tocFile->file.clear();
+  tocFile->entries.clear();
+  tocFile->generated.clear();
+  std::fprintf(stderr, "[looks] own shiny models: %zu archive(s) added to the archive list (%s ...)\n", noted.size(), noted.front().archive.c_str());
 }
 }
 
@@ -703,6 +839,7 @@ extern "C" bool PortXD_LoadMods(void) {
         return false;
       }
       xd::starter::SetPlan(r.starter);
+      TmTextsInLanguage(r.text, catalog, read);
       out.push_back({xr::kModId, "Randomizer", "data/randomizer.json", r.GameJson("randomizer " + r.code), true});
       const std::filesystem::path folder = xd::CardRoot() / L"playthroughs" / L"randomizer" / r.code;
       std::string writeError;
@@ -739,6 +876,7 @@ extern "C" bool PortXD_LoadMods(void) {
   xd_heap_model_set_bigger_files(result.biggerBuiltIn);
   MergeLanguageToc(result);
   RepairDuplicateTocIds(result);
+  AddLooksShinyArchives(result);
   xd::pt::AfterModsLoaded(result, options.modsFolder, options.listFile, options.disc);
   for (const em::Message& m : result.messages) {
     static const char* const kLabel[] = {"", "warning: ", "problem: "};

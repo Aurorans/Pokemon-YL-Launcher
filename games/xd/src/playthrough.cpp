@@ -1868,7 +1868,9 @@ void PortXD_PlaythroughFrame(void) {
     sTablesDue = false;
     const char* off = std::getenv("XD_TABLES_FILE");
     if (off == nullptr || std::strcmp(off, "0") != 0) {
-      xd::tablesfile::Write(xp::SetupFolder() / (sCardId.key + ".tables"), ep::TablesStamp(sCardSetup));
+      ep::Setup stamped = sCardSetup;
+      xd::rulesets::Stamp(stamped);
+      xd::tablesfile::Write(xp::SetupFolder() / (sCardId.key + ".tables"), ep::TablesStamp(stamped));
     }
   }
   RetrySetupWrite();

@@ -415,7 +415,7 @@ Controller: every list is a `NavFlattened` child, number / text fields are `pad:
 closes the windows, then the page (a question first when changes are waiting).
 
 Script steps: `editopen:<n|name>` (the save's row), `editset:<row id>=<value>`, `edittab:<n>`, `editsave` (the window), `editconfirm` (writes),
-`editrevert`, `editclose`. Test: `python tools/test_save_editor.py --build <bin>`.
+`editrevert`, `editclose`, `editdump:<file>` (every row of the view as text: tab, section, row id, label, value, choices). Test: `python tools/test_save_editor.py --build <bin>`.
 
 ## The pictures on the Save page
 

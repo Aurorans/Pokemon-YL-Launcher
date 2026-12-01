@@ -29,6 +29,7 @@ bool FairySlots(std::map<uint32_t, std::array<bool, 2>>& species, std::map<std::
 void SetSpotsMaxGen(int gen);
 void AfterLoad(const engine::mods::LoadResult& result);
 void ApplyMainTables();
+void ApplyLooksShinyModels();
 
 void AppendAbilityTexts(std::vector<std::pair<uint32_t, std::string>>& texts);
 void InstallAbilityRows();

@@ -807,8 +807,9 @@ void AfterLoad(const engine::mods::LoadResult& result) {
   ReadEvolutions(result);
   AppendSpotRows(result);
   for (uint32_t id : all) sRowsAll.push_back({"pdapokemonsortdata", 0xFFFFFFFFu, 1, -1, {0, 2, id}});
-  if (xd::forms::Loaded() && !xd::xg::On()) {
+  if (!xd::xg::On() && (xd::forms::Loaded() || xd::forms::Gen4DeskPages())) {
     for (uint32_t i = 0; i < xd::forms::ShopSpareRows(); i++) sRowsAll.push_back({"shopGoods", 0xFFFFFFFFu, 1, -1, {0, 2, 0}});
+    xd::forms::SetShopSpareRowsAdded(true);
   }
   xd::gen4::SetMoreRows(sRowsAll);
   std::fprintf(stderr, "[gen57] %zu species numbered, added to the PDA's sort list\n", all.size());
@@ -839,6 +840,36 @@ void ApplyShinyModels() {
   }
   rare_pokemon_pkx_data_number = n;
   std::fprintf(stderr, "[gen57] own shiny models: rare_pokemon_pkx_data %u -> %u rows (%u left out)\n", first, n, skipped);
+}
+
+void ApplyLooksShinyModels() {
+  auto& list = xd::pack::LooksShinyModels();
+  if (list.empty()) return;
+  constexpr uint32_t kRareRows = XD_RARE_PKX_ROWS;
+  const uint32_t first = rare_pokemon_pkx_data_number;
+  uint32_t n = first, skipped = 0;
+  for (const auto& s : list) {
+    uint32_t row = 0;
+    int found = 0;
+    for (uint32_t r = 1; r < pokemon_pkx_data_number; r++) {
+      if (pokemon_pkx_data[r].a == s.normalGroup) row = r, found++;
+    }
+    bool taken = false;
+    for (uint32_t i = 0; i < n; i++) taken = taken || rare_pokemon_pkx_data[i].id == row;
+    if (found != 1 || taken || row > 0xFFFF || n >= kRareRows) {
+      skipped++;
+      std::fprintf(stderr, "[looks] own shiny model %s: not used (%s)\n", s.archive.c_str(),
+                   found == 0 ? "no model row has its normal archive" : found > 1 ? "several model rows have its normal archive" : taken ? "the model row has a shiny model already" : "the shiny-model table is full");
+      continue;
+    }
+    rare_pokemon_pkx_data[n].id = static_cast<uint16_t>(row);
+    rare_pokemon_pkx_data[n].pad[0] = rare_pokemon_pkx_data[n].pad[1] = 0;
+    rare_pokemon_pkx_data[n].a = s.shinyGroup;
+    rare_pokemon_pkx_data[n].b = s.res;
+    n++;
+  }
+  rare_pokemon_pkx_data_number = n;
+  std::fprintf(stderr, "[looks] own shiny models of the looks layers: rare_pokemon_pkx_data %u -> %u rows (%u left out)\n", first, n, skipped);
 }
 
 void ApplyMainTables() {

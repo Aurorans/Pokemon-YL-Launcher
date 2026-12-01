@@ -341,19 +341,22 @@ std::vector<double> skin_ys(const pbr::Model& model, const std::vector<pbr::Mat>
   return ys;
 }
 
-double xd_idle_lowest(const std::vector<uint8_t>& xd_bytes, const pbr::Model& xd_model, const pbr::Pkx& xd_pkx) {
-  int idle_i = 0;
+int xd_idle_anim(const pbr::Model& xd_model, const pbr::Pkx& xd_pkx) {
   std::map<int, std::vector<int>> users;
   for (size_t s_ = 0; s_ < xd_pkx.sections.size(); s_++) {
     auto mo = xd_pkx.section_motions(s_);
     for (auto& km : mo)
       if (km.first && km.second >= 0 && km.second < (int)xd_model.animations.size()) users[km.second].push_back((int)s_);
   }
-  for (auto& kv : users) {
-    bool idle = false;
-    for (int s_ : kv.second) if (s_ == 0 || s_ == 16) idle = true;
-    if (idle) { idle_i = kv.first; break; }
-  }
+  for (int want : {0, 16})
+    for (auto& kv : users)
+      for (int s_ : kv.second)
+        if (s_ == want) return kv.first;
+  return 0;
+}
+
+double xd_idle_lowest(const std::vector<uint8_t>& xd_bytes, const pbr::Model& xd_model, const pbr::Pkx& xd_pkx) {
+  const int idle_i = xd_idle_anim(xd_model, xd_pkx);
   double box = 0.0;
   if (!xd_model.animations.empty() && xd_model.animations[idle_i].bounds && !xd_model.animations[idle_i].bounds->empty()) {
     std::vector<double> c;
@@ -636,8 +639,9 @@ Built build(const Species& sp, const std::vector<uint8_t>& xd_bytes, const Opts&
     double h0, y0;
     idle_stats(&h0, &my_h, &y0, &idle_ymin_mean);
   }
-  const std::vector<std::array<double, 6>>* xb = (!xd_model.animations.empty() && xd_model.animations[0].bounds && !xd_model.animations[0].bounds->empty())
-                                                     ? &*xd_model.animations[0].bounds : nullptr;
+  const int xd_idle_i = xd_model.animations.empty() ? 0 : xd_idle_anim(xd_model, xd_pkx);
+  const std::vector<std::array<double, 6>>* xb = (!xd_model.animations.empty() && xd_model.animations[xd_idle_i].bounds && !xd_model.animations[xd_idle_i].bounds->empty())
+                                                     ? &*xd_model.animations[xd_idle_i].bounds : nullptr;
   double xd_h = -1, size_factor = 0.1;
   if (xb) {
     std::vector<double> d;

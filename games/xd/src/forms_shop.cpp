@@ -25,6 +25,17 @@ extern PortShopData* shopData;
 namespace xd::forms {
 constexpr uint32_t kSpare = 220;
 uint32_t ShopSpareRows() { return kSpare; }
+constexpr bool kGen4DeskPages = true;
+bool Gen4DeskPages() {
+  static const bool on = [] {
+    const char* e = std::getenv("XD_DESK_PAGES");
+    return e != nullptr && e[0] != 0 ? e[0] == '1' : kGen4DeskPages;
+  }();
+  return on;
+}
+static bool sSpareAdded = false;
+void SetShopSpareRowsAdded(bool added) { sSpareAdded = added; }
+bool ShopSpareRowsAdded() { return sSpareAdded; }
 }
 
 extern "C" void (*PortXD_ShopTablesLinkedHook)(void);
@@ -45,6 +56,7 @@ struct ShopPage { uint32_t msg; uint32_t start; uint32_t count; };
 std::vector<ShopPage> sPages;
 int sPage = 0;
 constexpr uint32_t kPageMsg = 0xBF30;
+constexpr uint32_t kMarkL = 0xBF35, kMarkR = 0xBF36;
 }
 
 static void SetPage(int page) {
@@ -60,7 +72,7 @@ static void ShopTablesLinked() {
   sPage = 0;
   if (xd::xg::Off(xd::xg::Feature::PrizeDesk) != nullptr) return;
   const bool xg = xd::xg::On();
-  if (xg ? !xd::gen4::Loaded() : !xd::forms::Loaded()) return;
+  if (!xd::gen4::Loaded() || !xd::forms::ShopSpareRowsAdded()) return;
   if (shopGoods == nullptr || shopGoods_number == nullptr || shopData == nullptr || *shopGoods_number < xd::forms::ShopSpareRows() + 8) return;
   const uint32_t start = *shopGoods_number - xd::forms::ShopSpareRows();
   const uint32_t old = shopData[9].goodsIdx;
@@ -69,6 +81,15 @@ static void ShopTablesLinked() {
   std::vector<uint16_t> own, gen4goods;
   for (const uint16_t* p = shopGoods + old; *p != 0 && (own.size() + gen4goods.size()) < 140; p++) (own.size() < kOwnCount ? own : gen4goods).push_back(*p);
   std::vector<uint16_t> evo, stonesPage, memories;
+  {
+    std::vector<uint16_t> machines;
+    for (uint16_t g : gen4goods) {
+      bool item = false;
+      for (uint16_t d : xd::gen4::DeskItems()) item = item || d == g;
+      (item ? evo : machines).push_back(g);
+    }
+    gen4goods.swap(machines);
+  }
   auto has = [&](uint32_t item) {
     for (const auto* l : {&own, &gen4goods, &evo, &stonesPage, &memories}) for (uint16_t g : *l) if (g == item) return true;
     return false;
@@ -193,16 +214,23 @@ extern "C" int menuShopCursor(void* window) {
 }
 
 extern "C" int menuShopDrawTitleText(void* window, void* sprite) {
-  const int r = PortXD_ShopTitleGame(window, sprite);
   auto* w = static_cast<WinWorkLayout*>(window);
   auto* arg = reinterpret_cast<ShopMenuArg*>(w->params[0]);
-  if (Paged(arg)) {
-    static int dx = 99, dy = 353;
-    static bool read = false;
-    if (!read) { read = true; if (const char* e = std::getenv("XD_DESK_HEADER")) std::sscanf(e, "%d,%d", &dx, &dy); }
+  if (!Paged(arg) || sPage == 0) {
+    const int r = PortXD_ShopTitleGame(window, sprite);
+    if (!Paged(arg)) return r;
+  } else {
+    const auto* sp = static_cast<const SpriteWorkLayout*>(sprite);
     const uint32_t msg = (0x7D0u << 20) | sPages[sPage].msg;
     const int width = static_cast<int>(static_cast<uint32_t>(GSmsgGetRect(static_cast<int>(msg))) >> 16);
-    GSmsgPrint2(w->layerID, dx - width / 2, dy, 0xFFFFFFFFu, msg);
+    GSmsgPrint2(w->layerID, (sp->w - width) / 2, 0, 0xFFFFFFFFu, msg);
   }
-  return r;
+  static int left = -52, right = 250, y = 353;
+  static bool read = false;
+  if (!read) { read = true; if (const char* e = std::getenv("XD_DESK_MARKS")) std::sscanf(e, "%d,%d,%d", &left, &right, &y); }
+  const uint32_t ml = (0x7D0u << 20) | kMarkL, mr = (0x7D0u << 20) | kMarkR;
+  const int wr = static_cast<int>(static_cast<uint32_t>(GSmsgGetRect(static_cast<int>(mr))) >> 16);
+  GSmsgPrint2(w->layerID, left, y, 0xFFFFFFFFu, ml);
+  GSmsgPrint2(w->layerID, right - wr, y, 0xFFFFFFFFu, mr);
+  return 0;
 }

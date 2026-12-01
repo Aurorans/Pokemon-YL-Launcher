@@ -197,6 +197,30 @@ Saves, settings, mods, logs and bug reports live in one data folder: {p['data']}
 """
 
 
+NEW_0812 = """New in 0.8.12
+-------------
+- Ultra Sun / Ultra Moon models: please press Make once again (Extra assets, Ultra Sun / Ultra Moon, Make). Made
+  again, Ho-Oh and Articuno stand in their places in battle (they were drawn high up in the sky), about 20 other Gen
+  1-3 Pokemon get their right size, and shiny Gen 4 Pokemon such as Gible, Shinx, Luxray, Lucario and Infernape wear
+  their real shiny colours (their own shiny models). The launcher says so on the pack. The old packs still work
+  meanwhile.
+- Prize desk on Mt. Battle: in French, German, Italian and Spanish games the desk now sells the Gen 4 Pokemon's items
+  too (it showed only the game's own goods).
+- Prize desk: the goods the Pokemon packs add are on pages with every combination of packs (L / R): GEN 4 TMs,
+  EVOLUTION ITEMS, MEGA STONES, MEMORIES & PLATES. The page names are the window's title, in capitals like the game's
+  own. Page 1 is the game's own list, unchanged.
+- Randomizer: randomized TMs now show the new move's description in French, German, Italian and Spanish games too
+  (before, only in English).
+- Save editor (launcher): on Pokemon XG saves the abilities are shown by name again (they showed as "Ability #70").
+- HD texture packs: some large packs were refused with "doesn't unpack correctly" although they were fine (on PC and
+  Android). Fixed; a zip packed in a way the game can't read now gets a plain message saying so.
+- Android: the sound is made in bigger pieces and its thread runs at a higher priority, against crackles in busy
+  places.
+- Online: 0.8.12 plays with 0.8.11 (nothing in battles changed).
+- Thank you to everyone who sent bug reports and crash reports.
+"""
+
+
 NEW_0811 = """New in 0.8.11
 -------------
 - Ultra Sun / Ultra Moon packs: please make them again once (Extra assets, Ultra Sun / Ultra Moon, Make). Made again,
@@ -931,7 +955,7 @@ The full history is on the GitHub releases page: """ + RELEASES_URL + """
 
 
 def new_in():
-    return NEW_0811 + chr(10) + NEW_0810 + chr(10) + NEW_089 + chr(10) + NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
+    return NEW_0812 + chr(10) + NEW_0811 + chr(10) + NEW_0810 + chr(10) + NEW_089 + chr(10) + NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
 
 
 def known_issues(system):

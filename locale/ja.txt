@@ -1949,6 +1949,12 @@
 = the package holds a file this version can't unpack: %s
 > パッケージに、このバージョンが展開できないファイルがあります: %s
 
+= the package holds a file protected by a password, which this version can't unpack: %s
+> パッケージにパスワード付きのファイルがあり、このバージョンでは展開できません: %s
+
+= the package holds a file packed with %s, a kind of compression this version can't unpack: %s. Zip it again with the ordinary setting (Deflate).
+> パッケージに %s で圧縮されたファイルがあり、このバージョンでは展開できません: %s。通常の設定（Deflate）で圧縮し直してください。
+
 = the package is far too large when unpacked
 > パッケージは展開すると大きすぎます
 
@@ -6599,20 +6605,17 @@
 = Nuzlocke
 > ナズロック
 
-= < L  Prizes  R >
-> < L  けいひん  R >
+= EVOLUTION ITEMS
+> しんかアイテム
 
-= < L  Evolution items  R >
-> < L  しんかアイテム  R >
+= MEGA STONES
+> メガストーン
 
-= < L  Mega Stones  R >
-> < L  メガストーン  R >
+= MEMORIES & PLATES
+> メモリとプレート
 
-= < L  Memories & Plates  R >
-> < L  メモリとプレート  R >
-
-= < L  Gen 4 goods  R >
-> < L  だい4せだいのしなもの  R >
+= GEN 4 TMs
+> だい4せだいのわざマシン
 
 = {10}'s {0E}{00}is reacting!
 > {10}の{0E}が{00}反応している！
@@ -10837,6 +10840,6 @@
 = Remove this pack...
 > このパックを削除...
 
-= It was made by an older version of the converter. Made again, Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
-> 古いバージョンの変換ツールで作られています。作り直すと、カイオーガ、ジガルデ、ゴビット / ゴルーグが正しく表示され（暗い帯や白い斑点がなくなり、ゲンシカイオーガは本来の色に）、メタグロスに目が戻り、第5～7世代のポケモンがウルトラサン / ウルトラムーンで覚えられるわざマシンと教え技を覚えられるようになります（ポケモンXGでも）。このままでも使えます。作り直すには「作成」を押してください。
+= It was made by an older version of the converter. Made again, Ho-Oh and Articuno stay at their places in battle (not high up in the sky), shiny Gen 4 Pokemon such as Gible, Shinx and Lucario wear their real shiny colours (their own shiny models), Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
+> 古いバージョンの変換ツールで作られています。作り直すと、ホウオウとフリーザーがバトルで空高くに表示されなくなり、フカマル、コリンク、ルカリオなど第4世代の色違いポケモンが本来の色違いの色になり（専用のモデル）、カイオーガ、ジガルデ、ゴビット / ゴルーグが正しく表示され（暗い帯や白い斑点がなくなり、ゲンシカイオーガは本来の色に）、メタグロスに目が戻り、第5～7世代のポケモンがウルトラサン / ウルトラムーンで覚えられるわざマシンと教え技を覚えられるようになります（ポケモンXGでも）。このままでも使えます。作り直すには「作成」を押してください。
 

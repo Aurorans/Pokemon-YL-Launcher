@@ -140,6 +140,25 @@ std::shared_ptr<xd::legality::TablesFile> RulesFor(const std::string& disc, std:
   return sRules;
 }
 
+std::shared_ptr<xd::legality::TablesFile> WithDiscNames(const xd::legality::TablesFile& file, const xd::legality::TablesFile& disc) {
+  if (!file.names || !disc.names) return std::make_shared<xd::legality::TablesFile>(file);
+  auto out = std::make_shared<xd::legality::TablesFile>(file);
+  out->names = std::make_shared<xd::legality::TableNames>(*file.names);
+  auto fill = [](std::vector<std::string>& mine, const std::vector<std::string>& theirs) {
+    if (mine.size() < theirs.size()) mine.resize(theirs.size());
+    for (size_t i = 0; i < theirs.size(); i++) {
+      if (mine[i].empty()) mine[i] = theirs[i];
+    }
+  };
+  fill(out->names->species, disc.names->species);
+  fill(out->names->moves, disc.names->moves);
+  fill(out->names->items, disc.names->items);
+  fill(out->names->abilities, disc.names->abilities);
+  fill(out->names->natures, disc.names->natures);
+  fill(out->names->abilityText, disc.names->abilityText);
+  return out;
+}
+
 std::string SpeciesName(const Session& s, uint16_t id) {
   const std::string n = s.rules->Species(id);
   return n.empty() ? Fmt(Tr("Pokemon #%d"), id) : n;
@@ -843,6 +862,16 @@ bool OpenImpl(const fs::path& cardRoot, const std::string& disc, EditView& out, 
     if (haveSetup && setup.edition == "xg") {
       s->readOnly = true;
       s->readOnlyWhy = Tr("This is a Pokemon XG save: the editor does not handle those yet.");
+      std::vector<uint8_t> tb;
+      auto tf = std::make_shared<xd::legality::TablesFile>();
+      std::string perr;
+      ep::Setup plainEdition = setup;
+      plainEdition.edition.clear();
+      if (ReadBytes(s->setupFolder / (s->key + ".tables"), tb) && xd::legality::Parse(tb, *tf, perr) &&
+          (tf->stamp == ep::TablesStamp(setup) || tf->stamp == ep::TablesStamp(plainEdition))) {
+        s->rules = tf;
+        s->fromFile = true;
+      }
     } else if (haveSetup) {
       std::vector<uint8_t> tb;
       auto tf = std::make_shared<xd::legality::TablesFile>();
@@ -854,6 +883,10 @@ bool OpenImpl(const fs::path& cardRoot, const std::string& disc, EditView& out, 
         s->readOnly = true;
         s->readOnlyWhy = Tr("This playthrough plays with other lists than the original game's (mods, a randomizer or Pokemon of other generations). The game writes them next to the save while you play: start the game with this save once with this version, then edit it here. Until then it can only be looked at.");
       }
+    }
+    if (s->fromFile) {
+      if (const auto discRules = RulesFor(disc, error)) s->rules = WithDiscNames(*s->rules, *discRules);
+      error.clear();
     }
     if (s->japaneseText) {
       auto copy = std::make_shared<xd::legality::TablesFile>(*s->rules);

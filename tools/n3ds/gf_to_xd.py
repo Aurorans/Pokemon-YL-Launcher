@@ -685,19 +685,26 @@ def role_warp(role, nat, xd_len, e):
 HOVER_MIN = 0.35
 
 
-def xd_idle_lowest(xd_bytes, xd_model, xd_pkx):
-    """XD's own lowest point (XD units) in its idle animation: the larger of the posed vertices' mean over the idle and the idle slot's box
-    (Gastly's gas hangs below its body: the box is the body's). The IDLE slot, not slot 0 (Nincada's slot 0 is a jump). 0 when unreadable."""
-    idle_i = 0
+def xd_idle_anim(xd_model, xd_pkx):
+    """The animation XD plays as the battle idle: the first one section 0 uses; only when section 0 uses none, the first one section 16
+    uses; else 0. 0.2.14 (hooh): section 16 is the "up in the air" set (Fly), not the idle: Ho-Oh's and Articuno's animation 0 is that
+    set, so taking the first animation of section 0 OR 16 put the converted Ho-Oh 48 units up in the sky and Articuno 22."""
     users = {}
     for s_ in range(len(xd_pkx.sections)):
         for mo, (kind, idx) in enumerate(xd_pkx.section_motions(s_)[1]):
             if kind and 0 <= idx < len(xd_model.animations):
                 users.setdefault(idx, []).append(s_)
-    for i_ in sorted(users):
-        if 0 in users[i_] or 16 in users[i_]:
-            idle_i = i_
-            break
+    for want in (0, 16):
+        for i_ in sorted(users):
+            if want in users[i_]:
+                return i_
+    return 0
+
+
+def xd_idle_lowest(xd_bytes, xd_model, xd_pkx):
+    """XD's own lowest point (XD units) in its idle animation: the larger of the posed vertices' mean over the idle and the idle slot's box
+    (Gastly's gas hangs below its body: the box is the body's). The IDLE slot, not slot 0 (Nincada's slot 0 is a jump). 0 when unreadable."""
+    idle_i = xd_idle_anim(xd_model, xd_pkx)
     box = 0.0
     if xd_model.animations and xd_model.animations[idle_i].bounds:
         box = float(np.mean(np.array(xd_model.animations[idle_i].bounds)[:, 1]))
@@ -829,7 +836,8 @@ def convert(gm, texs, mots, xd_bytes, mode='native', log=print, step=0.1, size_f
     idle_ymin_mean = float(allp[:, 1].min())
     if opts.get('size_rule'):
         _h0, my_h, _y0, idle_ymin_mean = idle_stats()
-    xb = xd_model.animations[0].bounds if xd_model.animations and xd_model.animations[0].bounds else None
+    xd_idle_i = xd_idle_anim(xd_model, xd_pkx) if xd_model.animations else 0
+    xb = xd_model.animations[xd_idle_i].bounds if xd_model.animations and xd_model.animations[xd_idle_i].bounds else None
     xd_h = -1
     if size_factor is None:
         if xb:

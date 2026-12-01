@@ -1950,6 +1950,12 @@
 = the package holds a file this version can't unpack: %s
 > el paquete contiene un archivo que esta versión no puede descomprimir: %s
 
+= the package holds a file protected by a password, which this version can't unpack: %s
+> el paquete contiene un archivo protegido con contraseña, que esta versión no puede descomprimir: %s
+
+= the package holds a file packed with %s, a kind of compression this version can't unpack: %s. Zip it again with the ordinary setting (Deflate).
+> el paquete contiene un archivo comprimido con %s, una compresión que esta versión no puede descomprimir: %s. Vuelve a comprimirlo con el ajuste normal (Deflate).
+
 = the package is far too large when unpacked
 > el paquete es demasiado grande una vez descomprimido
 
@@ -6600,20 +6606,17 @@
 = Nuzlocke
 > Nuzlocke
 
-= < L  Prizes  R >
-> < L  Premios  R >
+= EVOLUTION ITEMS
+> OBJETOS DE EVOLUCIÓN
 
-= < L  Evolution items  R >
-> < L  Objetos de evolución  R >
+= MEGA STONES
+> MEGAPIEDRAS
 
-= < L  Mega Stones  R >
-> < L  Megapiedras  R >
+= MEMORIES & PLATES
+> MEMORIAS Y TABLAS
 
-= < L  Memories & Plates  R >
-> < L  Memorias y Tablas  R >
-
-= < L  Gen 4 goods  R >
-> < L  Artículos Gen. 4  R >
+= GEN 4 TMs
+> MT GEN. 4
 
 = {10}'s {0E}{00}is reacting!
 > ¡{0E} de {10}{00}está reaccionando!
@@ -10838,6 +10841,6 @@
 = Remove this pack...
 > Quitar este paquete...
 
-= It was made by an older version of the converter. Made again, Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
-> Se hizo con una versión más antigua del conversor. Si lo vuelves a crear, Kyogre, Zygarde y Golett / Golurk se ven bien (sin bandas oscuras ni manchas blancas, Primal Kyogre con su propio color), Metagross tiene sus ojos, y los Pokémon de la Gen 5-7 pueden aprender las MT y los movimientos del Tutor que aprenden en Ultrasol / Ultraluna (también en Pokémon XG). Sigue funcionando tal como está; pulsa Crear para volver a crearlo.
+= It was made by an older version of the converter. Made again, Ho-Oh and Articuno stay at their places in battle (not high up in the sky), shiny Gen 4 Pokemon such as Gible, Shinx and Lucario wear their real shiny colours (their own shiny models), Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
+> Se hizo con una versión más antigua del conversor. Si lo vuelves a crear, Ho-Oh y Articuno se quedan en su sitio en combate (no muy arriba en el cielo), los Pokémon variocolor de la Gen 4 como Gible, Shinx y Lucario lucen sus colores variocolor reales (sus propios modelos), Kyogre, Zygarde y Golett / Golurk se ven bien (sin bandas oscuras ni manchas blancas, Primal Kyogre con su propio color), Metagross tiene sus ojos, y los Pokémon de la Gen 5-7 pueden aprender las MT y los movimientos del Tutor que aprenden en Ultrasol / Ultraluna (también en Pokémon XG). Sigue funcionando tal como está; pulsa Crear para volver a crearlo.
 

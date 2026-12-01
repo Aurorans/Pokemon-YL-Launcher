@@ -26,8 +26,15 @@ void ApplyStyle(engine::randomizer::Settings& s, Style style);
 struct TextFix {
   std::map<uint32_t, std::string> messages;
   std::set<uint32_t> ownDescription;
+  struct Source {
+    uint32_t own = 0, source = 0;
+    bool fit = false;
+  };
+  std::vector<Source> sources;
+  std::map<std::string, std::map<uint32_t, std::string>> byLanguage;
   bool Empty() const { return messages.empty(); }
 };
+std::string FitTmLines(const std::string& text);
 
 struct StarterBase {
   uint32_t count = 1;

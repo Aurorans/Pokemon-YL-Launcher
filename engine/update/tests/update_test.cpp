@@ -52,6 +52,8 @@ struct ZipEntry {
   bool deflate = true;
   uint32_t crcOverride = 0;
   uint32_t unixMode = 0;
+  uint16_t methodOverride = 0;
+  uint16_t flags = 0;
 };
 void put16(std::string& s, uint32_t v) {
   s += static_cast<char>(v & 0xFF);
@@ -81,10 +83,10 @@ std::string make_zip(const std::vector<ZipEntry>& entries) {
                                             : static_cast<uint32_t>(crc32(0, reinterpret_cast<const Bytef*>(e.data.data()),
                                                                           static_cast<uInt>(e.data.size())));
     const uint32_t offset = static_cast<uint32_t>(out.size());
-    const uint16_t method = e.deflate ? 8 : 0;
+    const uint16_t method = e.methodOverride != 0 ? e.methodOverride : e.deflate ? 8 : 0;
     put32(out, 0x04034b50);
     put16(out, 20);
-    put16(out, 0);
+    put16(out, e.flags);
     put16(out, method);
     put32(out, 0);
     put32(out, crc);
@@ -97,7 +99,7 @@ std::string make_zip(const std::vector<ZipEntry>& entries) {
     put32(dir, 0x02014b50);
     put16(dir, e.unixMode != 0 ? (3 << 8) | 20 : 20);
     put16(dir, 20);
-    put16(dir, 0);
+    put16(dir, e.flags);
     put16(dir, method);
     put32(dir, 0);
     put32(dir, crc);
@@ -435,6 +437,68 @@ int main(int argc, char** argv) {
     check(!ExtractZip(zip, work / L"unzipped_cut", error), "half a zip is refused");
     write_file(zip, "PK not really");
     check(!ExtractZip(zip, work / L"unzipped_junk", error), "junk is refused");
+
+    const auto oldLoopStops = [](const std::string& data) {
+      z_stream c{};
+      deflateInit2(&c, 9, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY);
+      std::string packed(deflateBound(&c, static_cast<uLong>(data.size())) + 16, '\x01');
+      c.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(data.data()));
+      c.avail_in = static_cast<uInt>(data.size());
+      c.next_out = reinterpret_cast<Bytef*>(packed.data());
+      c.avail_out = static_cast<uInt>(packed.size());
+      deflate(&c, Z_FINISH);
+      packed.resize(c.total_out);
+      deflateEnd(&c);
+      z_stream z{};
+      inflateInit2(&z, -MAX_WBITS);
+      std::string out(65536, '\x01');
+      size_t at = 0;
+      int status = Z_OK;
+      bool stops = false;
+      while (status == Z_OK) {
+        if (z.avail_in == 0) {
+          if (at == packed.size()) { stops = true; break; }
+          const size_t n = std::min<size_t>(65536, packed.size() - at);
+          z.next_in = reinterpret_cast<Bytef*>(packed.data() + at);
+          z.avail_in = static_cast<uInt>(n);
+          at += n;
+        }
+        z.next_out = reinterpret_cast<Bytef*>(out.data());
+        z.avail_out = static_cast<uInt>(out.size());
+        status = inflate(&z, Z_NO_FLUSH);
+      }
+      inflateEnd(&z);
+      return stops;
+    };
+    std::vector<ZipEntry> dds;
+    for (int i = 0; i < 40000 && dds.size() < 3; i++) {
+      std::string d = "DDS |";
+      d.resize(128, static_cast<char>(i));
+      d.append(65536 + static_cast<size_t>(i) * 61, char(0));
+      if (oldLoopStops(d)) dds.push_back({"GXX/models/pokemon/p" + std::to_string(i) + "/tex1_128x128_" + std::to_string(i) + "_14.dds", d, true});
+    }
+    check(dds.size() == 3, "found 3 pictures that stopped the old unpacking");
+    dds.push_back({"GXX/other/tex1_8x8_0_5.png", std::string(70000, 'p'), true});
+    write_file(zip, make_zip(dds));
+    const fs::path ddsOut = work / L"unzipped_dds";
+    check(ExtractZip(zip, ddsOut, error), "well-packed pictures that stopped the old unpacking unpack: " + error);
+    bool same = true;
+    for (const ZipEntry& e : dds) same = same && read_file(ddsOut / fs::u8path(e.name)) == e.data;
+    check(same, "well-packed pictures: every byte as packed");
+
+    ZipEntry d64{"GXX/a/tex1_8x8_1_14.dds", "x", false};
+    d64.methodOverride = 9;
+    write_file(zip, make_zip({d64}));
+    check(!ExtractZip(zip, work / L"unzipped_d64", error) && error.find("Deflate64") != std::string::npos &&
+              error.find("tex1_8x8_1_14.dds") != std::string::npos && error.find("Zip it again") != std::string::npos,
+          "Deflate64 is named: " + error);
+    d64.methodOverride = 14;
+    write_file(zip, make_zip({d64}));
+    check(!ExtractZip(zip, work / L"unzipped_lzma", error) && error.find("LZMA") != std::string::npos, "LZMA is named: " + error);
+    d64.methodOverride = 0;
+    d64.flags = 1;
+    write_file(zip, make_zip({d64}));
+    check(!ExtractZip(zip, work / L"unzipped_pw", error) && error.find("password") != std::string::npos, "a password is named: " + error);
   }
 
   {

@@ -224,18 +224,20 @@ Made make_one(const Ctx& c, const PlanItem& it) {
     }
     spit(fpath, out->data(), out->size());
     size_t shiny_bytes = 0;
-    if ((it.pack == "g57" || it.pack == "form") && info.shiny.done && info.shiny.cover < REAL_SHINY_COVER && !sp.shiny_texs.empty() &&
+    if ((it.pack == "g57" || it.pack == "form" || it.pack == "gen4") && info.shiny.done && info.shiny.cover < REAL_SHINY_COVER && !sp.shiny_texs.empty() &&
         !std::getenv("N3DS_NO_REAL_SHINY")) {
       Species ss = sp;
       for (auto& kv : ss.shiny_texs) ss.texs[kv.first] = kv.second;
       ss.shiny_texs.clear();
       ConvertInfo sinfo;
-      std::vector<uint8_t> spkx = convert_ladder(ss, xd, it.height, info.step, &sinfo);
-      if (spkx.size() <= FILE_CAP_BYTES) {
-        const std::string sname = it.name + "_s";
-        std::vector<uint8_t> sfsys = build_fsys(it.gid + SHINY_GID_SHIFT, it.res, sname, spkx);
+      std::vector<uint8_t> spkx = it.pack == "gen4" ? convert_one(ss, xd, opts_gen4(it.height), &sinfo, nullptr) : convert_ladder(ss, xd, it.height, info.step, &sinfo);
+      if (spkx.size() <= FILE_CAP_BYTES || (it.pack == "gen4" && spkx.size() <= pkx.size() + 4096)) {
+        const bool g4 = it.pack == "gen4";
+        const std::string sname = g4 ? "g4_" + it.model + "_s" : it.name + "_s";
+        std::vector<uint8_t> sfsys = build_fsys(g4 ? GEN4_SHINY_GID_FIRST + (uint32_t)(it.nat - 387) : it.gid + SHINY_GID_SHIFT, g4 ? PKX_RES : it.res, sname, spkx);
         fs::path sp_path = fpath;
-        sp_path.replace_filename("pkx_" + sname + ".fsys");
+        if (g4) sp_path = fpath.parent_path().parent_path().parent_path() / "files" / ("pkx_" + sname + ".fsys");
+        else sp_path.replace_filename("pkx_" + sname + ".fsys");
         spit(sp_path, sfsys.data(), sfsys.size());
         shiny_bytes = sfsys.size();
       }

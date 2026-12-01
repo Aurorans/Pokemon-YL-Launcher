@@ -589,6 +589,11 @@ std::vector<em::DataField> ai_fields() {
   return f;
 }
 
+const char* const kLanguageIds[] = {"fr", "ge", "it", "sp"};
+std::string language_copy_name(const std::string& archive, const char* id) {
+  const size_t dot = archive.rfind('.');
+  return dot == std::string::npos ? archive + "_" + id : archive.substr(0, dot) + "_" + id + archive.substr(dot);
+}
 void add_decks(const em::EntryReader& read, em::DataCatalog& out) {
   static const char* const kDecks[] = {"Story", "Colosseum", "Hundred", "Imasugu", "Virtual", "Bingo", "Sample", "DarkPokemon"};
   static const char* const kArchives[] = {"deck_archive.fsys", "common.fsys"};
@@ -609,7 +614,9 @@ void add_decks(const em::EntryReader& read, em::DataCatalog& out) {
     std::vector<DeckChunk> first;
     std::vector<uint8_t> firstData;
     std::vector<std::string> places;
-    for (const char* archive : kArchives) {
+    std::vector<std::string> archives(std::begin(kArchives), std::end(kArchives));
+    for (const char* id : kLanguageIds) archives.push_back(language_copy_name("deck_archive.fsys", id));
+    for (const std::string& archive : archives) {
       std::vector<uint8_t> d;
       std::vector<DeckChunk> chunks;
       if (!read(archive, entry, d) || !read_chunks(d, chunks)) continue;
@@ -617,6 +624,8 @@ void add_decks(const em::EntryReader& read, em::DataCatalog& out) {
         first = chunks;
         firstData = d;
       } else if (d.size() != firstData.size() || chunks.size() != first.size()) {
+        continue;
+      } else if (archive.compare(0, 13, "deck_archive_") == 0 && d != firstData) {
         continue;
       }
       places.push_back(archive);
@@ -720,6 +729,39 @@ void add_program_tables(const em::EntryReader& read, em::DataCatalog& out) {
   }
 }
 
+bool bank_write_grow(std::vector<uint8_t>& entry, const std::map<uint32_t, std::string>& texts, std::vector<uint32_t>& written, std::string& error) {
+  written.clear();
+  if (entry.size() < 0x10) return true;
+  const uint32_t count = be16(entry.data() + 4);
+  if (0x10 + static_cast<size_t>(count) * 8 > entry.size()) return true;
+  std::map<uint32_t, std::vector<uint8_t>> mine;
+  for (const auto& [id, text] : texts) {
+    uint32_t index = 0;
+    if (!bank_find(entry.data(), entry.size(), id, index)) continue;
+    if (!text_encode(text, mine[index])) {
+      error = "message #" + std::to_string(id) + " has a character or a {control code} the game's text can't hold";
+      return false;
+    }
+    written.push_back(id);
+  }
+  if (entry.size() % 2 != 0) entry.push_back(0);
+  for (const auto& [index, bytes] : mine) {
+    const size_t at = entry.size();
+    if (at > 0xFFFFFFF0u) {
+      error = "the table would be too big";
+      return false;
+    }
+    entry.insert(entry.end(), bytes.begin(), bytes.end());
+    uint8_t* slot = entry.data() + 0x10 + index * 8 + 4;
+    slot[0] = static_cast<uint8_t>(at >> 24);
+    slot[1] = static_cast<uint8_t>(at >> 16);
+    slot[2] = static_cast<uint8_t>(at >> 8);
+    slot[3] = static_cast<uint8_t>(at);
+  }
+  while (entry.size() % 4 != 0) entry.push_back(0);
+  return true;
+}
+
 bool looks_like_messages(const std::vector<uint8_t>& d) {
   if (d.size() < 0x20) return false;
   const uint32_t count = be16(d.data() + 4);
@@ -749,6 +791,20 @@ bool find_entry(const em::EntryReader& read, const char* archive, bool module, s
   return false;
 }
 
+void add_language_places(const em::EntryReader& read, em::DataCatalog& out, size_t first, const char* archive, const std::vector<uint8_t>& module) {
+  for (const char* id : kLanguageIds) {
+    const std::string lang = language_copy_name(archive, id);
+    std::string name;
+    std::vector<uint8_t> copy;
+    if (!find_entry(read, lang.c_str(), true, name, copy)) continue;
+    if (copy != module) {
+      std::fprintf(stderr, "[mods] data: %s holds another version of %s's module: the data mods' changes are not made there\n", lang.c_str(), archive);
+      continue;
+    }
+    for (size_t i = first; i < out.tables.size(); i++) out.tables[i].places.push_back({lang, name, out.tables[i].places[0].offset});
+  }
+}
+
 void add_menu_module(const em::EntryReader& read, em::DataCatalog& out) {
   std::string name, copyName;
   {
@@ -763,7 +819,9 @@ void add_menu_module(const em::EntryReader& read, em::DataCatalog& out) {
         for (size_t i = first; i < out.tables.size(); i++) {
           out.tables[i].places.push_back({"colosseumbattle_menu.fsys", copyName, out.tables[i].places[0].offset});
         }
+        add_language_places(read, out, first, "colosseumbattle_menu.fsys", c.file);
       }
+      add_language_places(read, out, first, "pocket_menu.fsys", c.file);
     }
   }
   static const char* const kMenus[] = {"pocket_menu.fsys",       "pcbox_pocket_menu.fsys", "pcbox_menu.fsys",
@@ -775,6 +833,15 @@ void add_menu_module(const em::EntryReader& read, em::DataCatalog& out) {
     out.text.places.push_back({archive, name, 0});
     out.text.read = bank_read;
     out.text.write = bank_write;
+    out.text.writeGrow = bank_write_grow;
+  }
+  for (const char* archive : kMenus) {
+    for (const char* id : kLanguageIds) {
+      const std::string lang = language_copy_name(archive, id);
+      std::vector<uint8_t> bytes;
+      if (!find_entry(read, lang.c_str(), false, name, bytes)) continue;
+      out.text.places.push_back({lang, name, 0, id});
+    }
   }
 }
 

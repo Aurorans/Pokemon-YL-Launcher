@@ -4089,6 +4089,23 @@ bool App::DoStep(const std::string& step) {
       return true;
     }
     return true;
+  } else if (verb == "editdump") {
+    if (editFor_.empty()) {
+      Log("edit: no save is open for editing (editopen:<n> first)");
+      return false;
+    }
+    std::ofstream out(std::filesystem::u8path(arg), std::ios::binary | std::ios::trunc);
+    out << "who\t" << editView_.who << "\nreadonly\t" << (editView_.readOnly ? 1 : 0) << "\t" << editView_.readOnlyWhy << "\n";
+    for (const auto& tab : editView_.tabs) {
+      for (const auto& sec : tab.sections) {
+        for (const auto& row : sec.rows) {
+          out << "row\t" << tab.name << "\t" << sec.title << "\t" << row.id << "\t" << row.label << "\t" << row.value << "\t" << row.note << "\n";
+          for (const auto& c : row.choices) out << "choice\t" << row.id << "\t" << c.first << "\t" << c.second << "\n";
+        }
+      }
+    }
+    Log("edit: view written to " + arg);
+    return static_cast<bool>(out);
   } else if (verb == "slot" || verb == "openslot" || verb == "showbackups" || verb == "newslot" ||
              verb == "renameslot" || verb == "dupslot" || verb == "deleteslot" || verb == "importslot" ||
              verb == "exportslot" || verb == "importfind" || verb == "importpick" || verb == "importconfirm" ||

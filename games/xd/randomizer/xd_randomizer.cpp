@@ -1009,6 +1009,10 @@ std::string FitLines(const std::string& text) {
   return join(0, bestA) + kLineBreak + join(bestA, bestB) + kLineBreak + join(bestB, words.size());
 }
 
+}
+std::string FitTmLines(const std::string& text) { return FitLines(text); }
+namespace {
+
 size_t TextBytes(const std::string& text) {
   size_t n = 2;
   for (size_t i = 0; i < text.size(); i++) {
@@ -1027,6 +1031,7 @@ void TmTexts(const Tables& t, const TmMoves& tm, Result& r) {
     uint32_t item, own;
     std::string text;
     bool fitted;
+    uint32_t source;
   };
   std::vector<Plan> plans;
   std::set<uint32_t> owns;
@@ -1038,7 +1043,8 @@ void TmTexts(const Tables& t, const TmMoves& tm, Result& r) {
     room += TextBytes(old);
     const uint32_t now = NowValue(t, r, "item_waza_machine_no", machine, "wazaID");
     const auto disc = tm.docOf.find(now);
-    Plan p{item, own, disc != tm.docOf.end() ? t.Text(disc->second) : FitLines(t.Text(t.Get("waza_data", now, "doc"))), disc == tm.docOf.end()};
+    const uint32_t source = disc != tm.docOf.end() ? disc->second : t.Get("waza_data", now, "doc");
+    Plan p{item, own, disc != tm.docOf.end() ? t.Text(disc->second) : FitLines(t.Text(t.Get("waza_data", now, "doc"))), disc == tm.docOf.end(), source};
     plans.push_back(p);
   }
   for (;;) {
@@ -1055,6 +1061,7 @@ void TmTexts(const Tables& t, const TmMoves& tm, Result& r) {
   for (const Plan& p : plans) {
     r.text.messages[p.own] = p.text;
     if (!p.text.empty()) r.text.ownDescription.insert(p.item);
+    if (!p.text.empty()) r.text.sources.push_back({p.own, p.source, p.fitted});
   }
 }
 
@@ -2192,6 +2199,18 @@ std::string Result::GameJson(const std::string& note) const {
     }
     block += "\"";
   }
+  for (const auto& [language, texts] : text.byLanguage) {
+    for (const auto& [id, words] : texts) {
+      block += first ? "\n" : ",\n";
+      first = false;
+      block += "    \"#" + std::to_string(id) + "." + language + "\": \"";
+      for (char c : words) {
+        if (c == '"' || c == '\\') block += '\\';
+        block += c;
+      }
+      block += "\"";
+    }
+  }
   block += "\n  }";
   out.insert(out.size() - 3, block);
   return out;
@@ -2446,12 +2465,27 @@ bool GenerateMoreShadows(const em::DataCatalog& catalog, const em::EntryReader& 
   }
   struct Candidate { uint32_t trainer, slot, entry, level, teamSize; std::vector<uint32_t> slots; bool mt = false; };
   std::vector<Candidate> eligible;
+  const bool why = std::getenv("XD_MORE_SHADOWS_WHY") != nullptr;
+  auto bestOf = [&](uint32_t tr) {
+    uint32_t lv = 0;
+    for (uint32_t k = 0; k < 6; k++) {
+      const uint32_t id = t.Get("story_trainers", tr, "pokemonDataID", k);
+      if (id != 0 && id < entryCount) lv = std::max(lv, t.Get("story_pokemon", id, "level"));
+    }
+    return lv;
+  };
+  auto say = [&](uint32_t tr, const char* reason) {
+    if (why) std::fprintf(stderr, "[more shadows why] %-14s best level %2u: %s\n", names[tr].c_str(), bestOf(tr), reason);
+  };
   for (uint32_t tr = 1; tr < trainerCount; tr++) {
     const std::string& nm = names[tr];
-    if (nm.size() > 3 && nm.compare(nm.size() - 3, 3, "_00") == 0) continue;
-    if (nm.empty() || nm[0] == '#' || t.Get("story_trainers", tr, "darkPokemonFlags") != 0 || shadowPeople.count(PersonOf(nm)) != 0 || fought.count(tr) == 0) continue;
+    if (nm.size() > 3 && nm.compare(nm.size() - 3, 3, "_00") == 0) { say(tr, "one-off event fight (_00)"); continue; }
+    if (nm.empty() || nm[0] == '#') continue;
+    if (t.Get("story_trainers", tr, "darkPokemonFlags") != 0) { say(tr, "has a Shadow Pokemon on the disc"); continue; }
+    if (shadowPeople.count(PersonOf(nm)) != 0) { say(tr, "the same person has a Shadow Pokemon in another fight"); continue; }
+    if (fought.count(tr) == 0) { say(tr, "no ordinary trainer battle in the story deck"); continue; }
     const auto area = areaMinShadow.find(AreaOf(nm));
-    if (area == areaMinShadow.end()) continue;
+    if (area == areaMinShadow.end()) { say(tr, "area has no Shadow Pokemon on the disc"); continue; }
     int bestSlot = -1;
     uint32_t bestLevel = 0, entry = 0, teamSize = 0;
     std::vector<uint32_t> okSlots;
@@ -2463,8 +2497,13 @@ bool GenerateMoreShadows(const em::DataCatalog& catalog, const em::EntryReader& 
       const uint32_t lv = t.Get("story_pokemon", id, "level");
       if (lv >= bestLevel) bestLevel = lv, bestSlot = static_cast<int>(k), entry = id;
     }
-    if (bestSlot < 0 || bestLevel < area->second) continue;
-    if (bestLevel >= 50) continue;
+    if (bestSlot < 0) { say(tr, "no team member of its own (entries shared)"); continue; }
+    if (bestLevel < area->second) {
+      if (why) std::fprintf(stderr, "[more shadows why] %-14s best level %2u: below the area's first Shadow (level %u)\n", nm.c_str(), bestLevel, area->second);
+      continue;
+    }
+    if (bestLevel >= 50) { say(tr, "level 50 or more (late rematch)"); continue; }
+    say(tr, "ELIGIBLE");
     eligible.push_back({tr, static_cast<uint32_t>(bestSlot), entry, bestLevel, teamSize, okSlots});
   }
   std::stable_sort(eligible.begin(), eligible.end(), [](const Candidate& a, const Candidate& b) { return a.level < b.level; });

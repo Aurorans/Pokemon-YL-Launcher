@@ -844,6 +844,81 @@ int main(int argc, char** argv) {
   }
 
   fs::remove_all(root, ec);
+  {
+    FakeDisc tdisc;
+    const std::string plain = "1:hello|2:world|", french = "1:bonjour|2:monde|";
+    tdisc.files["msg.fsys"] = make_fsys({{"msg", "msg.bin", std::vector<uint8_t>(plain.begin(), plain.end()), false}});
+    tdisc.files["msg_fr.fsys"] = make_fsys({{"msg", "msg.bin", std::vector<uint8_t>(french.begin(), french.end()), false}});
+    const auto find = [](const std::string& s, uint32_t id, size_t& at, size_t& end) {
+      const std::string key = std::to_string(id) + ":";
+      for (size_t p = 0; p < s.size();) {
+        const size_t bar = s.find('|', p);
+        if (bar == std::string::npos) return false;
+        if (s.compare(p, key.size(), key) == 0) {
+          at = p + key.size(), end = bar;
+          return true;
+        }
+        p = bar + 1;
+      }
+      return false;
+    };
+    DataCatalog tc;
+    tc.text.places.push_back({"msg.fsys", "msg.bin", 0});
+    tc.text.places.push_back({"msg_fr.fsys", "msg.bin", 0, "fr"});
+    tc.text.read = [find](const uint8_t* t, size_t room, uint32_t id, std::string& out) {
+      const std::string s(reinterpret_cast<const char*>(t), room);
+      size_t a = 0, e = 0;
+      if (!find(s, id, a, e)) return false;
+      out = s.substr(a, e - a);
+      return true;
+    };
+    tc.text.write = [find](uint8_t* t, size_t room, const std::map<uint32_t, std::string>& texts, std::vector<uint32_t>& written, std::string& error) {
+      std::string s(reinterpret_cast<const char*>(t), room);
+      for (const auto& [id, words] : texts) {
+        size_t a = 0, e = 0;
+        if (!find(s, id, a, e)) continue;
+        if (words.size() > e - a) {
+          error = "too long";
+          written.clear();
+          return false;
+        }
+        s.replace(a, e - a, words + std::string(e - a - words.size(), ' '));
+        written.push_back(id);
+      }
+      std::memcpy(t, s.data(), room);
+      return true;
+    };
+    tc.text.writeGrow = [find](std::vector<uint8_t>& entry, const std::map<uint32_t, std::string>& texts, std::vector<uint32_t>& written, std::string&) {
+      std::string s(entry.begin(), entry.end());
+      for (const auto& [id, words] : texts) {
+        size_t a = 0, e = 0;
+        if (!find(s, id, a, e)) continue;
+        s.replace(a, e - a, words);
+        written.push_back(id);
+      }
+      entry.assign(s.begin(), s.end());
+      return true;
+    };
+    std::vector<Message> m;
+    const DataApplyResult r = ApplyDataMods(
+        tc, {{"t", "T", "data/t.json", "{ \"text\": { \"#1\": \"hi\", \"#1.fr\": \"salut\", \"#2.FR\": \"le monde entier\" } }"}}, disc_reader(tdisc), m);
+    const auto got = [&](const char* archive) {
+      for (const auto& [place, bytes] : r.entries) {
+        if (place.first == archive) return std::string(bytes.begin(), bytes.end());
+      }
+      return std::string();
+    };
+    check(got("msg.fsys") == "1:hi   |2:world|", "text: \"#1\" changes the game's own table only (got \"" + got("msg.fsys") + "\")");
+    check(got("msg_fr.fsys") == "1:salut|2:le monde entier|", "text: \"#1.fr\" / \"#2.FR\" change the French copy only; too long in place: it grows (got \"" + got("msg_fr.fsys") + "\")");
+    size_t fr = 0;
+    for (const TextChange& c : r.texts) fr += c.language == "fr" ? 1 : 0;
+    check(r.texts.size() == 3 && fr == 2 && !has_message(m, Message::Level::Problem, ""), "text: three texts used, two of them French, no problem");
+    std::vector<Message> m2;
+    const DataApplyResult r2 = ApplyDataMods(tc, {{"t", "T", "data/t.json", "{ \"text\": { \"#1.ge\": \"hallo\" } }"}}, disc_reader(tdisc), m2);
+    check(r2.texts.empty() && r2.entries.empty() && !has_message(m2, Message::Level::Problem, ""),
+          "text: a language whose copy is not there (German): nothing changed, no problem said");
+  }
+
   std::printf(sOk ? "data_mods_test: all passed\n" : "data_mods_test: FAILED\n");
   return sOk ? 0 : 1;
 }

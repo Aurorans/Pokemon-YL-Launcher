@@ -561,7 +561,7 @@ private:
                                          mod.manifest.name.c_str(), layer.discPath.c_str(), EntryMods(layer).c_str()));
       }
       layer.entries.clear();
-      if (!layer.onDisc && isNew) {
+      if (!layer.onDisc && isNew && !IsLayerId(id)) {
         Say(Message::Level::Info, Fmt(Tr("The mod \"%s\" adds %s, which the disc doesn't have."), mod.manifest.name.c_str(),
                                       rel.c_str()));
       }

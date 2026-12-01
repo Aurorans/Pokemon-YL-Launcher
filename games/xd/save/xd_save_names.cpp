@@ -12,6 +12,7 @@
 
 #include <xd_save.h>
 
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -156,13 +157,26 @@ bool GameNames::LoadImpl(const std::string& discPath, bool running, std::string&
   {
     size_t dolSize = 0;
     const uint8_t* dol = PortDisc_Dol(&dolSize);
-    for (int i = 0; dol != nullptr && dolSize >= 0xE4 && i < 18; i++) {
-      const uint32_t off = be32(dol + i * 4), addr = be32(dol + 0x48 + i * 4), len = be32(dol + 0x90 + i * 4);
-      constexpr uint32_t kAt = 0x803FFC50, kBytes = 0x3A8;
-      if (len != 0 && kAt >= addr && kAt - addr + kBytes <= len && static_cast<size_t>(off) + (kAt - addr) + kBytes <= dolSize) {
-        const uint8_t* rows = dol + off + (kAt - addr);
-        for (uint32_t r = 0; r < kBytes / 12; r++) { impl->abilities.push_back(std::to_string(be32(rows + r * 12 + 4))); impl->abilityKeys.push_back(be32(rows + r * 12 + 4)); impl->abilityTextKeys.push_back(be32(rows + r * 12 + 8)); }
-        break;
+    auto dolAt = [&](uint32_t at, uint32_t bytes) -> const uint8_t* {
+      for (int i = 0; dol != nullptr && dolSize >= 0xE4 && i < 18; i++) {
+        const uint32_t off = be32(dol + i * 4), addr = be32(dol + 0x48 + i * 4), len = be32(dol + 0x90 + i * 4);
+        if (len != 0 && at >= addr && at - addr + bytes <= len && static_cast<size_t>(off) + (at - addr) + bytes <= dolSize) return dol + off + (at - addr);
+      }
+      return nullptr;
+    };
+    constexpr uint32_t kAt = 0x803FFC50, kBytes = 0x3A8, kXgCountAt = 0x804E83B8;
+    const bool xg = PortXD_IsXG() != 0;
+    const uint32_t stride = xg ? 8 : 12, nameAt = xg ? 0 : 4;
+    uint32_t count = kBytes / 12;
+    if (xg) {
+      const uint8_t* c = dolAt(kXgCountAt, 4);
+      count = c != nullptr ? std::min<uint32_t>(be32(c), kBytes / 8) : 0;
+    }
+    if (const uint8_t* rows = dolAt(kAt, kBytes)) {
+      for (uint32_t r = 0; r < count; r++) {
+        impl->abilities.push_back(std::to_string(be32(rows + r * stride + nameAt)));
+        impl->abilityKeys.push_back(be32(rows + r * stride + nameAt));
+        impl->abilityTextKeys.push_back(be32(rows + r * stride + nameAt + 4));
       }
     }
   }

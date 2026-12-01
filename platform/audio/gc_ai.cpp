@@ -18,6 +18,12 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#ifdef __ANDROID__
+#include <cerrno>
+#include <sched.h>
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -179,6 +185,48 @@ std::atomic<bool> sPullSkip{true};
 std::atomic<uint32_t> sTrouble{0};
 std::atomic<uint64_t> sUnfrozenNs{0};
 
+#ifdef __ANDROID__
+std::atomic<int> sCardThreadNice{1000};
+std::atomic<int> sCardThreadNiceBefore{1000};
+std::atomic<uint32_t> sCardThreadCores{0};
+std::atomic<uint64_t> sCardThreadPreempt{0};
+void card_thread_note() {
+  thread_local bool raised = false;
+  if (!raised) {
+    raised = true;
+    const id_t tid = static_cast<id_t>(gettid());
+    errno = 0;
+    const int before = getpriority(PRIO_PROCESS, tid);
+    const char* e = std::getenv("XD_ANDROID_AUDIO_PRIORITY");
+    const bool off = e != nullptr && std::strcmp(e, "off") == 0;
+    const int want = e != nullptr && !off && e[0] != '\0' ? std::atoi(e) : -16;
+    if (!off) setpriority(PRIO_PROCESS, tid, want);
+    errno = 0;
+    const int now = getpriority(PRIO_PROCESS, tid);
+    sCardThreadNiceBefore.store(before, std::memory_order_relaxed);
+    sCardThreadNice.store(now, std::memory_order_relaxed);
+    std::fprintf(stderr, "[platform/audio] Android sound card thread: priority %d (was %d%s)\n", now, before,
+                 off ? ", XD_ANDROID_AUDIO_PRIORITY=off" : now == want ? "" : ", the system refused the audio priority");
+  }
+  const int cpu = sched_getcpu();
+  if (cpu >= 0 && cpu < 32) sCardThreadCores.fetch_or(1u << cpu, std::memory_order_relaxed);
+  rusage ru{};
+  if (getrusage(RUSAGE_THREAD, &ru) == 0) sCardThreadPreempt.store(static_cast<uint64_t>(ru.ru_nivcsw), std::memory_order_relaxed);
+}
+std::string cores_text(uint32_t mask) {
+  std::string s;
+  for (int i = 0; i < 32; i++) {
+    if ((mask & (1u << i)) == 0) continue;
+    int j = i;
+    while (j + 1 < 32 && (mask & (1u << (j + 1))) != 0) j++;
+    if (!s.empty()) s += ",";
+    s += j > i ? std::to_string(i) + "-" + std::to_string(j) : std::to_string(i);
+    i = j;
+  }
+  return s.empty() ? "?" : s;
+}
+#endif
+
 void dump_open() {
   static bool tried = false;
   if (tried) return;
@@ -314,6 +362,9 @@ void shape_block() {
 }
 
 void SDLCALL on_device_wants(void*, SDL_AudioStream*, int additional, int total) {
+#ifdef __ANDROID__
+  card_thread_note();
+#endif
   {
     const uint64_t now = SDL_GetTicksNS();
     const uint64_t last = sPullLastNs.exchange(now, std::memory_order_relaxed);
@@ -652,6 +703,16 @@ void take_block(void*, void*) {
                              "%u blocks dropped in all; the sound card's thread woke late %u times (longest %u ms between two requests)\n",
                      s - lastStarved, (sb - lastStarvedBytes) / 4.0 * 1000.0 / kSampleRate, (pad - lastPadded) / 4.0 * 1000.0 / kSampleRate,
                      sReserve.targetNow.load(), sDropped, late - lastLate, sPullLongestMs.exchange(0));
+#ifdef __ANDROID__
+        {
+          static uint64_t lastPreempt = 0;
+          const uint64_t pre = sCardThreadPreempt.load(std::memory_order_relaxed);
+          std::fprintf(stderr, "[platform/audio] last minute, the sound card's thread: priority %d, ran on processor(s) %s, pushed aside %llu times\n",
+                       sCardThreadNice.load(std::memory_order_relaxed), cores_text(sCardThreadCores.exchange(0)).c_str(),
+                       static_cast<unsigned long long>(pre - lastPreempt));
+          lastPreempt = pre;
+        }
+#endif
         lastStarved = s;
         lastStarvedBytes = sb;
         lastPadded = pad;
@@ -714,7 +775,7 @@ void PortAudio_PrepareDevice(void) {
   if (done) return;
   done = true;
   const char* f = std::getenv("XD_ANDROID_AUDIO_FRAMES");
-  const int frames = f != nullptr && f[0] != '\0' ? std::atoi(f) : 1536;
+  const int frames = f != nullptr && f[0] != '\0' ? std::atoi(f) : 2048;
   const char* l = std::getenv("XD_ANDROID_AUDIO_LOW_LATENCY");
   const bool low = l != nullptr && l[0] == '1';
   if (frames > 0) SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, std::to_string(frames).c_str());

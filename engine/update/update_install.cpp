@@ -213,7 +213,19 @@ bool ExtractZip(const fs::path& zip, const fs::path& folder, std::string& error,
     if (o.keep && (e.directory || !o.keep(e.name))) {
       continue;
     }
-    if ((e.flags & 1) != 0 || (e.method != 0 && e.method != 8) || (!o.allowZip64 && (e.packed == 0xFFFFFFFF || e.unpacked == 0xFFFFFFFF))) {
+    if ((e.flags & 1) != 0) {
+      error = Fmt(Tr("the package holds a file protected by a password, which this version can't unpack: %s"), e.name.c_str());
+      return false;
+    }
+    if (e.method != 0 && e.method != 8) {
+      const char* kind = e.method == 9 ? "Deflate64" : e.method == 12 ? "bzip2" : e.method == 14 ? "LZMA" : e.method == 93 ? "Zstandard"
+                       : e.method == 95 ? "XZ" : e.method == 98 ? "PPMd" : nullptr;
+      const std::string what = kind != nullptr ? kind : Fmt("method %u", static_cast<unsigned>(e.method));
+      error = Fmt(Tr("the package holds a file packed with %s, a kind of compression this version can't unpack: %s. Zip it again with the ordinary setting (Deflate)."),
+                  what.c_str(), e.name.c_str());
+      return false;
+    }
+    if (!o.allowZip64 && (e.packed == 0xFFFFFFFF || e.unpacked == 0xFFFFFFFF)) {
       error = Fmt(Tr("the package holds a file this version can't unpack: %s"), e.name.c_str());
       return false;
     }
@@ -283,11 +295,7 @@ bool ExtractZip(const fs::path& zip, const fs::path& folder, std::string& error,
       ok = inflateInit2(&z, -MAX_WBITS) == Z_OK;
       int status = Z_OK;
       for (uint64_t left = e.packed; ok && status != Z_STREAM_END;) {
-        if (z.avail_in == 0) {
-          if (left == 0) {
-            ok = false;
-            break;
-          }
+        if (z.avail_in == 0 && left > 0) {
           const size_t n = static_cast<size_t>(std::min<uint64_t>(left, packed.size()));
           if (!in.Read(packed.data(), n)) {
             ok = false;

@@ -46,6 +46,9 @@ uint32_t SexLookRow(uint32_t row, uint32_t pid);
 void SexLookSync(void* pokemon);
 size_t SexLookSpecies();
 uint32_t ShopSpareRows();
+bool Gen4DeskPages();
+void SetShopSpareRowsAdded(bool added);
+bool ShopSpareRowsAdded();
 void AppendTexts(std::vector<std::pair<uint32_t, std::string>>& texts);
 
 bool MegaRule();

@@ -137,7 +137,12 @@ int main(int argc, char** argv) {
     const h::PackInstallResult res = Install(work, argv[2], fs::path(argv[2]).filename().string());
     std::printf("extra zip: ok %d name \"%s\" pictures %llu error \"%s\"\n", res.ok ? 1 : 0, res.name.c_str(),
                 static_cast<unsigned long long>(res.pictures), res.error.c_str());
-    CHECK(res.ok && res.pictures == std::stoull(argv[3]));
+    const std::string want = argv[3];
+    if (want.rfind("error:", 0) == 0) {
+      CHECK(!res.ok && res.error.find(want.substr(6)) != std::string::npos);
+    } else {
+      CHECK(res.ok && res.pictures == std::stoull(want));
+    }
   }
   fs::remove_all(work);
   std::printf(sFailed == 0 ? "pack_install_test: ALL OK\n" : "pack_install_test: %d FAILED\n", sFailed);

@@ -33,6 +33,7 @@ inline constexpr const char* kProgramArchive = "<program>";
 struct DataPlace {
   std::string archive, entry;
   uint32_t offset = 0;
+  std::string language;
 };
 
 struct DataTable {
@@ -78,6 +79,8 @@ struct TextStore {
   std::function<bool(uint8_t* table, size_t room, const std::map<uint32_t, std::string>& texts, std::vector<uint32_t>& written,
                      std::string& error)>
       write;
+  std::function<bool(std::vector<uint8_t>& entry, const std::map<uint32_t, std::string>& texts, std::vector<uint32_t>& written, std::string& error)>
+      writeGrow;
 };
 
 struct DataCatalog {
@@ -119,6 +122,7 @@ struct DataModFile {
 struct TextChange {
   uint32_t id = 0;
   std::string text;
+  std::string language;
   std::string mod, where;
 };
 

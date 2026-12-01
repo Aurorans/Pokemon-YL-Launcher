@@ -438,11 +438,11 @@ void AfterLoad(const engine::mods::LoadResult& result) {
   }
   size_t goodsMissing = 0;
   sDeskItems.clear();
+  for (const GoodsRow& g : sGoods) {
+    if (g.copyOf >= 0 || g.item.empty() || std::isdigit(static_cast<unsigned char>(g.item[0])) || g.item.compare(0, 2, "TM") == 0) continue;
+    if (auto it = itemIds.find(g.item); it != itemIds.end()) sDeskItems.push_back(static_cast<uint16_t>(it->second));
+  }
   if (xd::xg::On()) {
-    for (const GoodsRow& g : sGoods) {
-      if (g.copyOf >= 0 || g.item.empty() || std::isdigit(static_cast<unsigned char>(g.item[0])) || g.item.compare(0, 2, "TM") == 0) continue;
-      if (auto it = itemIds.find(g.item); it != itemIds.end()) sDeskItems.push_back(static_cast<uint16_t>(it->second));
-    }
     for (uint32_t i = 0; i < xd::forms::ShopSpareRows(); i++) sRows.push_back({"shopGoods", 0xFFFFFFFFu, 1, -1, {0, 2, 0}});
     sGoods.clear();
   }
@@ -462,6 +462,11 @@ void AfterLoad(const engine::mods::LoadResult& result) {
     sRows.push_back({"shopGoods", 0xFFFFFFFFu, 1, -1, {0, 2, id}});
   }
   if (goodsMissing != 0) std::fprintf(stderr, "[gen4] %zu shop item(s) got no number (their data was refused: see the mods messages)\n", goodsMissing);
+  xd::forms::SetShopSpareRowsAdded(xd::xg::On());
+  if (!xd::xg::On() && !xd::gen57::Loaded() && xd::forms::Gen4DeskPages()) {
+    for (uint32_t i = 0; i < xd::forms::ShopSpareRows(); i++) sRows.push_back({"shopGoods", 0xFFFFFFFFu, 1, -1, {0, 2, 0}});
+    xd::forms::SetShopSpareRowsAdded(true);
+  }
   ResolveEvolutions(result, ids);
   for (uint32_t id : legend) sRows.push_back({"legendPokemonData", 0xFFFFFFFFu, 1, -1, {0, 2, id}});
   for (uint32_t id : all) sRows.push_back({"pdapokemonsortdata", 0xFFFFFFFFu, 1, -1, {0, 2, id}});
@@ -593,4 +598,5 @@ namespace { const bool sHooked = (PortXD_SetSpeciesRowsHook(&SpeciesRows), true)
 extern "C" void PortXD_Gen4MainTables(void) {
   xd::gen4::ApplyMainTables();
   xd::gen57::ApplyMainTables();
+  xd::gen57::ApplyLooksShinyModels();
 }
