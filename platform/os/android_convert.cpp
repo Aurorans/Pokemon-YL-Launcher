@@ -27,57 +27,72 @@ jobject CallApp(const char* className, const char* method, const char* signature
   JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
   jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
   if (env == nullptr || activity == nullptr) return nullptr;
-  jclass activityClass = env->GetObjectClass(activity);
-  jmethodID getLoader = env->GetMethodID(activityClass, "getClassLoader", "()Ljava/lang/ClassLoader;");
-  jobject loader = env->CallObjectMethod(activity, getLoader);
-  jclass loaderClass = env->GetObjectClass(loader);
-  jmethodID loadClass = env->GetMethodID(loaderClass, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
-  jstring name = env->NewStringUTF(className);
-  jclass cls = static_cast<jclass>(env->CallObjectMethod(loader, loadClass, name));
-  if (env->ExceptionCheck() || cls == nullptr) {
-    env->ExceptionClear();
-    return nullptr;
-  }
-  jmethodID m = env->GetStaticMethodID(cls, method, signature);
-  if (m == nullptr) {
+  if (env->PushLocalFrame(16) != 0) {
     env->ExceptionClear();
     return nullptr;
   }
   jobject result = nullptr;
-  jstring j1 = env->NewStringUTF(s1.c_str()), j2 = env->NewStringUTF(s2.c_str());
-  if (std::strcmp(signature, "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;") == 0)
-    result = env->CallStaticObjectMethod(cls, m, activity, j1, j2);
-  else if (std::strcmp(signature, "(Landroid/content/Context;)Ljava/lang/String;") == 0)
-    result = env->CallStaticObjectMethod(cls, m, activity);
-  else if (std::strcmp(signature, "(Ljava/lang/String;I)V") == 0)
-    env->CallStaticVoidMethod(cls, m, j1, static_cast<jint>(n));
-  else if (std::strcmp(signature, "(Ljava/lang/String;)V") == 0)
-    env->CallStaticVoidMethod(cls, m, j1);
+  bool done = false;
+  do {
+    jclass activityClass = env->GetObjectClass(activity);
+    jmethodID getLoader = env->GetMethodID(activityClass, "getClassLoader", "()Ljava/lang/ClassLoader;");
+    jobject loader = env->CallObjectMethod(activity, getLoader);
+    if (env->ExceptionCheck() || loader == nullptr) break;
+    jclass loaderClass = env->GetObjectClass(loader);
+    jmethodID loadClass = env->GetMethodID(loaderClass, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+    jstring name = env->NewStringUTF(className);
+    jclass cls = static_cast<jclass>(env->CallObjectMethod(loader, loadClass, name));
+    if (env->ExceptionCheck() || cls == nullptr) break;
+    jmethodID m = env->GetStaticMethodID(cls, method, signature);
+    if (m == nullptr) break;
+    jstring j1 = env->NewStringUTF(s1.c_str()), j2 = env->NewStringUTF(s2.c_str());
+    if (std::strcmp(signature, "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;") == 0)
+      result = env->CallStaticObjectMethod(cls, m, activity, j1, j2);
+    else if (std::strcmp(signature, "(Landroid/content/Context;)Ljava/lang/String;") == 0)
+      result = env->CallStaticObjectMethod(cls, m, activity);
+    else if (std::strcmp(signature, "(Ljava/lang/String;I)V") == 0)
+      env->CallStaticVoidMethod(cls, m, j1, static_cast<jint>(n));
+    else if (std::strcmp(signature, "(Ljava/lang/String;)V") == 0)
+      env->CallStaticVoidMethod(cls, m, j1);
+    if (env->ExceptionCheck()) {
+      result = nullptr;
+      break;
+    }
+    done = true;
+  } while (false);
   (void)needsActivity;
-  if (env->ExceptionCheck()) {
-    env->ExceptionClear();
-    return nullptr;
-  }
-  *ok = true;
-  return result;
+  if (env->ExceptionCheck()) env->ExceptionClear();
+  *ok = done;
+  return env->PopLocalFrame(done ? result : nullptr);
 }
 
 bool AppVisible() {
   JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
   jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
   if (env == nullptr || activity == nullptr) return false;
-  jclass activityClass = env->GetObjectClass(activity);
-  jmethodID getLoader = env->GetMethodID(activityClass, "getClassLoader", "()Ljava/lang/ClassLoader;");
-  jobject loader = env->CallObjectMethod(activity, getLoader);
-  jclass loaderClass = env->GetObjectClass(loader);
-  jmethodID loadClass = env->GetMethodID(loaderClass, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
-  jstring name = env->NewStringUTF("net.pokemonxdpc.port.Convert");
-  jclass cls = static_cast<jclass>(env->CallObjectMethod(loader, loadClass, name));
-  if (env->ExceptionCheck() || cls == nullptr) { env->ExceptionClear(); return true; }
-  jmethodID m = env->GetStaticMethodID(cls, "visible", "()Z");
-  if (m == nullptr) { env->ExceptionClear(); return true; }
-  const bool v = env->CallStaticBooleanMethod(cls, m) == JNI_TRUE;
-  if (env->ExceptionCheck()) { env->ExceptionClear(); return true; }
+  if (env->PushLocalFrame(16) != 0) {
+    env->ExceptionClear();
+    return true;
+  }
+  bool v = true;
+  do {
+    jclass activityClass = env->GetObjectClass(activity);
+    jmethodID getLoader = env->GetMethodID(activityClass, "getClassLoader", "()Ljava/lang/ClassLoader;");
+    jobject loader = env->CallObjectMethod(activity, getLoader);
+    if (env->ExceptionCheck() || loader == nullptr) break;
+    jclass loaderClass = env->GetObjectClass(loader);
+    jmethodID loadClass = env->GetMethodID(loaderClass, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+    jstring name = env->NewStringUTF("net.pokemonxdpc.port.Convert");
+    jclass cls = static_cast<jclass>(env->CallObjectMethod(loader, loadClass, name));
+    if (env->ExceptionCheck() || cls == nullptr) break;
+    jmethodID m = env->GetStaticMethodID(cls, "visible", "()Z");
+    if (m == nullptr) break;
+    const bool answer = env->CallStaticBooleanMethod(cls, m) == JNI_TRUE;
+    if (env->ExceptionCheck()) break;
+    v = answer;
+  } while (false);
+  if (env->ExceptionCheck()) env->ExceptionClear();
+  env->PopLocalFrame(nullptr);
   return v;
 }
 
@@ -87,6 +102,7 @@ std::string TextOf(jobject s) {
   const char* chars = env->GetStringUTFChars(static_cast<jstring>(s), nullptr);
   std::string r = chars != nullptr ? chars : "";
   if (chars != nullptr) env->ReleaseStringUTFChars(static_cast<jstring>(s), chars);
+  env->DeleteLocalRef(s);
   return r;
 }
 
@@ -241,9 +257,27 @@ int RunDrawGame(const std::map<std::string, std::string>& env, const std::functi
     close(lock);
   }
   std::remove(File("draw.started").c_str());
-  if (result == 0 && access(File("draw.finished").c_str(), F_OK) != 0) {
-    why = "the drawing game ended before it had finished (it crashed, or Android closed it): stopped here; the Reports page has a crash report if it crashed";
-    result = kDrawCrashed;
+  if (result == 0) {
+    if (access(File("draw.finished").c_str(), F_OK) != 0) {
+      why = "the drawing game ended before it had finished (it crashed, or Android closed it): stopped here; the Reports page has a crash report if it crashed";
+      result = kDrawCrashed;
+    } else {
+      std::string text;
+      if (std::FILE* f = std::fopen(File("draw.finished").c_str(), "rb")) {
+        char buf[64] = {};
+        const size_t n = std::fread(buf, 1, sizeof(buf) - 1, f);
+        std::fclose(f);
+        text.assign(buf, n);
+      }
+      int code = 0;
+      if (!ParseFinishedCode(text, code)) {
+        why = "the drawing game's end mark could not be read (an end that was not completed): stopped here";
+        result = kDrawCrashed;
+      } else if (code != 0) {
+        why = "the drawing game ended with exit code " + std::to_string(code) + (code == 2 ? " (some pictures could not be drawn)" : "");
+        result = code > 0 ? code : kDrawCrashed;
+      }
+    }
   }
   std::remove(File("draw.finished").c_str());
   return result;

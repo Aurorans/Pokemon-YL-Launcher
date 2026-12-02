@@ -1,4 +1,5 @@
 #include "playthrough.h"
+#include <atomic_file.h>
 
 #include "json.h"
 #include "i18n.h"
@@ -608,12 +609,13 @@ bool WriteFile(const fs::path& file, const Setup& setup) {
     std::ofstream out(temp, std::ios::binary | std::ios::trunc);
     const std::string text = ToJson(setup);
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
+    out.close();
     if (!out) {
+      fs::remove(temp, ec);
       return false;
     }
   }
-  fs::rename(temp, file, ec);
-  if (ec) {
+  if (!engine::files::Replace(temp, file, ec)) {
     fs::remove(temp, ec);
     return false;
   }

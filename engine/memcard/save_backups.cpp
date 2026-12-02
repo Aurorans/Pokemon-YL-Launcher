@@ -2,6 +2,7 @@
 
 #include "gc_memcard.h"
 #include "saveext.h"
+#include "atomic_file.h"
 
 #include <algorithm>
 #include <cctype>
@@ -62,6 +63,8 @@ std::vector<fs::path> Folders(const fs::path& cardBackups) {
 }
 
 bool ReadAll(const fs::path& path, std::vector<uint8_t>& out) {
+  std::error_code ec;
+  if (!fs::is_regular_file(path, ec)) return false;
   std::ifstream in(path, std::ios::binary);
   if (!in) return false;
   in.seekg(0, std::ios::end);
@@ -208,6 +211,39 @@ fs::path AddWith(const fs::path& backupsFolder, const std::string& card, const s
   return folder;
 }
 
+namespace {
+
+bool Install(const fs::path& tmp, const fs::path& at, std::string& why) {
+  std::error_code ec;
+  if (engine::files::Replace(tmp, at, ec)) return true;
+  why = ec.message();
+  std::error_code ec2;
+  fs::remove(tmp, ec2);
+  return false;
+}
+
+struct Before {
+  fs::path at;
+  bool existed = false;
+  std::vector<uint8_t> bytes;
+};
+
+bool PutBack(const Before& b) {
+  std::error_code ec;
+  if (!b.existed) {
+    fs::remove(b.at, ec);
+    return !fs::exists(b.at, ec);
+  }
+  fs::path tmp = b.at;
+  tmp += PathOf(".restoring");
+  std::string why;
+  if (WriteAll(tmp, b.bytes) && Install(tmp, b.at, why)) return true;
+  fs::remove(tmp, ec);
+  return WriteAll(b.at, b.bytes);
+}
+
+}
+
 bool Restore(const Backup& backup, const std::string& fileName, const fs::path& cardFolder,
              const fs::path& backupsFolder, size_t keep, std::string& error, const fs::path& companionFolder) {
   const fs::path file = PathOf(fileName);
@@ -230,6 +266,20 @@ bool Restore(const Backup& backup, const std::string& fileName, const fs::path& 
   }
   std::error_code ec;
   const fs::path target = cardFolder / file;
+  Before mainBefore;
+  mainBefore.at = target;
+  std::vector<Before> compBefore;
+  for (const Companion& comp : back) {
+    Before b;
+    b.at = companionFolder / PathOf(comp.name);
+    b.existed = fs::exists(b.at, ec);
+    if (b.existed && !ReadAll(b.at, b.bytes)) {
+      error = "The save's extension file " + Utf8(b.at) +
+              " can't be read (is another program using it?), so the save can't be restored with it: nothing was changed.";
+      return false;
+    }
+    compBefore.push_back(std::move(b));
+  }
   if (fs::exists(target, ec)) {
     std::vector<uint8_t> current;
     if (!ReadAll(target, current)) {
@@ -252,36 +302,58 @@ bool Restore(const Backup& backup, const std::string& fileName, const fs::path& 
       error = "The current save couldn't be backed up (" + why + "): nothing was changed.";
       return false;
     }
+    mainBefore.existed = true;
+    mainBefore.bytes = std::move(current);
   }
   fs::create_directories(cardFolder, ec);
   const fs::path temp = cardFolder / PathOf(fileName + ".restoring");
+  std::vector<fs::path> temps;
+  const auto dropTemps = [&] {
+    std::error_code e2;
+    fs::remove(temp, e2);
+    for (const fs::path& t : temps) fs::remove(t, e2);
+  };
   if (!WriteAll(temp, bytes)) {
-    fs::remove(temp, ec);
-    error = "Can't write into the memory card's folder: " + Utf8(cardFolder);
+    dropTemps();
+    error = "Can't write into the memory card's folder: " + Utf8(cardFolder) + ". Nothing was changed.";
     return false;
   }
-  fs::rename(temp, target, ec);
-  if (ec) {
-    fs::remove(temp, ec);
-    error = "Can't replace the save (" + ec.message() + "): nothing was changed.";
-    return false;
-  }
+  if (!back.empty()) fs::create_directories(companionFolder, ec);
   for (const Companion& comp : back) {
-    const fs::path at = companionFolder / PathOf(comp.name);
-    fs::create_directories(companionFolder, ec);
-    const fs::path tmp = companionFolder / PathOf(comp.name + ".restoring");
-    if (!WriteAll(tmp, comp.bytes)) {
-      fs::remove(tmp, ec);
-      error = "The save was put back, but its extension file could not be written into " + Utf8(companionFolder) + ".";
+    temps.push_back(companionFolder / PathOf(comp.name + ".restoring"));
+    if (!WriteAll(temps.back(), comp.bytes)) {
+      dropTemps();
+      error = "The save's extension file can't be written into " + Utf8(companionFolder) + ". Nothing was changed.";
       return false;
     }
-    fs::remove(companionFolder / PathOf(comp.name + ".new"), ec);
-    fs::rename(tmp, at, ec);
-    if (ec) {
-      fs::remove(at, ec);
-      fs::rename(tmp, at, ec);
-    }
   }
+  std::string why;
+  if (!Install(temp, target, why)) {
+    dropTemps();
+    if (!PutBack(mainBefore)) {
+      error = "Can't replace the save (" + why + "), and the save as it was couldn't be put back either: it is kept in " +
+              Utf8(backupsFolder / PathOf(backup.card)) + " (the newest backup).";
+      return false;
+    }
+    error = "Can't replace the save (" + why + "): nothing was changed.";
+    return false;
+  }
+  for (size_t i = 0; i < back.size(); i++) {
+    if (Install(temps[i], compBefore[i].at, why)) continue;
+    bool undone = PutBack(mainBefore);
+    for (size_t j = 0; j < i; j++) undone = PutBack(compBefore[j]) && undone;
+    for (size_t j = i; j < temps.size(); j++) fs::remove(temps[j], ec);
+    if (!undone) {
+      error = "The save's extension file " + Utf8(compBefore[i].at) + " could not be replaced (" + why +
+              "), and the save as it was couldn't be put back fully either. The save as it was is kept in " +
+              Utf8(backupsFolder / PathOf(backup.card)) + " (the newest backup): restore that one once nothing uses the files.";
+      return false;
+    }
+    error = "The save's extension file " + Utf8(compBefore[i].at) + " could not be replaced (" + why +
+            "). Is another program using it? The save was left as it was: nothing was changed.";
+    return false;
+  }
+  for (const Companion& comp : back) fs::remove(companionFolder / PathOf(comp.name + ".new"), ec);
   return true;
 }
 

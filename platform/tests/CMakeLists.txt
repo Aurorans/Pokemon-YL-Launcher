@@ -33,6 +33,9 @@ add_executable(disc_overlay_test disc_overlay_test.cpp)
 target_link_libraries(disc_overlay_test PRIVATE platform_disc)
 aurora_copy_runtime_dlls(disc_overlay_test)
 
+add_executable(android_finished_test android_finished_test.cpp)
+target_include_directories(android_finished_test PRIVATE ${PROJECT_SOURCE_DIR}/platform/os/include)
+
 add_executable(os_threads_test os_threads_test.cpp)
 target_link_libraries(os_threads_test PRIVATE platform_sdk)
 aurora_copy_runtime_dlls(os_threads_test)

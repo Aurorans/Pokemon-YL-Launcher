@@ -1,6 +1,6 @@
 r"""Plan for tools/showcase.py: summary-screen and battle clips of converted species (eyes / blinks / sizes / hover).
    python make_plan_look.py <out plan.json> <name=layer folder,..> <species,..> [summary|battle|both]
-   (scratch folder buildgent_usumlook; layer names become the clip suffix, e.g. before=...\layer_before,after=...\layer_a8)
+   (a scratch folder under build; layer names become the clip suffix, e.g. before=...\layer_before,after=...\layer_a8)
 The summary save has one Pokemon (the new one goes to slot 2, "lead 2" swaps it to the front; a full party would send it to the PC)."""
 import json
 import sys

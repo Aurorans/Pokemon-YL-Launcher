@@ -380,7 +380,7 @@ bool WriteAndCapture(const uint8_t* frame, size_t size) {
 
 void ColourAsked(bool accepted) {
   if (!accepted) {
-    FinishGrab(nullptr, "the graphics card's picture can't be read back here (OpenGL ES fall-back, or MSAA)");
+    FinishGrab(nullptr, "the graphics card's picture can't be read back here (OpenGL ES fall-back)");
     return;
   }
   sGrab = Grab::WaitColour;

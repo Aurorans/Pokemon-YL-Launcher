@@ -25,7 +25,10 @@ A plain game with no mods never makes this file. A save from before this existed
 
 - **When the game saves:** the port first writes the new extension under a temporary name, then lets the game write the memory card, and
   only when the card write worked does it rename the extension into place. If the computer dies half way, the next start notices (see "A
-  save and its extension must belong together").
+  save and its extension must belong together"). If the extension cannot be written at all (its folder is read-only, the disk is full) and
+  it holds data the save requires, the memory card is not written either: the game shows its own "the save failed" message, and the save
+  from before stays as it was. When it holds only optional data, the save goes ahead without it. The rename into place is one step: if it
+  fails, the extension from before is never deleted.
 - **When the game loads (CONTINUE):** the port reads the extension that belongs to exactly that save and hands each part to the feature that
   owns it.
 - **Backups:** the launcher's automatic save backups keep the extension next to the save in the same backup folder. Restoring a backup

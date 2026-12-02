@@ -1,4 +1,5 @@
 #include "pad_setup.h"
+#include <atomic_file.h>
 
 #include <algorithm>
 #include <cctype>
@@ -365,17 +366,14 @@ bool SaveMappings(const std::filesystem::path& dataFolder, const std::vector<std
       return false;
     }
   }
-  fs::rename(tmp, file, ec);
-  if (ec) {
-    fs::remove(file, ec);
-    ec.clear();
-    fs::rename(tmp, file, ec);
-    if (ec) {
-      if (error != nullptr) {
-        *error = "cannot replace " + file.string() + ": " + ec.message();
-      }
-      return false;
+  if (!engine::files::Replace(tmp, file, ec)) {
+    std::error_code ignored;
+    fs::remove(tmp, ignored);
+    if (error != nullptr) {
+      const auto u8 = file.u8string();
+      *error = "cannot replace " + std::string(u8.begin(), u8.end()) + ": " + ec.message();
     }
+    return false;
   }
   return true;
 }

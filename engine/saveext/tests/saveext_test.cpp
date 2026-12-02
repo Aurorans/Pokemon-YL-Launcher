@@ -2,7 +2,13 @@
 
 #include <cstdio>
 #include <filesystem>
+#include <stdexcept>
 #include <string>
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
 
 namespace fs = std::filesystem;
 namespace se = engine::saveext;
@@ -108,6 +114,53 @@ int main() {
     const std::vector<uint8_t> save3(5000, 3);
     Check(!se::Repair(dir, "pt_r", save1, save3) && se::Load(dir, "pt_r", h2).state == se::State::Paired,
           "Repair: an extension that did not belong to the old save is left alone");
+  }
+#if defined(_WIN32)
+  {
+    fs::remove_all(dir, ec);
+    Check(se::Stage(dir, "pt_l", Sample(h1)) && se::Commit(dir, "pt_l"), "lock: the first extension");
+    std::vector<uint8_t> before;
+    se::ReadAll(se::FileFor(dir, "pt_l"), before);
+    Check(se::Stage(dir, "pt_l", Sample(h2)), "lock: a second one staged");
+    HANDLE h = CreateFileW(se::StagedFor(dir, "pt_l").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    Check(h != INVALID_HANDLE_VALUE, "lock: the staged file is held open");
+    const bool committed = se::Commit(dir, "pt_l");
+    std::vector<uint8_t> after;
+    const bool still = se::ReadAll(se::FileFor(dir, "pt_l"), after);
+    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    Check(!committed, "lock: the commit of a held staged file fails");
+    Check(still && after == before, "lock: the extension from before is still there, unchanged");
+    Check(fs::exists(se::StagedFor(dir, "pt_l")), "lock: the staged file is still there (a later load can promote it)");
+    Check(se::Commit(dir, "pt_l") && se::Load(dir, "pt_l", h2).state == se::State::Paired, "lock: once let go, the commit works");
+    HANDLE t = CreateFileW(se::FileFor(dir, "pt_l").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    std::vector<uint8_t> held;
+    se::ReadAll(se::FileFor(dir, "pt_l"), held);
+    const bool wrote = se::WriteAtomic(se::FileFor(dir, "pt_l"), se::Encode(Sample(h1)));
+    std::vector<uint8_t> now;
+    se::ReadAll(se::FileFor(dir, "pt_l"), now);
+    if (t != INVALID_HANDLE_VALUE) CloseHandle(t);
+    Check(!wrote && now == held, "lock: an atomic write onto a held file fails and leaves it as it was");
+  }
+#endif
+  {
+#if defined(_WIN32)
+    const fs::path uni = dir / fs::path(L"profile_\u4e2d\u6587");
+#else
+    const fs::path uni = dir / fs::path("profile_\xe4\xb8\xad\xe6\x96\x87");
+#endif
+    fs::create_directories(uni, ec);
+    bool threw = false, staged = false, committed = false;
+    try {
+      staged = se::Stage(uni, "pt_u", Sample(h1));
+      committed = staged && se::Commit(uni, "pt_u");
+    } catch (const std::exception& e) {
+      threw = true;
+      std::printf("(exception: %s)\n", e.what());
+    }
+    Check(!threw, "unicode folder: no exception");
+    Check(staged && committed && se::Load(uni, "pt_u", h1).state == se::State::Paired, "unicode folder: staged, committed, paired");
   }
   fs::remove_all(dir, ec);
   std::printf(sFails == 0 ? "ALL PASS\n" : "%d FAILED\n", sFails);

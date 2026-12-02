@@ -151,7 +151,13 @@ int PortXD_SaveCardWrite(const CARDFileInfo* fi, const void* addr, s32 length, s
                            static_cast<size_t>(length), changed);
   *result = CARD_RESULT_READY;
   const bool hooked = sExt.beforeWrite != nullptr && !changed.empty();
-  const bool staged = hooked && sExt.beforeWrite(stored.data(), stored.size()) != 0;
+  const int staged = hooked ? sExt.beforeWrite(stored.data(), stored.size()) : 0;
+  if (staged < 0) {
+    std::fprintf(stderr, "[save ext] the save's extra data could not be written: the card is not written, the game is told the save failed\n");
+    *result = CARD_RESULT_IOERROR;
+    if (sExt.afterWrite != nullptr) sExt.afterWrite(0);
+    return 1;
+  }
   for (const auto& [at, size] : changed) {
     *result = CARDWrite(fi, stored.data() + at, static_cast<s32>(size), static_cast<s32>(at));
     if (*result != CARD_RESULT_READY) {
@@ -159,7 +165,6 @@ int PortXD_SaveCardWrite(const CARDFileInfo* fi, const void* addr, s32 length, s
     }
   }
   if (hooked && sExt.afterWrite != nullptr) sExt.afterWrite(*result == CARD_RESULT_READY ? 1 : 0);
-  (void)staged;
   if (*result == CARD_RESULT_READY && sSaveWritten != nullptr) sSaveWritten(stored.data(), stored.size());
   return 1;
 }

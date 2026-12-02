@@ -96,8 +96,8 @@ static void TestGen57Pieces(const fs::path& root) {
   CHECK(ex::ParseLine("stage 12 56 80").kind == K::Stage);
   launcher::GameInfo::ExtraSource s = PbrSource();
   s.converterArguments = {"--gen57-pack", "{out3}", "--xd-exe", "{game_program}", "--data-folder", "{data}", "--out", "{out}"};
-  const auto args = ex::ConverterArguments(s, "d", "g", fs::path("O1"), fs::path("O2"), fs::path("O3"), "C:\game\xd.exe", fs::path("C:\data"));
-  CHECK(args.size() == 8 && args[1] == "O3" && args[3] == "C:\game\xd.exe" && args[5] == "C:\data" && args[7] == "O1");
+  const auto args = ex::ConverterArguments(s, "d", "g", fs::path("O1"), fs::path("O2"), fs::path("O3"), "C:\\game\\xd.exe", fs::path("C:\\data"));
+  CHECK(args.size() == 8 && args[1] == "O3" && args[3] == "C:\\game\\xd.exe" && args[5] == "C:\\data" && args[7] == "O1");
   const fs::path out = root / "extra_assets" / "usum_gen57";
   CHECK(!ex::HasUnfinishedWork(out));
   Write(fs::path(out.string() + ".work") / "state.json", "{}");

@@ -55,7 +55,7 @@ def model_texture_name(g, k):
         return _TEX_CACHE[key]
     raw = g.read(1 + 9 * k)
     res = False
-    if raw[:1] == b'':
+    if raw[:1] == b'\x11':
         size = raw[1] | raw[2] << 8 | raw[3] << 16
         if size == 0:
             size = int.from_bytes(raw[4:8], 'little')

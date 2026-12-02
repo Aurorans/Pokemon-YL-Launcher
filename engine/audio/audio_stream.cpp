@@ -138,7 +138,7 @@ bool BuildStream(const Pcm& input, const BuildOptions& o, BuildResult& r, std::s
     const size_t len = static_cast<size_t>(loopEnd - loopStart), intro = static_cast<size_t>(loopStart);
     size_t bestM = 1, bestK = 1;
     double bestF = 0, bestDist = 1e30;
-    for (size_t m = 1; m <= 16 && m * len <= static_cast<size_t>(rate) * 600; m++) {
+    for (size_t m = 1; m <= 16 && (m == 1 || m * len <= static_cast<size_t>(rate) * 600); m++) {
       const size_t k = std::max<size_t>(1, static_cast<size_t>(std::llround(static_cast<double>(m * len) / BS)));
       const double f = static_cast<double>(k * BS) / static_cast<double>(m * len);
       const double dist = std::fabs(std::log(f));
@@ -178,6 +178,11 @@ bool BuildStream(const Pcm& input, const BuildOptions& o, BuildResult& r, std::s
       error = "the sound needs " + std::to_string(streamSamples / BS) + " blocks but this slot holds " + std::to_string(o.maxBlocks);
       return false;
     }
+  }
+  if (streamSamples == 0 || in.ch.size() < 2 || in.ch[0].size() < streamSamples || in.ch[1].size() < streamSamples) {
+    error = "the sound came out empty when it was made into a stream (nothing was written)";
+    r = BuildResult{};
+    return false;
   }
   const size_t frames = AdpcmFrames(streamSamples);
   const size_t blocks = (frames * kAdpcmFrameBytes + kStreamBlockBytes - 1) / kStreamBlockBytes;

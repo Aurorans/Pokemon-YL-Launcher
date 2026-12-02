@@ -206,7 +206,11 @@
    "Psyshock": "Psychic",
    "Psystrike": "Psychic",
    "Secret Sword": "Aeroblast",
-   "Fire Lash": "Vine Whip"
+   "Fire Lash": "Vine Whip",
+   "Play Nice": "Charm",
+   "Baby-Doll Eyes": "Charm",
+   "Tearful Look": "Charm",
+   "Confide": "Charm"
   },
   "partial": {
    "Sky Drop": "the lift works (the target is carried, hidden, loses its turn); it fails against Flying types, targets of 200 kg or more and a target behind a Substitute",

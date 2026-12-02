@@ -729,8 +729,8 @@
 = Performance mode
 > Leistungsmodus
 
-= For slow PCs: the picture is drawn smaller (three quarters of the GameCube's 640x480, a little softer) and the in-between pictures of Frame rate 60 are left out, so the graphics chip has far less to do. Only how the picture is drawn changes; the game itself runs exactly as before. It replaces the Resolution and Frame rate choices while it is on. Applies at once.
-> Für langsame PCs: Das Bild wird kleiner gezeichnet (drei Viertel der 640x480 der GameCube, etwas weicher) und die Zwischenbilder der Bildrate 60 entfallen, damit der Grafikchip deutlich weniger zu tun hat. Nur die Darstellung ändert sich; das Spiel selbst läuft genau wie zuvor. Ersetzt die Auswahl von Auflösung und Bildrate, solange er an ist. Wirkt sofort.
+= For slow PCs: the picture is drawn at the GameCube's own 640x480, whatever Resolution says, and the in-between pictures of Frame rate 60 are left out, so the graphics chip has far less to do. Only how the picture is drawn changes; the game itself runs exactly as before. It replaces the Resolution and Frame rate choices while it is on. Applies at once.
+> Für langsame PCs: Das Bild wird in der eigenen Größe der GameCube gezeichnet (640x480, gleich was bei Auflösung gewählt ist) und die Zwischenbilder der Bildrate 60 entfallen, damit der Grafikchip deutlich weniger zu tun hat. Nur die Darstellung ändert sich; das Spiel selbst läuft genau wie zuvor. Ersetzt die Auswahl von Auflösung und Bildrate, solange er an ist. Wirkt sofort.
 
 = Anti-aliasing
 > Kantenglättung
@@ -10843,4 +10843,7 @@
 
 = It was made by an older version of the converter. Made again, Ho-Oh and Articuno stay at their places in battle (not high up in the sky), shiny Gen 4 Pokemon such as Gible, Shinx and Lucario wear their real shiny colours (their own shiny models), Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
 > Mit einer älteren Version des Konverters erstellt. Neu erstellt bleiben Ho-Oh und Arktos im Kampf an ihrem Platz (nicht hoch oben am Himmel), tragen schillernde Pokémon der Gen 4 wie Kaumalat, Sheinux und Lucario ihre echten schillernden Farben (eigene Modelle), sehen Kyogre, Zygarde und Golbit / Golgantes richtig aus (keine dunklen Streifen oder weißen Flecken, Proto-Kyogre in seiner eigenen Farbe), Metagross hat seine Augen, und die Pokémon der Gen 5-7 können die TMs und Attacken-Lehrer-Attacken lernen, die sie in Ultrasonne / Ultramond lernen (auch bei Pokémon XG). Es funktioniert weiterhin so; drücke Erstellen, um es neu zu erstellen.
+
+= {0F} was trapped by {0D}!
+> {0F} wurde von {0D} gefangen!
 

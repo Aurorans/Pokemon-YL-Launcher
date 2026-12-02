@@ -654,7 +654,7 @@ bool SetUpPlayerFolder(const InstallRequest& r, const fs::path& runningFolder, c
     return false;
   }
   if (HoldsPlayerData(runningFolder)) {
-    error = Fmt(Tr("Your saves and settings are kept inside this folder (%s\portable), so a new folder would start without them: "
+    error = Fmt(Tr("Your saves and settings are kept inside this folder (%s\\portable), so a new folder would start without them: "
                    "download the new version by hand and move your portable folder over."),
                 Utf8(runningFolder).c_str());
     return false;

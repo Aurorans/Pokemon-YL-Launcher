@@ -13,7 +13,7 @@ This repository contains **no game assets, ROMs, ISOs or executables**, and none
 You need your own legally obtained copy of the game (USA, `GXXE01`); the port reads everything from your disc
 image while it runs.
 
-## Status: public beta — version 0.8.12
+## Status: public beta — version 0.8.13
 
 **Playable from New Game into the story, with known bugs.** It is not finished: expect crashes, stalls and
 graphics differences, and keep backups of saves you care about. Downloads are on the [Releases](../../releases)
@@ -159,6 +159,24 @@ Saves, settings, mods, logs and bug reports live in one data folder (`%APPDATA%\
 - Launcher, Save page, "Where your data is kept": "Open data folder"; "Move my data..." (user folder <-> portable: it
   copies everything, checks the copy, switches, and puts the old folder in the recycle bin / trash so nothing is lost; the
   launcher then starts again); "Remove all game data..." (asks first, names the folder, offers to export your saves first).
+
+### New in 0.8.13
+
+- Saves: restoring a save backup is all or nothing now (before, a blocked file could leave the save of the backup with the old extension file and the launcher still said it worked). Every save, setting and mod file is put in place in one step, so a power cut or another program holding a file can no longer leave half a file. If the save's extra data cannot be written, the game says its own "save failed" message instead of saving half.
+- Saves: the launcher's save list finds save folders again when its index file is missing ("Save N (found again)"). Game Boy Advance saves whose newest slot is damaged load the older slot, as the GBA games do, and say so.
+- Old Intel graphics (HD 4400 and similar, D3D11): flashing or wrong floors in places such as Gateon Port. A fix picks itself on those graphics cards; the log now also records what the driver offers.
+- Android: some phones (Adreno 730) drew no 3D models at all, only 2D and particles. The game now checks the graphics driver at start-up and picks the way that reads right. Android also asks for sustained performance and a refresh rate the game divides evenly, and the game shows up in the phone's game tools.
+- Performance mode now draws at the GameCube's own 640x480 instead of a smaller, softer picture (it still leaves out the in-between pictures of frame rate 60).
+- Pictures with anti-aliasing on: the save picture in the launcher, the F10 / crash report screenshot on Linux, Android and Mac, and photo mode came out empty when anti-aliasing (MSAA) was on. Fixed.
+- Pokemon XG with the Gen 5-7 pack: Tail Slap and Water Shuriken hit 2-5 times again and Gear Grind twice (moves XG took out fell to Tackle).
+- Gen 5-7 pack: Play Nice, Baby-Doll Eyes, Tearful Look and Confide play Charm's animation instead of a near invisible one with a harsh noise.
+- Pokemon XG tutor list: ABLE / LEARNED labels (decomp update).
+- Moves added by a pack that trap (Magma Storm and the like) now say "... was trapped by <move>!" with their own name, not Sand Tomb's text.
+- More Shadow Pokemon: the save screen's Shadow number also counts the snagged extra Shadows; new games can use the catch rate and Shadow moves chosen by XD's own rule (text ending :s).
+- Evolution: the reveal after the evolution no longer shows a black screen on every evolution (decomp fix; the evolution takes as long as in the original game).
+- Pokemon XG Battle CD 48: a crash in that battle is guarded against.
+- Small fixes: some texts lost the backslash of a folder name (a folder showed as one word), a music loop longer than 10 minutes could come out empty, and a few more edge cases found in a second review.
+- Online: the plain game plays with 0.8.12 (nothing in battles changed). With the Gen 4-7 packs on Pokemon XG, both players should have the same version.
 
 ### New in 0.8.12
 

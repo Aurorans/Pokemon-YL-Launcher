@@ -1,0 +1,118 @@
+diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
+--- a/lib/webgpu/gpu.cpp
++++ b/lib/webgpu/gpu.cpp
+@@ -33,6 +33,15 @@
+ #ifdef WEBGPU_DAWN
+ #include "../dawn/TracyPlatform.hpp"
+ #include <dawn/native/DawnNative.h>
++#ifdef _WIN32
++// (patch 0073) what the D3D11 driver offers, for the log
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <dawn/native/D3D11Backend.h>
++#include <d3d11_3.h>
++#include <dxgi1_6.h>
++#endif
+ #endif
+ 
+ namespace aurora::webgpu {
+@@ -1076,6 +1085,54 @@
+                  mipsMode == "single" ? "AURORA_TEXTURE_MIPS=single" : "Intel GPU on D3D11; AURORA_TEXTURE_MIPS=keep turns it off");
+       }
+     }
++    // (patch 0073) The same player's HD Graphics 4400 (driver 20.19.15.5058) still showed single pictures with the
++    // floor drawn from another draw's data (water texture / flat-coloured screen-wide triangles) after 0070 + 0071.
++    // Every frame's vertices, uniforms, indices and texture data reach the GPU through one large mapped "staging"
++    // buffer. On a shared-memory GPU (every Intel chip) Dawn makes that buffer a D3D11 DEFAULT buffer mapped
++    // directly ("map on default buffers", a D3D11.3 feature from 2015 that old drivers implement and games hardly
++    // use); elsewhere it is a classic D3D11 STAGING buffer, the way every D3D11 game of that GPU's time uploads.
++    // So on Intel + D3D11 with an old driver (Intel's numbering before 2021: the third number below 100) the
++    // classic STAGING buffers are used ("d3d11_disable_map_on_default_buffers"). Not proven on such a GPU (none
++    // here); chosen as the one Dawn path in this area that differs between the player's PC and the ones that
++    // draw right. AURORA_INTEL_D3D11_FIX=on: on any D3D11 GPU (tests), =off: never; AURORA_DAWN_TOGGLES naming
++    // the toggle wins.
++    if (g_backendType == wgpu::BackendType::D3D11) {
++      const char* fixEnv = std::getenv("AURORA_INTEL_D3D11_FIX");
++      const std::string_view fixMode = fixEnv != nullptr ? std::string_view{fixEnv} : std::string_view{};
++      // "D3D11 driver version 20.19.15.5058": the third number (15 here; 100 or more since Intel's 2021 drivers).
++      std::string_view desc{g_adapterInfo.description.data, g_adapterInfo.description.length};
++      int third = -1;
++      if (const size_t at = desc.find("version "); at != std::string_view::npos) {
++        std::string_view v = desc.substr(at + 8);
++        for (int part = 0; part < 2; ++part) {
++          const size_t dot = v.find('.');
++          v = dot == std::string_view::npos ? std::string_view{} : v.substr(dot + 1);
++        }
++        if (!v.empty() && v.front() >= '0' && v.front() <= '9') {
++          third = 0;
++          for (size_t i = 0; i < v.size() && v[i] >= '0' && v[i] <= '9' && third < 100000; ++i) {
++            third = third * 10 + (v[i] - '0');
++          }
++        }
++      }
++      const bool oldIntelDriver = g_adapterInfo.vendorID == 0x8086 && (third < 0 || third < 100);
++      const bool apply = fixMode == "on" || (fixMode != "off" && oldIntelDriver);
++      const auto named = [](const std::vector<std::string>& v) {
++        return std::find(v.begin(), v.end(), "d3d11_disable_map_on_default_buffers") != v.end();
++      };
++      if (apply && !named(extraOn) && !named(extraOff)) {
++        extraOn.emplace_back("d3d11_disable_map_on_default_buffers");
++        Log.info("Intel D3D11 workaround: per-frame data through classic D3D11 staging buffers "
++                 "(d3d11_disable_map_on_default_buffers; {}; AURORA_INTEL_D3D11_FIX=off turns it off)",
++                 fixMode == "on" ? std::string{"AURORA_INTEL_D3D11_FIX=on"}
++                                 : fmt::format("old Intel driver, {}", third < 0 ? "version not read" : desc));
++      } else if (g_adapterInfo.vendorID == 0x8086) {
++        Log.info("Intel D3D11 workaround: not used ({})",
++                 fixMode == "off" ? "AURORA_INTEL_D3D11_FIX=off"
++                 : apply          ? "AURORA_DAWN_TOGGLES names the toggle"
++                                  : "driver from 2021 or later");
++      }
++    }
+     std::vector<const char*> enabledList(enableToggles.begin(), enableToggles.end());
+     std::vector<const char*> disabledList(disableToggles.begin(), disableToggles.end());
+     for (const auto& t : extraOn) {
+@@ -1135,6 +1192,43 @@
+       return false;
+     }
+     g_device.SetLoggingCallback(wgpu_log);
++#if defined(_WIN32) && defined(WEBGPU_DAWN)
++    // (patch 0073) On D3D11: the driver's answers Dawn chooses its buffer paths by, and the toggles in force, so a
++    // player's log tells which paths an old driver takes (reading only).
++    if (g_backendType == wgpu::BackendType::D3D11) {
++      if (auto d3d = dawn::native::d3d11::GetD3D11Device(g_device.Get())) {
++        D3D11_FEATURE_DATA_D3D11_OPTIONS o0{};
++        D3D11_FEATURE_DATA_D3D11_OPTIONS1 o1{};
++        D3D11_FEATURE_DATA_D3D11_OPTIONS2 o2{};
++        const bool h0 = SUCCEEDED(d3d->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS, &o0, sizeof(o0)));
++        const bool h1 = SUCCEEDED(d3d->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS1, &o1, sizeof(o1)));
++        const bool h2 = SUCCEEDED(d3d->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS2, &o2, sizeof(o2)));
++        const auto yn = [](bool known, BOOL v) { return known ? (v ? "yes" : "no") : "?"; };
++        std::string fences = "?";
++        Microsoft::WRL::ComPtr<IDXGIDevice> dxgiDevice;
++        Microsoft::WRL::ComPtr<IDXGIAdapter> dxgiAdapter;
++        Microsoft::WRL::ComPtr<IDXGIAdapter4> adapter4;
++        DXGI_ADAPTER_DESC3 desc3{};
++        if (SUCCEEDED(d3d.As(&dxgiDevice)) && SUCCEEDED(dxgiDevice->GetAdapter(&dxgiAdapter)) &&
++            SUCCEEDED(dxgiAdapter.As(&adapter4)) && SUCCEEDED(adapter4->GetDesc3(&desc3))) {
++          fences = fmt::format("monitored {}, non-monitored {}",
++                               (desc3.Flags & DXGI_ADAPTER_FLAG3_SUPPORT_MONITORED_FENCES) ? "yes" : "no",
++                               (desc3.Flags & DXGI_ADAPTER_FLAG3_SUPPORT_NON_MONITORED_FENCES) ? "yes" : "no");
++        }
++        Log.info("D3D11 driver: feature level {:x}, shared memory (UMA) {}, map on default buffers {}, "
++                 "constant buffer offsetting {}, partial updates {}, fences: {}",
++                 static_cast<unsigned>(d3d->GetFeatureLevel()), yn(h2, o2.UnifiedMemoryArchitecture),
++                 yn(h1, o1.MapOnDefaultBuffers), yn(h0, o0.ConstantBufferOffsetting),
++                 yn(h0, o0.ConstantBufferPartialUpdate), fences);
++      }
++      std::string used;
++      for (const char* t : dawn::native::GetTogglesUsed(g_device.Get())) {
++        used += used.empty() ? "" : ", ";
++        used += t;
++      }
++      Log.info("Dawn toggles in use: {}", used);
++    }
++#endif
+   }
+   g_queue = g_device.GetQueue();
+ 

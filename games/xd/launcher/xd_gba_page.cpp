@@ -112,7 +112,7 @@ bool LoadXd(const fs::path& cardRoot, XdSide& out, std::string& error) {
   return false;
 }
 
-bool LoadGba(const fs::path& file, g3::Save& out, std::string& error) {
+bool LoadGba(const fs::path& file, g3::Save& out, std::string& error, std::vector<std::string>* notes = nullptr) {
   std::vector<uint8_t> bytes;
   if (!ReadBytes(file, bytes)) {
     error = "The file can't be read: " + Utf8(file);
@@ -126,6 +126,13 @@ bool LoadGba(const fs::path& file, g3::Save& out, std::string& error) {
   std::vector<std::string> warnings;
   if (!g3::ReadSave(bytes, g3::Game::Unknown, out, error, warnings)) {
     return false;
+  }
+  if (notes != nullptr) {
+    for (const std::string& w : warnings) {
+      std::string line = "About the GBA save: " + w;
+      if (line.back() != '.') line += '.';
+      notes->push_back(line);
+    }
   }
   return true;
 }
@@ -183,10 +190,12 @@ bool Open(const fs::path& cardRoot, const fs::path& gbaFile, const std::string& 
   XdSide xd;
   if (!LoadXd(cardRoot, xd, error)) return false;
   g3::Save gba;
-  if (!LoadGba(gbaFile, gba, error)) return false;
+  std::vector<std::string> gbaNotes;
+  if (!LoadGba(gbaFile, gba, error, &gbaNotes)) return false;
   const xd::gba::PartyView xp = xd::gba::XdParty(xd.save, rules->trade);
   const xd::gba::PartyView gp = xd::gba::GbaParty(gba, rules->trade, xd.save.order);
   out = GameInfo::Saves::TradeView{};
+  out.notes = gbaNotes;
   out.mineWho = xd::save::ToUtf8(xd.save.trainerName);
   out.theirsWho = std::string(g3::GameName(gba.game)) + " save";
   for (int i = 0; i < 6; i++) {
@@ -267,7 +276,10 @@ GameInfo::Saves::TradeResult Trade(const fs::path& cardRoot, const fs::path& gba
   std::memcpy(out.data.data(), r.xdFile.data(), xd::save::kFileSize);
   fs::path tmp = xd.file;
   tmp += ".trade.tmp";
-  fs::path gbaOut = gbaFile.parent_path() / (gbaFile.stem().string() + ".traded" + gbaFile.extension().string());
+  fs::path gbaName = gbaFile.stem();
+  gbaName += ".traded";
+  gbaName += gbaFile.extension();
+  const fs::path gbaOut = gbaFile.parent_path() / gbaName;
   if (!WriteBytes(gbaOut, r.gbaFile)) return fail("the new GBA save could not be written to " + Utf8(gbaOut) + ".");
   if (!WriteBytes(tmp, mc::MakeGci(out))) {
     fs::remove(tmp, ec);

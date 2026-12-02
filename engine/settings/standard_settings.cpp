@@ -30,8 +30,8 @@ std::vector<Definition> StandardSettings() {
           .OriginalNote("the GameCube draws 640x480 (Native).")
           .Implemented(),
       D::Bool("video.performance", C::Video, "Performance mode",
-              "For slow PCs: the picture is drawn smaller (three quarters of the GameCube's 640x480, a little softer) "
-              "and the in-between pictures of Frame rate 60 are left out, so the graphics chip has far less to do. "
+              "For slow PCs: the picture is drawn at the GameCube's own 640x480, whatever Resolution says, and the "
+              "in-between pictures of Frame rate 60 are left out, so the graphics chip has far less to do. "
               "Only how the picture is drawn changes; the game itself runs exactly as before. It replaces the "
               "Resolution and Frame rate choices while it is on. Applies at once.",
               kPerformanceDefault, kPerformanceDefault)
@@ -137,7 +137,7 @@ std::vector<Definition> StandardSettings() {
           .OriginalNote("the game's own pictures only.")
           .Implemented(),
       D::Text("video.hd_pack", C::Video, "HD texture pack",
-              "The name of the one pack to use (its folder name in textures\GXXE01). Empty: every pack that is on in the mod "
+              "The name of the one pack to use (its folder name in textures\\GXXE01). Empty: every pack that is on in the mod "
               "list, later ones winning. Applies at once.",
               "", "", [](std::string_view text) { return text.size() <= 120; })
           .Preference()

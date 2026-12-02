@@ -24,6 +24,15 @@
 #include <string>
 #include <thread>
 #include <vector>
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 extern "C" {
 void PortVideo_Notice(const char* text, double seconds);
@@ -67,6 +76,11 @@ uint64_t FnvNum(uint64_t h, uint64_t v) { return Fnv(h, &v, sizeof v); }
 std::string Utf8(const fs::path& p) {
   const auto u = p.u8string();
   return std::string(u.begin(), u.end());
+}
+
+bool EnvIsSet(const char* name) {
+  const char* v = std::getenv(name);
+  return v != nullptr && v[0] != '\0' && std::strcmp(v, "0") != 0;
 }
 
 uint64_t FileStamp(uint64_t h, const fs::path& p) {
@@ -147,33 +161,121 @@ std::string sPendingWhy;
 bool sWaitingSaid = false;
 std::thread sWatcher;
 
-uint64_t WatchStamp() {
-  const fs::path user = xd::SettingsFolder();
-  uint64_t h = kBasis;
-  h = TreeStamp(h, user / L"mods", true);
-  h = TreeStamp(h, user / L"textures", true);
-  return FileStamp(h, user / em::kListFile);
+struct WatchedTree {
+  fs::path root;
+  uint64_t stamp = 0;
+  bool dirty = true;
+  std::chrono::steady_clock::time_point walked{};
+  int pollSeconds = 0;
+#if defined(_WIN32)
+  HANDLE change = INVALID_HANDLE_VALUE;
+#endif
+};
+
+#if defined(_WIN32)
+void CloseChange(WatchedTree& w) {
+  if (w.change != INVALID_HANDLE_VALUE) FindCloseChangeNotification(w.change);
+  w.change = INVALID_HANDLE_VALUE;
+}
+void OpenChange(WatchedTree& w) {
+  if (w.change != INVALID_HANDLE_VALUE) return;
+  std::error_code ec;
+  if (!fs::is_directory(w.root, ec)) return;
+  w.change = FindFirstChangeNotificationW(w.root.c_str(), TRUE,
+                                          FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_SIZE |
+                                              FILE_NOTIFY_CHANGE_LAST_WRITE);
+}
+#endif
+
+uint64_t sWalks = 0;
+
+void Walk(WatchedTree& w) {
+  w.stamp = TreeStamp(FnvText(kBasis, Utf8(w.root)), w.root, true);
+  w.dirty = false;
+  w.walked = std::chrono::steady_clock::now();
+  sWalks++;
+  if (EnvIsSet("XD_MODS_RELOAD_LOG")) {
+    static const auto start = w.walked;
+    std::fprintf(stderr, "[mods reload] walked %s at %.1f s (%llu walks so far)\n", Utf8(w.root).c_str(),
+                 std::chrono::duration<double>(w.walked - start).count(), static_cast<unsigned long long>(sWalks));
+  }
+#if defined(_WIN32)
+  std::error_code ec;
+  if (!fs::is_directory(w.root, ec)) CloseChange(w);
+  else OpenChange(w);
+#endif
 }
 
 void WatchMain() {
+  const fs::path user = xd::SettingsFolder();
+  WatchedTree trees[2];
+  trees[0].root = user / L"mods";
+  trees[0].pollSeconds = 2;
+  trees[1].root = user / L"textures";
+  trees[1].pollSeconds = 15;
+  const auto closeAll = [&] {
+#if defined(_WIN32)
+    for (WatchedTree& w : trees) CloseChange(w);
+#endif
+    for (WatchedTree& w : trees) w.dirty = true;
+  };
   bool have = false;
   uint64_t last = 0;
   while (!sStopWatch.load()) {
+#if defined(_WIN32)
+    for (int i = 0; i < 25 && !sStopWatch.load(); i++) {
+      HANDLE handles[2];
+      WatchedTree* owner[2];
+      DWORD n = 0;
+      for (WatchedTree& w : trees) {
+        if (w.change != INVALID_HANDLE_VALUE) {
+          handles[n] = w.change;
+          owner[n++] = &w;
+        }
+      }
+      if (n == 0) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        continue;
+      }
+      const DWORD r = WaitForMultipleObjects(n, handles, FALSE, 100);
+      if (r >= WAIT_OBJECT_0 && r < WAIT_OBJECT_0 + n) {
+        WatchedTree& w = *owner[r - WAIT_OBJECT_0];
+        w.dirty = true;
+        if (!FindNextChangeNotification(w.change)) CloseChange(w);
+      } else if (r == WAIT_FAILED) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      }
+    }
+#else
     for (int i = 0; i < 25 && !sStopWatch.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+#endif
     if (sStopWatch.load()) break;
     if (!sEnabledFlag.load()) {
       have = false;
+      closeAll();
       continue;
     }
-    const uint64_t now = WatchStamp();
+    const auto now = std::chrono::steady_clock::now();
+    for (WatchedTree& w : trees) {
+      bool notified = false;
+#if defined(_WIN32)
+      notified = w.change != INVALID_HANDLE_VALUE;
+#endif
+      const auto age = std::chrono::duration_cast<std::chrono::seconds>(now - w.walked).count();
+      if (!have || w.dirty || age >= (notified ? 60 : w.pollSeconds)) Walk(w);
+    }
+    uint64_t h = kBasis;
+    for (const WatchedTree& w : trees) h = FnvNum(h, w.stamp);
+    h = FileStamp(h, user / em::kListFile);
     if (!have) {
-      last = now;
+      last = h;
       have = true;
-    } else if (now != last) {
-      last = now;
+    } else if (h != last) {
+      last = h;
       sWatchChanged = true;
     }
   }
+  closeAll();
 }
 
 struct WatcherJoiner {

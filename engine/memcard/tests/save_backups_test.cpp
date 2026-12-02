@@ -2,6 +2,9 @@
 #include <saveext.h>
 
 #include <cstdio>
+#ifdef _WIN32
+#include <share.h>
+#endif
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -149,6 +152,55 @@ int main(int argc, char** argv) {
     WriteFile(setup2 / "pt_x.ext", extB);
     Check(bk::Restore(l3.back(), file, card2, backups2, bk::kKeep, err2), "restore without a companion folder");
     Check(ReadFile(setup2 / "pt_x.ext") == extB, "the extension was not touched");
+
+    WriteFile(card2 / file, saveB);
+    fs::remove(setup2 / "pt_x.ext");
+    fs::create_directories(setup2 / "pt_x.ext" / "in the way");
+    WriteFile(setup2 / "pt_x.ext" / "in the way" / "x", Bytes(1, 4));
+    err2.clear();
+    const auto l4 = bk::List(backups2);
+    const bk::Backup* withExt = nullptr;
+    for (const auto& b : l4) {
+      if (b.companions.size() == 1 && ReadFile(b.folder / file) == saveA) withExt = &b;
+    }
+    Check(withExt != nullptr, "a backup of save A with its extension is there");
+    if (withExt != nullptr) {
+      const bool done = bk::Restore(*withExt, file, card2, backups2, bk::kKeep, err2, setup2);
+      Check(!done && !err2.empty(), "an extension that can't be replaced: refused: " + err2);
+      Check(ReadFile(card2 / file) == saveB, "the card's save is still the one it was (not the backup's)");
+      Check(!fs::exists(card2 / (file + ".restoring")) && !fs::exists(setup2 / "pt_x.ext.restoring"), "no temporary files left");
+    }
+    fs::remove_all(setup2 / "pt_x.ext");
+#ifdef _WIN32
+    WriteFile(setup2 / "pt_x.ext", extB);
+    WriteFile(card2 / file, saveB);
+    FILE* held = _wfsopen((setup2 / "pt_x.ext").c_str(), L"rb", _SH_DENYNO);
+    Check(held != nullptr, "the extension file is held open");
+    err2.clear();
+    const auto l5 = bk::List(backups2);
+    const bk::Backup* withExt5 = nullptr;
+    for (const auto& b : l5) {
+      if (b.companions.size() == 1 && ReadFile(b.folder / file) == saveA) withExt5 = &b;
+    }
+    if (withExt5 != nullptr && held != nullptr) {
+      const bool done = bk::Restore(*withExt5, file, card2, backups2, bk::kKeep, err2, setup2);
+      Check(!done && !err2.empty(), "an extension file held open: refused: " + err2);
+      Check(ReadFile(card2 / file) == saveB, "the save was put back as it was");
+      Check(ReadFile(setup2 / "pt_x.ext") == extB, "its extension unchanged");
+      Check(!fs::exists(card2 / (file + ".restoring")) && !fs::exists(setup2 / "pt_x.ext.restoring"), "no temporary files left");
+    } else {
+      Check(false, "set-up of the held-open case");
+    }
+    if (held != nullptr) std::fclose(held);
+    const auto l6 = bk::List(backups2);
+    const bk::Backup* withExt6 = nullptr;
+    for (const auto& b : l6) {
+      if (b.companions.size() == 1 && ReadFile(b.folder / file) == saveA) withExt6 = &b;
+    }
+    Check(withExt6 != nullptr && bk::Restore(*withExt6, file, card2, backups2, bk::kKeep, err2, setup2) &&
+              ReadFile(card2 / file) == saveA && ReadFile(setup2 / "pt_x.ext") == extA,
+          "released: the restore puts save A and its extension back " + err2);
+#endif
   }
 
   Check(bk::SizeText(0x58040) == "352 KB", "size text " + bk::SizeText(0x58040));

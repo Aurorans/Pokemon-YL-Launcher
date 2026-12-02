@@ -1,0 +1,798 @@
+diff --git a/lib/gx/vertex_fetch_check.hpp b/lib/gx/vertex_fetch_check.hpp
+new file mode 100644
+--- /dev/null
++++ b/lib/gx/vertex_fetch_check.hpp
+@@ -0,0 +1,35 @@
++#pragma once
++
++// (patch 0074) How a GX shader reads the vertex data and the vertex arrays (the storage buffers vbuf / abuf), and a
++// start-up check that the graphics driver reads them right.
++//
++// A phone (Adreno 730, Qualcomm driver 512.615 of 2025-05) drew the 2D and the particles but no 3D model at all: every
++// draw whose positions come from the game's vertex arrays (abuf) came out empty, while draws with their data in the
++// display list (vbuf) were fine. Nothing in the log. The check below draws a few points whose values are read the way
++// the GX shaders read them, reads the picture back and says in the log what came out. When the shaders' way (helper
++// functions that take a pointer to the buffer) reads wrong and another way reads right, every GX shader is written
++// that other way from then on (only how the shader is worded changes, not what it computes).
++//
++// AURORA_GPU_SELF_CHECK=1 / 0: run the check / don't (default: on Android only).
++// AURORA_VERTEX_FETCH=pointer|direct|direct_noguard: the way to use, without the check deciding (tests).
++// AURORA_TEST_VERTEX_FETCH_FAIL=<way>[,<way>]: the check counts that way as reading wrong (tests of the fall-back).
++
++#include <string>
++
++namespace aurora::gx::vertex_fetch {
++enum class Mode : int {
++  Pointer = 0,       // as upstream: fn load_word(p: ptr<storage, array<u32>>, ...) called with &vbuf / &abuf
++  Direct = 1,        // one copy of every helper per buffer, reading the buffer by name (arrayLength guard kept)
++  DirectNoGuard = 2, // as Direct, without the arrayLength guard in load_word
++};
++
++Mode mode() noexcept;
++const char* mode_name(Mode mode) noexcept;
++
++// A GX shader's source rewritten for `mode` (Pointer: unchanged). On a source it can't rewrite it returns the source
++// unchanged and says so once in the log.
++std::string apply(const std::string& source, Mode mode);
++
++// At start-up (gx::initialize, before any GX pipeline is made): decide the mode (environment, then the check).
++void initialize() noexcept;
++} // namespace aurora::gx::vertex_fetch
+diff --git a/lib/gx/vertex_fetch_check.cpp b/lib/gx/vertex_fetch_check.cpp
+new file mode 100644
+--- /dev/null
++++ b/lib/gx/vertex_fetch_check.cpp
+@@ -0,0 +1,700 @@
++#include "vertex_fetch_check.hpp"
++
++#include "../gfx/resources.hpp"
++#include "../internal.hpp"
++#include "../webgpu/gpu.hpp"
++
++#include <array>
++#include <atomic>
++#include <bit>
++#include <cstdint>
++#include <cstdlib>
++#include <cstring>
++#include <string_view>
++#include <vector>
++
++static aurora::Module Log("aurora::gx::vertex_fetch");
++
++namespace aurora::gx::vertex_fetch {
++namespace {
++using webgpu::g_device;
++using webgpu::g_instance;
++using webgpu::g_queue;
++
++std::atomic<int> g_mode{static_cast<int>(Mode::Pointer)};
++std::atomic<bool> g_applyFailed{false};
++
++constexpr std::string_view kParam = "(p: ptr<storage, array<u32>>, ";
++
++bool ident_char(char c) noexcept {
++  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
++}
++
++bool contains(const std::vector<std::string>& names, std::string_view name) {
++  for (const auto& n : names) {
++    if (n == name) {
++      return true;
++    }
++  }
++  return false;
++}
++
++// Every "<name>(<arg>, " whose <name> is one of `names` becomes "<name>_<suffix>(".
++std::string rewrite_calls(const std::string& s, const std::vector<std::string>& names, std::string_view arg,
++                          std::string_view suffix) {
++  std::string marker = "(";
++  marker += arg;
++  marker += ", ";
++  std::string out;
++  out.reserve(s.size() + 4096);
++  size_t last = 0;
++  size_t pos = 0;
++  while ((pos = s.find(marker, pos)) != std::string::npos) {
++    size_t b = pos;
++    while (b > 0 && ident_char(s[b - 1])) {
++      --b;
++    }
++    if (b < pos && contains(names, std::string_view{s}.substr(b, pos - b))) {
++      out.append(s, last, pos - last);
++      out += '_';
++      out += suffix;
++      out += '(';
++      last = pos + marker.size();
++    }
++    pos += marker.size();
++  }
++  out.append(s, last, std::string::npos);
++  return out;
++}
++
++void replace_all(std::string& s, std::string_view from, std::string_view to) {
++  size_t pos = 0;
++  while ((pos = s.find(from, pos)) != std::string::npos) {
++    s.replace(pos, from.size(), to);
++    pos += to.size();
++  }
++}
++
++// The standalone token "p" followed by '[' becomes the buffer's name.
++std::string rewrite_index(const std::string& s, std::string_view buf) {
++  std::string out;
++  out.reserve(s.size() + 256);
++  for (size_t i = 0; i < s.size(); ++i) {
++    if (s[i] == 'p' && i + 1 < s.size() && s[i + 1] == '[' && (i == 0 || !ident_char(s[i - 1]))) {
++      out += buf;
++      continue;
++    }
++    out += s[i];
++  }
++  return out;
++}
++
++bool has_token_p(const std::string& s) {
++  for (size_t i = 0; i < s.size(); ++i) {
++    if (s[i] == 'p' && (i == 0 || !ident_char(s[i - 1])) && (i + 1 == s.size() || !ident_char(s[i + 1]))) {
++      return true;
++    }
++  }
++  return false;
++}
++
++std::string fail_apply(const std::string& source, const char* why) {
++  if (!g_applyFailed.exchange(true)) {
++    Log.error("vertex fetch: a shader could not be rewritten ({}): it is used as it is", why);
++  }
++  return source;
++}
++
++// ---- the check ----
++
++constexpr uint32_t kTests = 16;
++constexpr uint32_t kVtxStart = 64;
++constexpr uint64_t kHighV = 7ull * 1024 * 1024; // byte offsets far into the buffers (the real ones are this big)
++constexpr uint64_t kHighA = 15ull * 1024 * 1024;
++
++// The helpers exactly as lib/gx/shader.cpp writes them (as text after fmt), the GX shaders' bindings and immediates.
++constexpr std::string_view kTestShader = R"(
++fn bswap32(v: u32, le: bool) -> u32 {
++  if (le) {
++    return v;
++  }
++  return ((v & 0x000000FFu) << 24u) |
++         ((v & 0x0000FF00u) << 8u) |
++         ((v & 0x00FF0000u) >> 8u) |
++         ((v & 0xFF000000u) >> 24u);
++}
++
++fn bswap16(v: u32, le: bool) -> u32 {
++  return select(((v & 0xFFu) << 8u) | (v >> 8u), v, le);
++}
++
++fn load_word(p: ptr<storage, array<u32>>, word_idx: u32) -> u32 {
++  // This guard is not expected to handle routine out-of-bounds accesses.
++  if (word_idx < arrayLength(p)) {
++    return p[word_idx];
++  }
++  return 0u;
++}
++
++fn load_u8(p: ptr<storage, array<u32>>, byte_off: u32) -> u32 {
++  let word = load_word(p, byte_off / 4u);
++  let shift = (byte_off & 3u) * 8u;
++  return (word >> shift) & 0xFFu;
++}
++
++fn load_u32_raw(p: ptr<storage, array<u32>>, byte_off: u32) -> u32 {
++  let word_idx = byte_off >> 2u;
++  let sub = byte_off & 3u;
++  let lo = load_word(p, word_idx);
++  if (sub == 0u) {
++    return lo;
++  }
++  let hi = load_word(p, word_idx + 1u);
++  let shift = sub * 8u;
++  return (lo >> shift) | (hi << (32u - shift));
++}
++
++fn load_u16(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> u32 {
++  let word_idx = byte_off >> 2u;
++  let sub = byte_off & 3u;
++  let word = load_word(p, word_idx);
++  if (sub <= 2u) {
++    return bswap16(extractBits(word, sub * 8u, 16u), le);
++  }
++  let next = load_word(p, word_idx + 1u);
++  let raw = extractBits(word, 24u, 8u) | (extractBits(next, 0u, 8u) << 8u);
++  return bswap16(raw, le);
++}
++
++fn load_u32(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> u32 {
++  return bswap32(load_u32_raw(p, byte_off), le);
++}
++
++fn load_f32(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> f32 {
++  return bitcast<f32>(load_u32(p, byte_off, le));
++}
++
++fn raw_fetch_u8_1(p: ptr<storage, array<u32>>, byte_off: u32) -> u32 {
++  return load_u8(p, byte_off);
++}
++
++fn raw_fetch_u16_1(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> u32 {
++  return load_u16(p, byte_off, le);
++}
++
++fn raw_fetch_u16_3(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec3u {
++  return vec3u(
++    load_u16(p, byte_off + 0u, le),
++    load_u16(p, byte_off + 2u, le),
++    load_u16(p, byte_off + 4u, le),
++  );
++}
++
++fn raw_fetch_f32_3(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec3f {
++  return vec3f(
++    load_f32(p, byte_off + 0u, le),
++    load_f32(p, byte_off + 4u, le),
++    load_f32(p, byte_off + 8u, le),
++  );
++}
++
++fn fetch_s16_3(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec3f {
++  let v = (bitcast<vec3i>(raw_fetch_u16_3(p, byte_off, le)) << vec3u(16u)) >> vec3u(16u);
++  return vec3f(v) / f32(1u << frac);
++}
++
++struct Immediate {
++    vtx_start: u32,
++    current_pnmtx: u32,
++    fog_range_base: u32,
++    _pad: u32,
++    array_start0: vec4u,
++    array_start1: vec4u,
++    array_start2: vec4u,
++};
++var<immediate> imm: Immediate;
++
++struct Uniform {
++    a: vec4u,
++};
++@group(0) @binding(0)
++var<storage, read> vbuf: array<u32>;
++@group(0) @binding(1)
++var<storage, read> abuf: array<u32>;
++@group(1) @binding(0)
++var<uniform> ubuf: Uniform;
++
++struct VertexOutput {
++    @builtin(position) pos: vec4f,
++    @location(0) @interpolate(flat, either) value: u32,
++    @location(1) @interpolate(flat, either) test: u32,
++};
++
++fn test_value(t: u32) -> u32 {
++  switch t {
++    case 0u: { return raw_fetch_u8_1(&vbuf, imm.vtx_start + 5u); }
++    case 1u: { return load_word(&vbuf, 3u); }
++    case 2u: { return load_word(&abuf, 5u); }
++    case 3u: { return raw_fetch_u16_1(&abuf, 22u, false); }
++    case 4u: {
++      let idx = raw_fetch_u16_1(&vbuf, imm.vtx_start + 2u, false);
++      let v = raw_fetch_f32_3(&abuf, imm.array_start0.x + idx * 12u, false);
++      return bitcast<u32>(v.y);
++    }
++    case 5u: {
++      let idx = raw_fetch_u8_1(&vbuf, imm.vtx_start + 1u);
++      let s = fetch_s16_3(&abuf, imm.array_start2.w + idx * 6u, 0u, false);
++      return bitcast<u32>(i32(s.z));
++    }
++    case 6u: { return imm.array_start1.y; }
++    case 7u: { return load_word(&abuf, HIGH_A_WORDu); }
++    case 8u: { return arrayLength(&abuf); }
++    case 9u: { return arrayLength(&vbuf); }
++    case 10u: { return ubuf.a.y; }
++    case 12u: { return load_word(&vbuf, HIGH_V_WORDu); }
++    case 13u: { return raw_fetch_u16_1(&abuf, 31u, false); }
++    default: { return 0x5A5A5A5Au; }
++  }
++}
++
++@vertex
++fn vs_main(@builtin(vertex_index) vidx: u32) -> VertexOutput {
++  var out: VertexOutput;
++  out.pos = vec4f((f32(vidx) + 0.5) / 8.0 - 1.0, 0.0, 0.5, 1.0);
++  out.value = test_value(vidx);
++  out.test = vidx;
++  return out;
++}
++
++@fragment
++fn fs_main(in: VertexOutput) -> @location(0) vec4u {
++  var v = in.value;
++  if (in.test == 11u) {
++    v = abuf[9u];
++  }
++  return vec4u(v, 0u, 0u, 0u);
++}
++)";
++
++constexpr std::array<const char*, kTests> kTestNames{
++    "u8 from vbuf",          "word from vbuf",        "word from abuf (pointer helper)", "u16 from abuf",
++    "f32 position via u16 index", "s16 position via u8 index", "immediate array_start1.y", "word far into abuf",
++    "arrayLength(abuf)",     "arrayLength(vbuf)",     "uniform at a dynamic offset",   "abuf in the fragment stage",
++    "word far into vbuf",    "u16 across a word in abuf", "constant",              "constant",
++};
++
++struct Result {
++  bool ran = false; // the check itself worked (pipeline made, picture read back)
++  bool ok = false;  // every read came out right
++  std::string detail;
++};
++
++struct Data {
++  std::vector<uint8_t> vb = std::vector<uint8_t>(256);
++  std::vector<uint8_t> ab = std::vector<uint8_t>(2048);
++  std::array<uint32_t, kTests> expected{};
++};
++
++uint32_t word_le(const std::vector<uint8_t>& b, size_t i) {
++  return uint32_t{b[i * 4]} | (uint32_t{b[i * 4 + 1]} << 8) | (uint32_t{b[i * 4 + 2]} << 16) |
++         (uint32_t{b[i * 4 + 3]} << 24);
++}
++
++Data make_data() {
++  Data d;
++  uint32_t x = 0x2545F491u;
++  const auto next = [&] {
++    x ^= x << 13;
++    x ^= x >> 17;
++    x ^= x << 5;
++    return static_cast<uint8_t>(x >> 24);
++  };
++  for (auto& b : d.vb) b = next();
++  for (auto& b : d.ab) b = next();
++  d.vb[kVtxStart + 1] = 7;                       // u8 index
++  d.vb[kVtxStart + 2] = 0;                       // u16 index 9 (big-endian)
++  d.vb[kVtxStart + 3] = 9;
++  const uint32_t fy = std::bit_cast<uint32_t>(1234.5f); // the f32 position's y, big-endian at 256 + 9 * 12 + 4
++  d.ab[368] = static_cast<uint8_t>(fy >> 24);
++  d.ab[369] = static_cast<uint8_t>(fy >> 16);
++  d.ab[370] = static_cast<uint8_t>(fy >> 8);
++  d.ab[371] = static_cast<uint8_t>(fy);
++  const uint16_t sz = static_cast<uint16_t>(int16_t{-300}); // the s16 position's z, big-endian at 1024 + 7 * 6 + 4
++  d.ab[1070] = static_cast<uint8_t>(sz >> 8);
++  d.ab[1071] = static_cast<uint8_t>(sz);
++  auto& e = d.expected;
++  e[0] = d.vb[kVtxStart + 5];
++  e[1] = word_le(d.vb, 3);
++  e[2] = word_le(d.ab, 5);
++  e[3] = (uint32_t{d.ab[22]} << 8) | d.ab[23];
++  e[4] = fy;
++  e[5] = static_cast<uint32_t>(int32_t{-300});
++  e[6] = 0x77;
++  e[7] = 0xC0FFEE11u;
++  e[8] = static_cast<uint32_t>(gfx::StorageBufferSize / 4);
++  e[9] = static_cast<uint32_t>(gfx::VertexBufferSize / 4);
++  e[10] = 0x1234ABCDu;
++  e[11] = word_le(d.ab, 9);
++  e[12] = 0xBEEF2222u;
++  e[13] = (uint32_t{d.ab[31]} << 8) | d.ab[32];
++  e[14] = e[15] = 0x5A5A5A5Au;
++  return d;
++}
++
++bool test_forced_fail(Mode mode) {
++  const char* v = std::getenv("AURORA_TEST_VERTEX_FETCH_FAIL");
++  if (v == nullptr) {
++    return false;
++  }
++  const std::string_view list{v};
++  const std::string_view name{mode_name(mode)};
++  size_t pos = 0;
++  while (pos <= list.size()) {
++    size_t comma = list.find(',', pos);
++    if (comma == std::string_view::npos) comma = list.size();
++    if (list.substr(pos, comma - pos) == name) return true;
++    pos = comma + 1;
++  }
++  return false;
++}
++
++std::string pop_error() {
++  std::string message;
++  const auto future = g_device.PopErrorScope(
++      wgpu::CallbackMode::WaitAnyOnly,
++      [&](wgpu::PopErrorScopeStatus status, wgpu::ErrorType type, wgpu::StringView msg) {
++        if (status == wgpu::PopErrorScopeStatus::Success && type != wgpu::ErrorType::NoError) {
++          message = std::string{std::string_view{msg}};
++          if (message.empty()) message = "an error without a message";
++        }
++      });
++  g_instance.WaitAny(future, 3000000000);
++  return message;
++}
++
++Result run_check(Mode mode, const Data& d) {
++  Result r;
++  std::string source{kTestShader};
++  replace_all(source, "HIGH_A_WORD", std::to_string(kHighA / 4));
++  replace_all(source, "HIGH_V_WORD", std::to_string(kHighV / 4));
++  source = vertex_fetch::apply(source, mode);
++  if (g_applyFailed.load()) {
++    r.ran = true;
++    r.detail = "the shader could not be rewritten this way";
++    return r;
++  }
++
++  const auto& res = gfx::detail::resources();
++  g_device.PushErrorScope(wgpu::ErrorFilter::Validation);
++  const wgpu::ShaderSourceWGSL wgsl{wgpu::ShaderSourceWGSL::Init{.code = source.c_str()}};
++  const wgpu::ShaderModuleDescriptor moduleDesc{.nextInChain = &wgsl, .label = "Vertex fetch check"};
++  const auto module = g_device.CreateShaderModule(&moduleDesc);
++
++  const auto makeBuffer = [](wgpu::BufferUsage usage, uint64_t size, const char* label) {
++    const wgpu::BufferDescriptor desc{.label = label, .usage = usage, .size = size};
++    return g_device.CreateBuffer(&desc);
++  };
++  const auto vbuf = makeBuffer(wgpu::BufferUsage::Storage | wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst,
++                               gfx::VertexBufferSize, "Vertex fetch check vbuf");
++  const auto abuf =
++      makeBuffer(wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopyDst, gfx::StorageBufferSize, "Vertex fetch check abuf");
++  const auto ubuf = makeBuffer(wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopyDst, 1024, "Vertex fetch check ubuf");
++  const auto readback =
++      makeBuffer(wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst, 256, "Vertex fetch check readback");
++  g_queue.WriteBuffer(vbuf, 0, d.vb.data(), d.vb.size());
++  g_queue.WriteBuffer(abuf, 0, d.ab.data(), d.ab.size());
++  const uint32_t highV = 0xBEEF2222u;
++  const uint32_t highA = 0xC0FFEE11u;
++  g_queue.WriteBuffer(vbuf, kHighV, &highV, 4);
++  g_queue.WriteBuffer(abuf, kHighA, &highA, 4);
++  const std::array<uint32_t, 4> uni{0x1111u, 0x1234ABCDu, 0x2222u, 0x3333u};
++  g_queue.WriteBuffer(ubuf, 256, uni.data(), sizeof(uni));
++
++  const std::array staticEntries{
++      wgpu::BindGroupEntry{.binding = 0, .buffer = vbuf},
++      wgpu::BindGroupEntry{.binding = 1, .buffer = abuf},
++  };
++  const wgpu::BindGroupDescriptor staticDesc{
++      .label = "Vertex fetch check static",
++      .layout = res.staticBindGroupLayout,
++      .entryCount = staticEntries.size(),
++      .entries = staticEntries.data(),
++  };
++  const auto staticGroup = g_device.CreateBindGroup(&staticDesc);
++  const wgpu::BindGroupEntry uniEntry{.binding = 0, .buffer = ubuf, .offset = 0, .size = 256};
++  const wgpu::BindGroupDescriptor uniDesc{
++      .label = "Vertex fetch check uniform",
++      .layout = res.uniformBindGroupLayout,
++      .entryCount = 1,
++      .entries = &uniEntry,
++  };
++  const auto uniGroup = g_device.CreateBindGroup(&uniDesc);
++
++  const std::array layouts{res.staticBindGroupLayout, res.uniformBindGroupLayout};
++  const wgpu::PipelineLayoutDescriptor layoutDesc{
++      .label = "Vertex fetch check layout",
++      .bindGroupLayoutCount = layouts.size(),
++      .bindGroupLayouts = layouts.data(),
++      .immediateSize = 64,
++  };
++  const auto layout = g_device.CreatePipelineLayout(&layoutDesc);
++  const wgpu::ColorTargetState target{.format = wgpu::TextureFormat::R32Uint};
++  const wgpu::FragmentState fragment{
++      .module = module,
++      .entryPoint = "fs_main",
++      .targetCount = 1,
++      .targets = &target,
++  };
++  const wgpu::RenderPipelineDescriptor pipelineDesc{
++      .label = "Vertex fetch check",
++      .layout = layout,
++      .vertex = wgpu::VertexState{.module = module, .entryPoint = "vs_main"},
++      .primitive = wgpu::PrimitiveState{.topology = wgpu::PrimitiveTopology::PointList},
++      .fragment = &fragment,
++  };
++  const auto pipeline = g_device.CreateRenderPipeline(&pipelineDesc);
++  const wgpu::TextureDescriptor texDesc{
++      .label = "Vertex fetch check target",
++      .usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopySrc,
++      .size = {kTests, 1, 1},
++      .format = wgpu::TextureFormat::R32Uint,
++  };
++  const auto texture = g_device.CreateTexture(&texDesc);
++  const auto view = texture.CreateView();
++
++  struct Imm {
++    uint32_t vtxStart, currentPnMtx, fogRangeBase, pad;
++    std::array<uint32_t, 12> arrayStart;
++  } imm{kVtxStart, 0, 0, 0, {256, 0, 0, 0, 0x11, 0x77, 0x22, 0x33, 0, 0, 0, 1024}};
++  static_assert(sizeof(Imm) == 64);
++
++  const auto encoder = g_device.CreateCommandEncoder();
++  {
++    const wgpu::RenderPassColorAttachment color{
++        .view = view,
++        .loadOp = wgpu::LoadOp::Clear,
++        .storeOp = wgpu::StoreOp::Store,
++        .clearValue = {0.0, 0.0, 0.0, 0.0},
++    };
++    const wgpu::RenderPassDescriptor passDesc{
++        .label = "Vertex fetch check pass",
++        .colorAttachmentCount = 1,
++        .colorAttachments = &color,
++    };
++    const auto pass = encoder.BeginRenderPass(&passDesc);
++    pass.SetPipeline(pipeline);
++    pass.SetBindGroup(0, staticGroup);
++    const uint32_t dynamicOffset = 256;
++    pass.SetBindGroup(1, uniGroup, 1, &dynamicOffset);
++    pass.SetImmediates(0, &imm, sizeof(imm));
++    pass.Draw(kTests);
++    pass.End();
++  }
++  const wgpu::TexelCopyTextureInfo src{.texture = texture};
++  const wgpu::TexelCopyBufferInfo dst{.layout = {.bytesPerRow = 256, .rowsPerImage = 1}, .buffer = readback};
++  const wgpu::Extent3D size{kTests, 1, 1};
++  encoder.CopyTextureToBuffer(&src, &dst, &size);
++  const auto commands = encoder.Finish();
++  const std::string error = pop_error();
++  if (!error.empty()) {
++    r.ran = mode != Mode::Pointer; // (the upstream way itself refused: the check can't decide anything)
++    r.detail = "graphics error: " + error;
++    return r;
++  }
++  g_queue.Submit(1, &commands);
++
++  bool mapped = false;
++  const auto future = readback.MapAsync(wgpu::MapMode::Read, 0, 256, wgpu::CallbackMode::WaitAnyOnly,
++                                        [&](wgpu::MapAsyncStatus status, wgpu::StringView) {
++                                          mapped = status == wgpu::MapAsyncStatus::Success;
++                                        });
++  if (g_instance.WaitAny(future, 5000000000) != wgpu::WaitStatus::Success || !mapped) {
++    r.detail = "the picture could not be read back";
++    return r;
++  }
++  std::array<uint32_t, kTests> got{};
++  std::memcpy(got.data(), readback.GetConstMappedRange(0, 256), sizeof(got));
++  readback.Unmap();
++  r.ran = true;
++
++  if (got[14] != d.expected[14] || got[15] != d.expected[15]) {
++    r.ran = false; // even a constant did not come back: the check's own drawing failed
++    r.detail = fmt::format("the check's own drawing failed (constant read back as {:#010x})", got[14]);
++    return r;
++  }
++  r.ok = !test_forced_fail(mode);
++  std::string wrong;
++  int right = 0, reads = 0;
++  for (uint32_t i = 0; i < 14; ++i) {
++    if (i == 8 || i == 9) continue; // (arrayLength: reported below, not a read)
++    ++reads;
++    if (got[i] == d.expected[i]) {
++      ++right;
++      continue;
++    }
++    r.ok = false;
++    wrong += fmt::format("; {} = {:#010x}, expected {:#010x}", kTestNames[i], got[i], d.expected[i]);
++  }
++  r.detail = fmt::format("{} of {} reads right; arrayLength abuf {} (buffer {}), vbuf {} (buffer {}){}{}", right, reads,
++                         got[8], d.expected[8], got[9], d.expected[9], wrong,
++                         test_forced_fail(mode) ? " (counted as wrong: AURORA_TEST_VERTEX_FETCH_FAIL)" : "");
++  return r;
++}
++} // namespace
++
++Mode mode() noexcept { return static_cast<Mode>(g_mode.load(std::memory_order_relaxed)); }
++
++const char* mode_name(Mode mode) noexcept {
++  switch (mode) {
++  case Mode::Pointer:
++    return "pointer";
++  case Mode::Direct:
++    return "direct";
++  case Mode::DirectNoGuard:
++    return "direct_noguard";
++  }
++  return "?";
++}
++
++std::string apply(const std::string& source, Mode mode) {
++  if (mode == Mode::Pointer) {
++    return source;
++  }
++  struct Fn {
++    std::string name;
++    size_t begin;
++    size_t end;
++  };
++  std::vector<Fn> fns;
++  std::vector<std::string> names;
++  size_t pos = 0;
++  while ((pos = source.find("fn ", pos)) != std::string::npos) {
++    if (pos != 0 && source[pos - 1] != '\n') {
++      pos += 3;
++      continue;
++    }
++    const size_t paren = source.find('(', pos);
++    if (paren == std::string::npos) {
++      break;
++    }
++    if (source.compare(paren, kParam.size(), kParam) != 0) {
++      pos = paren;
++      continue;
++    }
++    size_t end = source.find("\n}\n", paren);
++    if (end == std::string::npos) {
++      return fail_apply(source, "a helper without its end");
++    }
++    end += 3;
++    fns.push_back({source.substr(pos + 3, paren - pos - 3), pos, end});
++    names.push_back(fns.back().name);
++    pos = end;
++  }
++  if (fns.empty()) {
++    return source;
++  }
++
++  std::string specialized;
++  for (const std::string_view buf : {std::string_view{"vbuf"}, std::string_view{"abuf"}}) {
++    for (const Fn& f : fns) {
++      std::string t = source.substr(f.begin, f.end - f.begin);
++      if (mode == Mode::DirectNoGuard && f.name == "load_word") {
++        const size_t g = t.find("if (word_idx < arrayLength(p)) {");
++        const size_t e = t.find("return 0u;", g == std::string::npos ? 0 : g);
++        if (g == std::string::npos || e == std::string::npos) {
++          return fail_apply(source, "load_word's guard not found");
++        }
++        t.replace(g, e + std::string_view{"return 0u;"}.size() - g, "return p[word_idx];");
++      }
++      // The header: "fn NAME(p: ptr<storage, array<u32>>, " -> "fn NAME_buf("
++      const size_t h = t.find(kParam);
++      t.replace(h, kParam.size(), std::string{"_"} + std::string{buf} + "(");
++      t = rewrite_calls(t, names, "p", buf);
++      std::string len = "arrayLength(&";
++      len += buf;
++      len += ")";
++      replace_all(t, "arrayLength(p)", len);
++      t = rewrite_index(t, buf);
++      // (the helpers' comments name no "p" on its own; any left is a use this rewrite does not know)
++      std::string code;
++      for (size_t i = 0; i < t.size();) { // (comments left out of the test)
++        const size_t c = t.find("//", i);
++        const size_t stop = c == std::string::npos ? t.size() : c;
++        code.append(t, i, stop - i);
++        if (c == std::string::npos) break;
++        const size_t nl = t.find('\n', c);
++        i = nl == std::string::npos ? t.size() : nl;
++      }
++      if (has_token_p(code)) {
++        return fail_apply(source, "a helper uses its buffer in an unknown way");
++      }
++      specialized += t;
++    }
++  }
++
++  std::string out;
++  out.reserve(source.size() + specialized.size());
++  out.append(source, 0, fns.front().begin);
++  out += specialized;
++  for (size_t i = 0; i < fns.size(); ++i) {
++    const size_t from = fns[i].end;
++    const size_t to = i + 1 < fns.size() ? fns[i + 1].begin : source.size();
++    out.append(source, from, to - from);
++  }
++  out = rewrite_calls(out, names, "&vbuf", "vbuf");
++  out = rewrite_calls(out, names, "&abuf", "abuf");
++  return out;
++}
++
++void initialize() noexcept {
++  if (const char* v = std::getenv("AURORA_VERTEX_FETCH"); v != nullptr && v[0] != '\0') {
++    const std::string_view s{v};
++    Mode m = Mode::Pointer;
++    if (s == "direct") {
++      m = Mode::Direct;
++    } else if (s == "direct_noguard") {
++      m = Mode::DirectNoGuard;
++    } else if (s != "pointer") {
++      Log.warn("vertex fetch: AURORA_VERTEX_FETCH={} is not known (pointer, direct, direct_noguard): pointer", s);
++    }
++    g_mode.store(static_cast<int>(m));
++    Log.info("vertex fetch: {} (AURORA_VERTEX_FETCH)", mode_name(m));
++    return;
++  }
++#ifdef __ANDROID__
++  bool run = true;
++#else
++  bool run = false;
++#endif
++  if (const char* v = std::getenv("AURORA_GPU_SELF_CHECK"); v != nullptr && v[0] != '\0') {
++    run = v[0] == '1';
++  }
++  if (!run) {
++    return;
++  }
++  const Data data = make_data();
++  for (const Mode m : {Mode::Pointer, Mode::Direct, Mode::DirectNoGuard}) {
++    const Result r = run_check(m, data);
++    if (!r.ran) {
++      Log.warn("GPU self-check, vertex arrays ({}): could not run: {}; the shaders stay as they are", mode_name(m),
++               r.detail);
++      return;
++    }
++    if (r.ok) {
++      g_mode.store(static_cast<int>(m));
++      if (m == Mode::Pointer) {
++        Log.info("GPU self-check, vertex arrays: ok ({}: {})", mode_name(m), r.detail);
++      } else {
++        Log.warn("GPU self-check, vertex arrays: the driver reads them right only the \"{}\" way ({}): every GX "
++                 "shader is written that way in this run",
++                 mode_name(m), r.detail);
++      }
++      return;
++    }
++    Log.warn("GPU self-check, vertex arrays ({}): WRONG: {}", mode_name(m), r.detail);
++  }
++  g_mode.store(static_cast<int>(Mode::Pointer));
++  Log.error("GPU self-check, vertex arrays: no way read them right on this graphics driver; 3D models may be missing "
++            "(the shaders stay as they are)");
++}
++} // namespace aurora::gx::vertex_fetch
+diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
+--- a/lib/gx/gx.cpp
++++ b/lib/gx/gx.cpp
+@@ -13,6 +13,7 @@
+ #include "../gfx/texture.hpp"
+ #include "../gfx/hash.hpp" // in-between pictures
+ #include "gx_fmt.hpp"
++#include "vertex_fetch_check.hpp"
+ 
+ #include <absl/container/flat_hash_map.h>
+ #include <tracy/Tracy.hpp>
+@@ -734,6 +735,7 @@ void initialize() noexcept {
+     };
+     sPipelineLayout = g_device.CreatePipelineLayout(&desc);
+   }
++  vertex_fetch::initialize(); // (patch 0074) before any GX shader is made
+ }
+ 
+ void shutdown() noexcept {
+diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
+--- a/lib/gx/shader.cpp
++++ b/lib/gx/shader.cpp
+@@ -6,6 +6,7 @@
+ #include "gx.hpp"
+ #include "gx_fmt.hpp"
+ #include "shader_info.hpp"
++#include "vertex_fetch_check.hpp"
+ 
+ #include <dolphin/gx/GXEnum.h>
+ 
+@@ -2025,6 +2026,11 @@ fn fs_main(in: VertexOutput) -> {10} {{{6}{5}{11}
+   if (dstAlphaMode == DstAlphaMode::DualSource) {
+     shaderSource.insert(0, "enable dual_source_blending;\n");
+   }
++  // (patch 0074) A driver that reads the vertex arrays wrong through the pointer helpers: the same helpers, one copy
++  // per buffer (vertex_fetch_check.hpp; the start-up check decides).
++  if (const auto fetchMode = vertex_fetch::mode(); fetchMode != vertex_fetch::Mode::Pointer) {
++    shaderSource = vertex_fetch::apply(shaderSource, fetchMode);
++  }
+   if (EnableDebugPrints) {
+     Log.info("Generated shader (hash {:x}): {}", hash, shaderSource);
+   }
+diff --git a/cmake/aurora_gx.cmake b/cmake/aurora_gx.cmake
+--- a/cmake/aurora_gx.cmake
++++ b/cmake/aurora_gx.cmake
+@@ -27,6 +27,7 @@ add_library(aurora_gx STATIC
+         lib/gx/dl.cpp
+         lib/gx/fifo.cpp
+         lib/gx/gx.cpp
++        lib/gx/vertex_fetch_check.cpp
+         lib/gx/texture.cpp
+         lib/gx/pipeline.cpp
+         lib/gx/readback.cpp

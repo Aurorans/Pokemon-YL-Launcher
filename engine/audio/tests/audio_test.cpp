@@ -183,6 +183,24 @@ void TestLoopStream() {
   s.loopEnd = 3200;
   ea::BuildResult rs;
   CHECK(ea::BuildStream(p, s, rs, error) && rs.info.blocks >= 1 && rs.info.loopStartSample == 0, "loop: a very short loop builds (repeated inside the stream)");
+  {
+    const ea::Pcm longSong = Sine(8000, 601.5, 440, 0.5);
+    ea::BuildOptions lo;
+    lo.loop = true;
+    lo.forceRate = 8000;
+    lo.loopStart = 4000;
+    lo.loopEnd = longSong.Frames();
+    ea::BuildResult rl;
+    std::string err;
+    const bool built = ea::BuildStream(longSong, lo, rl, err);
+    std::printf("     long loop: built %d, %u blocks, %zu body bytes, rate %u, error \"%s\"\n", built ? 1 : 0, rl.info.blocks, rl.body.size(), rl.info.rate, err.c_str());
+    CHECK(built && !rl.body.empty() && rl.info.blocks > 0, "loop: a 601-second loop builds a stream that is not empty");
+    CHECK(built && rl.info.loop && static_cast<double>(rl.info.samples) / rl.info.rate > 600.0, "loop: it holds the whole 601-second loop once");
+    ea::Pcm lb;
+    ea::LoopPoints ll;
+    ea::StreamInfo li;
+    CHECK(built && ea::DecodeStream(rl.header, rl.body, lb, ll, li, err) && lb.Frames() > 600u * 8000u, "loop: the long stream decodes");
+  }
   ea::BuildOptions bad = o;
   bad.loopStart = 5000, bad.loopEnd = 4000;
   CHECK(!ea::BuildStream(p, bad, rs, error) && !error.empty(), "loop: a start after the end is refused");

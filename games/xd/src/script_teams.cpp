@@ -23,6 +23,7 @@ public:
 
 extern "C" {
 u32 deckGetTrainerSize(void);
+u32 deckGetDarkPokemonSize(void);
 u8 fightTrainerDB_GetKindDataId(u16 id);
 void* fightEncountDataBiosGetPtr(u16 id);
 u16 fightEncountDataBiosGetFightTrainerDataId(void* data, u8 index);
@@ -313,3 +314,14 @@ extern "C" void PortXD_FlowHeroCopy(void* dst, void* src) {
 }
 
 extern "C" void PortXD_TeamsBattleEnded(void) { xd::teams::Clear(); }
+
+extern "C" s32 darkPokemonGetSnatchSuccessNum(void);
+extern "C" s32 PortXD_ShadowShownCount(void) {
+    const s32 story = darkPokemonGetSnatchSuccessNum();
+    s32 all = 0;
+    const u32 rows = deckGetDarkPokemonSize();
+    for (u32 i = 0; i < rows; i++) {
+        if (darkPokemonBiosGetSnatchSuccessFlag(static_cast<u16>(i)) != 0) all++;
+    }
+    return all > story ? all : story;
+}

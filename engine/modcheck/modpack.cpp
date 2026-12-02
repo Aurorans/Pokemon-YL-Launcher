@@ -1,4 +1,5 @@
 #include "modpack.h"
+#include <atomic_file.h>
 
 #include "mod_layout.h"
 
@@ -435,7 +436,7 @@ PackResult PackMod(const PackOptions& o) {
     }
   }
   {
-    const fs::path tmp = r.zip.string() + ".part";
+    const fs::path tmp = engine::files::WithSuffix(r.zip, ".part");
     std::ofstream out(tmp, std::ios::binary);
     out.write(reinterpret_cast<const char*>(zip.data()), static_cast<std::streamsize>(zip.size()));
     out.close();
@@ -444,10 +445,10 @@ PackResult PackMod(const PackOptions& o) {
       fs::remove(tmp, ec);
       return r;
     }
-    fs::rename(tmp, r.zip, ec);
-    if (ec) {
-      fs::remove(r.zip, ec);
-      fs::rename(tmp, r.zip, ec);
+    if (!engine::files::Replace(tmp, r.zip, ec)) {
+      r.error = "could not replace " + PathText(r.zip) + ": " + ec.message();
+      fs::remove(tmp, ec);
+      return r;
     }
   }
   r.size = zip.size();

@@ -1,4 +1,5 @@
 #include "save_slots.h"
+#include <atomic_file.h>
 
 #include "gc_memcard.h"
 #include "json.h"
@@ -160,6 +161,16 @@ Index Load(const fs::path& dataFolder, std::string* note) {
   std::error_code ec;
   std::string text, why;
   if (!fs::exists(file, ec)) {
+    for (const std::string& id : FoldersFound(dataFolder)) {
+      const fs::path root = RootOf(dataFolder, id);
+      if (!RegionFolders(root).empty() || fs::is_directory(root / PathOf("playthroughs"), ec)) {
+        index.slots.push_back(Slot{id, "Save " + id.substr(1) + " (found again)"});
+      }
+    }
+    if (!index.slots.empty() && note != nullptr) {
+      *note = "the list of saves is missing: " + Utf8(file) + "; the save folders found under " + Utf8(SavesFolder(dataFolder)) +
+              " are listed again";
+    }
   } else if (!ReadText(file, text) || !Parse(text, index, why)) {
     index = Index();
     for (const std::string& id : FoldersFound(dataFolder)) {
@@ -205,8 +216,7 @@ bool Save(const fs::path& dataFolder, const Index& index, std::string& error) {
       return false;
     }
   }
-  fs::rename(temp, file, ec);
-  if (ec) {
+  if (!engine::files::Replace(temp, file, ec)) {
     error = "Can't write the list of saves (" + ec.message() + "): " + Utf8(file);
     fs::remove(temp, ec);
     return false;
@@ -320,7 +330,9 @@ bool Duplicate(const fs::path& dataFolder, const std::string& id, std::string& n
   }
   std::string name = CleanName(from->name + " (copy)");
   if (name.size() < 7 || name.compare(name.size() - 7, 7, " (copy)") != 0) {
-    name = CleanName(from->name.substr(0, kMaxNameBytes - 10)) + " (copy)";
+    size_t cut = std::min(from->name.size(), kMaxNameBytes - 7);
+    while (cut > 0 && cut < from->name.size() && (static_cast<unsigned char>(from->name[cut]) & 0xC0) == 0x80) cut--;
+    name = CleanName(from->name.substr(0, cut)) + " (copy)";
   }
   const std::string made = NewId(dataFolder, index);
   const fs::path source = RootOf(dataFolder, id), target = RootOf(dataFolder, made);
@@ -450,8 +462,7 @@ bool Export(const fs::path& cardFile, const fs::path& to, std::string& error) {
     fs::remove(temp, ec);
     return false;
   }
-  fs::rename(temp, to, ec);
-  if (ec) {
+  if (!engine::files::Replace(temp, to, ec)) {
     error = "Can't write " + Utf8(to) + " (" + ec.message() + ").";
     fs::remove(temp, ec);
     return false;

@@ -728,8 +728,8 @@
 = Performance mode
 > パフォーマンスモード
 
-= For slow PCs: the picture is drawn smaller (three quarters of the GameCube's 640x480, a little softer) and the in-between pictures of Frame rate 60 are left out, so the graphics chip has far less to do. Only how the picture is drawn changes; the game itself runs exactly as before. It replaces the Resolution and Frame rate choices while it is on. Applies at once.
-> 動作の遅いPC向け: 画面を小さめに描き(ゲームキューブの640x480の4分の3で、少しぼやけます)、フレームレート60の間の補間画像を省くので、グラフィックチップの負担がぐっと減ります。変わるのは画面の描き方だけで、ゲーム自体はこれまでどおり動きます。オンのあいだは「解像度」と「フレームレート」の選択よりこちらが優先されます。すぐに有効になります。
+= For slow PCs: the picture is drawn at the GameCube's own 640x480, whatever Resolution says, and the in-between pictures of Frame rate 60 are left out, so the graphics chip has far less to do. Only how the picture is drawn changes; the game itself runs exactly as before. It replaces the Resolution and Frame rate choices while it is on. Applies at once.
+> 動作の遅いPC向け: 「解像度」の選択にかかわらず、画面をゲームキューブ本来の640x480で描き、フレームレート60の間の補間画像を省くので、グラフィックチップの負担がぐっと減ります。変わるのは画面の描き方だけで、ゲーム自体はこれまでどおり動きます。オンのあいだは「解像度」と「フレームレート」の選択よりこちらが優先されます。すぐに有効になります。
 
 = Anti-aliasing
 > アンチエイリアス
@@ -10842,4 +10842,7 @@
 
 = It was made by an older version of the converter. Made again, Ho-Oh and Articuno stay at their places in battle (not high up in the sky), shiny Gen 4 Pokemon such as Gible, Shinx and Lucario wear their real shiny colours (their own shiny models), Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
 > 古いバージョンの変換ツールで作られています。作り直すと、ホウオウとフリーザーがバトルで空高くに表示されなくなり、フカマル、コリンク、ルカリオなど第4世代の色違いポケモンが本来の色違いの色になり（専用のモデル）、カイオーガ、ジガルデ、ゴビット / ゴルーグが正しく表示され（暗い帯や白い斑点がなくなり、ゲンシカイオーガは本来の色に）、メタグロスに目が戻り、第5～7世代のポケモンがウルトラサン / ウルトラムーンで覚えられるわざマシンと教え技を覚えられるようになります（ポケモンXGでも）。このままでも使えます。作り直すには「作成」を押してください。
+
+= {0F} was trapped by {0D}!
+> {0F}は {0D}で とらわれた!
 

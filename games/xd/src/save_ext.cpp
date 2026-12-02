@@ -139,7 +139,14 @@ int PortXD_SaveExtBeforeWrite(const uint8_t* image, size_t size) {
   std::error_code ec;
   if (file.sections.empty() && !fs::exists(se::FileFor(folder, id.key), ec)) return 0;
   if (!se::Stage(folder, id.key, file)) {
-    std::fprintf(stderr, "[save ext] could not write the extension file for %s\n", id.key.c_str());
+    se::DropStaged(folder, id.key);
+    if (!required.empty()) {
+      std::fprintf(stderr, "[save ext] could not write the extension file for %s (required: %s): the save is not written\n", id.key.c_str(),
+                   Join(required).c_str());
+      return -1;
+    }
+    std::fprintf(stderr, "[save ext] could not write the extension file for %s (optional sections only: the save goes ahead without them)\n",
+                 id.key.c_str());
     return 0;
   }
   sStagedKey = id.key;

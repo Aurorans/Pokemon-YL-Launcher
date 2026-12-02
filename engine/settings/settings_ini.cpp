@@ -1,4 +1,5 @@
 #include "settings.h"
+#include <atomic_file.h>
 
 #include <charconv>
 #include <fstream>
@@ -331,8 +332,7 @@ bool Registry::SaveFile(const std::filesystem::path& path) const {
       return false;
     }
   }
-  std::filesystem::rename(temp, path, ec);
-  if (ec) {
+  if (!engine::files::Replace(temp, path, ec)) {
     Warn("could not replace " + PathText(path) + ": " + ec.message());
     std::filesystem::remove(temp, ec);
     return false;

@@ -729,8 +729,8 @@
 = Performance mode
 > Modalità prestazioni
 
-= For slow PCs: the picture is drawn smaller (three quarters of the GameCube's 640x480, a little softer) and the in-between pictures of Frame rate 60 are left out, so the graphics chip has far less to do. Only how the picture is drawn changes; the game itself runs exactly as before. It replaces the Resolution and Frame rate choices while it is on. Applies at once.
-> Per i PC lenti: l'immagine viene disegnata più piccola (tre quarti dei 640x480 del GameCube, un po' più morbida) e le immagini intermedie della frequenza 60 vengono omesse, così la scheda grafica ha molto meno da fare. Cambia solo come viene disegnata l'immagine; il gioco in sé funziona esattamente come prima. Sostituisce le scelte Risoluzione e Frequenza fotogrammi finché è attiva. Si applica subito.
+= For slow PCs: the picture is drawn at the GameCube's own 640x480, whatever Resolution says, and the in-between pictures of Frame rate 60 are left out, so the graphics chip has far less to do. Only how the picture is drawn changes; the game itself runs exactly as before. It replaces the Resolution and Frame rate choices while it is on. Applies at once.
+> Per i PC lenti: l'immagine viene disegnata alla dimensione propria del GameCube, 640x480, qualunque sia la scelta di Risoluzione, e le immagini intermedie della frequenza 60 vengono omesse, così la scheda grafica ha molto meno da fare. Cambia solo come viene disegnata l'immagine; il gioco in sé funziona esattamente come prima. Sostituisce le scelte Risoluzione e Frequenza fotogrammi finché è attiva. Si applica subito.
 
 = Anti-aliasing
 > Anti-aliasing
@@ -10843,4 +10843,7 @@
 
 = It was made by an older version of the converter. Made again, Ho-Oh and Articuno stay at their places in battle (not high up in the sky), shiny Gen 4 Pokemon such as Gible, Shinx and Lucario wear their real shiny colours (their own shiny models), Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
 > È stato creato da una versione più vecchia del convertitore. Ricreato, Ho-Oh e Articuno restano al loro posto in lotta (non in alto nel cielo), i Pokémon cromatici di Gen 4 come Gible, Shinx e Lucario hanno i loro veri colori cromatici (modelli propri), Kyogre, Zygarde e Golett / Golurk appaiono correttamente (niente bande scure o macchie bianche, Archeo-Kyogre con il suo colore), Metagross ha i suoi occhi, e i Pokémon di Gen 5-7 possono imparare le MT e le mosse dell'Insegnamosse che imparano in Ultrasole / Ultraluna (anche su Pokémon XG). Funziona ancora così com'è; premi Crea per ricrearlo.
+
+= {0F} was trapped by {0D}!
+> {0F} è intrappolato da {0D}!
 

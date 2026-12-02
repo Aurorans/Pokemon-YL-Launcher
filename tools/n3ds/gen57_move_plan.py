@@ -46,6 +46,9 @@ ANIM = {
     'Sticky Web': 'String Shot', 'Play Rough': 'Body Slam', 'Moonblast': 'Magical Leaf', 'Draining Kiss': 'Sweet Kiss',
     'Boomburst': 'Hyper Voice', 'Hurricane': 'Gust', 'Scald': 'Water Pulse', 'Wild Charge': 'Volt Tackle',
     'Foul Play': 'Faint Attack', 'Psyshock': 'Psychic', 'Psystrike': 'Psychic', 'Secret Sword': 'Aeroblast', 'Fire Lash': 'Vine Whip',
+
+
+    'Play Nice': 'Charm', 'Baby-Doll Eyes': 'Charm', 'Tearful Look': 'Charm', 'Confide': 'Charm',
 }
 
 

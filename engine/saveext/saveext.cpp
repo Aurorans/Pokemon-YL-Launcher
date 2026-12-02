@@ -1,5 +1,7 @@
 #include "saveext.h"
 
+#include <atomic_file.h>
+
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -202,27 +204,7 @@ bool ReadAll(const fs::path& path, std::vector<uint8_t>& out) {
 bool WriteAtomic(const fs::path& path, const std::vector<uint8_t>& bytes) {
   std::error_code ec;
   fs::create_directories(path.parent_path(), ec);
-  const fs::path temp = path.string() + ".tmp";
-  {
-    std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-    if (!out) return false;
-    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    out.close();
-    if (!out) {
-      fs::remove(temp, ec);
-      return false;
-    }
-  }
-  fs::rename(temp, path, ec);
-  if (ec) {
-    fs::remove(path, ec);
-    fs::rename(temp, path, ec);
-    if (ec) {
-      fs::remove(temp, ec);
-      return false;
-    }
-  }
-  return true;
+  return engine::files::WriteAtomic(path, bytes, ec);
 }
 
 bool Stage(const fs::path& folder, std::string_view key, const File& file) {
@@ -233,12 +215,7 @@ bool Commit(const fs::path& folder, std::string_view key) {
   std::error_code ec;
   const fs::path staged = StagedFor(folder, key), real = FileFor(folder, key);
   if (!fs::exists(staged, ec)) return false;
-  fs::rename(staged, real, ec);
-  if (ec) {
-    fs::remove(real, ec);
-    fs::rename(staged, real, ec);
-  }
-  return !ec;
+  return engine::files::Replace(staged, real, ec);
 }
 
 void DropStaged(const fs::path& folder, std::string_view key) {

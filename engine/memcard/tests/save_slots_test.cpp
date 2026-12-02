@@ -245,6 +245,56 @@ int main(int argc, char** argv) {
   index = sl::Load(data, &note);
   Check(!note.empty() && index.slots.size() == 6, "an index that is no list of saves: the same");
 
+  std::printf("missing index\n");
+  fs::remove(sl::IndexFile(data));
+  fs::remove(Plus(sl::IndexFile(data), ".damaged"));
+  note.clear();
+  index = sl::Load(data, &note);
+  Check(index.Find("s6") != nullptr && index.Find("s6")->name == "Save 6 (found again)",
+        "a save folder with card data is listed again (" + std::to_string(index.slots.size()) + " saves)");
+  Check(index.slots.size() == 3 && index.slots[0].id == "main" && index.slots[1].id == "s5" && index.slots[2].id == "s6" &&
+            index.active == "main",
+        "main, s5 and s6 (empty slot folders are not listed), the first one active");
+  Check(!note.empty(), "the missing index is said: " + note);
+  Check(!fs::exists(sl::IndexFile(data)), "looking wrote nothing");
+  Check(sl::Rename(data, "s6", "Six", error) && sl::Load(data).Find("s6")->name == "Six" && fs::exists(sl::IndexFile(data)),
+        "a change writes the index again");
+  {
+    const fs::path fresh = work / "fresh";
+    fs::create_directories(fresh / "saves" / "s2");
+    std::string note2;
+    const sl::Index i2 = sl::Load(fresh, &note2);
+    Check(i2.slots.size() == 1 && i2.slots[0].id == "main" && note2.empty(), "empty slot folders without an index: only the first save");
+    fs::create_directories(fresh / "saves" / "s3" / "playthroughs" / "Card A");
+    const sl::Index i3 = sl::Load(fresh, &note2);
+    Check(i3.slots.size() == 2 && i3.Find("s3") != nullptr && !note2.empty(), "a slot folder with setup files is listed again");
+  }
+
+  {
+    auto validUtf8 = [](const std::string& s) {
+      for (size_t i = 0; i < s.size();) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        const size_t n = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 0;
+        if (n == 0 || i + n > s.size()) return false;
+        for (size_t k = 1; k < n; k++) if ((static_cast<unsigned char>(s[i + k]) & 0xC0) != 0x80) return false;
+        i += n;
+      }
+      return true;
+    };
+    std::string cats;
+    for (int i = 0; i < 20; i++) cats += "\xE7\x8C\xAB";
+    std::string catId, copyId;
+    Check(sl::Create(data, cats, catId, error) && sl::Load(data).Find(catId)->name == cats, "a 60-byte name of 3-byte characters");
+    Check(sl::Duplicate(data, catId, copyId, error), "it is copied: " + error);
+    const sl::Index after = sl::Load(data);
+    const sl::Slot* copy = after.Find(copyId);
+    const std::string copyName = copy != nullptr ? copy->name : std::string();
+    Check(validUtf8(copyName), "the copy's name is valid UTF-8 (" + std::to_string(copyName.size()) + " bytes)");
+    Check(copyName.size() >= 7 && copyName.compare(copyName.size() - 7, 7, " (copy)") == 0 && copyName.size() <= sl::kMaxNameBytes &&
+              copyName.compare(0, copyName.size() - 7, cats, 0, copyName.size() - 7) == 0,
+          "it is the start of the name, whole characters, then \" (copy)\"");
+  }
+
   if (own) fs::remove_all(work, ec);
   std::printf(sFailures == 0 ? "save_slots_test: all passed\n" : "save_slots_test: %d FAILED\n", sFailures);
   return sFailures == 0 ? 0 : 1;

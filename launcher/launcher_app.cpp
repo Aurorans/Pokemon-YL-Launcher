@@ -3056,7 +3056,7 @@ void App::DrawUpdateWindows() {
       {
         const std::string synced = eu::SyncedFolderName(fresh ? (freshRoot_.empty() ? layout_.suggestedRoot : freshRoot_) : OwnProgramFolder());
         if (!synced.empty()) {
-          ImGui::TextColored(kWarn, "%s", Fmt(Tr("Tip: this folder is inside %s. Keep the game outside synced folders (for example in C:\Games): a sync can lock or move files while the game runs."), synced.c_str()).c_str());
+          ImGui::TextColored(kWarn, "%s", Fmt(Tr("Tip: this folder is inside %s. Keep the game outside synced folders (for example in C:\\Games): a sync can lock or move files while the game runs."), synced.c_str()).c_str());
         }
       }
       ImGui::Spacing();

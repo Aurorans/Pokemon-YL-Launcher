@@ -37,8 +37,8 @@ int main() {
     check(!Parse({"--turn", "x"}).error.empty(), "--turn needs a number");
   }
   {
-    const Options o = Parse({"C:\games\xd.iso"});
-    check(o.error.empty() && o.disc == "C:\games\xd.iso" && !o.ChangesRun(), "the old way: a plain argument is the disc");
+    const Options o = Parse({"C:\\games\\xd.iso"});
+    check(o.error.empty() && o.disc == "C:\\games\\xd.iso" && !o.ChangesRun(), "the old way: a plain argument is the disc");
   }
   {
     const Options o = Parse({"--disc", "a.iso", "--fullscreen", "--preset", "Original", "--save", "My save",
@@ -69,12 +69,12 @@ int main() {
   check(!Parse({"--fullscreen=yes"}).error.empty(), "a value on a plain switch is a mistake");
 
   {
-    const Options o = Parse({"--preset", "original", "--fullscreen", "--save", "s2", "--data-folder", "F:\d", "--disc",
+    const Options o = Parse({"--preset", "original", "--fullscreen", "--save", "s2", "--data-folder", "F:\\d", "--disc",
                              "x.iso", "--no-launcher"});
     std::map<std::string, std::string> env;
     for (const auto& [k, v] : xd::cli::EnvFor(o, "")) env[k] = v;
     check(env["XD_PRESET"] == "original" && env["XD_SETTINGS"] == "video.fullscreen=on" && env["XD_SAVE_NAME"] == "s2" &&
-              env["XD_DATA_FOLDER"] == "F:\d" && env.size() == 4,
+              env["XD_DATA_FOLDER"] == "F:\\d" && env.size() == 4,
           "the run-only switches (the disc and --no-launcher are not environment)");
     const auto get = [&](const char* name) -> const char* {
       const auto it = env.find(name);

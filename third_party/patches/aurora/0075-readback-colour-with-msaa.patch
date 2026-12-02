@@ -1,0 +1,19 @@
+diff --git a/lib/gx/readback.cpp b/lib/gx/readback.cpp
+index 93fbe69..6d5cabd 100644
+--- a/lib/gx/readback.cpp
++++ b/lib/gx/readback.cpp
+@@ -152,9 +152,11 @@ void handle_capture_color(ByteReader& reader) {
+ }
+ 
+ GXBool get(AuroraReadbackStream stream, AuroraReadbackDest* dests, u32 count) {
+-  if (!supported()) {
+-    return undelivered(dests, count);
+-  }
++  // (port patch 0075) No supported() gate here: that flag only says whether the compute-shader captures (EFB peeks,
++  // texture copies) can be made, and those are refused at capture time when it is off. Colour captures
++  // (capture_color: a plain copy of the resolved picture) work with MSAA too; with the gate their packets arrived
++  // but were never handed out, so with anti-aliasing on every save picture / Linux and Android F10 picture /
++  // photo-mode picture came back empty.
+   if (!valid_stream(stream) || dests == nullptr || count == 0 ||
+       std::any_of(dests, dests + count, [](const auto& d) { return d.dest == nullptr; })) {
+     Log.warn("invalid read arguments");

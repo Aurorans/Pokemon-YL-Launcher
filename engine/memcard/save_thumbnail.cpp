@@ -1,4 +1,5 @@
 #include "save_thumbnail.h"
+#include <atomic_file.h>
 
 #include <zlib.h>
 
@@ -183,13 +184,10 @@ bool WriteFile(const fs::path& file, const Picture& picture, std::string& error)
       return false;
     }
   }
-  fs::rename(part, file, ec);
-  if (ec) {
-    fs::remove(file, ec);
-    fs::rename(part, file, ec);
-  }
-  if (ec) {
+  if (!engine::files::Replace(part, file, ec)) {
     error = "could not move the picture file into place: " + ec.message();
+    std::error_code ignored;
+    fs::remove(part, ignored);
     return false;
   }
   return true;

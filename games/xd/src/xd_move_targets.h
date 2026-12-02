@@ -9,6 +9,8 @@ int PatchPackMoves(std::string& text, bool gen57);
 
 int SetField(std::string& text, const std::string& move, const std::string& field, int value);
 
+int PatchPackAnimations(std::string& text);
+
 }
 
 #endif

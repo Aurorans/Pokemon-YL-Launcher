@@ -55,6 +55,20 @@ int main(int argc, char** argv) {
     Check(PatchPackMoves(t, false) == 0, "idempotent");
     Check(PatchPackMoves(t, true) == 0, "the Gen 5-7 table does not know these");
   }
+  {
+    std::string t = "{\"add\": {\"moves\": {\n \"Play Nice\": {\"copy\": \"Splash\", \"animation\": \"Screech\", \"text\": {\"name\": \"PLAY NICE\"}},\n"
+                    " \"Baby-Doll Eyes\": {\"copy\": \"Splash\", \"animation\": \"Screech\"},\n \"Noble Roar\": {\"copy\": \"Splash\", \"animation\": \"Screech\"},\n"
+                    " \"Confide\": {\"copy\": \"Splash\", \"animation\": \"Growl\"},\n \"Tearful Look\": {\"copy\": \"Splash\"}}}}";
+    const std::string before = t;
+    Check(PatchPackAnimations(t) == 2, "Play Nice and Baby-Doll Eyes changed");
+    Check(t.find("\"Play Nice\": {\"copy\": \"Splash\", \"animation\": \"Charm\"") != std::string::npos, "Play Nice plays Charm");
+    Check(t.find("\"Baby-Doll Eyes\": {\"copy\": \"Splash\", \"animation\": \"Charm\"}") != std::string::npos, "Baby-Doll Eyes plays Charm");
+    Check(t.find("\"Noble Roar\": {\"copy\": \"Splash\", \"animation\": \"Screech\"}") != std::string::npos, "another move keeps Screech");
+    Check(t.find("\"Confide\": {\"copy\": \"Splash\", \"animation\": \"Growl\"}") != std::string::npos, "a row that chose otherwise is left alone");
+    Check(t.find("\"Tearful Look\": {\"copy\": \"Splash\"}") != std::string::npos, "a row without the field gets none");
+    Check(t.size() == before.size() - 2 * (sizeof("Screech") - sizeof("Charm")), "only the two values changed");
+    Check(PatchPackAnimations(t) == 0, "idempotent");
+  }
   std::printf(sFailed == 0 ? "move_targets_test: all passed\n" : "move_targets_test: %d failed\n", sFailed);
   return sFailed == 0 ? 0 : 1;
 }

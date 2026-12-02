@@ -1,4 +1,5 @@
 #include "modupdate.h"
+#include <atomic_file.h>
 
 #include "json.h"
 #include "update.h"
@@ -53,12 +54,10 @@ bool WriteText(const fs::path& file, const std::string& text) {
     out << text;
     if (!out) return false;
   }
-  fs::rename(tmp, file, ec);
-  if (ec) {
-    fs::remove(file, ec);
-    fs::rename(tmp, file, ec);
-  }
-  return !ec;
+  if (engine::files::Replace(tmp, file, ec)) return true;
+  std::error_code ignored;
+  fs::remove(tmp, ignored);
+  return false;
 }
 
 std::string JsonEscape(const std::string& s) {

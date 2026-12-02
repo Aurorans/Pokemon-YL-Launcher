@@ -195,7 +195,38 @@ void TestGame(Game game, uint32_t hint) {
   std::vector<uint8_t> bad = file;
   bad[kSectorsPerSlot * kSectorSize + 6 * kSectorSize + 0x100] ^= 1;
   Save b;
-  check(!ReadSave(bad, Game::Unknown, b, error, warnings), "a damaged newest slot is refused" + tag);
+  std::vector<std::string> fallbackWarnings;
+  error.clear();
+  const bool fellBack = ReadSave(bad, Game::Unknown, b, error, fallbackWarnings);
+  check(fellBack && error.empty(), "a damaged newest slot: still reads, no error left" + tag + (error.empty() ? "" : ": " + error));
+  check(b.slot == 0 && b.counter == 10 && b.firstSector == 5 && b.PartyCount() == 2,
+        "...from the older slot A (counter 10, its party of 2)" + tag);
+  bool said = false;
+  for (const std::string& w : fallbackWarnings) {
+    said |= w.find("newest save slot (B") != std::string::npos && w.find("older save in slot A") != std::string::npos;
+    std::printf("     warning: %s\n", w.c_str());
+  }
+  check(said, "...and says so" + tag);
+  std::vector<uint8_t> fixed = WriteSave(b, error);
+  check(!fixed.empty(), "...writes" + tag);
+  check(std::memcmp(fixed.data(), bad.data(), kSectorsPerSlot * kSectorSize) == 0,
+        "...leaving the older slot A as it was" + tag);
+  Save f;
+  std::vector<std::string> w2;
+  check(ReadSave(fixed, Game::Unknown, f, error, w2) && f.slot == 1 && f.counter == 11 && w2.empty(),
+        "...over the damaged slot B (counter 11), read back without warnings" + tag);
+
+  std::vector<uint8_t> both = bad;
+  both[0 * kSectorSize + 0x100] ^= 1;
+  Save c;
+  bool read = ReadSave(both, Game::Unknown, c, error, warnings);
+  check(!read && error.find("older slot (A) can't be used") != std::string::npos,
+        "both slots damaged: refused (" + error + ")" + tag);
+  std::vector<uint8_t> alone(kFlashSize, 0xFF);
+  WriteSlot(alone, newer, 1, 6, 11, game);
+  alone[kSectorsPerSlot * kSectorSize + 6 * kSectorSize + 0x100] ^= 1;
+  read = ReadSave(alone, Game::Unknown, c, error, warnings);
+  check(!read && error.find("no older save") != std::string::npos, "a damaged only slot: refused (" + error + ")" + tag);
 }
 
 void TestPicking() {

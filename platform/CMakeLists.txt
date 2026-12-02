@@ -74,6 +74,9 @@ add_library(platform_video STATIC video/presentation.cpp video/photo_mode.cpp vi
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID OR APPLE)
   target_link_libraries(platform_video PRIVATE PNG::PNG)
 endif ()
+if (ANDROID)
+  target_sources(platform_video PRIVATE video/android_display.cpp)
+endif ()
 target_include_directories(platform_video PUBLIC video/include)
 target_link_libraries(platform_video PUBLIC aurora::core engine_controls PRIVATE aurora::gx aurora::vi aurora::pad engine_settings platform_os
   platform_audio ${AURORA_SDL3_TARGET})

@@ -14,6 +14,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
 #include <fstream>
 #include <iterator>
 
@@ -541,6 +546,38 @@ void TestCommit() {
     engine::playthrough::Setup oldS;
     check(engine::playthrough::ReadFile(engine::playthrough::FileFor(setupFolder, key), oldS, err) && !oldS.cheatsUsed.empty(), "the old key's setup stays (for old backups), with the mark");
   }
+#if defined(_WIN32)
+  {
+    std::string err;
+    const std::string zedKey = se::PlaythroughKey(kTrainerOt, U("ZED"));
+    const auto gciBefore = ReadAll(gci);
+    engine::memcard::CardFile c;
+    engine::memcard::ReadGci(gciBefore, c, err);
+    const std::vector<uint8_t> cur(c.data.begin(), c.data.begin() + static_cast<std::ptrdiff_t>(xs::kFileSize));
+    engine::playthrough::Setup s0;
+    engine::playthrough::ReadFile(engine::playthrough::FileFor(setupFolder, zedKey), s0, err);
+    se::Editor ed;
+    ed.Open(cur, {}, err);
+    ed.SetMoney(7);
+    HANDLE h = CreateFileW(gci.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    check(h != INVALID_HANDLE_VALUE, "(test: the card file is held open by another program)");
+    const se::CommitResult r = se::Commit(ed, t, req);
+    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    check(!r.ok, "a card file that cannot be replaced: the commit fails: " + r.message);
+    engine::playthrough::Setup s1;
+    const bool read1 = engine::playthrough::ReadFile(engine::playthrough::FileFor(setupFolder, zedKey), s1, err);
+    check(read1 && s1.cheatsUsed.size() == s0.cheatsUsed.size(),
+          "the failed commit did not mark the playthrough (" + std::to_string(s0.cheatsUsed.size()) + " -> " + std::to_string(s1.cheatsUsed.size()) + " marks)");
+    check(ReadAll(gci) == gciBefore, "the card file is as it was");
+    check(!fs::exists(engine::saveext::StagedFor(setupFolder, zedKey)), "no staged extension left");
+    bool leftovers = false;
+    for (const auto& e : fs::directory_iterator(setupFolder)) {
+      const std::string n = e.path().filename().string();
+      if (n.find(".tmp") != std::string::npos || n.find(".new") != std::string::npos) leftovers = true;
+    }
+    check(!leftovers && !fs::exists(gci.string() + ".edit.tmp"), "no temporary files left");
+  }
+#endif
   {
     std::string err;
     se::Editor ed;

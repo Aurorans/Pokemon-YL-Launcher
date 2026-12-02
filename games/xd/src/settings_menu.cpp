@@ -2815,7 +2815,7 @@ engine::playthrough::Setup Chosen() {
       setup.randomizerVersion = std::to_string(xd::randomizer::CodeVersionOf(setup.seed));
     }
   }
-  if (s.moreShadows != 0 && xd::xg::Off(xd::xg::Feature::Randomizer) == nullptr) setup.moreShadows = xd::randomizer::MoreShadowsText(s.moreShadows, s.moreShadowsSeed, s.moreShadowsPct, true);
+  if (s.moreShadows != 0 && xd::xg::Off(xd::xg::Feature::Randomizer) == nullptr) setup.moreShadows = xd::randomizer::MoreShadowsText(s.moreShadows, s.moreShadowsSeed, s.moreShadowsPct, true, true);
   setup.pcBoxes = s.engine == engine::playthrough::Engine::Enhanced ? xd::pcboxes::Clamp(s.pcBoxes) : 8;
   if (setup.pcBoxes <= 8) setup.pcBoxes = 0;
   setup.speedrun.present = setup.speedrun.on = s.timer[0] != 0;

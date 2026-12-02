@@ -66,7 +66,7 @@ int main() {
         "Battle Revolution: id pbr, game IDs RPBE01 (USA) and RPBP01 (Europe), not RPBJ01 (Japan)");
   check(pbr.manifestId == "battle-revolution-models" && pbr.manifestId == xd::battle_models::kManifestId &&
             std::string(xd::battle_models::kLayerId) == pbr.id,
-        "its folder is extra_assets\pbr (the layer id is the source id), description id battle-revolution-models");
+        "its folder is extra_assets\\pbr (the layer id is the source id), description id battle-revolution-models");
   check(pbr.converterFolder == "pbr_models" && pbr.converterStem == "pbr_models", "converter: <game folder>\\pbr_models\\pbr_models");
 
   check(pbr.needsPlainGameDisc, "Battle Revolution: needs the plain XD disc (an XG disc is refused as {game_disc})");

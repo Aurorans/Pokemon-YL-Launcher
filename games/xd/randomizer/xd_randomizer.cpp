@@ -168,6 +168,7 @@ public:
     if (t != nullptr && entry >= t->count) {
       if (const Gen4Species* g = Virtual(table, entry)) {
         if (field == "numZukan" || field == "numPokemon") return g->dex;
+        if (field == "get") return g->catchRate;
         if (field == "basisStatus") return element < 6 ? g->stats[element] : 0;
         if (field == "zokuseiDataId") return element < 2 ? g->types[element] : 0;
         if (field == "tokuseiDataId") return element < 2 ? g->abilities[element] : 0;
@@ -1871,6 +1872,27 @@ bool LoadSpeciesFile(const std::filesystem::path& file, std::vector<Gen4Species>
       }
     }
   }
+  {
+    std::ifstream jin(file.parent_path() / "data" / "02_species.json", std::ios::binary);
+    const std::string text((std::istreambuf_iterator<char>(jin)), std::istreambuf_iterator<char>());
+    std::map<uint32_t, uint32_t> byDex;
+    size_t at = 0;
+    while ((at = text.find("\"get\":", at)) != std::string::npos) {
+      const uint32_t rate = static_cast<uint32_t>(std::strtoul(text.c_str() + at + 6, nullptr, 10));
+      const size_t nx = text.find("\"numPokemon\":", at);
+      const size_t brace = text.find('}', at);
+      if (nx == std::string::npos) break;
+      if (brace == std::string::npos || nx < brace || text.find('{', at + 1) > nx) {
+        const uint32_t dex = static_cast<uint32_t>(std::strtoul(text.c_str() + nx + 13, nullptr, 10));
+        byDex.emplace(dex, rate);
+      }
+      at += 6;
+    }
+    for (Gen4Species& g : all) {
+      const auto it = byDex.find(g.dex);
+      if (it != byDex.end()) g.catchRate = it->second;
+    }
+  }
   if (all.size() < minCount) {
     error = file.string() + " lists too few species";
     return false;
@@ -2308,11 +2330,17 @@ bool ParseMoreShadows(const std::string& whole, MoreShadowsPlan& plan) {
   plan = MoreShadowsPlan{};
   std::string text = whole;
   bool cover = false;
+  if (text.size() > 2 && text.compare(text.size() - 2, 2, ":s") == 0) {
+    plan.shadowRules = true;
+    text.resize(text.size() - 2);
+  }
   if (text.size() > 2 && text.compare(text.size() - 2, 2, ":m") == 0) {
     cover = true;
     text.resize(text.size() - 2);
   }
   plan.coverMoves = cover;
+  const bool rules = plan.shadowRules;
+  (void)rules;
   const size_t colon = text.find(':');
   if (colon == std::string::npos) return false;
   const std::string name = text.substr(0, colon), seed = text.substr(colon + 1);
@@ -2337,10 +2365,16 @@ bool ParseMoreShadows(const std::string& whole, MoreShadowsPlan& plan) {
   return true;
 }
 
-std::string MoreShadowsText(int amount, uint64_t seed, int percent, bool coverMoves) {
+uint32_t ShadowCatchRateFor(uint32_t r) {
+  if (r >= 90) return r;
+  if (r < 10) return 25;
+  return std::min<uint32_t>(120, (r + 45 + 5) / 10 * 10);
+}
+
+std::string MoreShadowsText(int amount, uint64_t seed, int percent, bool coverMoves, bool shadowRules) {
   static const char* const kNames[] = {"", "few", "many", "all", "all", "pct", "own", "own2"};
   if (amount < 1 || amount > 7) return {};
-  const std::string m = coverMoves ? ":m" : "";
+  const std::string m = std::string(coverMoves ? ":m" : "") + (shadowRules ? ":s" : "");
   if (amount >= 5) return std::string(kNames[amount]) + ":" + std::to_string(percent) + ":" + std::to_string(seed) + m;
   return std::string(kNames[amount]) + ":" + std::to_string(seed) + (amount == 3 ? ":2" : "") + m;
 }
@@ -2384,6 +2418,7 @@ bool GenerateMoreShadows(const em::DataCatalog& catalog, const em::EntryReader& 
       !t.Need("darkPokemonList", {"pokemonID"}, error) || !t.Need("fight_encount_data", {"fightKind", "deckGroup", "trainerId"}, error)) {
     return false;
   }
+  if (plan.shadowRules && !t.Need("pokemon_data", {"get"}, error)) return false;
   if (plan.amount == 7 && (!t.Need("hundred_trainers", {"darkPokemonFlags", "pokemonDataID"}, error) || !t.Need("hundred_pokemon", {"pokemonID", "level"}, error))) return false;
   if (plan.amount == 7 && plan.coverMoves && !t.Need("hundred_pokemon", {"wazaID"}, error)) return false;
   auto now = [&](const std::string& table, uint32_t entry, const std::string& field) {
@@ -2712,6 +2747,7 @@ bool GenerateMoreShadows(const em::DataCatalog& catalog, const em::EntryReader& 
     }
   }
   const std::vector<bool> wasShadow = isShadow;
+  er::Rng moveRng = er::Rng::Stream(plan.seed, "shadow_moves");
   std::set<uint32_t> newSpecies, newEntries;
   std::map<uint32_t, uint32_t> flagsOf, flagsOfMt;
   size_t rowAt = 0;
@@ -2749,13 +2785,52 @@ bool GenerateMoreShadows(const em::DataCatalog& catalog, const em::EntryReader& 
     });
     const Template tpl = near[rng.Below(std::min<uint32_t>(3, static_cast<uint32_t>(near.size())))];
     out.Set("darkpokemon_shadow", row, "worth", c.mt ? 0u : t.Get("darkpokemon_shadow", tpl.row, "worth"));
-    out.Set("darkpokemon_shadow", row, "snatchRatio", t.Get("darkpokemon_shadow", tpl.row, "snatchRatio"));
+    uint32_t catchRate = t.Get("darkpokemon_shadow", tpl.row, "snatchRatio");
+    if (plan.shadowRules) {
+      const uint32_t own = now("pokemon_data", species, "get");
+      if (own != 0) catchRate = ShadowCatchRateFor(own);
+    }
+    out.Set("darkpokemon_shadow", row, "snatchRatio", catchRate);
     out.Set("darkpokemon_shadow", row, "playerLevel", level > 4 ? level - 3 : 1);
     out.Set("darkpokemon_shadow", row, "scenarioPokemon", 0);
     out.Set("darkpokemon_shadow", row, "deckPokemonID", c.entry);
     out.Set("darkpokemon_shadow", row, "initDarkPoint", t.Get("darkpokemon_shadow", tpl.row, "initDarkPoint"));
     out.Set("darkpokemon_shadow", row, "bonusExp", 0);
-    for (uint32_t k = 0; k < 4; k++) out.Set("darkpokemon_shadow", row, Field("darkWaza", k), t.Get("darkpokemon_shadow", tpl.row, "darkWaza", k));
+    uint32_t shadowMoves[4];
+    for (uint32_t k = 0; k < 4; k++) shadowMoves[k] = t.Get("darkpokemon_shadow", tpl.row, "darkWaza", k);
+    if (plan.shadowRules) {
+      std::vector<uint32_t> firsts, others;
+      for (uint32_t i = 0; i < std::min<size_t>(8, near.size()); i++) {
+        for (uint32_t k = 0; k < 4; k++) {
+          const uint32_t mv = t.Get("darkpokemon_shadow", near[i].row, "darkWaza", k);
+          if (mv == 0 || t.Get("waza_data", mv, "zokuseiDataId") != 0) continue;
+          auto& list = k == 0 ? firsts : others;
+          if (std::find(list.begin(), list.end(), mv) == list.end()) list.push_back(mv);
+        }
+      }
+      std::sort(firsts.begin(), firsts.end());
+      std::sort(others.begin(), others.end());
+      uint32_t n = 0;
+      for (uint32_t k = 0; k < 4; k++) n += shadowMoves[k] != 0 ? 1 : 0;
+      if (n > 0 && !firsts.empty()) {
+        uint32_t picked[4] = {0, 0, 0, 0};
+        picked[0] = firsts[moveRng.Below(static_cast<uint32_t>(firsts.size()))];
+        for (uint32_t k = 1; k < n; k++) {
+          std::vector<uint32_t> left;
+          for (uint32_t mv : others) {
+            bool used = false;
+            for (uint32_t j = 0; j < k; j++) used |= picked[j] == mv;
+            if (!used) left.push_back(mv);
+          }
+          if (left.empty()) break;
+          picked[k] = left[moveRng.Below(static_cast<uint32_t>(left.size()))];
+        }
+        bool whole = true;
+        for (uint32_t k = 0; k < n; k++) whole &= picked[k] != 0;
+        if (whole) for (uint32_t k = 0; k < 4; k++) shadowMoves[k] = picked[k];
+      }
+    }
+    for (uint32_t k = 0; k < 4; k++) out.Set("darkpokemon_shadow", row, Field("darkWaza", k), shadowMoves[k]);
     out.Set("darkpokemon_shadow", row, "revers", t.Get("darkpokemon_shadow", tpl.row, "revers"));
     out.Set("darkpokemon_shadow", row, "underTakerFlag", 0);
     out.Set("darkPokemonList", row, "pokemonID", species);
@@ -2765,7 +2840,7 @@ bool GenerateMoreShadows(const em::DataCatalog& catalog, const em::EntryReader& 
       out.Set("story_pokemon", c.entry, "holdItem", 0);
       auto moves = NaturalMoves(t, species, c.level);
       if (plan.coverMoves) {
-        const auto added = CoverShadowMoves(t, species, c.level, ShadowSlotsOf(t, tpl.row), moves);
+        const auto added = CoverShadowMoves(t, species, c.level, plan.shadowRules ? 4u - static_cast<uint32_t>(std::count(shadowMoves, shadowMoves + 4, 0u)) : ShadowSlotsOf(t, tpl.row), moves);
         if (!added.empty()) filled = "; own moves under its Shadow moves: + " + MoveList(t, added);
       }
       for (uint32_t k = 0; k < 4; k++) out.Set("story_pokemon", c.entry, Field("wazaID", k), moves[k]);
@@ -2784,7 +2859,7 @@ bool GenerateMoreShadows(const em::DataCatalog& catalog, const em::EntryReader& 
           }
         }
       }
-      const auto added = CoverShadowMoves(t, species, level, ShadowSlotsOf(t, tpl.row), moves);
+      const auto added = CoverShadowMoves(t, species, level, plan.shadowRules ? 4u - static_cast<uint32_t>(std::count(shadowMoves, shadowMoves + 4, 0u)) : ShadowSlotsOf(t, tpl.row), moves);
       if (!added.empty()) {
         for (uint32_t k = 0; k < 4; k++) out.Set(pokemonTable, c.entry, Field("wazaID", k), moves[k]);
         filled = "; own moves under its Shadow moves: + " + MoveList(t, added);

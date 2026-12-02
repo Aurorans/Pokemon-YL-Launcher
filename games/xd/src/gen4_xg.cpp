@@ -392,6 +392,40 @@ bool Translator::RunPack(bool gen57, std::vector<engine::mods::DataModFile>& fil
       static std::string base57;
       base57 = damaging ? "Tackle" : "Splash";
       if (!donor.empty() && FindMove(donor) >= 0 && Key(donor) != "pound") base57 = donor;
+      else if (!donor.empty()) {
+        static const struct { const char* donor; const char* stand[5]; } kSameScript[] = {
+            {"doubleslap", {"Pin Missile", "Arm Thrust", "Bullet Seed", "Rock Blast", "Icicle Spear"}},
+            {"furyswipes", {"Pin Missile", "Arm Thrust", "Bullet Seed", "Rock Blast", "Icicle Spear"}},
+            {"cometpunch", {"Arm Thrust", "Pin Missile", "Bullet Seed", "Rock Blast", "Icicle Spear"}},
+            {"furyattack", {"Pin Missile", "Arm Thrust", "Bullet Seed", "Rock Blast", "Icicle Spear"}},
+            {"spikecannon", {"Pin Missile", "Arm Thrust", "Bullet Seed", "Rock Blast", "Icicle Spear"}},
+            {"barrage", {"Pin Missile", "Arm Thrust", "Bullet Seed", "Rock Blast", "Icicle Spear"}},
+            {"bonerush", {"Rock Blast", "Pin Missile", "Arm Thrust", "Bullet Seed", "Icicle Spear"}},
+            {"doublekick", {"Dual Chop", "Double Kick", "Bonemerang", "", ""}},
+            {"bonemerang", {"Dual Chop", "Double Kick", "", "", ""}},
+            {"clamp", {"Sand Tomb", "Whirlpool", "Fire Spin", "Infestation", ""}},
+            {"bind", {"Sand Tomb", "Whirlpool", "Fire Spin", "Infestation", ""}},
+            {"wrap", {"Sand Tomb", "Whirlpool", "Fire Spin", "Infestation", ""}},
+            {"blastburn", {"Hyper Beam", "Giga Impact", "", "", ""}},
+            {"hydrocannon", {"Hyper Beam", "Giga Impact", "", "", ""}},
+            {"frenzyplant", {"Hyper Beam", "Giga Impact", "", "", ""}},
+            {"octazooka", {"Mud-Slap", "", "", "", ""}},
+            {"muddywater", {"Mud-Slap", "", "", "", ""}},
+            {"rollingkick", {"Headbutt", "Bite", "Bone Club", "Rock Slide", ""}},
+            {"stomp", {"Needle Arm", "Astonish", "Extrasensory", "", ""}},
+        };
+        for (const auto& s : kSameScript) {
+          if (Key(donor) != s.donor) continue;
+          for (const char* alt : s.stand) {
+            if (alt[0] != '\0' && FindMove(alt) >= 0) {
+              base57 = alt;
+              donorNote = donor;
+              break;
+            }
+          }
+          break;
+        }
+      }
       rule57.base = base57.c_str();
       rule57.keep = "";
       rule = &rule57;
@@ -421,7 +455,8 @@ bool Translator::RunPack(bool gen57, std::vector<engine::mods::DataModFile>& fil
     if (gen57) {
       const bool code = mInfo.portCodeMoves.count(key) != 0;
       if (code) mCounts.movesPortCode++; else mCounts.movesStandIn++;
-      mReport.push_back(name + ": new row on XG, effect of " + rule->base + (code ? " + the port's battle code" : ", no effect beyond that"));
+      mReport.push_back(name + ": new row on XG, effect of " + rule->base + (donorNote.empty() ? "" : " (same script as " + donorNote + ", which XG lacks)") +
+                        (code ? " + the port's battle code" : ", no effect beyond that"));
     } else {
       mReport.push_back(name + ": new row on XG, effect of " + rule->base);
     }

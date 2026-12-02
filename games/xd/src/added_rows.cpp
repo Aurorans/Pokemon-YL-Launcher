@@ -5,6 +5,8 @@
 #include "xd_gen57.h"
 #include "xd_forms.h"
 #include "xd_critical_capture.h"
+#include "xd_trap_message.h"
+#include "xd_trap_message.h"
 #include "xd_modern_types.h"
 #include "xd_pc_trade.h"
 
@@ -98,6 +100,8 @@ extern "C" void* PortXD_MsgOpen(void* bank) {
   xd::gen57::AppendAbilityTexts(extra);
   xd::forms::AppendTexts(extra);
   xd::catching::AppendTexts(extra);
+  xd::trap::AppendTexts(extra);
+  xd::trap::AppendTexts(extra);
   xd::modern::AppendTexts(extra);
   PortXD_Gen4MoveTexts(
       [](void* ctx, uint32_t id, const char* text) {

@@ -1,4 +1,5 @@
 #include <xd_saveedit_write.h>
+#include <atomic_file.h>
 
 #include <gc_memcard.h>
 #include <i18n.h>
@@ -67,6 +68,7 @@ CommitResult Commit(const Editor& editor, const Tables& tables, const CommitRequ
   CommitResult res;
   const auto fail = [&](const std::string& why) {
     res.ok = false;
+    res.marked = false;
     res.message = Fmt(Tr("Nothing was written: %s"), why.c_str());
     return res;
   };
@@ -170,21 +172,16 @@ CommitResult Commit(const Editor& editor, const Tables& tables, const CommitRequ
   std::error_code mk;
   fs::create_directories(folder, mk);
   const fs::path newSetup = ep::FileFor(folder, res.newKey);
-  if (mark || renamed || !haveSetup) {
-    if (!ep::WriteFile(newSetup, setup)) {
-      fs::remove(tmp, ec);
-      return fail(Tr("the playthrough's setup file could not be written."));
-    }
-    if (renamed && haveSetup) {
-      if (mark) {
-        ep::Setup keep;
-        std::string e2;
-        if (ep::ReadFile(oldSetup, keep, e2)) {
-          keep.cheatsUsed = setup.cheatsUsed;
-          ep::WriteFile(oldSetup, keep);
-        }
-      }
-    }
+  const bool writeSetup = mark || renamed || !haveSetup;
+  const fs::path setupStaged = engine::files::WithSuffix(newSetup, ".edit.new");
+  const auto dropSetup = [&] {
+    std::error_code e3;
+    fs::remove(setupStaged, e3);
+  };
+  if (writeSetup && !ep::WriteFile(setupStaged, setup)) {
+    dropSetup();
+    fs::remove(tmp, ec);
+    return fail(Tr("the playthrough's setup file could not be written."));
   }
 
   bool staged = false;
@@ -217,15 +214,30 @@ CommitResult Commit(const Editor& editor, const Tables& tables, const CommitRequ
       staged = engine::saveext::Stage(folder, res.newKey, file);
       if (!staged) {
         fs::remove(tmp, ec);
+        dropSetup();
         return fail(Tr("the save extension could not be made again for the new save."));
       }
     }
   }
-  fs::rename(tmp, req.gciFile, ec);
-  if (ec) {
+  if (!engine::files::Replace(tmp, req.gciFile, ec)) {
+    const std::string why = ec.message();
     fs::remove(tmp, ec);
     if (staged) engine::saveext::DropStaged(folder, res.newKey);
-    return fail(Fmt(Tr("the save file could not be replaced (%s)."), ec.message().c_str()));
+    dropSetup();
+    return fail(Fmt(Tr("the save file could not be replaced (%s)."), why.c_str()));
+  }
+  bool setupFailed = false;
+  if (writeSetup && !engine::files::Replace(setupStaged, newSetup, ec)) {
+    if (!ep::WriteFile(newSetup, setup)) setupFailed = true;
+    dropSetup();
+  }
+  if (writeSetup && renamed && haveSetup && mark) {
+    ep::Setup keep;
+    std::string e2;
+    if (ep::ReadFile(oldSetup, keep, e2)) {
+      keep.cheatsUsed = setup.cheatsUsed;
+      ep::WriteFile(oldSetup, keep);
+    }
   }
   if (staged) {
     engine::saveext::Commit(folder, res.newKey);
@@ -249,6 +261,7 @@ CommitResult Commit(const Editor& editor, const Tables& tables, const CommitRequ
     std::string text = Fmt(n == 1 ? Tr("Saved %d change") : Tr("Saved %d changes"), n);
     text += res.marked ? Tr("; the playthrough is marked as \"cheats used\"") : Tr("; the playthrough is not marked");
     text += res.backupFolder.empty() ? std::string(".") : Fmt(Tr(". The save as it was is in the backups (%s)."), res.backupFolder.filename().string().c_str());
+    if (setupFailed) text += std::string(" ") + Tr("the playthrough's setup file could not be written.");
     res.message = text;
   }
   return res;

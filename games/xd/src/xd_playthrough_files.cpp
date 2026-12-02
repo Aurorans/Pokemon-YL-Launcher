@@ -1,4 +1,5 @@
 #include "xd_playthrough_files.h"
+#include <atomic_file.h>
 
 #include "xd_user_folder.h"
 
@@ -119,7 +120,7 @@ bool RemapCardSave(const SaveId& id, const xd::save::IdRemap& map, size_t& chang
     changed = 0;
     return false;
   }
-  const fs::path tmp = id.file.wstring() + L".remap.tmp";
+  const fs::path tmp = engine::files::WithSuffix(id.file, ".remap.tmp");
   {
     std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
     f.write(reinterpret_cast<const char*>(out.data()), static_cast<std::streamsize>(out.size()));
@@ -132,12 +133,9 @@ bool RemapCardSave(const SaveId& id, const xd::save::IdRemap& map, size_t& chang
     }
   }
   std::error_code ec;
-  fs::rename(tmp, id.file, ec);
-  if (ec) {
-    fs::remove(id.file, ec);
-    fs::rename(tmp, id.file, ec);
-  }
-  if (ec) {
+  if (!engine::files::Replace(tmp, id.file, ec)) {
+    std::error_code ignored;
+    fs::remove(tmp, ignored);
     error = "the new save file could not be put in place: " + ec.message();
     changed = 0;
     return false;

@@ -12,6 +12,8 @@
 
 extern "C" int PortXD_SaveCardRead(const CARDFileInfo* fi, void* addr, s32 length, s32 offset, s32* result);
 extern "C" int PortXD_SaveCardWrite(const CARDFileInfo* fi, const void* addr, s32 length, s32 offset, s32* result);
+extern "C" void PortXD_SetSaveExtHooks(int (*before)(const uint8_t*, size_t), void (*after)(int), int (*onRead)(const uint8_t*, size_t, size_t, char*, size_t));
+static int sAfterCalls = 0, sAfterOk = -1;
 
 using namespace xd::save;
 
@@ -106,6 +108,28 @@ int main(int argc, char** argv) {
   check(PortXD_SaveCardWrite(&fi, slot.data(), kSlotSize, static_cast<s32>(SlotOffset(other)), &result) == 1 &&
             result == CARD_RESULT_READY,
         "the save is written through the filter");
+
+  {
+    std::vector<uint8_t> cardBefore;
+    engine::memcard::ReadWholeFile(gciPath.string(), cardBefore);
+    sAfterCalls = 0;
+    PortXD_SetSaveExtHooks([](const uint8_t*, size_t) { return -1; }, [](int ok) { sAfterCalls++; sAfterOk = ok; }, nullptr);
+    std::vector<uint8_t> again = slot;
+    std::memcpy(again.data() + 4, &counter, 4);
+    again[kSlotHeaderSize + 0x100] ^= 0x5A;
+    s32 r2 = CARD_RESULT_READY;
+    const int handled = PortXD_SaveCardWrite(&fi, again.data(), kSlotSize, static_cast<s32>(SlotOffset(other)), &r2);
+    std::vector<uint8_t> cardAfter;
+    engine::memcard::ReadWholeFile(gciPath.string(), cardAfter);
+    check(handled == 1 && r2 != CARD_RESULT_READY, "extension staging failed: the write ends with a card error (" + std::to_string(r2) + ")");
+    check(cardAfter == cardBefore, "extension staging failed: the card file is byte for byte as before");
+    check(sAfterCalls == 0 || sAfterOk == 0, "extension staging failed: nothing is committed");
+    PortXD_SetSaveExtHooks([](const uint8_t*, size_t) { return 0; }, [](int ok) { sAfterCalls++; sAfterOk = ok; }, nullptr);
+    s32 r3 = -1;
+    check(PortXD_SaveCardWrite(&fi, slot.data(), kSlotSize, static_cast<s32>(SlotOffset(other)), &r3) == 1 && r3 == CARD_RESULT_READY,
+          "no extension needed: the save is written as before");
+    PortXD_SetSaveExtHooks(nullptr, nullptr, nullptr);
+  }
   CARDClose(&fi);
 
   CARDFileInfo other_file{};

@@ -1,3 +1,4 @@
+#include <atomic_file.h>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -552,8 +553,13 @@ bool write_file(const Slot* s, const char* path, std::string& why) {
   const bool ok = std::fwrite(toWrite->data(), 1, toWrite->size(), f) == toWrite->size();
   const bool closed = std::fclose(f) == 0;
   if (!ok || !closed) { why = "the file could not be written completely (disk full?)"; std::remove(tmp.c_str()); return false; }
-  std::remove(path);
-  if (std::rename(tmp.c_str(), path) != 0) { why = "cannot move the finished file into place"; return false; }
+  {
+    std::error_code ec;
+    if (!engine::files::Replace(std::filesystem::path(tmp), std::filesystem::path(path), ec)) {
+      why = "cannot move the finished file into place (" + ec.message() + "); the slot keeps its older state, the new one is kept as " + tmp;
+      return false;
+    }
+  }
   std::fprintf(stderr, "[savestate] file written: %s (%.1f MB, frame %u)\n", path, out.b.size() / 1048576.0, s->flip);
   return true;
 }
@@ -988,10 +994,6 @@ void player_request() {
       std::snprintf(text, sizeof text, Tr("State %d saved"), sLoadSlot);
       say(text);
     } else {
-      {
-        const std::string leftover = std::string(sPathBuf) + ".tmp";
-        std::remove(leftover.c_str());
-      }
       player_failed(true);
     }
     return;

@@ -223,6 +223,11 @@ void Save::RegisterInDex(uint16_t national, uint32_t pid) {
   }
 }
 
+namespace {
+bool LoadSlot(const std::vector<uint8_t>& bytes, const SlotScan& slot, int slotIndex, Game forced, Save& out,
+              std::string& error, std::vector<std::string>& warnings, std::string& badSection);
+}
+
 bool ReadSave(const std::vector<uint8_t>& bytes, Game forced, Save& out, std::string& error,
               std::vector<std::string>& warnings) {
   if (bytes.size() < kFlashSize || bytes.size() > kFlashSize + 0x100) {
@@ -257,20 +262,59 @@ bool ReadSave(const std::vector<uint8_t>& bytes, Game forced, Save& out, std::st
     }
     return false;
   }
-  for (int i = 0; i < 2; i++) {
-    if (i != best && slots[i].present && !slots[i].valid) {
-      warnings.push_back(std::string("the older save slot (") + (i == 0 ? "A" : "B") + ") is " + slots[i].problem +
+  const char* const kSlotName[2] = {"A", "B"};
+  const int other = 1 - best;
+  std::string badSection;
+  std::vector<std::string> bestWarnings;
+  if (LoadSlot(bytes, slots[best], best, forced, out, error, bestWarnings, badSection)) {
+    if (slots[other].present && !slots[other].valid) {
+      warnings.push_back(std::string("the older save slot (") + kSlotName[other] + ") is " + slots[other].problem +
                          "; the newer one is fine");
     }
+    warnings.insert(warnings.end(), bestWarnings.begin(), bestWarnings.end());
+    return true;
   }
+  if (badSection.empty()) {
+    return false;
+  }
+  const std::string newest = std::string("the newest save slot (") + kSlotName[best] + ", save number " +
+                             std::to_string(slots[best].counter) + ") is damaged: " + badSection;
+  if (!slots[other].valid) {
+    error = "the save is damaged: " + newest + ", and " +
+            (slots[other].present ? std::string("the older slot is ") + slots[other].problem
+                                  : std::string("there is no older save to fall back on")) +
+            " (load and save it in the game or emulator once, then try again)";
+    return false;
+  }
+  std::string otherBad;
+  std::vector<std::string> otherWarnings;
+  if (!LoadSlot(bytes, slots[other], other, forced, out, error, otherWarnings, otherBad)) {
+    error = "the save is damaged: " + newest + ", and the older slot (" + kSlotName[other] + ") can't be used either (" +
+            (otherBad.empty() ? error : otherBad) + "); load and save it in the game or emulator once, then try again";
+    return false;
+  }
+  warnings.push_back(newest + ". As the game itself does (\"The save file is corrupted. The previous save file will be "
+                     "loaded.\"), the older save in slot " + kSlotName[other] + " (save number " +
+                     std::to_string(slots[other].counter) +
+                     ") was read instead: whatever was done in the game after that save is not in it. A trade writes "
+                     "its new save over the damaged slot, as the game's own next save would.");
+  warnings.insert(warnings.end(), otherWarnings.begin(), otherWarnings.end());
+  error.clear();
+  return true;
+}
 
+namespace {
+
+bool LoadSlot(const std::vector<uint8_t>& bytes, const SlotScan& slot, int slotIndex, Game forced, Save& out,
+              std::string& error, std::vector<std::string>& warnings, std::string& badSection) {
+  badSection.clear();
   Save s;
   s.file = bytes;
-  s.slot = best;
-  s.counter = slots[best].counter;
-  s.firstSector = slots[best].firstSector;
+  s.slot = slotIndex;
+  s.counter = slot.counter;
+  s.firstSector = slot.firstSector;
   for (int id = 0; id < kSectorsPerSlot; id++) {
-    std::memcpy(s.sections[id].data(), slots[best].sector[id], kSectorDataSize);
+    std::memcpy(s.sections[id].data(), slot.sector[id], kSectorDataSize);
   }
 
   const uint32_t hint = Rd32(s.Sb2(0xAC));
@@ -311,17 +355,18 @@ bool ReadSave(const std::vector<uint8_t>& bytes, Game forced, Save& out, std::st
   }
 
   for (int id = 0; id < kSectorsPerSlot; id++) {
-    const uint16_t len = MatchingLength(slots[best].sector[id], s.L(), id);
+    const uint16_t len = MatchingLength(slot.sector[id], s.L(), id);
     if (len == 0) {
-      error = "the save is damaged: section " + std::to_string(id) +
-              " of the newest slot fails its checksum (a game would use the older slot or call the save "
-              "corrupted; load and save it in the game or emulator once, then try again)";
+      badSection = "section " + std::to_string(id) + " fails its checksum";
+      error = "the save is damaged: " + badSection;
       return false;
     }
     s.checksumLength[id] = len;
   }
   out = std::move(s);
   return true;
+}
+
 }
 
 std::vector<uint8_t> WriteSave(const Save& save, std::string& error) {

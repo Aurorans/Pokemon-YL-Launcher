@@ -43,9 +43,9 @@ size_t StringEnd(const std::string& t, size_t i) {
 
 namespace xd::movetargets {
 
-int SetField(std::string& text, const std::string& move, const std::string& field, int value) {
+namespace {
+int SetFieldText(std::string& text, const std::string& move, const std::string& field, const std::string& number, const std::string& onlyIf) {
   const std::string quoted = "\"" + move + "\"";
-  const std::string number = std::to_string(value);
   for (size_t at = text.find(quoted); at != std::string::npos; at = text.find(quoted, at + 1)) {
     size_t p = at + quoted.size();
     while (p < text.size() && IsSpace(text[p])) p++;
@@ -88,13 +88,27 @@ int SetField(std::string& text, const std::string& move, const std::string& fiel
     if (close == std::string::npos) return 0;
     if (valueAt != std::string::npos) {
       if (text.compare(valueAt, valueEnd - valueAt, number) == 0) return 0;
+      if (!onlyIf.empty() && text.compare(valueAt, valueEnd - valueAt, onlyIf) != 0) return 0;
       text.replace(valueAt, valueEnd - valueAt, number);
       return 1;
     }
+    if (!onlyIf.empty()) return 0;
     text.insert(open + 1, " \"" + field + "\": " + number + ",");
     return 1;
   }
   return 0;
+}
+}
+
+int SetField(std::string& text, const std::string& move, const std::string& field, int value) {
+  return SetFieldText(text, move, field, std::to_string(value), "");
+}
+
+int PatchPackAnimations(std::string& text) {
+  static const char* const kCharm[] = {"Play Nice", "Baby-Doll Eyes", "Tearful Look", "Confide"};
+  int changed = 0;
+  for (const char* m : kCharm) changed += SetFieldText(text, m, "animation", "\"Charm\"", "\"Screech\"");
+  return changed;
 }
 
 int PatchPackMoves(std::string& text, bool gen57) {

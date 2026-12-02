@@ -148,6 +148,38 @@ int main() {
     CHECK(fm.fields.at("add").fields.at("items").fields.at("Odd Stone").fields.at("copy").text == "Everstone");
     CHECK(fm.fields.at("add").fields.at("pokemon").fields.at("Rattata (Alola)").fields.at("waza.dataId").items[0].number == 9);
   }
+
+  {
+    std::vector<engine::mods::DataModFile> g4(2), g5(2);
+    g4[0].label = "gen4/01_moves.json";
+    g4[0].text = R"({"add":{"moves":{"Roost":{"copy":"RECOVER","pp":10}}}})";
+    g4[1].label = "gen4/02_species.json";
+    g4[1].text = R"({"add":{"pokemon":{"Togekiss":{"zokuseiDataId":[0,2],"tokuseiDataId":[101,0],"waza.level":[1],"waza.dataId":[375],"wazaMcn":[0],"teachWaza":[0]}}}})";
+    Tables fx = FakeXg();
+    fx.moves.push_back("Arm Thrust"), fx.movePp.push_back(20);
+    fx.moves.push_back("Dual Chop"), fx.movePp.push_back(15);
+    fx.firstNewMove = 15;
+    fx.packAbilities.resize(256);
+    Translator t(fx);
+    CHECK(t.Run(g4, "", error));
+    g5[0].label = "gen57/01_moves.json";
+    g5[0].text = R"({"add":{"moves":{
+      "Tail Slap":{"copy":"DOUBLESLAP","pp":10,"iryoku":25},
+      "Water Shuriken":{"copy":"Fury Swipes","pp":20,"iryoku":15,"zokuseiDataId":11},
+      "Gear Grind":{"copy":"DOUBLE KICK","pp":15,"iryoku":50},
+      "Infestation":{"copy":"CLAMP","pp":20,"iryoku":20}}}})";
+    g5[1].label = "gen57/02_species.json";
+    g5[1].text = R"({"add":{"pokemon":{}}})";
+    Gen57Info info;
+    CHECK(t.RunGen57(g5, info, error));
+    const J::Value m5 = Parse(g5[0].text);
+    const J::Value& r5 = m5.fields.at("add").fields.at("moves");
+    CHECK(r5.fields.at("Tail Slap").fields.at("copy").number == 13);
+    CHECK(r5.fields.at("Water Shuriken").fields.at("copy").number == 13);
+    CHECK(r5.fields.at("Water Shuriken").fields.at("zokuseiDataId").number == 11);
+    CHECK(r5.fields.at("Gear Grind").fields.at("copy").number == 14);
+    CHECK(r5.fields.at("Infestation").fields.at("copy").number == 2);
+  }
   std::printf("gen4_xg_test: %d checks, %d failed\n", sChecks, sFailed);
   return sFailed == 0 ? 0 : 1;
 }

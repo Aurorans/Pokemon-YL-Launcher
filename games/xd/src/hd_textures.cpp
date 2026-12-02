@@ -127,6 +127,7 @@ void LoadPacks(const std::string& only = {}) {
 using DumpKey = std::tuple<uint64_t, uint64_t, uint32_t, uint32_t, uint32_t, bool>;
 
 struct Job {
+  fs::path folder;
   std::string name;
   uint32_t w, h;
   std::vector<uint8_t> rgba;
@@ -153,7 +154,7 @@ void WriterMain() {
     Job job = std::move(sQueue.front());
     sQueue.pop_front();
     lk.unlock();
-    const fs::path file = sDumpFolder / (job.name + ".png");
+    const fs::path file = job.folder / (job.name + ".png");
     std::error_code ec;
     bool ok = true, kept = false;
     if (fs::exists(file, ec)) {
@@ -197,34 +198,45 @@ void DumpDecoded(void*, const at::TextureSourceKey& key, const uint8_t* rgba, ui
   job.key = KeyOf(key);
   {
     std::lock_guard lk(sDumpMutex);
+    if (!sDumpOn) {
+      sSeen.erase(job.key);
+      return;
+    }
+    job.folder = sDumpFolder;
     sQueue.push_back(std::move(job));
   }
   sDumpCv.notify_one();
 }
 
 void StartDump() {
-  sDumpFolder = xd::SettingsFolder() / "texture_dump" / kGameId;
+  const fs::path folder = xd::SettingsFolder() / "texture_dump" / kGameId;
   std::error_code ec;
-  fs::create_directories(sDumpFolder, ec);
+  fs::create_directories(folder, ec);
   {
     std::lock_guard lk(sDumpMutex);
+    sDumpFolder = folder;
     sDumpOn = true;
     sStop = false;
   }
   if (!sWriter.joinable()) sWriter = std::thread(WriterMain);
   xd::texobs::Set(xd::texobs::kTextureDump, {DumpWants, DumpDecoded, nullptr});
-  std::fprintf(stderr, "[hd textures] dump on: new textures go to %s\n", Utf8(sDumpFolder).c_str());
+  std::fprintf(stderr, "[hd textures] dump on: new textures go to %s\n", Utf8(folder).c_str());
 }
 
 void StopDump() {
   xd::texobs::Set(xd::texobs::kTextureDump, {});
+  uint64_t written = 0, kept = 0, failed = 0, queued = 0;
   {
     std::lock_guard lk(sDumpMutex);
     sDumpOn = false;
+    written = sWritten;
+    kept = sKept;
+    failed = sFailed;
+    queued = sQueue.size();
   }
-  std::fprintf(stderr, "[hd textures] dump off (%llu written, %llu already there, %llu failed)\n",
-               static_cast<unsigned long long>(sWritten), static_cast<unsigned long long>(sKept),
-               static_cast<unsigned long long>(sFailed));
+  std::fprintf(stderr, "[hd textures] dump off (%llu written, %llu already there, %llu failed, %llu still being written)\n",
+               static_cast<unsigned long long>(written), static_cast<unsigned long long>(kept), static_cast<unsigned long long>(failed),
+               static_cast<unsigned long long>(queued));
 }
 
 struct WriterJoiner {

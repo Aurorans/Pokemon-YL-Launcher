@@ -37,6 +37,11 @@
 
 extern "C" {
 void PortInput_LatchHeld(void);
+#ifdef __ANDROID__
+void PortAndroid_DisplayStart(SDL_Window* window);
+void PortAndroid_DisplayCheck(SDL_Window* window, const char* when);
+void PortAndroid_DisplayModeChanged(SDL_Window* window);
+#endif
 }
 
 namespace {
@@ -179,7 +184,7 @@ void apply_pacing(SDL_Window* window, const char* when) {
   std::fprintf(stderr, "[video] %s: frame pacing %s\n", when, why);
 }
 
-constexpr float kPerformanceScale = 0.75f;
+constexpr float kPerformanceScale = 1.0f;
 float resolution_scale() {
   if (sWindowResolution) return 0.f;
   if (sChoices.performance) return kPerformanceScale;
@@ -212,8 +217,9 @@ void apply_resolution(SDL_Window* window, const char* when, bool always) {
   if (scale > 0) {
     std::fprintf(stderr, "[video] %s: resolution %s: drawn %dx%d, shown %.0f lines high in a %dx%d window (%s)\n",
                  when,
-                 scale == 1.f ? "native (as the GameCube)"
-                 : scale < 1.f ? "performance (below native)"
+                 sChoices.performance ? "performance mode (native, as the GameCube)"
+                 : scale == 1.f       ? "native (as the GameCube)"
+                 : scale < 1.f        ? "below native"
                                : (std::to_string(static_cast<int>(scale)) + "x").c_str(),
                  static_cast<int>(std::lround(drawnHeight * aspect)), static_cast<int>(drawnHeight), shownHeight, w, h,
                  sampler == SAMPLER_AREA                 ? "scaled down: area average"
@@ -606,6 +612,9 @@ void PortVideo_ApplySettings(void) {
   apply_window_mode(window, "settings");
   apply_resolution(window, "settings", false);
   apply_look("settings");
+#ifdef __ANDROID__
+  PortAndroid_DisplayCheck(window, "settings");
+#endif
 }
 
 void PortVideo_SetSettingsSaver(void (*save)(void)) { sSaveSettings = save; }
@@ -637,6 +646,9 @@ void PortVideo_Start(void) {
   if (sChoices.fullscreen || sChoices.borderless) apply_window_mode(window, "start");
   apply_resolution(window, "start", true);
   apply_look("start");
+#ifdef __ANDROID__
+  PortAndroid_DisplayStart(window);
+#endif
 
   const char* stats = std::getenv("XD_PRESENT_STATS");
   if (stats != nullptr && stats[0] != '\0' && std::atof(stats) > 0.0) {
@@ -683,6 +695,14 @@ void PortVideo_SetFastForward(bool on) {
 
 void PortVideo_HandleEvent(const void* sdlEvent) {
   const auto* event = static_cast<const SDL_Event*>(sdlEvent);
+#ifdef __ANDROID__
+  if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND || event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
+      event->type == SDL_EVENT_WINDOW_SHOWN || event->type == SDL_EVENT_WINDOW_RESTORED) {
+    PortAndroid_DisplayCheck(aurora_get_window(), "window back");
+  } else if (event->type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED) {
+    PortAndroid_DisplayModeChanged(aurora_get_window());
+  }
+#endif
   if (event->type == SDL_EVENT_WINDOW_DISPLAY_CHANGED) {
     SDL_Window* window = aurora_get_window();
     describe_monitor(window, "window moved");
