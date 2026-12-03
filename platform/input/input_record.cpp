@@ -208,6 +208,8 @@ std::atomic<uint32_t> sReads{0};
 TickWriter sTickWriter;
 uint32_t sAnchorCount = 0;
 PadState sDelivered[kPorts];
+std::atomic<uint32_t> sLastChangeFrame{0};
+std::atomic<uint32_t> sLastPollFrame{0};
 bool sTicking = false;
 TickPlayer* sTicks = nullptr;
 Recording* sTickRec = nullptr;
@@ -1113,9 +1115,12 @@ static u32 PadReadMain(PADStatus* status) {
     sFrameHook(frame);
   }
 
+  sLastPollFrame.store(frame, std::memory_order_relaxed);
   for (int i = 0; i < kPorts; i++) {
     if (status[i].err != PAD_ERR_TRANSFER) {
-      sDelivered[i] = FromStatus(status[i]);
+      const PadState now = FromStatus(status[i]);
+      if (!(now == sDelivered[i])) sLastChangeFrame.store(frame, std::memory_order_relaxed);
+      sDelivered[i] = now;
     }
   }
   if (sFile != nullptr) {
@@ -1127,6 +1132,11 @@ static u32 PadReadMain(PADStatus* status) {
     }
   }
   return result;
+}
+
+void PortInput_LastInputFrames(uint32_t* lastChange, uint32_t* lastPoll) {
+  if (lastChange != nullptr) *lastChange = sLastChangeFrame.load(std::memory_order_relaxed);
+  if (lastPoll != nullptr) *lastPoll = sLastPollFrame.load(std::memory_order_relaxed);
 }
 
 uint16_t PortInput_DeliveredButtons(int port) {

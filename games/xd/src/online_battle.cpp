@@ -299,7 +299,7 @@ xd::online::Capabilities MyCapabilities() {
     if (xd::gen57::Loaded()) {
       c.gen4Pack += "+g57" + xd::online::PackBattleDigest(xd::gen57::PackFolder());
     }
-    if (xd::xg::On()) c.gen4Pack += "+xg2";
+    if (xd::xg::On()) c.gen4Pack += "+xg3";
   }
   std::vector<std::string> ids = xd::pt::LoadedModIds();
   std::sort(ids.begin(), ids.end());
@@ -1431,6 +1431,7 @@ struct PortXD_VsSetup {
 int32_t PortXD_StartVsBattle(const PortXD_VsSetup* setup);
 void* fightTypeDataBiosGetPtr(uint32_t type);
 uint8_t fightTypeDataBiosGetFightoutPokemonNum(void* data);
+uint8_t fightTypeDataBiosGetEntryPokemonNum(void* data);
 }
 alignas(16) uint8_t sHero[2][0x1000];
 }
@@ -1438,29 +1439,47 @@ alignas(16) uint8_t sHero[2][0x1000];
 extern "C" {
 void* fightEncountDataBiosGetPtr(uint16_t id);
 }
-static void SetQuickBattleStyle(bool single) {
+static void DumpFightTypes() {
+  static bool dumped = false;
+  if (dumped) return;
+  dumped = true;
+  for (uint32_t t = 0; t < 64; t++) {
+    void* d = fightTypeDataBiosGetPtr(t);
+    if (!d) break;
+    Log("fight type 0x%x: %d in the party (entry), %d out per side", t, static_cast<int>(fightTypeDataBiosGetEntryPokemonNum(d)), static_cast<int>(fightTypeDataBiosGetFightoutPokemonNum(d)));
+  }
+}
+enum class QuickStyle { Retail, Single, Double };
+static void SetQuickBattleStyle(QuickStyle style) {
   static uint8_t saved[64][3];
-  static bool have = false, applied = false;
+  static bool have = false;
+  static QuickStyle applied = QuickStyle::Retail;
   const uint8_t* e5 = static_cast<const uint8_t*>(fightEncountDataBiosGetPtr(5));
   if (!e5) return;
   if (!have) {
     for (uint16_t id = 7; id <= 54; id++) { const uint8_t* e = static_cast<const uint8_t*>(fightEncountDataBiosGetPtr(id)); if (e) std::memcpy(saved[id], e + 1, 3); }
     have = true;
   }
-  if (single == applied) return;
+  if (style == applied) return;
   for (uint16_t id = 7; id <= 54; id++) {
     if (id > 7 && id < 15) continue;
     uint8_t* e = static_cast<uint8_t*>(fightEncountDataBiosGetPtr(id));
-    if (e) std::memcpy(e + 1, single ? e5 + 1 : saved[id], 3);
+    if (!e) continue;
+    if (style == QuickStyle::Single) std::memcpy(e + 1, e5 + 1, 3);
+    else {
+      std::memcpy(e + 1, saved[id], 3);
+      if (style == QuickStyle::Double && saved[id][1] == 2) e[3] = 6;
+    }
   }
-  applied = single;
-  Log("VS menu: Quick Battle's encounters now make a %s battle (%s)", single ? "single" : "double", single ? "from the room" : "as the game has it");
+  applied = style;
+  Log("VS menu: Quick Battle's encounters now make a %s battle (%s)", style == QuickStyle::Single ? "single" : "double", style == QuickStyle::Single ? "from the room: one out, a party of up to six" : style == QuickStyle::Double ? "from the room: two out, a party of up to six" : "as the game has it: two out, a party of two");
 }
 void LobbyApplyVsStyle() {
+  DumpFightTypes();
   if (!S.lobby || !S.active) return;
-  SetQuickBattleStyle(S.rules.style != "double");
+  SetQuickBattleStyle(S.rules.style == "double" ? QuickStyle::Double : QuickStyle::Single);
 }
-void LobbyRestoreVsStyle() { SetQuickBattleStyle(false); }
+void LobbyRestoreVsStyle() { SetQuickBattleStyle(QuickStyle::Retail); }
 
 int LobbyStartBattle() {
   if (!S.lobby || !S.active) return -1;

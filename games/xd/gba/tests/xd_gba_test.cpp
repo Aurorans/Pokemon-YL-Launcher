@@ -33,6 +33,7 @@ public:
     jp[0x50] = 0x3042;
   }
   bool SpeciesValid(uint16_t s) const override { return s >= 1 && s <= 411 && !(s >= 252 && s <= 276); }
+  bool SpeciesBeyondTables(uint16_t s) const override { return s >= 415 && s < 1500; }
   uint8_t SecondAbility(uint16_t s) const override { return s % 2 == 0 ? 7 : 0; }
   uint8_t GrowthGroup(uint16_t) const override { return 0; }
   std::array<uint16_t, 6> BaseStats(uint16_t) const override { return {50, 60, 70, 80, 90, 100}; }
@@ -224,6 +225,9 @@ void TestStates() {
   const ByteOrder o = ByteOrder::GameCube;
   XdMon m = MakeXd(o, 152, 0x1000);
   check(TradeState(m, Side::Xd, -1, kRules) == State::Tradeable, "state: a normal Pokemon can be traded");
+  XdMon pk = MakeXd(o, 430, 0x1000);
+  check(TradeState(pk, Side::Xd, -1, kRules) == State::PackSpecies, "state: a Gen 4+ pack species is a party member that no GBA game has");
+  check(TradeState(MakeXd(o, 2000, 1), Side::Xd, -1, kRules) == State::Empty, "state: a number past every table is not a Pokemon");
   XdMon egg = m;
   egg.SetU8(0x1D, 0x80);
   check(TradeState(egg, Side::Xd, -1, kRules) == State::Egg, "state: egg");
@@ -265,7 +269,7 @@ const SecLayout kSecs[] = {
     {20, 0x32, 0x6C, 0x2000, 0x2010}, {21, 0x34, 0x70, 0x2298, 0x22B0}, {22, 0x36, 0x74, 0xC800, 0xC810},
 };
 
-std::vector<uint8_t> MakeXdFile(ByteOrder order) {
+std::vector<uint8_t> MakeXdFile(ByteOrder order, bool packParty = false) {
   std::vector<uint8_t> file(xd::save::kFileSize, 0);
   std::vector<uint8_t> slot(xd::save::kSlotSize, 0);
   slot[0] = slot[1] = slot[2] = 1;
@@ -282,7 +286,7 @@ std::vector<uint8_t> MakeXdFile(ByteOrder order) {
     xd::save::Write16(d + l.offsetAt + 2, static_cast<uint16_t>(off >> 16), order);
     uint8_t* s = d + 0xA0 + off;
     if (l.id == 2) {
-      const XdMon mons[3] = {MakeXd(order, 152, 0x111, 9), MakeXd(order, 155, 0x222), MakeXd(order, 158, 0x333)};
+      const XdMon mons[3] = {MakeXd(order, 152, 0x111, 9), MakeXd(order, packParty ? 430 : 155, 0x222), MakeXd(order, packParty ? 700 : 158, 0x333)};
       for (int i = 0; i < 3; i++) std::memcpy(s + 0x30 + i * 0xC4, mons[i].raw.data(), 0xC4);
       for (int i = 3; i < 6; i++) std::memcpy(s + 0x30 + i * 0xC4, EmptyMon(order).raw.data(), 0xC4);
     }
@@ -335,6 +339,25 @@ std::vector<uint8_t> MakeGbaFile() {
     s[0xFFC] = 3; s[0xFFD] = s[0xFFE] = s[0xFFF] = 0;
   }
   return file;
+}
+
+void TestPackParty(ByteOrder order) {
+  const std::string tag = std::string(" [pack party ") + xd::save::ByteOrderName(order) + "]";
+  const std::vector<uint8_t> xdFile = MakeXdFile(order, true);
+  xd::save::Save xd;
+  xd::save::ReadReport rep;
+  std::string err;
+  check(xd::save::ReadSave(xdFile, xd, rep, err), "pack-party XD save reads" + tag + " " + err);
+  g3::Save gba;
+  std::vector<std::string> warn;
+  check(g3::ReadSave(MakeGbaFile(), g3::Game::Unknown, gba, err, warn), "Emerald reads" + tag);
+  const PartyView xp = XdParty(xd, kRules);
+  check(xp.count == 3, "the party counts Pokemon of the packs (the 0.8.13 bug: 1)" + tag);
+  check(xp.states[1] == State::PackSpecies && xp.states[2] == State::PackSpecies, "pack Pokemon are marked" + tag);
+  TradeResult no = Trade(xdFile, xd, rep, gba, TradeRequest{1, 0}, kRules);
+  check(!no.ok && no.error.find("can't be traded") != std::string::npos, "a pack Pokemon is refused with its reason" + tag + " " + no.error);
+  TradeResult r = Trade(xdFile, xd, rep, gba, TradeRequest{0, 0}, kRules);
+  check(r.ok, "trade slot 1 <-> GBA #1 with pack Pokemon in the rest of the party" + tag + " " + r.error);
 }
 
 void TestTrade(ByteOrder order) {
@@ -409,6 +432,8 @@ int main() {
   TestStates();
   TestTrade(ByteOrder::GameCube);
   TestTrade(ByteOrder::PC);
+  TestPackParty(ByteOrder::GameCube);
+  TestPackParty(ByteOrder::PC);
   std::printf(sOk ? "PASS\n" : "FAILED\n");
   return sOk ? 0 : 1;
 }

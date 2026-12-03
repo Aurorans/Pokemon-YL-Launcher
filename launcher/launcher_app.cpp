@@ -9346,7 +9346,9 @@ void App::DrawTrade(const sl::Slot& slot, bool locked) {
   Heading(game_.saves.tradeName.c_str());
   Dim("Trade one Pokemon of this save for one of a Game Boy Advance save (Ruby, Sapphire, Emerald, FireRed, LeafGreen), as "
       "the GameCube's link cable does. Every Pokemon is checked first: the game's own rules and \"could it exist\". Your GBA "
-      "save is never changed: a new file is made next to it. Backups of both saves are made before anything is written.");
+      "save is never changed: a new file is made next to it. Backups of both saves are made before anything is written. "
+      "The trade happens here in the launcher, with the files: close the game and any emulator that has these saves open first. "
+      "Pokemon of the Generation 4+ packs or added by mods stay in your party but can't go into a Game Boy Advance game.");
   if (locked) {
     ImGui::BeginDisabled();
   }
@@ -9661,6 +9663,9 @@ void App::DrawSlotBox(const sl::Slot& slot, bool locked, bool& duplicate) {
       tradeHave_ = false;
       tradeError_.clear();
       tradeMine_ = tradeTheirs_ = -1;
+    }
+    if (Hot(ImGuiHoveredFlags_AllowWhenDisabled)) {
+      ImGui::SetTooltip("%s", "Trade a Pokemon of this save with one of a Game Boy Advance save, here in the launcher, while the game and the emulator are closed.");
     }
   }
   if (locked) {

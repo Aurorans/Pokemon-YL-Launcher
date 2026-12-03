@@ -4653,6 +4653,9 @@
 = Which textures (picture parts) the last picture was drawn from: numbers and codes only, no pictures.
 > Con qué texturas (partes de imagen) se dibujó la última imagen: solo números y códigos, ninguna imagen.
 
+= What the game was waiting for: where each of its tasks stood, whether a fight or a fade was running, and how long since a button was pressed. Program addresses and numbers only.
+> Qué estaba esperando el juego: en qué punto estaba cada una de sus tareas, si había un combate o un fundido en curso y cuánto hacía que no se pulsaba un botón. Solo direcciones del programa y números.
+
 = Crash dump: a snapshot of the game program's memory at that moment. It helps a developer find the cause of a crash, but may contain bits of whatever was in memory.
 > Volcado de fallo: una instantánea de la memoria del programa del juego en ese momento. Ayuda a un desarrollador a encontrar la causa de un fallo, pero puede contener trozos de lo que había en la memoria.
 

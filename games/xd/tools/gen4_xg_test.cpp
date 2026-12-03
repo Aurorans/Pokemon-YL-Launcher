@@ -96,6 +96,7 @@ int main() {
   tr.MapTypes("Mime Jr.", types);
   CHECK(types[0] == 14 && types[1] == 9);
   CHECK(tr.MapAbility(77) == 0);
+  CHECK(tr.MapAbility(67) == 235 && tr.MapAbility(66) == 234 && tr.MapAbility(65) == 233 && tr.MapAbility(68) == 236);
 
   {
     std::vector<engine::mods::DataModFile> g4(2), g5(3);

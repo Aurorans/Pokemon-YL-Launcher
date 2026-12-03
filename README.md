@@ -13,7 +13,7 @@ This repository contains **no game assets, ROMs, ISOs or executables**, and none
 You need your own legally obtained copy of the game (USA, `GXXE01`); the port reads everything from your disc
 image while it runs.
 
-## Status: public beta — version 0.8.13
+## Status: public beta — version 0.8.14
 
 **Playable from New Game into the story, with known bugs.** It is not finished: expect crashes, stalls and
 graphics differences, and keep backups of saves you care about. Downloads are on the [Releases](../../releases)
@@ -160,12 +160,22 @@ Saves, settings, mods, logs and bug reports live in one data folder (`%APPDATA%\
   copies everything, checks the copy, switches, and puts the old folder in the recycle bin / trash so nothing is lost; the
   launcher then starts again); "Remove all game data..." (asks first, names the folder, offers to export your saves first).
 
+### New in 0.8.14
+
+- Battles with the Gen 5-7 pack: a move that traps (Infestation, Magma Storm and the like) crashed the game when it hit. Fixed.
+- Randomizer: the trainer level option now raises the levels of Shadow Pokemon too (before, trainers' Pokemon were raised but their Shadow Pokemon stayed behind). New randomizer codes use this; codes made earlier give the same game as before.
+- Bug reports (F10 and automatic crash reports) now also say what the game is waiting for (which part of the game is stuck, message boxes, the floor's script), so a game that froze can be understood. A small tool, tools/report_symbolize.py, turns the numbers into names.
+- Game Boy Advance trade: Pokemon from the Gen 4-7 packs are counted correctly now.
+- Pokemon XG with the Gen 4-7 packs: 21 abilities that XG does not have now work as the real ability instead of a stand-in.
+- Online: double battle rooms bring your whole team now, not just the first Pokemon. Players on 0.8.13 and 0.8.14 cannot battle each other online: both should update.
+- Battle start: a Pokemon without a picture (for example Unown, which the randomizer can put in a trainer's team) no longer freezes the game at the start of the battle.
+
 ### New in 0.8.13
 
 - Saves: restoring a save backup is all or nothing now (before, a blocked file could leave the save of the backup with the old extension file and the launcher still said it worked). Every save, setting and mod file is put in place in one step, so a power cut or another program holding a file can no longer leave half a file. If the save's extra data cannot be written, the game says its own "save failed" message instead of saving half.
 - Saves: the launcher's save list finds save folders again when its index file is missing ("Save N (found again)"). Game Boy Advance saves whose newest slot is damaged load the older slot, as the GBA games do, and say so.
 - Old Intel graphics (HD 4400 and similar, D3D11): flashing or wrong floors in places such as Gateon Port. A fix picks itself on those graphics cards; the log now also records what the driver offers.
-- Android: some phones (Adreno 730) drew no 3D models at all, only 2D and particles. The game now checks the graphics driver at start-up and picks the way that reads right. Android also asks for sustained performance and a refresh rate the game divides evenly, and the game shows up in the phone's game tools.
+- Android: some phones drew no 3D models at all, only 2D and particles. The game now checks the graphics driver at start-up and picks the way that reads right. Android also asks for sustained performance and a refresh rate the game divides evenly, and the game shows up in the phone's game tools.
 - Performance mode now draws at the GameCube's own 640x480 instead of a smaller, softer picture (it still leaves out the in-between pictures of frame rate 60).
 - Pictures with anti-aliasing on: the save picture in the launcher, the F10 / crash report screenshot on Linux, Android and Mac, and photo mode came out empty when anti-aliasing (MSAA) was on. Fixed.
 - Pokemon XG with the Gen 5-7 pack: Tail Slap and Water Shuriken hit 2-5 times again and Gear Grind twice (moves XG took out fell to Tackle).

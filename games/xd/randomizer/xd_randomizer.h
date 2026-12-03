@@ -66,6 +66,7 @@ struct Result {
   StarterPlan starter;
   TextFix text;
   std::string code;
+  bool shadowLevels = false;
   std::string GameJson(const std::string& note) const;
 };
 

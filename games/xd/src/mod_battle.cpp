@@ -2,6 +2,7 @@
 
 #include "data/xd_battle_defs.h"
 #include "xd_forms.h"
+#include "xd_gen4_xg.h"
 #include "xd_gen57.h"
 #include "xd_hidden_ability.h"
 #include "xd_modern_types.h"
@@ -807,6 +808,10 @@ void Load(const em::LoadResult& result, const std::vector<em::ModFolder>& found,
       xb::ParseFile("gen57", "battle/" + f.filename().string(), text, resolve, sDefs);
       any = true;
     }
+  }
+  if (xd::xg::On() && xd::gen4::xg::Active() != nullptr) {
+    xb::ParseFile("xg", "built-in abilities", xd::gen4::xg::BuiltInAbilitiesJson(), resolve, sDefs);
+    any = true;
   }
   for (const em::Manifest& m : result.active) {
     for (const em::ModFolder& f : found) {

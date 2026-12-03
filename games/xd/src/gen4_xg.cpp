@@ -23,6 +23,38 @@ std::string Key(const std::string& s) {
   return k;
 }
 
+struct RealAbility { const char* ability; int id; };
+const RealAbility kRealAbilities[] = {
+    {"Overgrow", 233}, {"Blaze", 234}, {"Torrent", 235}, {"Swarm", 236}, {"Vital Spirit", 237}, {"White Smoke", 238}, {"Cacophony", 239},
+    {"Magma Armor", 240}, {"Water Veil", 241}, {"Own Tempo", 242}, {"Heatproof", 243}, {"Dry Skin", 244}, {"Iron Fist", 245}, {"Normalize", 246},
+    {"Ice Body", 247}, {"Hydration", 248}, {"Aftermath", 251}, {"Illuminate", 252}, {"Honey Gather", 253},
+    {"Stench", 254}, {"Flower Gift", 255},
+};
+
+const char* const kRealAbilityJson = R"JSON({"abilities": {
+"Overgrow": {"id": 233, "text": "Boosts Grass moves when HP is low.", "damage_dealt": [{"when": ["hp_below_third", "type:grass"], "mult": 1.5}]},
+"Blaze": {"id": 234, "text": "Boosts Fire moves when HP is low.", "damage_dealt": [{"when": ["hp_below_third", "type:fire"], "mult": 1.5}]},
+"Torrent": {"id": 235, "text": "Boosts Water moves when HP is low.", "damage_dealt": [{"when": ["hp_below_third", "type:water"], "mult": 1.5}]},
+"Swarm": {"id": 236, "text": "Boosts Bug moves when HP is low.", "damage_dealt": [{"when": ["hp_below_third", "type:bug"], "mult": 1.5}]},
+"Vital Spirit": {"id": 237, "text": "Prevents sleep.", "acts_as": "Insomnia"},
+"White Smoke": {"id": 238, "text": "Other Pokemon cannot lower its stats.", "acts_as": "Clear Body"},
+"Cacophony": {"id": 239, "text": "Blocks sound-based moves.", "acts_as": "Soundproof"},
+"Magma Armor": {"id": 240, "text": "Prevents freezing.", "status_block": ["freeze"]},
+"Water Veil": {"id": 241, "text": "Prevents burns.", "status_block": ["burn"]},
+"Own Tempo": {"id": 242, "text": "Prevents confusion.", "status_block": ["confusion"]},
+"Heatproof": {"id": 243, "text": "Halves damage from Fire moves.", "damage_taken": [{"when": "type:fire", "mult": 0.5}]},
+"Dry Skin": {"id": 244, "text": "Heals from Water and rain; Fire and sun hurt.", "absorb": [{"type": "Water", "heal": 25}], "damage_taken": [{"when": "type:fire", "mult": 1.25}], "end_of_turn": [{"heal": 12.5, "when": "weather:rain"}, {"hurt": 12.5, "when": "weather:sun"}]},
+"Iron Fist": {"id": 245, "text": "Boosts punching moves.", "damage_dealt": [{"when": {"move_in": ["Comet Punch", "Mega Punch", "Fire Punch", "Ice Punch", "Thunder Punch", "Thunderpunch", "Mach Punch", "Dynamic Punch", "Dynamicpunch", "Focus Punch", "Meteor Mash", "Bullet Punch", "Drain Punch", "Shadow Punch", "Sky Uppercut", "Hammer Arm", "Power-Up Punch", "Ice Hammer", "Plasma Fists"]}, "mult": 1.2}]},
+"Normalize": {"id": 246, "text": "Makes all its moves Normal-type.", "convert": [{"to": "Normal", "mult": 1.2}]},
+"Ice Body": {"id": 247, "text": "Restores HP in a hailstorm.", "end_of_turn": [{"heal": 6.25, "when": "weather:hail"}]},
+"Hydration": {"id": 248, "text": "Heals status problems in rain.", "end_of_turn": [{"cure_status": true, "when": ["weather:rain", "has_status"]}]},
+"Aftermath": {"id": 251, "text": "Hurts a foe that knocks it out by contact.", "fainted": [{"hurt": 25, "target": "target", "when": "contact"}]},
+"Illuminate": {"id": 252, "text": "No effect in battle."},
+"Honey Gather": {"id": 253, "text": "No effect in battle."},
+"Stench": {"id": 254, "text": "May make the target flinch.", "hit_dealt": [{"status": "flinch", "target": "target", "chance": 10}]},
+"Flower Gift": {"id": 255, "text": "Boosts Attack and Sp. Def in sunshine.", "stat_mods": [{"stat": "atk", "mult": 1.5, "when": "weather:sun"}, {"stat": "spd", "mult": 1.5, "when": "weather:sun"}]}
+}})JSON";
+
 const xd::gen4::xg::Translator* sActive = nullptr;
 
 void Escape(const std::string& s, std::string& out) {
@@ -115,6 +147,24 @@ void Erase(J::Value& obj, const std::string& key) {
 }
 
 namespace xd::gen4::xg {
+
+const char* BuiltInAbilitiesJson() {
+  static std::string fromFile;
+  static bool tried = false;
+  if (!tried) {
+    tried = true;
+    const char* f = std::getenv("XD_XG_ABILITY_JSON");
+    if (f != nullptr && std::getenv("XD_SETTINGS_DIR") != nullptr) {
+      if (std::FILE* in = std::fopen(f, "rb")) {
+        char buf[4096];
+        size_t n;
+        while ((n = std::fread(buf, 1, sizeof buf, in)) > 0) fromFile.append(buf, n);
+        std::fclose(in);
+      }
+    }
+  }
+  return fromFile.empty() ? kRealAbilityJson : fromFile.c_str();
+}
 
 void SetActive(const Translator* t) { sActive = t; }
 const Translator* Active() { return sActive; }
@@ -229,6 +279,9 @@ int Translator::AbilityFor(const std::string& xdName) const {
   if (xdName.empty()) return 0;
   const std::string k = Key(xdName);
   if (const auto it = mAbilityKey.find(k); it != mAbilityKey.end()) return it->second;
+  for (const RealAbility& r : kRealAbilities) {
+    if (Key(r.ability) == k) return r.id;
+  }
   for (const AbilityRule& r : kAbilityRules) {
     if (Key(r.ability) != k) continue;
     if (r.stand[0] == 0) return 0;

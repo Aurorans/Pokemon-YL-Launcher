@@ -197,6 +197,27 @@ Saves, settings, mods, logs and bug reports live in one data folder: {p['data']}
 """
 
 
+NEW_0814 = """New in 0.8.14
+-------------
+- Battles with the Gen 5-7 pack: a move that traps (Infestation, Magma Storm and the like) crashed the game when it
+  hit. Fixed.
+- Randomizer: the trainer level option now raises the levels of Shadow Pokemon too (before, trainers' Pokemon were
+  raised but their Shadow Pokemon stayed behind). New randomizer codes use this; codes made earlier give the same game
+  as before.
+- Bug reports (F10 and automatic crash reports) now also say what the game is waiting for (which part of the game is
+  stuck, message boxes, the floor's script), so a game that froze can be understood. A small tool,
+  tools/report_symbolize.py, turns the numbers into names.
+- Game Boy Advance trade: Pokemon from the Gen 4-7 packs are counted correctly now.
+- Pokemon XG with the Gen 4-7 packs: 21 abilities that XG does not have now work as the real ability instead of a
+  stand-in.
+- Online: double battle rooms bring your whole team now, not just the first Pokemon. Players on 0.8.13 and 0.8.14
+  cannot battle each other online: both should update.
+- Battle start: a Pokemon without a picture (for example Unown, which the randomizer can put in a trainer's team) no
+  longer freezes the game at the start of the battle.
+- Thank you to everyone who sent bug reports and crash reports.
+"""
+
+
 NEW_0813 = """New in 0.8.13
 -------------
 - Saves: restoring a save backup is all or nothing now (before, a blocked file could leave the save of the backup with
@@ -207,7 +228,7 @@ NEW_0813 = """New in 0.8.13
   Game Boy Advance saves whose newest slot is damaged load the older slot, as the GBA games do, and say so.
 - Old Intel graphics (HD 4400 and similar, D3D11): flashing or wrong floors in places such as Gateon Port. A fix picks
   itself on those graphics cards; the log now also records what the driver offers.
-- Android: some phones (Adreno 730) drew no 3D models at all, only 2D and particles. The game now checks the graphics
+- Android: some phones drew no 3D models at all, only 2D and particles. The game now checks the graphics
   driver at start-up and picks the way that reads right. Android also asks for sustained performance and a refresh
   rate the game divides evenly, and the game shows up in the phone's game tools.
 - Performance mode now draws at the GameCube's own 640x480 instead of a smaller, softer picture (it still leaves out
@@ -992,7 +1013,7 @@ The full history is on the GitHub releases page: """ + RELEASES_URL + """
 
 
 def new_in():
-    return NEW_0813 + chr(10) + NEW_0812 + chr(10) + NEW_0811 + chr(10) + NEW_0810 + chr(10) + NEW_089 + chr(10) + NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
+    return NEW_0814 + chr(10) + NEW_0813 + chr(10) + NEW_0812 + chr(10) + NEW_0811 + chr(10) + NEW_0810 + chr(10) + NEW_089 + chr(10) + NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
 
 
 def known_issues(system):

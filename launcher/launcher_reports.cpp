@@ -183,6 +183,11 @@ int Describe(File& f) {
                           "Which textures (picture parts) the last picture was drawn from: numbers and codes only, no pictures."));
     return 6;
   }
+  if (n == "tasks.txt") {
+    SetDescription(f, Say(Tr("What the game was waiting for: where each of its tasks stood, whether a fight or a fade was running, and how long since a button was pressed. Program addresses and numbers only."),
+                          "What the game was waiting for: where each of its tasks stood, whether a fight or a fade was running, and how long since a button was pressed. Program addresses and numbers only."));
+    return 6;
+  }
   if (Lower(Utf8(fs::path(f.name).extension())) == ".dmp") {
     f.dump = true;
     SetDescription(f, Say(Tr("Crash dump: a snapshot of the game program's memory at that moment. It helps a developer find "

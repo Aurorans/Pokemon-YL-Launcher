@@ -147,6 +147,10 @@ bool DiscRules::SpeciesValid(uint16_t species) const {
   return species != 0 && p != nullptr && static_cast<uint32_t>((uintptr_t)p->name) != 0;
 }
 
+bool DiscRules::SpeciesBeyondTables(uint16_t species) const {
+  return species >= impl_->tables.pokemon_data_number && species < 4096;
+}
+
 uint8_t DiscRules::SecondAbility(uint16_t species) const {
   const PokemonData* p = impl_->Species(species);
   return p != nullptr ? p->tokuseiDataId[1] : 0;

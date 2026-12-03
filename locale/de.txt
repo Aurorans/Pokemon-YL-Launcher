@@ -4653,6 +4653,9 @@
 = Which textures (picture parts) the last picture was drawn from: numbers and codes only, no pictures.
 > Aus welchen Texturen (Bildteilen) das letzte Bild gezeichnet wurde: nur Zahlen und Codes, keine Bilder.
 
+= What the game was waiting for: where each of its tasks stood, whether a fight or a fade was running, and how long since a button was pressed. Program addresses and numbers only.
+> Worauf das Spiel gewartet hat: wo jede seiner Aufgaben stand, ob ein Kampf oder eine Überblendung lief und wie lange keine Taste gedrückt wurde. Nur Programmadressen und Zahlen.
+
 = Crash dump: a snapshot of the game program's memory at that moment. It helps a developer find the cause of a crash, but may contain bits of whatever was in memory.
 > Absturzabbild: eine Momentaufnahme des Speichers des Spielprogramms in diesem Moment. Es hilft einem Entwickler, die Ursache eines Absturzes zu finden, kann aber Reste von allem enthalten, was im Speicher war.
 

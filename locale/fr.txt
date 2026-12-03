@@ -4653,6 +4653,9 @@
 = Which textures (picture parts) the last picture was drawn from: numbers and codes only, no pictures.
 > Avec quelles textures (morceaux d'image) la dernière image a été dessinée : uniquement des nombres et des codes, aucune image.
 
+= What the game was waiting for: where each of its tasks stood, whether a fight or a fade was running, and how long since a button was pressed. Program addresses and numbers only.
+> Ce que le jeu attendait : où en était chacune de ses tâches, si un combat ou un fondu était en cours, et depuis combien de temps aucun bouton n'avait été pressé. Uniquement des adresses du programme et des nombres.
+
 = Crash dump: a snapshot of the game program's memory at that moment. It helps a developer find the cause of a crash, but may contain bits of whatever was in memory.
 > Vidage de plantage: un instantané de la mémoire du programme du jeu à ce moment-là. Il aide un développeur à trouver la cause d'un plantage, mais peut contenir des morceaux de tout ce qui était en mémoire.
 

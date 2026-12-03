@@ -18,6 +18,7 @@ class GameRules {
 public:
   virtual ~GameRules() = default;
   virtual bool SpeciesValid(uint16_t species) const = 0;
+  virtual bool SpeciesBeyondTables(uint16_t) const { return false; }
   virtual uint8_t SecondAbility(uint16_t species) const = 0;
   virtual uint8_t GrowthGroup(uint16_t species) const = 0;
   virtual std::array<uint16_t, 6> BaseStats(uint16_t species) const = 0;
@@ -79,6 +80,7 @@ enum class State {
   NoEventFlag = 5,
   Impossible = 6,
   Tradeable = 7,
+  PackSpecies = 8,
 };
 enum class Side { Xd = 0, Gba = 1 };
 State TradeState(const XdMon& mon, Side side, int shadowStatus, const GameRules& rules);

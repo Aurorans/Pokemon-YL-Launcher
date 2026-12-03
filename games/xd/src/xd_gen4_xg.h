@@ -84,6 +84,8 @@ private:
 
 bool BuildTables(const engine::mods::DataCatalog& catalog, const engine::mods::EntryReader& read, Tables& out, std::string& error);
 
+const char* BuiltInAbilitiesJson();
+
 void SetActive(const Translator* t);
 const Translator* Active();
 

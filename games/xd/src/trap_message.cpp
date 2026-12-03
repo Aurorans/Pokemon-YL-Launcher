@@ -22,7 +22,7 @@ extern uint8_t ServerWork[8];
 namespace {
 constexpr uint32_t kBank = 0x7D0u << 20;
 constexpr uint32_t kTextTrap = 0xBF50;
-constexpr uint32_t kBlock = 0x8F005000u;
+constexpr uint32_t kBlock = 0x8F008000u;
 constexpr uint32_t kAddShime = 0x804177A7u;
 constexpr uint16_t kShimeMoves[6] = {20, 35, 83, 128, 250, 328};
 uint16_t sTrapMove = 0;

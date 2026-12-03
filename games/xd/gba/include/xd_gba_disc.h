@@ -17,6 +17,7 @@ public:
   const xd::save::GameNames& Names() const;
 
   bool SpeciesValid(uint16_t species) const override;
+  bool SpeciesBeyondTables(uint16_t species) const override;
   uint8_t SecondAbility(uint16_t species) const override;
   uint8_t GrowthGroup(uint16_t species) const override;
   std::array<uint16_t, 6> BaseStats(uint16_t species) const override;

@@ -46,7 +46,7 @@ constexpr uint32_t kLevelsByStrength = 5;
 er::Schema MakeSchema() {
   er::Schema s;
   s.prefix = "XDR";
-  s.version = 13;
+  s.version = 14;
   const std::vector<std::string> onOff = {"off", "on"};
   s.switches = {
       {"wild", "Randomize Poke Spot Pokemon", onOff},
@@ -97,6 +97,7 @@ er::Schema MakeSchema() {
       {"shadow.lugia_dex_order", "Keep Shadow Lugia: as codes before version 9 find it", onOff, 11},
       {"learnsets.gen4", "Level-up moves: Gen 4", onOff, 12},
       {"shadow.moves_cover", "Shadows: an own move under each Shadow move", onOff, 13},
+      {"trainer_levels.shadows", "Trainers' Pokemon: levels: Shadow Pokemon too", onOff, 14},
   };
   return s;
 }
@@ -475,27 +476,55 @@ std::string TeamEntryName(const Tables& t, const Result& r, const TeamEntry& e) 
   return "Trainer " + t.Name("story_trainer", e.trainer) + ": " + t.Name("species", NowValue(t, r, "story_pokemon", e.entry, "pokemonID"));
 }
 
+uint32_t RaisedLevel(const Species& sp, const er::Settings& s, uint32_t old, uint32_t discSpecies, uint32_t species) {
+  const uint32_t mode = s.Get(GetSchema(), "trainer_levels");
+  uint32_t now = old;
+  if (mode == kLevelsByStrength) {
+    if (discSpecies < sp.bst.size() && species < sp.bst.size()) {
+      now = er::LevelForStrength(old, sp.bst[discSpecies], sp.bst[species], kMaxLevel);
+    }
+  } else if (mode < std::size(kLevelPercents)) {
+    now = er::ScaleLevel(old, kLevelPercents[mode], kMaxLevel);
+  }
+  return now;
+}
+
 void TrainerLevels(const Tables& t, const Species& sp, const StoryTeams& st, const er::Settings& s, Result& r) {
   const auto& sc = GetSchema();
-  const uint32_t mode = s.Get(sc, "trainer_levels");
   const bool natural = s.Get(sc, "trainers") != 0 && s.Get(sc, "trainers.moves") == 1;
   for (const TeamEntry& e : NormalEntries(t, st)) {
     const uint32_t old = t.Get("story_pokemon", e.entry, "level");
     if (old == 0) continue;
     const uint32_t discSpecies = t.Get("story_pokemon", e.entry, "pokemonID");
     const uint32_t species = NowValue(t, r, "story_pokemon", e.entry, "pokemonID");
-    uint32_t now = old;
-    if (mode == kLevelsByStrength) {
-      if (discSpecies < sp.bst.size() && species < sp.bst.size()) {
-        now = er::LevelForStrength(old, sp.bst[discSpecies], sp.bst[species], kMaxLevel);
-      }
-    } else if (mode < std::size(kLevelPercents)) {
-      now = er::ScaleLevel(old, kLevelPercents[mode], kMaxLevel);
-    }
+    const uint32_t now = RaisedLevel(sp, s, old, discSpecies, species);
     if (now == old) continue;
     r.mod.Set("story_pokemon", e.entry, "level", now);
     if (natural && r.mod.tables["story_pokemon"][e.entry].count("pokemonID") != 0) SetMoves(t, r, e.entry, species, now);
     r.mod.spoiler.push_back(TeamEntryName(t, r, e) + " level " + std::to_string(old) + " -> " + std::to_string(now));
+  }
+}
+
+uint32_t ShadowBattleLevel(const Tables& t, const Species& sp, const er::Settings& s, const Result& r, uint32_t deck) {
+  const uint32_t old = t.Get("story_pokemon", deck, "level");
+  if (old <= 1) return old;
+  return RaisedLevel(sp, s, old, t.Get("story_pokemon", deck, "pokemonID"), NowValue(t, r, "story_pokemon", deck, "pokemonID"));
+}
+
+void ShadowLevels(const Tables& t, const Species& sp, const StoryTeams& st, const er::Settings& s, Result& r) {
+  std::set<uint32_t> doneDeck;
+  for (uint32_t id : st.shadows) {
+    const uint32_t deck = t.Get("darkpokemon_shadow", id, "deckPokemonID");
+    if (deck == 0 || deck >= t.Count("story_pokemon")) continue;
+    const uint32_t oldBattle = t.Get("story_pokemon", deck, "level"), oldCaught = t.Get("darkpokemon_shadow", id, "playerLevel");
+    const uint32_t newBattle = ShadowBattleLevel(t, sp, s, r, deck);
+    if (newBattle == oldBattle) continue;
+    if (doneDeck.insert(deck).second) r.mod.Set("story_pokemon", deck, "level", newBattle);
+    const int64_t gap = static_cast<int64_t>(oldBattle) - static_cast<int64_t>(oldCaught);
+    const uint32_t newCaught = static_cast<uint32_t>(std::clamp<int64_t>(static_cast<int64_t>(newBattle) - gap, 1, kMaxLevel));
+    r.mod.Set("darkpokemon_shadow", id, "playerLevel", newCaught);
+    r.mod.spoiler.push_back("Shadow #" + std::to_string(id) + " (" + t.Name("species", NowValue(t, r, "story_pokemon", deck, "pokemonID")) + "): level " + std::to_string(oldBattle) + " -> " +
+                            std::to_string(newBattle) + ", once snagged " + std::to_string(oldCaught) + " -> " + std::to_string(newCaught));
   }
 }
 
@@ -687,6 +716,7 @@ void Shadows(const Tables& t, const Species& sp, const StoryTeams& st, const er:
     r.mod.Set("story_pokemon", deck, "pokemonID", now);
     changed[deck] = {old, now};
     uint32_t level = t.Get("story_pokemon", deck, "level");
+    if (s.Get(sc, "trainer_levels") != 0 && s.Get(sc, "trainer_levels.shadows") != 0) level = ShadowBattleLevel(t, sp, s, r, deck);
     if (level <= 1) level = std::max(level, t.Get("darkpokemon_shadow", id, "playerLevel"));
     SetMoves(t, r, deck, now, level);
     std::string filled;
@@ -1648,7 +1678,7 @@ bool Verify(const Tables& t, const Species& sp, const StoryTeams& st, const er::
     for (const auto& [entry, fields] : pokemon->second) {
       for (const auto& [field, v] : fields) {
         if (field != "level" && field != "holdItem" && field != "seikakuID") continue;
-        if (normal.count(entry) == 0) {
+        if (normal.count(entry) == 0 && !(field == "level" && r.mod.tables.count("story_pokemon") != 0 && s.Get(sc, "trainer_levels.shadows") != 0 && st.shadowEntries.count(entry) != 0)) {
           return fail("story_pokemon #" + std::to_string(entry) + ": " + field + " changed outside a trainer's normal slot");
         }
         if (field == "level" && (v < 1 || v > kMaxLevel)) return fail("a level outside 1-100");
@@ -2147,6 +2177,10 @@ bool Generate(const em::DataCatalog& catalog, const em::EntryReader& read, const
       return false;
     }
     if (s.Get(sc, "trainer_levels")) TrainerLevels(t, sp, teams, s, out);
+    if (s.Get(sc, "trainer_levels") && s.Get(sc, "trainer_levels.shadows")) {
+      ShadowLevels(t, sp, teams, s, out);
+      out.shadowLevels = true;
+    }
     if (s.Get(sc, "trainer_items") && !TrainerItems(t, teams, s, out, error)) return false;
     if (s.Get(sc, "trainer_natures")) TrainerNatures(t, teams, s, out);
   }
@@ -2791,7 +2825,9 @@ bool GenerateMoreShadows(const em::DataCatalog& catalog, const em::EntryReader& 
       if (own != 0) catchRate = ShadowCatchRateFor(own);
     }
     out.Set("darkpokemon_shadow", row, "snatchRatio", catchRate);
-    out.Set("darkpokemon_shadow", row, "playerLevel", level > 4 ? level - 3 : 1);
+    const bool followLevels = rando != nullptr && rando->shadowLevels;
+    const uint32_t battleLevel = followLevels ? now(pokemonTable, c.entry, "level") : level;
+    out.Set("darkpokemon_shadow", row, "playerLevel", followLevels ? std::max<uint32_t>(1, battleLevel) : level > 4 ? level - 3 : 1);
     out.Set("darkpokemon_shadow", row, "scenarioPokemon", 0);
     out.Set("darkpokemon_shadow", row, "deckPokemonID", c.entry);
     out.Set("darkpokemon_shadow", row, "initDarkPoint", t.Get("darkpokemon_shadow", tpl.row, "initDarkPoint"));

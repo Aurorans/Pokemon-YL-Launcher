@@ -4652,6 +4652,9 @@
 = Which textures (picture parts) the last picture was drawn from: numbers and codes only, no pictures.
 > 最後の画面が描かれたときのテクスチャ(絵の部品)の情報。数字とコードだけで、画像は含まれません。
 
+= What the game was waiting for: where each of its tasks stood, whether a fight or a fade was running, and how long since a button was pressed. Program addresses and numbers only.
+> ゲームが何を待っていたかの情報。各処理の状態、戦闘やフェードが動いていたか、最後にボタンが押されてからの経過。プログラムのアドレスと数字だけです。
+
 = Crash dump: a snapshot of the game program's memory at that moment. It helps a developer find the cause of a crash, but may contain bits of whatever was in memory.
 > クラッシュダンプ: そのときのゲームプログラムのメモリの記録。開発者がクラッシュの原因を見つけるのに役立ちますが、メモリにあったものの一部が入っていることがあります。
 

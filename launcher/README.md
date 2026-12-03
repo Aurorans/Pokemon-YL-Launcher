@@ -122,7 +122,7 @@ Choose your disc, how you want to play, your controls and mods, then press **Pla
   game runs), "Open folder". The buttons for that one save (Rename, Duplicate, Export, Delete) are in the same box.
 - **Reports**: the bug reports the game made (README section "Reports" below): F10 ones and the ones it makes by
   itself after a crash, a stop or a hang. Newest first, each with its kind, where in the game it was and its size;
-  the selected one shows its screenshot, what's inside (every file, in plain words) and its info.txt. "Export..."
+  the selected one shows its screenshot, what's inside (every file, in plain words) and its info.txt. (Files: info.txt, screenshot.png, recording.txt, log.txt, settings.ini, mods.ini, textures.txt, tasks.txt = what the game was waiting for, crash dump; all described in plain words by launcher_reports.cpp's Describe.) "Export..."
   saves a copy as a zip, with a name and in a place the player picks; "Open folder" and "Delete..." (asks first).
   "Save my last play session..." saves the last time the game was played as one zip (log, button presses, card
   copies, settings) when the game made no report, e.g. it froze and was closed.

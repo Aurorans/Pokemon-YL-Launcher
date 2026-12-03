@@ -507,6 +507,9 @@ State TradeState(const XdMon& m, Side side, int shadowStatus, const GameRules& r
   if (m.Invalid()) {
     return State::BadEgg;
   }
+  if (m.Species() != 0 && !rules.SpeciesValid(m.Species()) && rules.SpeciesBeyondTables(m.Species()) && AttestValid(m)) {
+    return m.Egg() ? State::Egg : State::PackSpecies;
+  }
   if (!CheckValid(m, rules)) {
     return State::Empty;
   }
@@ -540,6 +543,7 @@ const char* StateText(State s) {
   case State::ItemNotAllowed: return "it holds an item the other game can't take (take the item off first)";
   case State::NoEventFlag: return "it is a Mew or Deoxys without its event flag";
   case State::Impossible: return "its stats or EVs are higher than its level allows (the game refuses it)";
+  case State::PackSpecies: return "it is a Generation 4 or newer Pokemon (or one a mod added): no Game Boy Advance game has it";
   case State::Tradeable: return "can be traded";
   }
   return "?";

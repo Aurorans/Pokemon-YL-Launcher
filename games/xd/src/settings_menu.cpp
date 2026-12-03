@@ -2724,6 +2724,7 @@ void BuildRows() {
       if (swId == "learnsets" || swId == "learnsets.gen4") continue;
       if (swId == "move_kinds_xg") continue;
       if (swId == "shadow.moves_cover") continue;
+      if (swId == "trainer_levels.shadows") continue;
       if (swId == "shadow.lugia_dex_order") continue;
       if ((swId == "gens_5" || swId == "gens_6" || swId == "gens_7") && rs.Get(schema, "gen57") == 0) continue;
       if ((swId == "battle_similar" || swId == "battle_moves") && rs.Get(schema, "battles_mt") + rs.Get(schema, "battles_colosseum") == 0) {
@@ -2808,6 +2809,10 @@ engine::playthrough::Setup Chosen() {
     }
     if (rs.Get(schema, "shadow") != 0 && rs.Get(schema, "shadow.moves_cover") == 0) {
       rs.Set(schema, "shadow.moves_cover", 1);
+      changed = true;
+    }
+    if (rs.Get(schema, "trainer_levels") != 0 && rs.Get(schema, "trainer_levels.shadows") == 0) {
+      rs.Set(schema, "trainer_levels.shadows", 1);
       changed = true;
     }
     if (changed) {
