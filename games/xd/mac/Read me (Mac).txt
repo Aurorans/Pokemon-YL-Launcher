@@ -200,6 +200,11 @@ Saves, settings, mods, logs and bug reports live in one data folder: ~/Library/A
   copies everything, checks the copy, switches, and puts the old folder in the Trash so nothing is lost; the launcher then
   starts again); "Remove all game data..." (asks first, names the folder, offers to export your saves first).
 
+New in 0.8.16
+-------------
+- Linux: the Pokemon model makers (Battle Revolution, Ultra Sun / Ultra Moon, Colosseum) and the HD texture maker were
+  missing from the 0.8.15 Linux download; they are back. Nothing else changes (nothing different on Mac).
+
 New in 0.8.15
 -------------
 - Android: 0.8.14 closed by itself when you pressed Play on some phones (found on a Snapdragon 8 Gen 2 phone with
