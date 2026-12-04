@@ -59,6 +59,34 @@ int main() {
   CHECK(before > 25 && after < 4);
 
 
+  {
+    std::vector<uint8_t> o2(w * hh * 4, 255), good(w * s * hh * s * 4, 255), white(w * s * hh * s * 4, 255), noise(w * s * hh * s * 4, 255);
+    uint32_t seed = 12345;
+    for (uint32_t y = 0; y < hh; y++) for (uint32_t x = 0; x < w; x++) {
+      const int v = 120 + (((x / 8) + (y / 8)) & 1 ? 50 : -50);
+      for (int c = 0; c < 3; c++) o2[(y * w + x) * 4 + c] = (uint8_t)(v + c * 5);
+    }
+    for (uint32_t y = 0; y < hh * s; y++) for (uint32_t x = 0; x < w * s; x++) for (int c = 0; c < 3; c++) {
+      const size_t i = ((size_t)y * w * s + x) * 4 + c;
+      good[i] = (uint8_t)std::min(255, (int)o2[((y / s) * w + x / s) * 4 + c] + ((x + y) & 1 ? 2 : -2));
+      seed = seed * 1664525u + 1013904223u;
+      noise[i] = (uint8_t)(seed >> 24);
+    }
+    std::string why;
+    CHECK(!h::UpscaleLooksBroken(good, o2, w, hh, s, &why));
+    CHECK(h::UpscaleLooksBroken(white, o2, w, hh, s, &why) && !why.empty());
+    CHECK(h::UpscaleLooksBroken(noise, o2, w, hh, s, &why));
+
+    std::vector<uint8_t> light(w * hh * 4, 255);
+    for (uint32_t y = 0; y < hh; y++) for (uint32_t x = 0; x < w; x++) for (int c = 0; c < 3; c++)
+      light[(y * w + x) * 4 + c] = (uint8_t)(225 + (((x / 8) + (y / 8)) & 1 ? 14 : -14));
+    CHECK(h::UpscaleLooksBroken(white, light, w, hh, s, &why) && why.find("flat") == 0);
+
+    std::vector<uint8_t> flat(w * hh * 4, 200), flatUp(w * s * hh * s * 4, 205);
+    CHECK(!h::UpscaleLooksBroken(flatUp, flat, w, hh, s));
+  }
+
+
   std::vector<uint8_t> p2(4 * 4 * 4, 0);
   p2[0] = 200; p2[1] = 100; p2[2] = 50; p2[3] = 255;
   h::BleedColour(p2, 4, 4);

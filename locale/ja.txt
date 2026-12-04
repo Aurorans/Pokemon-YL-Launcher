@@ -4046,8 +4046,14 @@
 = This report has no crash dump (only crashes, stops and hangs make one).
 > このレポートにはクラッシュダンプがありません(クラッシュ、停止、ハングのときだけ作られます)。
 
-= Always included: the picture of the game (the screenshot shows only the game window), the recording of your button presses, the log, your settings and mod list.
-> 常に含まれるもの: ゲームの画面(ゲームウィンドウだけが写ります)、ボタン操作の記録、ログ、設定、MODリスト。
+= Always included: the picture of the game (the screenshot shows only the game window), the log, your settings and mod list.
+> 常に含まれるもの: ゲームの画面(ゲームウィンドウだけが写ります)、ログ、設定、MODリスト。
+
+= Include the recording of the session
+> セッションの記録を含める
+
+= The recording lets a developer play your session again, but after a long session it can be tens of megabytes, too big to send. Untick this for a much smaller file (this report's recording is %s); the picture, log, settings and mod list stay in.
+> 記録があると開発者があなたのセッションを再生できますが、長いセッションの後は数十MBになり、送るには大きすぎることがあります。チェックを外すとずっと小さなファイルになります(このレポートの記録は %s です)。画面、ログ、設定、MODリストは含まれたままです。
 
 = Delete this report?
 > このレポートを削除しますか?

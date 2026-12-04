@@ -214,6 +214,7 @@ void* Watch(void*) {
   unsigned long long nextDevice = TickMs() + 60000ull;
 #endif
   unsigned long long lastMove = TickMs();
+  const unsigned long long watchStart = lastMove;
   bool reported = false;
   while (!sStopped.load()) {
     SleepMs(2000);
@@ -233,6 +234,10 @@ void* Watch(void*) {
       continue;
     }
     if (now != last) {
+      if (last == 0 && now != 0) {
+        std::fprintf(stderr, "[start-up] first game picture %llu s after the watchdog started\n",
+                     static_cast<unsigned long long>((tick - watchStart) / 1000));
+      }
       last = now;
       lastMove = tick;
       if (reported) {
@@ -241,7 +246,9 @@ void* Watch(void*) {
       }
     }
     const unsigned still = static_cast<unsigned>((tick - lastMove) / 1000);
-    const bool stuck = sStuckSeconds != 0 && still >= sStuckSeconds;
+    const unsigned limit = (now == 0 && !sExitWhenStuck && std::getenv("XD_STUCK_SECS") == nullptr && sStuckSeconds != 0 && sStuckSeconds < 300)
+                               ? 300u : sStuckSeconds;
+    const bool stuck = limit != 0 && still >= limit;
     Write(now, still, stuck ? "STUCK" : (still >= 6 ? "slow" : "running"));
     if (stuck && !reported) {
       reported = true;

@@ -1,0 +1,54 @@
+diff --git a/lib/gx/vertex_fetch_check.cpp b/lib/gx/vertex_fetch_check.cpp
+index 73e923c..cd5a3f3 100644
+--- a/lib/gx/vertex_fetch_check.cpp
++++ b/lib/gx/vertex_fetch_check.cpp
+@@ -7,6 +7,7 @@
+ #include <array>
+ #include <atomic>
+ #include <bit>
++#include <cctype>
+ #include <cstdint>
+ #include <cstdlib>
+ #include <cstring>
+@@ -535,6 +536,13 @@ Result run_check(Mode mode, const Data& d) {
+     r.ok = false;
+     wrong += fmt::format("; {} = {:#010x}, expected {:#010x}", kTestNames[i], got[i], d.expected[i]);
+   }
++  // (patch 0077) A way that keeps the arrayLength guard also counts as wrong when the driver's arrayLength is not the buffer's real size:
++  // a Qualcomm Adreno 725 phone (Android 15) passed every read above but drew no 3D in the game with the guard, and everything right
++  // without it. The way without the guard (DirectNoGuard) never asks for arrayLength, so it is never judged by it.
++  if (mode != Mode::DirectNoGuard && (got[8] != d.expected[8] || got[9] != d.expected[9])) {
++    r.ok = false;
++    wrong += fmt::format("; arrayLength is {} / {}, expected {} / {}", got[8], got[9], d.expected[8], d.expected[9]);
++  }
+   r.detail = fmt::format("{} of {} reads right; arrayLength abuf {} (buffer {}), vbuf {} (buffer {}){}{}", right, reads,
+                          got[8], d.expected[8], got[9], d.expected[9], wrong,
+                          test_forced_fail(mode) ? " (counted as wrong: AURORA_TEST_VERTEX_FETCH_FAIL)" : "");
+@@ -673,7 +681,26 @@ void initialize() noexcept {
+     return;
+   }
+   const Data data = make_data();
+-  for (const Mode m : {Mode::Pointer, Mode::Direct, Mode::DirectNoGuard}) {
++  // (patch 0077) Qualcomm Adreno on Android: the way without the arrayLength guard is tried first. Two Adreno 7xx phones drew no 3D
++  // with the guard (the self-check read every value right with it), and one of them drew everything right without it. Only the wording
++  // of the shaders differs (what they compute is the same, and Dawn still keeps every read inside the buffer); the check below still
++  // has to read right this way, else the other ways follow as before.
++  std::array<Mode, 3> order{Mode::Pointer, Mode::Direct, Mode::DirectNoGuard};
++#ifdef __ANDROID__
++  {
++    const auto& info = webgpu::g_adapterInfo;
++    std::string vendor = info.vendor.IsUndefined() ? std::string{} : std::string{std::string_view{info.vendor}};
++    std::string device = info.device.IsUndefined() ? std::string{} : std::string{std::string_view{info.device}};
++    for (auto& c : vendor) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
++    for (auto& c : device) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
++    if (info.vendorID == 0x5143 || vendor.find("qualcomm") != std::string::npos ||
++        device.find("adreno") != std::string::npos) {
++      order = {Mode::DirectNoGuard, Mode::Pointer, Mode::Direct};
++      Log.info("GPU self-check, vertex arrays: Qualcomm Adreno: the way without the arrayLength guard is tried first");
++    }
++  }
++#endif
++  for (const Mode m : order) {
+     const Result r = run_check(m, data);
+     if (!r.ran) {
+       Log.warn("GPU self-check, vertex arrays ({}): could not run: {}; the shaders stay as they are", mode_name(m),

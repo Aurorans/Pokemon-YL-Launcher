@@ -4047,8 +4047,14 @@
 = This report has no crash dump (only crashes, stops and hangs make one).
 > Ce rapport n'a pas de vidage de plantage (seuls les plantages, arrêts et blocages en créent un).
 
-= Always included: the picture of the game (the screenshot shows only the game window), the recording of your button presses, the log, your settings and mod list.
-> Toujours inclus: l'image du jeu (la capture ne montre que la fenêtre du jeu), l'enregistrement de vos appuis sur les boutons, le journal, vos paramètres et votre liste de mods.
+= Always included: the picture of the game (the screenshot shows only the game window), the log, your settings and mod list.
+> Toujours inclus: l'image du jeu (la capture ne montre que la fenêtre du jeu), le journal, vos paramètres et votre liste de mods.
+
+= Include the recording of the session
+> Inclure l'enregistrement de la session
+
+= The recording lets a developer play your session again, but after a long session it can be tens of megabytes, too big to send. Untick this for a much smaller file (this report's recording is %s); the picture, log, settings and mod list stay in.
+> L'enregistrement permet à un développeur de rejouer votre session, mais après une longue session il peut faire des dizaines de mégaoctets, trop pour être envoyé. Décochez pour obtenir un fichier bien plus petit (l'enregistrement de ce rapport fait %s) ; l'image, le journal, les paramètres et la liste de mods restent inclus.
 
 = Delete this report?
 > Supprimer ce rapport?

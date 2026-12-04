@@ -169,6 +169,11 @@ bool sSoftLockDone = false;
 
 bool sWalkOff = false;
 bool sWalkStats = false;
+#ifdef __ANDROID__
+bool sNoCapture = true;
+#else
+constexpr bool sNoCapture = false;
+#endif
 uint64_t sStatSwitches = 0, sStatTicks = 0, sStatTotalSwitches = 0, sStatTotalTicks = 0;
 uint32_t sStatLastFrame = 0;
 
@@ -191,7 +196,7 @@ void on_switch_out() {
     rec->seq = rec->seq + 1;
     rec->frame = frame;
     rec->switches++;
-    rec->depth = RtlCaptureStackBackTrace(1, kMaxFrames, rec->calls, nullptr);
+    rec->depth = sNoCapture ? 0 : RtlCaptureStackBackTrace(1, kMaxFrames, rec->calls, nullptr);
     rec->seq = rec->seq + 1;
     if (sWalkStats) {
       sStatSwitches++;
@@ -490,7 +495,7 @@ size_t PortXD_TasksFormat(const PortTasksSnapshot* s, char* out, size_t size) {
     std::snprintf(line, sizeof line, "  last handed control back at game frame %u (%u frames ago), %u times in all\r\n", t.lastFrame, ago, t.switches);
     text += line;
     if (!t.stackOk || t.calls.empty()) {
-      text += "  (no stack: it was being written at that moment)\r\n";
+      text += sNoCapture ? "  (no call stack on Android: the walk is off there)\r\n" : "  (no stack: it was being written at that moment)\r\n";
       continue;
     }
     std::vector<std::string> names(t.calls.size());
@@ -533,6 +538,9 @@ int PortXD_TasksWriteFile(PortTasksSnapshot* s, const char* path, char* summary,
 void PortXD_TaskStacksInit(void) {
   PortGSthread_SwitchOutHook = on_switch_out;
   if (const char* w = std::getenv("XD_TASK_WALK"); w != nullptr && w[0] == '0') sWalkOff = true;
+#ifdef __ANDROID__
+  if (const char* w = std::getenv("XD_TASK_WALK"); w != nullptr && std::strcmp(w, "unwind") == 0) sNoCapture = false;
+#endif
   if (const char* w = std::getenv("XD_TASK_WALK_STATS"); w != nullptr && w[0] == '1') sWalkStats = true;
   if (const char* lock = std::getenv("XD_TEST_SOFTLOCK"); lock != nullptr && lock[0] != '\0') {
     sSoftLockFrame = static_cast<uint32_t>(std::strtoul(lock, nullptr, 10));

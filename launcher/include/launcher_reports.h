@@ -48,6 +48,7 @@ std::string Scrub(const std::string& text, const Identity& who);
 struct ExportOptions {
   bool hideUserName = true;
   bool includeDump = false;
+  bool includeRecording = true;
 };
 
 std::string ExportName(const Report& report);

@@ -325,3 +325,20 @@ extern "C" s32 PortXD_ShadowShownCount(void) {
     }
     return all > story ? all : story;
 }
+
+extern "C" s32 darkPokemonGetReliveNum(void);
+extern "C" u8 darkPokemonBiosGetReliveFlag(u16 id);
+extern "C" s32 PortXD_ReliveShownCount(void) {
+    const s32 story = darkPokemonGetReliveNum();
+    s32 all = 0;
+    const u32 rows = deckGetDarkPokemonSize();
+    for (u32 i = 0; i < rows; i++) {
+        if (darkPokemonBiosGetReliveFlag(static_cast<u16>(i)) != 0) all++;
+    }
+    static s32 lastLogged = -1;
+    if (all > story && all != lastLogged) {
+        lastLogged = all;
+        std::fprintf(stderr, "[shadows] purified shown %d (game's own count %d)\n", static_cast<int>(all), static_cast<int>(story));
+    }
+    return all > story ? all : story;
+}

@@ -472,6 +472,9 @@ bool Export(const Report& report, const fs::path& zipPath, const ExportOptions& 
     if (f.dump && !options.includeDump) {
       continue;
     }
+    if (!options.includeRecording && Lower(f.name) == "recording.txt") {
+      continue;
+    }
     const fs::path path = report.folder / fs::u8path(f.name);
     std::ifstream in(path, std::ios::binary);
     if (!in) {
@@ -488,7 +491,8 @@ bool Export(const Report& report, const fs::path& zipPath, const ExportOptions& 
       const std::string eol = z.data.find("\r\n") != std::string::npos ? "\r\n" : "\n";
       z.data += eol + "Exported from the launcher: " +
                 (options.hideUserName ? "Windows user name hidden" : "Windows user name not hidden") + ", " +
-                (options.includeDump ? "crash dump included" : "crash dump left out") + "." + eol;
+                (options.includeDump ? "crash dump included" : "crash dump left out") +
+                (options.includeRecording ? "" : ", recording left out") + "." + eol;
     }
     port_zip::Time(path, &z.time, &z.date);
     files.push_back(std::move(z));

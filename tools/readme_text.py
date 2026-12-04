@@ -197,6 +197,27 @@ Saves, settings, mods, logs and bug reports live in one data folder: {p['data']}
 """
 
 
+NEW_0815 = """New in 0.8.15
+-------------
+- Android: 0.8.14 closed by itself when you pressed Play on some phones (found on a Snapdragon 8 Gen 2 phone with
+  Android 13: the new crash-report stack walk crashed). Fixed. The Gen 5-7 faces maker on Android, which starts the
+  game in the background and sat at "0 of 420", should work again too. Two more Android fixes: a freeze on some
+  Snapdragon phones with Android 15, and a graphics message on Adreno phones that was misleading.
+- Battles with move packs: a move that changes stats (for example Acid Spray) could freeze the battle or show the
+  wrong stat picture. Fixed.
+- Graphics: a Pokemon sometimes showed another picture in battle (for example another Pokemon's face or the world map
+  on its body). Fixed.
+- Gen 4 rules: Seed Flare lowered the target's accuracy instead of its Sp. Def. Fixed.
+- More Shadow Pokemon: the Purified number on the save screen and in the Continue question now counts the extra Shadow
+  Pokemon too.
+- HD texture maker: broken upscaled pictures (flat, white or garbled ones) are no longer written, and pictures made
+  earlier are checked again and made again if they are bad.
+- Bug reports: when exporting you can leave out the recording of the session (they get very large); a very slow start
+  is no longer called stuck so early.
+- Thank you to everyone who sent bug reports and crash reports.
+"""
+
+
 NEW_0814 = """New in 0.8.14
 -------------
 - Battles with the Gen 5-7 pack: a move that traps (Infestation, Magma Storm and the like) crashed the game when it
@@ -1013,7 +1034,7 @@ The full history is on the GitHub releases page: """ + RELEASES_URL + """
 
 
 def new_in():
-    return NEW_0814 + chr(10) + NEW_0813 + chr(10) + NEW_0812 + chr(10) + NEW_0811 + chr(10) + NEW_0810 + chr(10) + NEW_089 + chr(10) + NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
+    return NEW_0815 + chr(10) + NEW_0814 + chr(10) + NEW_0813 + chr(10) + NEW_0812 + chr(10) + NEW_0811 + chr(10) + NEW_0810 + chr(10) + NEW_089 + chr(10) + NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
 
 
 def known_issues(system):

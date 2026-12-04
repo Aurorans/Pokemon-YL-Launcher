@@ -4047,8 +4047,14 @@
 = This report has no crash dump (only crashes, stops and hangs make one).
 > Dieser Bericht hat kein Absturzabbild (nur Abstürze, Stopps und Hänger erzeugen eines).
 
-= Always included: the picture of the game (the screenshot shows only the game window), the recording of your button presses, the log, your settings and mod list.
-> Immer enthalten: das Bild des Spiels (der Screenshot zeigt nur das Spielfenster), die Aufzeichnung der Tastendrücke, das Protokoll, die Einstellungen und die Mod-Liste.
+= Always included: the picture of the game (the screenshot shows only the game window), the log, your settings and mod list.
+> Immer enthalten: das Bild des Spiels (der Screenshot zeigt nur das Spielfenster), das Protokoll, die Einstellungen und die Mod-Liste.
+
+= Include the recording of the session
+> Aufzeichnung der Sitzung einschließen
+
+= The recording lets a developer play your session again, but after a long session it can be tens of megabytes, too big to send. Untick this for a much smaller file (this report's recording is %s); the picture, log, settings and mod list stay in.
+> Mit der Aufzeichnung kann ein Entwickler deine Sitzung noch einmal abspielen, nach einer langen Sitzung kann sie aber Dutzende Megabyte groß und zum Senden zu groß sein. Nimm den Haken weg für eine viel kleinere Datei (die Aufzeichnung dieses Berichts ist %s groß); Bild, Protokoll, Einstellungen und Mod-Liste bleiben enthalten.
 
 = Delete this report?
 > Diesen Bericht löschen?

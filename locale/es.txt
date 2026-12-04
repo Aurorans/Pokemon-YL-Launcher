@@ -4047,8 +4047,14 @@
 = This report has no crash dump (only crashes, stops and hangs make one).
 > Este informe no tiene volcado de fallo (solo lo crean los cierres inesperados, las detenciones y los bloqueos).
 
-= Always included: the picture of the game (the screenshot shows only the game window), the recording of your button presses, the log, your settings and mod list.
-> Siempre incluido: la imagen del juego (la captura muestra solo la ventana del juego), la grabación de tus pulsaciones de botones, el registro, tus ajustes y tu lista de mods.
+= Always included: the picture of the game (the screenshot shows only the game window), the log, your settings and mod list.
+> Siempre incluido: la imagen del juego (la captura muestra solo la ventana del juego), el registro, tus ajustes y tu lista de mods.
+
+= Include the recording of the session
+> Incluir la grabación de la sesión
+
+= The recording lets a developer play your session again, but after a long session it can be tens of megabytes, too big to send. Untick this for a much smaller file (this report's recording is %s); the picture, log, settings and mod list stay in.
+> La grabación permite a un desarrollador reproducir tu sesión, pero tras una sesión larga puede ocupar decenas de megabytes, demasiado para enviarla. Desmarca esto para un archivo mucho más pequeño (la grabación de este informe ocupa %s); la imagen, el registro, los ajustes y la lista de mods se mantienen.
 
 = Delete this report?
 > ¿Eliminar este informe?

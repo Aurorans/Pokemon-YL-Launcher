@@ -38,6 +38,9 @@ double ColourMatch(std::vector<uint8_t>& result, const std::vector<uint8_t>& ori
 double MeanColourDifference(const std::vector<uint8_t>& result, const std::vector<uint8_t>& original, uint32_t w, uint32_t h,
                             uint32_t s);
 
+bool UpscaleLooksBroken(const std::vector<uint8_t>& result, const std::vector<uint8_t>& original, uint32_t w, uint32_t h,
+                        uint32_t s, std::string* why = nullptr);
+
 struct MakerOptions {
   std::filesystem::path toolExe;
   std::filesystem::path models;
@@ -67,6 +70,8 @@ struct MakerResult {
   std::string error;
   uint64_t candidates = 0;
   uint64_t made = 0, resumed = 0, tooSmall = 0, failed = 0;
+  uint64_t redone = 0;
+  uint64_t rejected = 0;
   uint64_t skippedByClass[6] = {};
   uint64_t packBytes = 0;
   double seconds = 0, colourChange = 0;

@@ -337,6 +337,76 @@ double MeanColourDifference(const std::vector<uint8_t>& result, const std::vecto
   return sum / (double)((size_t)w * h * 3);
 }
 
+bool UpscaleLooksBroken(const std::vector<uint8_t>& result, const std::vector<uint8_t>& original, uint32_t w, uint32_t h,
+                        uint32_t s, std::string* why) {
+  const size_t n = (size_t)w * h;
+  if (n == 0 || s == 0 || result.size() < n * s * s * 4 || original.size() < n * 4) return false;
+  const Planes rd = ShrinkPlanes(result, w, h, s);
+  std::vector<double> yr(n), yo(n);
+  double sumDiff = 0, mr = 0, mo = 0;
+  for (size_t i = 0; i < n; i++) {
+    const double r0 = original[i * 4], g0 = original[i * 4 + 1], b0 = original[i * 4 + 2];
+    const double r1 = rd[i], g1 = rd[n + i], b1 = rd[2 * n + i];
+    sumDiff += std::abs(r1 - r0) + std::abs(g1 - g0) + std::abs(b1 - b0);
+    yo[i] = 0.299 * r0 + 0.587 * g0 + 0.114 * b0;
+    yr[i] = 0.299 * r1 + 0.587 * g1 + 0.114 * b1;
+    mo += yo[i];
+    mr += yr[i];
+  }
+  mo /= (double)n;
+  mr /= (double)n;
+  const double meanDiff = sumDiff / (double)(n * 3);
+  if (meanDiff > 70.0) {
+    if (why) *why = "colours far from the original's (mean difference " + std::to_string((int)meanDiff) + ")";
+    return true;
+  }
+  const int rad = std::max(2, (int)std::min(w, h) / 12);
+  const auto blurred = [&](std::vector<double>& v) {
+    std::vector<double> tmp(n);
+    for (int pass = 0; pass < 2; pass++) {
+      for (uint32_t y = 0; y < h; y++) {
+        for (uint32_t x = 0; x < w; x++) {
+          double acc = 0;
+          for (int k = -rad; k <= rad; k++) acc += v[(size_t)y * w + (uint32_t)std::clamp((int)x + k, 0, (int)w - 1)];
+          tmp[(size_t)y * w + x] = acc / (double)(2 * rad + 1);
+        }
+      }
+      for (uint32_t y = 0; y < h; y++) {
+        for (uint32_t x = 0; x < w; x++) {
+          double acc = 0;
+          for (int k = -rad; k <= rad; k++) acc += tmp[(size_t)std::clamp((int)y + k, 0, (int)h - 1) * w + x];
+          v[(size_t)y * w + x] = acc / (double)(2 * rad + 1);
+        }
+      }
+    }
+  };
+  blurred(yo);
+  blurred(yr);
+  mo = mr = 0;
+  for (size_t i = 0; i < n; i++) { mo += yo[i]; mr += yr[i]; }
+  mo /= (double)n;
+  mr /= (double)n;
+  double vo = 0, vr = 0, cov = 0;
+  for (size_t i = 0; i < n; i++) {
+    const double a = yo[i] - mo, b = yr[i] - mr;
+    vo += a * a;
+    vr += b * b;
+    cov += a * b;
+  }
+  const double so = std::sqrt(vo / (double)n), sr = std::sqrt(vr / (double)n);
+  if (so < 4.0) return false;
+  const double corr = cov / (std::sqrt(vo * vr) + 1e-9);
+  if (sr < 0.25 * so) {
+    if (why) *why = "flat: its contrast is " + std::to_string((int)(100 * sr / so)) + " % of the original's";
+    return true;
+  }
+  if (corr < 0.5) {
+    if (why) *why = "does not follow the original (correlation " + std::to_string((int)(100 * corr)) + " %)";
+    return true;
+  }
+  return false;
+}
+
 namespace {
 int RunProgram(const fs::path& exe, const std::vector<std::string>& args, const std::function<bool()>& tick, std::string& log) {
 #ifdef _WIN32
@@ -541,6 +611,15 @@ MakerResult MakePack(const FileSource& source, const MakerOptions& options, cons
               if (it.hasAlpha) d[3] = (uint8_t)((sum[3] + 2) / 4);
             }
           }
+        {
+          std::string why;
+          if (UpscaleLooksBroken(out, it.original, it.w, it.h, S, &why)) {
+            res.failed++;
+            res.rejected++;
+            if (res.rejected <= 20) std::fprintf(stderr, "[hd maker] %s: the upscaler's picture is not used: %s\n", it.stem.c_str(), why.c_str());
+            continue;
+          }
+        }
         if (o.colourMatch) res.colourChange += ColourMatch(out, it.original, it.w, it.h, S, it.wrap);
         if (WritePng(o.pack / (it.stem + ".png"), cw, ch, out.data(), it.hasAlpha, 6)) res.made++;
         else res.failed++;
@@ -561,7 +640,22 @@ MakerResult MakePack(const FileSource& source, const MakerOptions& options, cons
         if (!wanted(t.cls) || std::min(t.width, t.height) < o.minSide || !onlyOk(t.stem)) return;
         if (o.limit && seenCandidates >= o.limit) return;
         seenCandidates++;
-        if (fs::exists(o.pack / (t.stem + ".png"), ec)) { res.resumed++; processed++; return; }
+        if (fs::exists(o.pack / (t.stem + ".png"), ec)) {
+          bool bad = false;
+          {
+            std::vector<uint8_t> origPx;
+            Image old;
+            std::string why;
+            if (DecodeRgba(t, origPx) && ReadPng(o.pack / (t.stem + ".png"), old) && old.w == t.width * S && old.h == t.height * S &&
+                (BleedColour(origPx, t.width, t.height), UpscaleLooksBroken(old.rgba, origPx, t.width, t.height, S, &why))) {
+              bad = true;
+              if (res.redone < 20) std::fprintf(stderr, "[hd maker] %s: an earlier picture is deleted and made again: %s\n", t.stem.c_str(), why.c_str());
+            }
+          }
+          if (!bad) { res.resumed++; processed++; return; }
+          fs::remove(o.pack / (t.stem + ".png"), ec);
+          res.redone++;
+        }
         std::vector<uint8_t> px;
         if (!DecodeRgba(t, px)) { res.failed++; processed++; return; }
         bool hasAlpha = false;
@@ -616,7 +710,7 @@ MakerResult MakePack(const FileSource& source, const MakerOptions& options, cons
   }
   res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   std::ofstream st(o.pack / "maker_state.txt", std::ios::binary);
-  st << "scale " << S << "\nmodel " << o.model << "\nmade " << res.made << "\nresumed " << res.resumed << "\nfailed " << res.failed
+  st << "scale " << S << "\nmodel " << o.model << "\nmade " << res.made << "\nresumed " << res.resumed << "\nfailed " << res.failed << "\nrejected " << res.rejected << "\nredone " << res.redone
      << "\ncandidates " << res.candidates << "\ncomplete " << (res.ok && res.failed == 0 ? 1 : 0) << "\nseconds " << res.seconds << "\n";
   return res;
 }

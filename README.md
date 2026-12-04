@@ -13,7 +13,7 @@ This repository contains **no game assets, ROMs, ISOs or executables**, and none
 You need your own legally obtained copy of the game (USA, `GXXE01`); the port reads everything from your disc
 image while it runs.
 
-## Status: public beta — version 0.8.14
+## Status: public beta — version 0.8.15
 
 **Playable from New Game into the story, with known bugs.** It is not finished: expect crashes, stalls and
 graphics differences, and keep backups of saves you care about. Downloads are on the [Releases](../../releases)
@@ -159,6 +159,16 @@ Saves, settings, mods, logs and bug reports live in one data folder (`%APPDATA%\
 - Launcher, Save page, "Where your data is kept": "Open data folder"; "Move my data..." (user folder <-> portable: it
   copies everything, checks the copy, switches, and puts the old folder in the recycle bin / trash so nothing is lost; the
   launcher then starts again); "Remove all game data..." (asks first, names the folder, offers to export your saves first).
+
+### New in 0.8.15
+
+- Android: 0.8.14 closed by itself when you pressed Play on some phones (found on a Snapdragon 8 Gen 2 phone with Android 13: the new crash-report stack walk crashed). Fixed. The Gen 5-7 faces maker on Android, which starts the game in the background and sat at "0 of 420", should work again too. Two more Android fixes: a freeze on some Snapdragon phones with Android 15, and a graphics message on Adreno phones that was misleading.
+- Battles with move packs: a move that changes stats (for example Acid Spray) could freeze the battle or show the wrong stat picture. Fixed.
+- Graphics: a Pokemon sometimes showed another picture in battle (for example another Pokemon's face or the world map on its body). Fixed.
+- Gen 4 rules: Seed Flare lowered the target's accuracy instead of its Sp. Def. Fixed.
+- More Shadow Pokemon: the Purified number on the save screen and in the Continue question now counts the extra Shadow Pokemon too.
+- HD texture maker: broken upscaled pictures (flat, white or garbled ones) are no longer written, and pictures made earlier are checked again and made again if they are bad.
+- Bug reports: when exporting you can leave out the recording of the session (they get very large); a very slow start is no longer called stuck so early.
 
 ### New in 0.8.14
 

@@ -249,6 +249,16 @@ static void TestFolder(const fs::path& root) {
           std::string::npos);
     CHECK(zip["info.txt"].find("sam") == std::string::npos);
 
+    {
+      rp::ExportOptions small;
+      small.includeRecording = false;
+      CHECK(rp::Export(list[1], out, small, who, error));
+      auto smallZip = ReadZip(out);
+      CHECK(smallZip.size() == 4 && smallZip.count("recording.txt") == 0);
+      CHECK(smallZip["log.txt"] == zip["log.txt"] && smallZip["screenshot.png"] == png);
+      CHECK(smallZip["info.txt"].find("crash dump left out, recording left out.") != std::string::npos);
+    }
+
     CHECK(ReadAll(key / L"log.txt") == "[user folder] C:\\Users\\sam\\AppData\\Roaming\\Pokemon XD\r\n");
 
 

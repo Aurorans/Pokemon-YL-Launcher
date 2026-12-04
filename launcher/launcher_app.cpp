@@ -3970,8 +3970,10 @@ bool App::DoStep(const std::string& step) {
       exportOptions_.hideUserName = on;
     } else if (what == "dump") {
       exportOptions_.includeDump = on;
+    } else if (what == "recording") {
+      exportOptions_.includeRecording = on;
     } else {
-      Log("expected exportoption:name=on|off or exportoption:dump=on|off");
+      Log("expected exportoption:name=on|off, exportoption:dump=on|off or exportoption:recording=on|off");
       return false;
     }
   } else if (verb == "export") {
@@ -10867,9 +10869,13 @@ void App::DrawReportsPage() {
   }
   ImGui::Spacing();
   bool hasShot = false, hasDump = false;
+  uint64_t recordingSize = 0;
   for (const reports::File& f : r->files) {
     hasShot |= Lower(f.name) == "screenshot.png";
     hasDump |= f.dump;
+    if (Lower(f.name) == "recording.txt") {
+      recordingSize = f.size;
+    }
   }
 
   Heading(Tr("Export"));
@@ -10897,8 +10903,16 @@ void App::DrawReportsPage() {
                    "the cause, but it may contain bits of whatever was in memory (your user name too), so it is left "
                    "out unless you tick this.")
               : Tr("This report has no crash dump (only crashes, stops and hangs make one)."));
-  Dim(Tr("Always included: the picture of the game (the screenshot shows only the game window), the recording of "
-         "your button presses, the log, your settings and mod list."));
+  if (recordingSize != 0) {
+    ImGui::Checkbox(Lbl(Tr("Include the recording of the session"), "Include the recording of the session").c_str(),
+                    &exportOptions_.includeRecording);
+    Dim(Fmt(Tr("The recording lets a developer play your session again, but after a long session it can be tens of "
+               "megabytes, too big to send. Untick this for a much smaller file (this report's recording is %s); the "
+               "picture, log, settings and mod list stay in."),
+            reports::SizeText(recordingSize).c_str()));
+  }
+  Dim(Tr("Always included: the picture of the game (the screenshot shows only the game window), the log, your "
+         "settings and mod list."));
   ImGui::Spacing();
   if (ImGui::Button(Lbl(Tr("Export..."), "Export...").c_str())) {
     static SDL_DialogFileFilter kZip[1];

@@ -379,6 +379,7 @@ constexpr uint32_t kMakibishi[3] = {0x80416FFCu, 0x8041702Fu, 0x80417062u};
 constexpr uint32_t kMakibishiSize = 0x33, kMakibishiMessage = 0x80417095u;
 constexpr uint32_t kServerWork3 = 0x804E85C3u;
 constexpr uint8_t kSelf = 0x40, kAlways = 0x80;
+constexpr uint8_t kSeedFlareEffect = 0x2D + 5;
 uint8_t sScripts[0x5D0];
 bool sInstalled = false;
 
@@ -640,7 +641,7 @@ void EnsureInstalled() {
   BuildPlainStatus(sScripts + kTailwindOffset, kCmdTailwind);
   BuildStatusMove(sScripts + kSelfOffset, false);
   BuildStatusMove(sScripts + kFoeOffset, true);
-  BuildHitWithEffect(sScripts + kSeedFlareOffset, 0x33);
+  BuildHitWithEffect(sScripts + kSeedFlareOffset, kSeedFlareEffect);
   BuildHitWithEffect(sScripts + kChargeBeamOffset, kSelf | 0x12);
   BuildSuckerPunch(sScripts + kSuckerOffset);
   const size_t aqua = BuildAquaHeal(sScripts + kAquaHealOffset);
@@ -670,6 +671,7 @@ void EnsureInstalled() {
   if (wish != 0) SetSlot(kWishSlot, kScriptBase + kWishOffset);
   std::fprintf(stderr, "[gen4] round 4 scripts installed: hit with extra (place %d: %s), copy a move (%d), Healing Wish (%d: %s)\n",
                kHitExtraSlot, hitExtra ? "built" : "NOT built", kCopySlot, kWishSlot, wish ? "built" : "NOT built");
+  std::fprintf(stderr, "[gen4] Seed Flare side effect code 0x%02X (Sp. Def -2)\n", kSeedFlareEffect);
   std::fprintf(stderr, "[gen4] round 3 scripts installed: self/field status (place %d), foe status (%d), Seed Flare (%d), Charge Beam (%d), Sucker Punch (%d), Aqua Ring heal (%s)\n",
                kSelfSlot, kFoeSlot, kSeedFlareSlot, kChargeBeamSlot, kSuckerSlot, aqua ? "built" : "NOT built");
   SetSlot(kRoostSlot, GetBe32(static_cast<const uint8_t*>(PortXD_GameAddress(kWazaEffectTbl + 4 * kRecoverSlot))));

@@ -29,6 +29,7 @@
 
 extern "C" {
 extern uint8_t ServerWork[8];
+extern uint8_t* UserWork;
 extern uint32_t ServerStatusFlag;
 extern uint32_t pokemon_tokusei_data_number;
 extern uint8_t pokemon_tokusei_data[];
@@ -458,6 +459,20 @@ void ApplyTo(void* p, uint8_t code) {
   if (p == atk) value |= kSelf;
   else if (p != def) { restore = atk; fightFloor_SetAttackPokemonPtr(nullptr, p); value |= kSelf; }
   ServerWork[3] = value;
+  if (UserWork != nullptr) {
+    uint8_t kind = 0, amount = 0;
+    if (code >= 0x0F && code <= 0x15) { kind = code - 0x0E; amount = 0x10; }
+    else if (code >= 0x16 && code <= 0x1C) { kind = code - 0x15; amount = 0x90; }
+    else if (code >= 0x27 && code <= 0x2D) { kind = code - 0x26; amount = 0x20; }
+    else if (code >= 0x2E && code <= 0x34) { kind = code - 0x2D; amount = 0xA0; }
+    if (kind != 0) {
+      const uint8_t now = static_cast<uint8_t>(kind + amount);
+      char text[64];
+      std::snprintf(text, sizeof text, "%02X was 0x%02X (code 0x%02X)", now, UserWork[0x1601E], code);
+      Log("stat effect: the game's stat kind + amount set to 0x", text);
+      UserWork[0x1601E] = now;
+    }
+  }
   ServerStatusFlag |= 0x2000;
   fightSeq_CallWazaSeq(PortXD_GameAddress(kWazaSinkuro));
   if (restore != nullptr) fightFloor_SetAttackPokemonPtr(nullptr, restore);

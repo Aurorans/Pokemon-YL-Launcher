@@ -13,8 +13,14 @@
 extern "C" void PortInput_GcAdapterHints(void) { engine::controls::SetGameCubeAdapterHints(); }
 
 extern "C" void PortInput_GcAdapterLog(void) {
+  const Uint64 began = SDL_GetTicks();
   const std::string block = engine::controls::DescribeGameCubeAdapter(engine::controls::DescribeGameCubeAdapterSdl());
+  const Uint64 took = SDL_GetTicks() - began;
   std::fprintf(stderr, "[gc adapter] --- game start ---\n%s\n", block.c_str());
+  if (took >= 1000) {
+    std::fprintf(stderr, "[gc adapter] the USB look took %llu ms (a USB device on this PC answers slowly)\n",
+                 static_cast<unsigned long long>(took));
+  }
   std::fflush(stderr);
 }
 
