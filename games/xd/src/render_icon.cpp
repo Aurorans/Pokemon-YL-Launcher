@@ -36,6 +36,7 @@ extern "C" int PortXD_SpeciesIndexOfNational(int national);
 #endif
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -118,6 +119,7 @@ struct Job {
   bool shiny = false;
   int anim = -1;
   bool face = false;
+  float texFrame = 0.f;
   float faceAt[6] = {0.f, 0.f, 0.f, 1.f, 18.f, 6.f};
   std::string name;
   void* sequence = nullptr;
@@ -451,10 +453,10 @@ float PoseFrame() {
 
 uint32_t sShownFrame = 0;
 extern "C" uint32_t* __hsd_rand_seed_hold;
-void FreezeTexAnim(_GSmodel* m) {
+void FreezeTexAnim(_GSmodel* m, float texFrame) {
   GSmodelStopTexAnimation(m);
   GSmodelSetTexAnimRate(m, 0.f);
-  GSmodelSetTexAnimFrame(m, 0.f);
+  GSmodelSetTexAnimFrame(m, texFrame);
   if (GSmodelCanAnimate(m) != 0) {
     GSmodelSetAnimRate(m, 0.f);
     GSmodelSetAnimFrame(m, PoseFrame());
@@ -465,7 +467,7 @@ void ReseedEffects(uint32_t frame) {
   uint32_t h = static_cast<uint32_t>(sCurrent) * 2654435761u + (frame - sShownFrame) * 40503u + 0x6D2B79F5u;
   h ^= h >> 15, h *= 2246822519u, h ^= h >> 13;
   *__hsd_rand_seed_hold = h;
-  if (sCurrent < sJobs.size() && sJobs[sCurrent].model != nullptr) FreezeTexAnim(sJobs[sCurrent].model);
+  if (sCurrent < sJobs.size() && sJobs[sCurrent].model != nullptr) FreezeTexAnim(sJobs[sCurrent].model, sJobs[sCurrent].texFrame);
 }
 
 void PoseLog(const char* what, const Job& job) {
@@ -1255,10 +1257,12 @@ bool AddItem(const std::string& item) {
   bool shiny = false;
   int anim = -1;
   bool face = false;
+  float texFrame = 0.f;
   float faceAt[6] = {0.f, 0.f, 0.f, 1.f, 18.f, 6.f};
   std::string name;
   for (size_t i = 2; i < parts.size(); i++) {
     if (parts[i] == "shiny") shiny = true;
+    else if (parts[i].rfind("tex", 0) == 0 && parts[i].size() > 3 && std::isdigit(static_cast<unsigned char>(parts[i][3]))) texFrame = static_cast<float>(std::atof(parts[i].c_str() + 3));
     else if (parts[i].rfind("anim", 0) == 0) anim = std::atoi(parts[i].c_str() + 4);
     else if (parts[i].rfind("face=", 0) == 0) {
       face = true;
@@ -1275,6 +1279,7 @@ bool AddItem(const std::string& item) {
     add(parts[0] == "pokemon" ? Kind::Pokemon : Kind::Trainer, number, shiny, name);
     sJobs.back().anim = anim;
     sJobs.back().face = face && parts[0] == "pokemon";
+    sJobs.back().texFrame = texFrame;
     for (int k = 0; k < 6; k++) sJobs.back().faceAt[k] = faceAt[k];
     return true;
   }

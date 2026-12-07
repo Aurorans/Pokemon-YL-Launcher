@@ -71,5 +71,14 @@ if rom and pbr:
         bad += a[30:49] != b[30:49]
         bad += U.evolution_record(us, dex) != P.common[9][0x30 + dex * 42:0x30 + dex * 42 + 42]
     check('personal numbers (stats, types, exp, EV, abilities...) and evolutions equal Battle Revolution\'s for 107 species', bad == 0)
+
+    vals = V.Values(True)
+    moves_bad = []
+    for m in range(355, 468):
+        a = U.move_row(us, m, vals, D.DONOR_OF, None)
+        b = P.common[30][0x40 + m * 24:0x40 + m * 24 + 24]
+        if a[2:4] != b[2:4] or (a[21] & 31) != (b[21] & 31):
+            moves_bad.append(m)
+    check("move targets and flags equal Battle Revolution's for 113 Gen 4 moves", not moves_bad)
 print('FAILED: %d' % len(fails) if fails else 'ALL PASSED')
 sys.exit(1 if fails else 0)

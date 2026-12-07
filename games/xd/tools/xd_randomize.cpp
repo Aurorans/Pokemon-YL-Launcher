@@ -1,4 +1,5 @@
 #include "../randomizer/xd_randomizer.h"
+#include "xd_gen7_learners.h"
 #include "../src/data/xd_data_mods.h"
 #include "../src/dol_tables.h"
 
@@ -744,6 +745,154 @@ int run_selftest(const em::DataCatalog& cat) {
       check(rows == 12 && onlyIds && t1.mod.ToJson("x") == t2.mod.ToJson("x") && load_back(cat, t1, changes, report),
             "tutor moves: only the 12 rows' move ids change, same code = same, taken by the layer" + report);
       check(different && noTm && noOhko, "tutor moves, 20 seeds: all different, none a TM teaches (also with random TMs), no one-hit-KO when ruled out");
+    }
+    {
+      std::set<uint32_t> eruption;
+      for (uint32_t sp = 1; sp <= xd::gen7::kLastSpecies; sp++) {
+        if (xd::gen7::Learns(sp, 284)) eruption.insert(sp);
+      }
+      check(eruption == std::set<uint32_t>({155, 156, 157, 244, 323, 324, 383}), "Gen 7 table: Eruption is learnt by exactly the seven Pokemon of Sun / Moon's move page (" + std::to_string(eruption.size()) + ")");
+      check(xd::gen7::HasAlolan(105) && xd::gen7::Learns(105, 708, true) && !xd::gen7::Learns(105, 708, false) && !xd::gen7::HasAlolan(25),
+            "Gen 7 table: Alolan Marowak learns Shadow Bone, the Kanto Marowak does not; Pikachu has no Alolan list");
+      check(xd::gen7::LearnerCount(0) == 0 && !xd::gen7::Learns(808, 1), "Gen 7 table: numbers outside the table learn nothing");
+      if (sGen4Pack.empty() || sGen57Pack.empty()) {
+        std::printf("skip code version 16 checks (needs --gen4 and --gen57)\n");
+      } else {
+        const em::DataTable* pd = cat.FindTable("pokemon_data");
+        const em::DataField *twf = nullptr, *mcf = nullptr, *natf = nullptr;
+        if (pd != nullptr) {
+          for (const auto& f : pd->fields) {
+            if (f.name == "teachWaza") twf = &f;
+            else if (f.name == "wazaMcn") mcf = &f;
+            else if (f.name == "numPokemon") natf = &f;
+          }
+        }
+        static const uint32_t kRowToMark[12] = {3, 5, 2, 7, 6, 4, 8, 0, 11, 9, 1, 10};
+        const auto nationalMove = [&](uint32_t row) { return row >= 1 && row <= 354 ? row : row >= 375 ? row - 20 : 0u; };
+        std::set<std::string> banned;
+        for (const char* n : {"STEALTH ROCK", "TRICK ROOM", "TAILWIND", "GRAVITY", "MAGNET RISE", "AQUA RING", "TOXIC SPIKES", "LUCKY CHANT", "ACUPRESSURE", "DEFOG", "MIRACLE EYE",
+                              "GASTRO ACID", "WORRY SEED", "EMBARGO", "HEAL BLOCK", "CAPTIVATE", "POWER SWAP", "GUARD SWAP", "HEART SWAP", "PSYCHO SHIFT", "ME FIRST",
+                              "COPYCAT", "HEALING WISH", "LUNAR DANCE", "POWER TRICK"}) {
+          banned.insert(n);
+        }
+        {
+          std::ifstream in(sGen57Pack / "moves_report.json", std::ios::binary);
+          const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+          for (size_t at = 0; (at = text.find("\"name\": \"", at)) != std::string::npos;) {
+            const size_t e = text.find('"', at + 9);
+            const size_t st = text.find("\"status\": \"", e);
+            if (e == std::string::npos || st == std::string::npos) break;
+            if (text.compare(st + 11, 9, "name only") == 0) {
+              std::string n = text.substr(at + 9, e - at - 9);
+              for (char& c : n) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+              banned.insert(n);
+            }
+            at = e;
+          }
+        }
+        size_t textsChecked = 0, textsTooLong = 0, rowsChecked = 0, formRows = 0, alolanRows = 0, discChecked = 0, packMoveUses = 0, wrong = 0, bannedUsed = 0, runs = 0;
+        std::string first, textFirst;
+        for (uint64_t seed = 1; seed <= 6; seed++) {
+          const xr::Result r = with(off, seed, {{"gen4", 1}, {"gen57", 1}, {"tutor_moves", seed % 2 ? 1u : 2u}, {"tm_moves", seed % 3 == 0 ? 2u : 1u}, {"moves.gen7", 1}});
+          std::vector<em::DataModFile> files = gen4_files();
+          files.push_back({xr::kModId, "Randomizer", "data/randomizer.json", r.GameJson("check")});
+          std::vector<em::Message> messages;
+          const em::DataApplyResult applied = em::ApplyDataMods(cat, files, read_disc_entry, messages);
+          runs++;
+          for (const auto& [id, text] : r.text.messages) {
+            size_t lines = 1, width = 0, widest = 0;
+            for (size_t i = 0; i < text.size();) {
+              if (text.compare(i, 4, "{00}") == 0) {
+                lines++, width = 0, i += 4;
+                continue;
+              }
+              if ((static_cast<unsigned char>(text[i]) & 0xC0) != 0x80) widest = std::max(widest, ++width);
+              i++;
+            }
+            if (!text.empty() && (lines > 3 || widest > 21)) {
+              textsTooLong++;
+              if (textFirst.empty()) textFirst = "TM text #" + std::to_string(id) + " is " + std::to_string(lines) + " lines, widest " + std::to_string(widest);
+            }
+            textsChecked += text.empty() ? 0 : 1;
+          }
+          std::vector<uint32_t> tutor;
+          for (uint32_t i = 0; i < 12; i++) tutor.push_back(now(r, "wazaoshie_data", i, "id"));
+          std::vector<std::pair<uint32_t, uint32_t>> machines;
+          if (const auto tt = r.mod.tables.find("item_waza_machine_no"); tt != r.mod.tables.end()) {
+            for (const auto& [m, fields] : tt->second) machines.emplace_back(m, fields.at("wazaID"));
+          }
+          for (uint32_t mv : tutor) packMoveUses += mv >= 375 ? 1 : 0;
+          for (const auto& [m, mv] : machines) packMoveUses += mv >= 375 ? 1 : 0;
+          for (const std::string& line : r.mod.spoiler) {
+            const size_t arrow = line.find(" -> ");
+            if (arrow == std::string::npos || (line.rfind("Move tutor", 0) != 0 && line.rfind("TM", 0) != 0)) continue;
+            std::string name = line.substr(arrow + 4);
+            if (const size_t p = name.find(" ("); p != std::string::npos) name = name.substr(0, p);
+            if (banned.count(name) != 0) bannedUsed++;
+          }
+          const auto expectTutor = [&](uint32_t national, bool alolan, uint32_t i) { return xd::gen7::Learns(national, nationalMove(tutor[i]), alolan) ? 1u : 0u; };
+          const auto expectTm = [&](uint32_t national, bool alolan, uint32_t mv) { return xd::gen7::Learns(national, nationalMove(mv), alolan) ? 1u : 0u; };
+          for (const em::AddedRow& row : applied.added) {
+            if (row.table != "pokemon_data" || twf == nullptr || mcf == nullptr || natf == nullptr) continue;
+            const uint32_t national = em::ReadDataField(row.bytes.data(), *natf, 0);
+            const bool alolan = row.key.find("(Alola)") != std::string::npos;
+            const bool isForm = row.key.find('(') != std::string::npos;
+            rowsChecked++;
+            formRows += isForm ? 1 : 0;
+            alolanRows += alolan ? 1 : 0;
+            for (uint32_t i = 0; i < 12; i++) {
+              if (em::ReadDataField(row.bytes.data(), *twf, kRowToMark[i]) != expectTutor(national, alolan, i)) {
+                wrong++;
+                if (first.empty()) first = "row " + row.key + " tutor row " + std::to_string(i);
+              }
+            }
+            for (const auto& [m, mv] : machines) {
+              if (em::ReadDataField(row.bytes.data(), *mcf, m) != expectTm(national, alolan, mv)) {
+                wrong++;
+                if (first.empty()) first = "row " + row.key + " TM " + std::to_string(m + 1);
+              }
+            }
+          }
+          std::map<std::pair<uint32_t, std::string>, uint32_t> changed;
+          for (const em::DataChange& c : applied.changes) {
+            if (c.table == "pokemon_data" && c.entry < pd->count) changed[{c.entry, c.field}] = c.after;
+          }
+          for (uint32_t srow = 1; srow < pd->count; srow++) {
+            const uint32_t national = val("pokemon_data", srow, "numPokemon");
+            uint32_t total = 0;
+            for (uint32_t k = 0; k < 6; k++) total += val("pokemon_data", srow, "basisStatus", k);
+            if (total == 0 || national == 0 || national > 386) continue;
+            discChecked++;
+            for (uint32_t i = 0; i < 12; i++) {
+              const auto c = changed.find({srow, "teachWaza[" + std::to_string(kRowToMark[i]) + "]"});
+              const uint32_t got = c != changed.end() ? c->second : val("pokemon_data", srow, "teachWaza", kRowToMark[i]);
+              if (got != expectTutor(national, false, i)) {
+                wrong++;
+                if (first.empty()) first = "disc row " + std::to_string(srow) + " tutor row " + std::to_string(i);
+              }
+            }
+          }
+        }
+        check(runs == 6 && rowsChecked > 300 && alolanRows >= 18 && discChecked > 300 && wrong == 0,
+              "code 16, 6 seeds: every tutor and TM mark of " + std::to_string(rowsChecked / std::max<size_t>(runs, 1)) + " pack / form rows (" + std::to_string(formRows / std::max<size_t>(runs, 1)) +
+                  " forms, " + std::to_string(alolanRows / std::max<size_t>(runs, 1)) + " Alolan) and " + std::to_string(discChecked / std::max<size_t>(runs, 1)) +
+                  " disc rows is 1 exactly when the species learns the move in Gen 7" + (first.empty() ? "" : ": FIRST WRONG " + first));
+        check(textsChecked >= 6 * 50 - 30 && textsTooLong == 0, "code 16: the TM descriptions (pack moves' too, their first sentences) are at most three lines of 21 characters (" + std::to_string(textsChecked) + " texts, " + std::to_string(textsTooLong) + " too long)" + (textFirst.empty() ? "" : ": " + textFirst));
+        check(packMoveUses > 0 && bannedUsed == 0, "code 16: the packs' moves turn up as TM / tutor moves (" + std::to_string(packMoveUses) + " times), never one that does nothing (" + std::to_string(bannedUsed) + ")");
+        const xr::Result plain = with(off, 31, {{"tutor_moves", 1}, {"tm_moves", 1}}), plainOn = with(off, 31, {{"tutor_moves", 1}, {"tm_moves", 1}, {"moves.gen7", 1}});
+        check(plain.mod.ToJson("x") == plainOn.mod.ToJson("x") && plain.mod.spoiler == plainOn.mod.spoiler, "code 16: without the Gen 4 pack in the code the switch changes nothing");
+        const xr::Result packOff = with(off, 31, {{"gen4", 1}, {"gen57", 1}, {"tutor_moves", 1}, {"tm_moves", 1}});
+        bool noPackMove = true, noMarks = true;
+        for (const auto& [t2, entries] : packOff.mod.tables) {
+          for (const auto& [e, fields] : entries) {
+            for (const auto& [f, v] : fields) {
+              if ((t2 == "wazaoshie_data" || t2 == "item_waza_machine_no") && v >= 375) noPackMove = false;
+              if (t2 == "pokemon_data" && (f.rfind("teachWaza", 0) == 0 || f.rfind("wazaMcn", 0) == 0)) noMarks = false;
+            }
+          }
+        }
+        check(noPackMove && noMarks, "code 16: with the packs but the switch off: no pack move as a TM / tutor move and no marks written (the older codes' game)");
+      }
     }
     {
       const char* spots[] = {"esabapokemondata_E1", "esabapokemondata_E2", "esabapokemondata_E3"};

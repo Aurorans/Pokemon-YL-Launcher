@@ -98,6 +98,30 @@ int main() {
   CHECK(tr.MapAbility(77) == 0);
   CHECK(tr.MapAbility(67) == 235 && tr.MapAbility(66) == 234 && tr.MapAbility(65) == 233 && tr.MapAbility(68) == 236);
 
+
+  {
+    Tables x = FakeXg();
+    x.tutorMoves = {6};
+    x.machineMoves = {9, 8};
+    Translator tp(x);
+    std::vector<engine::mods::DataModFile> pf(2);
+    pf[0].label = "gen4/01_moves.json";
+    pf[0].text = R"({"add":{"moves":{}}})";
+    pf[1].label = "gen4/02_species.json";
+
+    pf[1].text = R"({"add":{"pokemon":{"Empoleon":{"zokuseiDataId":[11,8],"tokuseiDataId":[67,0],"waza.level":[1],"waza.dataId":[33],
+      "wazaMcn":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0],"teachWaza":[0,0,0,0,0,0,0,0,0,0,0,0]},
+      "Piplup":{"zokuseiDataId":[11,11],"tokuseiDataId":[67,0],"waza.level":[1],"waza.dataId":[33],
+      "wazaMcn":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"teachWaza":[0,0,0,0,0,0,0,0,0,0,0,0]}}}})";
+    std::string perr;
+    CHECK(tp.Run(pf, "", perr));
+    const J::Value ps = Parse(pf[1].text);
+    const J::Value& emp = ps.fields.at("add").fields.at("pokemon").fields.at("Empoleon");
+    const J::Value& pip = ps.fields.at("add").fields.at("pokemon").fields.at("Piplup");
+    CHECK(emp.fields.at("teachWaza").items.size() == 12 && emp.fields.at("teachWaza").items[0].number == 1);
+    CHECK(pip.fields.at("teachWaza").items[0].number == 0);
+  }
+
   {
     std::vector<engine::mods::DataModFile> g4(2), g5(3);
     g4[0].label = "gen4/01_moves.json";

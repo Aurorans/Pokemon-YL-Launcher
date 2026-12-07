@@ -3849,6 +3849,9 @@
 = Looks only change the pictures of this playthrough, never how battles work. A change shows the next time the game starts.
 > L'aspetto cambia solo le immagini di questa partita, mai come funzionano le lotte. Una modifica si vede al prossimo avvio del gioco.
 
+= Close the game first: a running game would put the old looks back the next time it saves.
+> Chiudi prima il gioco: un gioco in esecuzione rimetterebbe l'aspetto vecchio al prossimo salvataggio.
+
 = PC boxes: %d
 > Box del PC: %d
 
@@ -8754,6 +8757,12 @@
 = Keep Shadow Lugia
 > Mantieni Lugia Ombra
 
+= One per evolution line
+> Uno per linea evolutiva
+
+= Shadow Pokemon. One per line: no two Shadow Pokemon come from the same evolution line (not Bulbasaur and Ivysaur); a line that splits, like Eevee's, counts each branch. Every species once: only no species twice.
+> Pokémon Ombra. Uno per linea: mai due Pokémon Ombra della stessa linea evolutiva (non Bulbasaur e Ivysaur); una linea che si divide, come quella di Eevee, conta ogni ramo. Ogni specie una volta: solo nessuna specie due volte.
+
 = On: Shadow Lugia stays Lugia, because the story and its scenes show Lugia. Recommended. Off: Lugia can be any Pokemon, and the scenes still show Lugia.
 > Attivo: Lugia Ombra resta Lugia, perché la storia e le sue scene mostrano Lugia. Consigliato. Disattivo: può essere qualsiasi Pokémon, ma le scene mostrano comunque Lugia.
 
@@ -10853,6 +10862,62 @@
 = It was made by an older version of the converter. Made again, Ho-Oh and Articuno stay at their places in battle (not high up in the sky), shiny Gen 4 Pokemon such as Gible, Shinx and Lucario wear their real shiny colours (their own shiny models), Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
 > È stato creato da una versione più vecchia del convertitore. Ricreato, Ho-Oh e Articuno restano al loro posto in lotta (non in alto nel cielo), i Pokémon cromatici di Gen 4 come Gible, Shinx e Lucario hanno i loro veri colori cromatici (modelli propri), Kyogre, Zygarde e Golett / Golurk appaiono correttamente (niente bande scure o macchie bianche, Archeo-Kyogre con il suo colore), Metagross ha i suoi occhi, e i Pokémon di Gen 5-7 possono imparare le MT e le mosse dell'Insegnamosse che imparano in Ultrasole / Ultraluna (anche su Pokémon XG). Funziona ancora così com'è; premi Crea per ricrearlo.
 
+= Also, Pansage, Pansear and a few other Gen 5-7 Pokemon blink with a properly closed eye, and the East Sea Shellos and Gastrodon show their own face.
+> Inoltre Pansage, Pansear e alcuni altri Pokémon di Gen 5-7 sbattono le palpebre con l'occhio chiuso correttamente, e Shellos e Gastrodon del Mare Est mostrano il loro volto.
+
+= Also, every form has its own face picture (the Alolan forms, the East Sea Shellos and Gastrodon, Rotom's forms ...), and Aegislash's Blade Forme, Mimikyu's Busted Form, Minior's Core and Zygarde's Complete Forme show their own models in battle.
+> Inoltre ogni forma ha la propria immagine del viso (le forme di Alola, Shellos e Gastrodon del Mare Est, le forme di Rotom ...), e la Forma Spada di Aegislash, la Forma Smascherata di Mimikyu, il Nucleo di Minior e la Forma Completa di Zygarde mostrano i propri modelli in lotta.
+
 = {0F} was trapped by {0D}!
 > {0F} è intrappolato da {0D}!
+
+= Shadow species
+> Specie Ombra
+
+= For More Shadow Pokemon. One per line: no two Shadow Pokemon from the same evolution line (a line that splits, like Eevee's, counts each branch). Every species once: only no species twice.
+> Per Più Pokémon Ombra. Uno per linea: mai due Pokémon Ombra della stessa linea evolutiva (una linea che si divide, come quella di Eevee, conta ogni ramo). Ogni specie una volta: solo nessuna specie due volte.
+
+= One per line
+> Uno per linea
+
+= Each once
+> Una volta
+
+= %d%%: Pokemon of trainers become Shadow Pokemon, one per evolution line.
+> %d%%: Pokémon degli allenatori diventano Pokémon Ombra, uno per linea evolutiva.
+= gen must be 3 (Gen 1-3), 4 (Gen 1-4) or 7 (Gen 1-7)
+> gen deve essere 3 (Gen 1-3), 4 (Gen 1-4) o 7 (Gen 1-7)
+
+= a Gen 1-7 draft needs a room with the Gen 5-7 Pokemon
+> un draft Gen 1-7 richiede una stanza con i Pokémon delle gen. 5-7
+
+= free pick from Gen 1-7 Pokemon
+> scelta libera tra i Pokémon Gen 1-7
+
+= Pokemon: Gen 1-7 (both players need the same Gen 5-7 pack)
+> Pokémon: Gen 1-7 (entrambi i giocatori devono avere lo stesso pacchetto Gen 5-7)
+
+= Free pick, Gen 1-7
+> Scelta libera, Gen 1-7
+
+= No Gen 5-7 pack on this PC (the launcher makes it from Ultra Sun / Ultra Moon).
+> Nessun pacchetto Gen 5-7 su questo PC (lo crea il launcher da Ultrasole / Ultraluna).
+
+= This game has no Gen 5-7 Pokemon loaded: continue a playthrough that has them.
+> Questo gioco non ha caricato i Pokémon Gen 5-7: continua una partita che li ha.
+
+= Needs a rule set with the Gen 4 Pokemon.
+> Richiede un insieme di regole con i Pokémon della Gen 4.
+
+= This room plays with Gen 5-7 Pokemon. You need the Gen 5-7 pack from your Ultra Sun or Ultra Moon (the launcher makes it on its Extra assets page).
+> Questa stanza usa Pokémon delle gen. 5-7. Ti serve il pacchetto Gen 5-7 del tuo Ultrasole o Ultraluna (lo crea il launcher nella sua pagina Contenuti extra).
+
+= Your friend does not have the Gen 5-7 pack (from Ultra Sun or Ultra Moon), which this room needs.
+> Il tuo amico non ha il pacchetto Gen 5-7 (da Ultrasole o Ultraluna), che serve a questa stanza.
+
+= The game restarts with the Gen 5-7 Pokemon for this battle (it comes back to your own game afterwards).
+> Il gioco si riavvia con i Pokémon Gen 5-7 per questa lotta (poi torna alla tua partita).
+
+= Your friend's game restarts with the Gen 5-7 Pokemon (it comes back to your own game afterwards).
+> Il gioco del tuo amico si riavvia con i Pokémon Gen 5-7 (poi torna alla sua partita).
 

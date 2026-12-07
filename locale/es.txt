@@ -3849,6 +3849,9 @@
 = Looks only change the pictures of this playthrough, never how battles work. A change shows the next time the game starts.
 > El aspecto solo cambia las imágenes de esta partida, nunca cómo funcionan los combates. Un cambio se ve al iniciar el juego la próxima vez.
 
+= Close the game first: a running game would put the old looks back the next time it saves.
+> Cierra primero el juego: un juego en marcha volvería a poner el aspecto anterior en su próximo guardado.
+
 = PC boxes: %d
 > Cajas del PC: %d
 
@@ -8754,6 +8757,12 @@
 = Keep Shadow Lugia
 > Mantener a Lugia Oscuro
 
+= One per evolution line
+> Uno por línea evolutiva
+
+= Shadow Pokemon. One per line: no two Shadow Pokemon come from the same evolution line (not Bulbasaur and Ivysaur); a line that splits, like Eevee's, counts each branch. Every species once: only no species twice.
+> Pokémon Oscuros. Uno por línea: nunca dos Pokémon Oscuros de la misma línea evolutiva (no Bulbasaur e Ivysaur); una línea que se divide, como la de Eevee, cuenta cada rama. Cada especie una vez: solo ninguna especie dos veces.
+
 = On: Shadow Lugia stays Lugia, because the story and its scenes show Lugia. Recommended. Off: Lugia can be any Pokemon, and the scenes still show Lugia.
 > Activado: Lugia Oscuro sigue siendo Lugia, porque la historia y sus escenas muestran a Lugia. Recomendado. Desactivado: puede ser cualquier Pokémon, pero las escenas siguen mostrando a Lugia.
 
@@ -10853,6 +10862,62 @@
 = It was made by an older version of the converter. Made again, Ho-Oh and Articuno stay at their places in battle (not high up in the sky), shiny Gen 4 Pokemon such as Gible, Shinx and Lucario wear their real shiny colours (their own shiny models), Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
 > Se hizo con una versión más antigua del conversor. Si lo vuelves a crear, Ho-Oh y Articuno se quedan en su sitio en combate (no muy arriba en el cielo), los Pokémon variocolor de la Gen 4 como Gible, Shinx y Lucario lucen sus colores variocolor reales (sus propios modelos), Kyogre, Zygarde y Golett / Golurk se ven bien (sin bandas oscuras ni manchas blancas, Primal Kyogre con su propio color), Metagross tiene sus ojos, y los Pokémon de la Gen 5-7 pueden aprender las MT y los movimientos del Tutor que aprenden en Ultrasol / Ultraluna (también en Pokémon XG). Sigue funcionando tal como está; pulsa Crear para volver a crearlo.
 
+= Also, Pansage, Pansear and a few other Gen 5-7 Pokemon blink with a properly closed eye, and the East Sea Shellos and Gastrodon show their own face.
+> Además, Pansage, Pansear y algunos otros Pokémon de Gen 5-7 parpadean con el ojo bien cerrado, y los Shellos y Gastrodon del Mar Este muestran su propia cara.
+
+= Also, every form has its own face picture (the Alolan forms, the East Sea Shellos and Gastrodon, Rotom's forms ...), and Aegislash's Blade Forme, Mimikyu's Busted Form, Minior's Core and Zygarde's Complete Forme show their own models in battle.
+> Además, cada forma tiene su propia imagen de cara (las formas de Alola, Shellos y Gastrodon del Mar Este, las formas de Rotom ...), y la Forma Filo de Aegislash, la Forma Descubierta de Mimikyu, el Núcleo de Minior y la Forma Completa de Zygarde muestran sus propios modelos en combate.
+
 = {0F} was trapped by {0D}!
 > ¡{0F} quedó atrapado por {0D}!
+
+= Shadow species
+> Especies Oscuros
+
+= For More Shadow Pokemon. One per line: no two Shadow Pokemon from the same evolution line (a line that splits, like Eevee's, counts each branch). Every species once: only no species twice.
+> Para Más Pokémon Oscuros. Uno por línea: nunca dos Pokémon Oscuros de la misma línea evolutiva (una línea que se divide, como la de Eevee, cuenta cada rama). Cada especie una vez: solo ninguna especie dos veces.
+
+= One per line
+> Uno por línea
+
+= Each once
+> Una vez
+
+= %d%%: Pokemon of trainers become Shadow Pokemon, one per evolution line.
+> %d%%: Pokémon de entrenadores se vuelven Oscuros, uno por línea evolutiva.
+= gen must be 3 (Gen 1-3), 4 (Gen 1-4) or 7 (Gen 1-7)
+> gen debe ser 3 (Gen 1-3), 4 (Gen 1-4) o 7 (Gen 1-7)
+
+= a Gen 1-7 draft needs a room with the Gen 5-7 Pokemon
+> un draft de Gen 1-7 necesita una sala con los Pokémon de las gen. 5-7
+
+= free pick from Gen 1-7 Pokemon
+> elección libre de Pokémon de Gen 1-7
+
+= Pokemon: Gen 1-7 (both players need the same Gen 5-7 pack)
+> Pokémon: Gen 1-7 (los dos jugadores necesitan el mismo paquete de Gen 5-7)
+
+= Free pick, Gen 1-7
+> Elección libre, Gen 1-7
+
+= No Gen 5-7 pack on this PC (the launcher makes it from Ultra Sun / Ultra Moon).
+> No hay paquete de Gen 5-7 en este PC (lo crea el lanzador a partir de Ultrasol / Ultraluna).
+
+= This game has no Gen 5-7 Pokemon loaded: continue a playthrough that has them.
+> Este juego no tiene cargados los Pokémon de Gen 5-7: continúa una partida que los tenga.
+
+= Needs a rule set with the Gen 4 Pokemon.
+> Necesita un conjunto de reglas con los Pokémon de Gen 4.
+
+= This room plays with Gen 5-7 Pokemon. You need the Gen 5-7 pack from your Ultra Sun or Ultra Moon (the launcher makes it on its Extra assets page).
+> Esta sala juega con Pokémon de las gen. 5-7. Necesitas el paquete de Gen 5-7 de tu Ultrasol o Ultraluna (lo crea el lanzador en su página Contenido extra).
+
+= Your friend does not have the Gen 5-7 pack (from Ultra Sun or Ultra Moon), which this room needs.
+> Tu amigo no tiene el paquete de Gen 5-7 (de Ultrasol o Ultraluna), que esta sala necesita.
+
+= The game restarts with the Gen 5-7 Pokemon for this battle (it comes back to your own game afterwards).
+> El juego se reinicia con los Pokémon de Gen 5-7 para este combate (después vuelve a tu propia partida).
+
+= Your friend's game restarts with the Gen 5-7 Pokemon (it comes back to your own game afterwards).
+> El juego de tu amigo se reinicia con los Pokémon de Gen 5-7 (después vuelve a su propia partida).
 

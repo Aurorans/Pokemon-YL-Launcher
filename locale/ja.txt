@@ -10855,3 +10855,69 @@
 = {0F} was trapped by {0D}!
 > {0F}は {0D}で とらわれた!
 
+= gen must be 3 (Gen 1-3), 4 (Gen 1-4) or 7 (Gen 1-7)
+> gen は 3(第1〜3世代)、4(第1〜4世代)、7(第1〜7世代)のどれかです
+
+= a Gen 1-7 draft needs a room with the Gen 5-7 Pokemon
+> 第1〜7世代のドラフトには、第5〜7世代のポケモンがいる部屋が必要です
+
+= free pick from Gen 1-7 Pokemon
+> 第1〜7世代のポケモンから自由に選ぶ
+
+= Pokemon: Gen 1-7 (both players need the same Gen 5-7 pack)
+> ポケモン:第1〜7世代(両方のプレイヤーに同じ第5〜7世代パックが必要です)
+
+= Free pick, Gen 1-7
+> 自由選択、第1〜7世代
+
+= No Gen 5-7 pack on this PC (the launcher makes it from Ultra Sun / Ultra Moon).
+> このPCには第5〜7世代パックがありません(ランチャーがウルトラサン/ウルトラムーンから作ります)。
+
+= This game has no Gen 5-7 Pokemon loaded: continue a playthrough that has them.
+> このゲームには第5〜7世代のポケモンが読み込まれていません。それを含む冒険を「つづきから」始めてください。
+
+= Needs a rule set with the Gen 4 Pokemon.
+> 第4世代のポケモンがいるルールが必要です。
+
+= This room plays with Gen 5-7 Pokemon. You need the Gen 5-7 pack from your Ultra Sun or Ultra Moon (the launcher makes it on its Extra assets page).
+> この部屋は第5〜7世代のポケモンで遊びます。ウルトラサンかウルトラムーンから作る第5〜7世代パックが必要です(ランチャーの追加データのページで作れます)。
+
+= Your friend does not have the Gen 5-7 pack (from Ultra Sun or Ultra Moon), which this room needs.
+> 相手はこの部屋に必要な第5〜7世代パック(ウルトラサン/ウルトラムーンから作るもの)を持っていません。
+
+= The game restarts with the Gen 5-7 Pokemon for this battle (it comes back to your own game afterwards).
+> この対戦のために第5〜7世代のポケモン入りでゲームを再起動します(あとで自分のゲームに戻ります)。
+
+= Your friend's game restarts with the Gen 5-7 Pokemon (it comes back to your own game afterwards).
+> 相手のゲームが第5〜7世代のポケモン入りで再起動します(あとで相手自身のゲームに戻ります)。
+
+= Close the game first: a running game would put the old looks back the next time it saves.
+> 先にゲームを終了してください。ゲームが動いていると、次にセーブするときに古い見た目に戻ってしまいます。
+
+= Also, Pansage, Pansear and a few other Gen 5-7 Pokemon blink with a properly closed eye, and the East Sea Shellos and Gastrodon show their own face.
+> あわせて、ヤナップ、バオップなど第5〜7世代の一部のポケモンが正しく目を閉じてまばたきするようになり、ひがしのうみのカラナクシとトリトドンもそれぞれの顔で表示されます。
+
+= Also, every form has its own face picture (the Alolan forms, the East Sea Shellos and Gastrodon, Rotom's forms ...), and Aegislash's Blade Forme, Mimikyu's Busted Form, Minior's Core and Zygarde's Complete Forme show their own models in battle.
+> あわせて、すべてのフォルムがそれぞれの顔の画像を持ち(アローラのすがた、ひがしのうみのカラナクシとトリトドン、ロトムのフォルムなど)、ギルガルドのブレードフォルム、ミミッキュのばれたすがた、メテノのコア、ジガルデのパーフェクトフォルムは、戦闘でもそれぞれのモデルで表示されます。
+
+= One per evolution line
+> 進化系統ごとに1匹
+
+= Shadow Pokemon. One per line: no two Shadow Pokemon come from the same evolution line (not Bulbasaur and Ivysaur); a line that splits, like Eevee's, counts each branch. Every species once: only no species twice.
+> ダークポケモン。系統ごとに1匹: 同じ進化系統からダークポケモンが2匹出ることはありません(フシギダネとフシギソウは同時に出ません)。イーブイのように分かれる系統は、枝分かれごとに数えます。種類ごとに1匹: 同じ種類が2匹出ないだけです。
+
+= Shadow species
+> ダークポケモンの種類
+
+= %d%%: Pokemon of trainers become Shadow Pokemon, one per evolution line.
+> %d%%: トレーナーのポケモンがダークポケモンになります。進化系統ごとに1匹です。
+
+= For More Shadow Pokemon. One per line: no two Shadow Pokemon from the same evolution line (a line that splits, like Eevee's, counts each branch). Every species once: only no species twice.
+> 「ダークポケモン追加」用です。系統ごとに1匹: 同じ進化系統からダークポケモンが2匹出ることはありません(イーブイのように分かれる系統は、枝分かれごとに数えます)。種類ごとに1匹: 同じ種類が2匹出ないだけです。
+
+= One per line
+> 系統ごとに1匹
+
+= Each once
+> 種類ごとに1匹
+

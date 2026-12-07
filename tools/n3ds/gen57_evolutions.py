@@ -49,6 +49,21 @@ RULES = [
     ('Steenee', 'Tsareena', 'knows_move', ''),
     ('Poipole', 'Naganadel', 'knows_move', ''),
 ]
+
+
+FORM_RULES = [
+    ('Vulpix', 'Ninetales', 'Ice Stone'),
+    ('Sandshrew', 'Sandslash', 'Ice Stone'),
+]
+
+
+def form_rule(source, target):
+    for r in FORM_RULES:
+        if r[0] == source and r[1] == target:
+            return r
+    return None
+
+
 HOW_TEXT = {'trade': 'trade (the game\'s own kind 5; the Linking Cord does it too)', 'level_dark': 'level up with a Dark Pokemon in the party',
             'level_female': 'level up, female only', 'knows_move': 'level up knowing the move'}
 

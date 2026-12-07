@@ -1,5 +1,7 @@
 #include "xd_randomizer.h"
 #include "xd_learnsets.h"
+#include "xd_gen7_learners.h"
+#include "json.h"
 #include "xd_spare.h"
 
 #include <algorithm>
@@ -46,7 +48,7 @@ constexpr uint32_t kLevelsByStrength = 5;
 er::Schema MakeSchema() {
   er::Schema s;
   s.prefix = "XDR";
-  s.version = 14;
+  s.version = 16;
   const std::vector<std::string> onOff = {"off", "on"};
   s.switches = {
       {"wild", "Randomize Poke Spot Pokemon", onOff},
@@ -98,6 +100,8 @@ er::Schema MakeSchema() {
       {"learnsets.gen4", "Level-up moves: Gen 4", onOff, 12},
       {"shadow.moves_cover", "Shadows: an own move under each Shadow move", onOff, 13},
       {"trainer_levels.shadows", "Trainers' Pokemon: levels: Shadow Pokemon too", onOff, 14},
+      {"shadow.one_per_line", "Shadows: one species per evolution line", {"every species once", "one per evolution line"}, 15},
+      {"moves.gen7", "TM / tutor moves: the packs' moves too, learnt as in Gen 7", onOff, 16},
   };
   return s;
 }
@@ -134,6 +138,18 @@ public:
   void SetXGMoveKinds(bool on) { xgMoveKinds_ = on; }
   bool XGMoveKinds() const { return xgMoveKinds_; }
   bool Gen4() const { return gen4_ != nullptr; }
+  void UseGen7Moves(std::map<uint32_t, const PackMove*> byRow, std::vector<std::pair<uint32_t, PackForm>> forms) {
+    gen7_ = true;
+    packMoves_ = std::move(byRow);
+    forms_ = std::move(forms);
+  }
+  bool Gen7Moves() const { return gen7_; }
+  const PackMove* PackMoveAt(uint32_t row) const {
+    const auto it = packMoves_.find(row);
+    return it != packMoves_.end() ? it->second : nullptr;
+  }
+  const std::map<uint32_t, const PackMove*>& PackMoves() const { return packMoves_; }
+  const std::vector<std::pair<uint32_t, PackForm>>& PackForms() const { return forms_; }
   uint32_t DiscCount(const std::string& table) const {
     const em::DataTable* t = T(table);
     return t != nullptr ? t->count : 0;
@@ -166,6 +182,9 @@ public:
       }
     }
     const em::DataTable* t = T(table);
+    if (gen7_ && table == "pokemon_data" && (field == "wazaMcn" || field == "teachWaza") && t != nullptr && entry >= t->count) {
+      return 0xFFFFFFFFu;
+    }
     if (t != nullptr && entry >= t->count) {
       if (const Gen4Species* g = Virtual(table, entry)) {
         if (field == "numZukan" || field == "numPokemon") return g->dex;
@@ -195,6 +214,9 @@ public:
     return em::ReadDataField(it->second.data() + at, *f, element);
   }
   std::string Name(const std::string& list, uint32_t v) const {
+    if (list == "move") {
+      if (const PackMove* p = PackMoveAt(v)) return p->name;
+    }
     if (list == "species") {
       if (const Gen4Species* g = Virtual("pokemon_data", v)) return g->name;
     }
@@ -227,6 +249,9 @@ private:
   bool xg_ = false;
   const xd::learnsets::Lists* learnsets_ = nullptr;
   bool xgMoveKinds_ = false;
+  bool gen7_ = false;
+  std::map<uint32_t, const PackMove*> packMoves_;
+  std::vector<std::pair<uint32_t, PackForm>> forms_;
   const em::DataCatalog& cat_;
   const em::EntryReader& read_;
   mutable std::map<std::pair<std::string, std::string>, std::vector<uint8_t>> cache_;
@@ -239,6 +264,7 @@ struct Species {
   std::vector<uint32_t> bst;
   std::vector<bool> legendary;
   std::vector<uint32_t> family;
+  std::vector<uint32_t> line;
   std::vector<uint32_t> national;
   std::vector<uint32_t> natno;
   uint32_t lugia = 0;
@@ -293,6 +319,23 @@ bool ReadSpecies(const Tables& t, Species& sp, std::string& error) {
     }
   }
   for (uint32_t s = 0; s < n; s++) sp.family[s] = root(s);
+  {
+    std::vector<uint32_t> parent(n, 0), children(n, 0);
+    for (uint32_t s = 1; s < n; s++) {
+      for (uint32_t k = 0; k < 5; k++) {
+        const uint32_t to = t.Get("pokemon_data", s, "sinka.pokemonDataId", k);
+        if (to == 0 || to >= n || to == s) continue;
+        children[s]++;
+        if (parent[to] == 0) parent[to] = s;
+      }
+    }
+    sp.line.resize(n);
+    for (uint32_t s = 0; s < n; s++) {
+      uint32_t x = s;
+      for (uint32_t guard = 0; guard < 8 && parent[x] != 0 && children[parent[x]] == 1; guard++) x = parent[x];
+      sp.line[s] = x;
+    }
+  }
   if (sp.pool.size() < 100) {
     error = "too few species found on the disc (" + std::to_string(sp.pool.size()) + ")";
     return false;
@@ -672,15 +715,21 @@ void Shadows(const Tables& t, const Species& sp, const StoryTeams& st, const er:
   const uint32_t legend = s.Get(sc, "legendaries");
   const bool similar = s.Get(sc, "shadow.similar") != 0, keepLugia = s.Get(sc, "shadow.keep_lugia") != 0;
   const bool cover = s.Get(sc, "shadow.moves_cover") != 0;
+  const bool oneLine = s.Get(sc, "shadow.one_per_line") != 0;
   const auto normalPool = PoolFor(sp, legend == 2);
   const auto anyPool = PoolFor(sp, true);
   std::vector<bool> used(sp.bst.size(), false);
+  const auto useLine = [&](uint32_t species) {
+    if (!oneLine || species >= sp.line.size()) return;
+    for (uint32_t x = 0; x < sp.line.size(); x++) if (sp.line[x] == sp.line[species]) used[x] = true;
+  };
   std::vector<uint32_t> order;
   for (uint32_t id : st.shadows) {
     const uint32_t deck = t.Get("darkpokemon_shadow", id, "deckPokemonID");
     const uint32_t old = t.Get("story_pokemon", deck, "pokemonID");
     if (keepLugia && old == lugiaOf(sp, s) && lugiaOf(sp, s) != 0) {
       used[old] = true;
+      useLine(old);
       continue;
     }
     order.push_back(id);
@@ -691,7 +740,7 @@ void Shadows(const Tables& t, const Species& sp, const StoryTeams& st, const er:
   for (uint32_t i = 1; i < listCount; i++) {
     const uint32_t deck = t.Get("darkpokemon_shadow", i, "deckPokemonID");
     const uint32_t species = t.Get("darkPokemonList", i, "pokemonID");
-    if (deck != 0 && randomizedDecks.count(deck) == 0 && species != 0 && species < used.size()) used[species] = true;
+    if (deck != 0 && randomizedDecks.count(deck) == 0 && species != 0 && species < used.size()) { used[species] = true; useLine(species); }
   }
   std::map<uint32_t, std::pair<uint32_t, uint32_t>> changed;
   std::set<uint32_t> doneDeck;
@@ -713,6 +762,7 @@ void Shadows(const Tables& t, const Species& sp, const StoryTeams& st, const er:
     }
     const uint32_t now = Pick(rng, pool, sp, old, similar, &used);
     used[now] = true;
+    useLine(now);
     r.mod.Set("story_pokemon", deck, "pokemonID", now);
     changed[deck] = {old, now};
     uint32_t level = t.Get("story_pokemon", deck, "level");
@@ -922,6 +972,10 @@ uint32_t TmDescription(const Tables& t, const TmMoves& tm, uint32_t move) {
 }
 
 bool TmMoveUsable(const Tables& t, uint32_t move) {
+  if (t.Gen7Moves() && move >= t.DiscCount("waza_data")) {
+    const PackMove* p = t.PackMoveAt(move);
+    return p != nullptr && p->works && !p->name.empty();
+  }
   if (move == 0 || move >= t.Count("waza_data") || move == kMoveStruggle) return false;
   if (!t.XGMoveKinds() && t.Get("waza_data", move, "darkWazaKind") != 0) return false;
   if (t.Get("waza_data", move, "hidenFlag") != 0) return false;
@@ -931,6 +985,46 @@ bool TmMoveUsable(const Tables& t, uint32_t move) {
 }
 
 bool OneHitKo(const Tables& t, uint32_t move) { return t.Get("waza_data", move, "seqId") == kMoveEffectOhko; }
+
+uint32_t MoveNational(const Tables& t, uint32_t row) {
+  if (row >= 1 && row <= 354) return row;
+  if (const PackMove* p = t.PackMoveAt(row)) return p->national;
+  return 0;
+}
+
+uint32_t Gen7Learners(const Tables& t, uint32_t row) { return xd::gen7::LearnerCount(MoveNational(t, row)); }
+
+struct MarkRow {
+  uint32_t row, national;
+  bool alolan;
+};
+
+std::vector<MarkRow> MarkRows(const Tables& t) {
+  std::vector<MarkRow> rows;
+  const uint32_t n = t.Count("pokemon_data");
+  for (uint32_t s = 1; s < n; s++) {
+    uint32_t total = 0;
+    for (uint32_t k = 0; k < 6; k++) total += t.Get("pokemon_data", s, "basisStatus", k);
+    const uint32_t nat = t.Get("pokemon_data", s, "numPokemon");
+    if (total == 0 || nat == 0 || nat > xd::gen7::kLastSpecies) continue;
+    rows.push_back({s, nat, false});
+  }
+  for (const auto& [row, f] : t.PackForms()) {
+    if (f.national >= 1 && f.national <= xd::gen7::kLastSpecies) rows.push_back({row, f.national, f.alolan});
+  }
+  return rows;
+}
+
+uint32_t WriteGen7Marks(const Tables& t, const std::vector<MarkRow>& rows, Result& r, const char* field, uint32_t element, uint32_t move) {
+  const uint32_t national = MoveNational(t, move);
+  std::set<uint32_t> able;
+  for (const MarkRow& m : rows) {
+    const bool learns = xd::gen7::Learns(m.national, national, m.alolan);
+    if (learns) able.insert(m.national);
+    r.mod.Set("pokemon_data", m.row, Field(field, element), learns ? 1 : 0);
+  }
+  return static_cast<uint32_t>(able.size());
+}
 
 TmMoves ReadTmMoves(const Tables& t, bool fair) {
   TmMoves tm;
@@ -956,6 +1050,11 @@ TmMoves ReadTmMoves(const Tables& t, bool fair) {
   for (uint32_t move = 1; move < moveCount; move++) {
     if (!TmMoveUsable(t, move) || tutor.count(move) != 0 || tm.taken.count(move) != 0) continue;
     if (fair && OneHitKo(t, move)) continue;
+    if (t.Gen7Moves() && Gen7Learners(t, move) == 0) continue;
+    tm.pool.push_back(move);
+  }
+  for (const auto& [move, pm] : t.PackMoves()) {
+    if (!TmMoveUsable(t, move) || pm->doc.empty() || tutor.count(move) != 0 || tm.taken.count(move) != 0 || Gen7Learners(t, move) == 0) continue;
     tm.pool.push_back(move);
   }
   return tm;
@@ -1040,8 +1139,48 @@ std::string FitLines(const std::string& text) {
   return join(0, bestA) + kLineBreak + join(bestA, bestB) + kLineBreak + join(bestB, words.size());
 }
 
+bool FitsBox(const std::string& text) {
+  size_t lines = 1, width = 0;
+  for (size_t i = 0; i < text.size();) {
+    if (text.compare(i, 4, kLineBreak) == 0) {
+      lines++;
+      width = 0;
+      i += 4;
+      continue;
+    }
+    if ((static_cast<unsigned char>(text[i]) & 0xC0) != 0x80) width++;
+    if (width > 21) return false;
+    i++;
+  }
+  return lines <= 3;
+}
+
+std::string FitPackText(const std::string& doc) {
+  std::string flat = doc;
+  for (size_t p; (p = flat.find(kLineBreak)) != std::string::npos;) flat.replace(p, 4, " ");
+  std::vector<size_t> ends;
+  for (size_t i = 0; i < flat.size(); i++) {
+    if ((flat[i] == '.' || flat[i] == '!' || flat[i] == '?') && (i + 1 == flat.size() || flat[i + 1] == ' ')) ends.push_back(i + 1);
+  }
+  if (ends.empty() || ends.back() != flat.size()) ends.push_back(flat.size());
+  for (size_t k = ends.size(); k-- > 0;) {
+    const std::string fitted = FitLines(flat.substr(0, ends[k]));
+    if (!fitted.empty() && FitsBox(fitted)) return fitted;
+  }
+  const std::string first = flat.substr(0, ends.front());
+  std::vector<size_t> spaces;
+  for (size_t i = 0; i < first.size(); i++) {
+    if (first[i] == ' ') spaces.push_back(i);
+  }
+  for (size_t k = spaces.size(); k-- > 0;) {
+    const std::string fitted = FitLines(first.substr(0, spaces[k]) + "...");
+    if (!fitted.empty() && FitsBox(fitted)) return fitted;
+  }
+  return FitLines(first.substr(0, 18) + "...");
+}
 }
 std::string FitTmLines(const std::string& text) { return FitLines(text); }
+std::string FitPackMoveLines(const std::string& text) { return FitPackText(text); }
 namespace {
 
 size_t TextBytes(const std::string& text) {
@@ -1063,6 +1202,7 @@ void TmTexts(const Tables& t, const TmMoves& tm, Result& r) {
     std::string text;
     bool fitted;
     uint32_t source;
+    const PackMove* pack = nullptr;
   };
   std::vector<Plan> plans;
   std::set<uint32_t> owns;
@@ -1074,8 +1214,9 @@ void TmTexts(const Tables& t, const TmMoves& tm, Result& r) {
     room += TextBytes(old);
     const uint32_t now = NowValue(t, r, "item_waza_machine_no", machine, "wazaID");
     const auto disc = tm.docOf.find(now);
-    const uint32_t source = disc != tm.docOf.end() ? disc->second : t.Get("waza_data", now, "doc");
-    Plan p{item, own, disc != tm.docOf.end() ? t.Text(disc->second) : FitLines(t.Text(t.Get("waza_data", now, "doc"))), disc == tm.docOf.end(), source};
+    const PackMove* pm = t.PackMoveAt(now);
+    const uint32_t source = pm != nullptr ? 0 : disc != tm.docOf.end() ? disc->second : t.Get("waza_data", now, "doc");
+    Plan p{item, own, pm != nullptr ? FitPackText(pm->doc) : disc != tm.docOf.end() ? t.Text(disc->second) : FitLines(t.Text(t.Get("waza_data", now, "doc"))), pm != nullptr || disc == tm.docOf.end(), source, pm};
     plans.push_back(p);
   }
   for (;;) {
@@ -1083,7 +1224,7 @@ void TmTexts(const Tables& t, const TmMoves& tm, Result& r) {
     Plan* longest = nullptr;
     for (Plan& p : plans) {
       need += TextBytes(p.text);
-      if (p.fitted && !p.text.empty() && (longest == nullptr || p.text.size() > longest->text.size())) longest = &p;
+      if (p.fitted && p.pack == nullptr && !p.text.empty() && (longest == nullptr || p.text.size() > longest->text.size())) longest = &p;
     }
     if (need <= room) break;
     if (longest == nullptr) return;
@@ -1092,7 +1233,7 @@ void TmTexts(const Tables& t, const TmMoves& tm, Result& r) {
   for (const Plan& p : plans) {
     r.text.messages[p.own] = p.text;
     if (!p.text.empty()) r.text.ownDescription.insert(p.item);
-    if (!p.text.empty()) r.text.sources.push_back({p.own, p.source, p.fitted});
+    if (!p.text.empty()) r.text.sources.push_back({p.own, p.source, p.fitted, p.pack != nullptr ? p.pack->docIn : std::map<std::string, std::string>()});
   }
 }
 
@@ -1105,10 +1246,18 @@ void TmMovesRandom(const Tables& t, const er::Settings& s, Result& r) {
   for (size_t k = 0; k < tm.machines.size(); k++) {
     const uint32_t machine = tm.machines[k], old = t.Get("item_waza_machine_no", machine, "wazaID"), now = moves[k];
     r.mod.Set("item_waza_machine_no", machine, "wazaID", now);
-    r.mod.Set("item_data_prime", tm.itemOf.at(machine), "doc", TmDescription(t, tm, now));
+    if (t.PackMoveAt(now) == nullptr) r.mod.Set("item_data_prime", tm.itemOf.at(machine), "doc", TmDescription(t, tm, now));
     r.mod.spoiler.push_back(TmName(machine) + ": " + t.Name("move", old) + " -> " + t.Name("move", now));
   }
   TmTexts(t, tm, r);
+  if (t.Gen7Moves() && s.Get(GetSchema(), "tm_compat") == 0) {
+    const std::vector<MarkRow> rows = MarkRows(t);
+    for (uint32_t machine : tm.machines) {
+      const uint32_t now = NowValue(t, r, "item_waza_machine_no", machine, "wazaID");
+      const uint32_t able = WriteGen7Marks(t, rows, r, "wazaMcn", machine, now);
+      r.mod.spoiler.push_back(TmName(machine) + " is learned by " + std::to_string(able) + " Pokemon in Gen 7");
+    }
+  }
 }
 
 void WildLevels(const Tables& t, const er::Settings& s, Result& r) {
@@ -1233,18 +1382,29 @@ void TutorMoves(const Tables& t, const er::Settings& s, Result& r) {
   const bool fair = s.Get(GetSchema(), "tutor_moves") == 2;
   const std::set<uint32_t> machines = MachineMoves(t, r);
   std::vector<uint32_t> pool;
+  const bool gen7 = t.Gen7Moves();
   for (uint32_t move = 1; move < t.Count("waza_data"); move++) {
-    if (TmMoveUsable(t, move) && machines.count(move) == 0 && !(fair && OneHitKo(t, move))) pool.push_back(move);
+    if (TmMoveUsable(t, move) && machines.count(move) == 0 && !(fair && OneHitKo(t, move)) && !(gen7 && Gen7Learners(t, move) == 0)) pool.push_back(move);
+  }
+  for (const auto& [move, pm] : t.PackMoves()) {
+    if (TmMoveUsable(t, move) && machines.count(move) == 0 && Gen7Learners(t, move) != 0) pool.push_back(move);
   }
   if (pool.size() < t.Count("wazaoshie_data")) return;
   rng.Shuffle(pool);
   size_t next = 0;
+  const std::vector<MarkRow> rows = gen7 ? MarkRows(t) : std::vector<MarkRow>();
+  static const uint32_t kRowToMark[12] = {3, 5, 2, 7, 6, 4, 8, 0, 11, 9, 1, 10};
   for (uint32_t i = 0; i < t.Count("wazaoshie_data"); i++) {
     const uint32_t old = t.Get("wazaoshie_data", i, "id");
     if (old == 0) continue;
     const uint32_t now = pool[next++];
     r.mod.Set("wazaoshie_data", i, "id", now);
-    r.mod.spoiler.push_back("Move tutor #" + std::to_string(i + 1) + ": " + t.Name("move", old) + " -> " + t.Name("move", now));
+    std::string line = "Move tutor #" + std::to_string(i + 1) + ": " + t.Name("move", old) + " -> " + t.Name("move", now);
+    if (gen7 && i < 12) {
+      const uint32_t able = WriteGen7Marks(t, rows, r, "teachWaza", kRowToMark[i], now);
+      line += " (learned by " + std::to_string(able) + " Pokemon in Gen 7)";
+    }
+    r.mod.spoiler.push_back(line);
   }
 }
 
@@ -1639,6 +1799,12 @@ bool Verify(const Tables& t, const Species& sp, const StoryTeams& st, const er::
     shadowSpecies.insert(now);
   }
   if (s.Get(sc, "shadow") && shadowSpecies.size() != st.shadows.size()) return fail("two Shadows of the same species");
+  if (s.Get(sc, "shadow") && s.Get(sc, "shadow.one_per_line") != 0) {
+    std::set<uint32_t> lines;
+    for (uint32_t x : shadowSpecies) {
+      if (x < sp.line.size() && !lines.insert(sp.line[x]).second) return fail("two Shadows of the same evolution line");
+    }
+  }
   std::set<uint32_t> listSpecies;
   uint32_t listReal = 0;
   for (uint32_t i = 1; i < std::min(t.Count("darkPokemonList"), t.Count("darkpokemon_shadow")); i++) {
@@ -1665,7 +1831,7 @@ bool Verify(const Tables& t, const Species& sp, const StoryTeams& st, const er::
       if (fair && OneHitKo(t, now)) return fail(TmName(m) + " got a one-hit-KO move with those ruled out");
       const auto item = tm.itemOf.find(m);
       if (item == tm.itemOf.end() || t.Get("waza_data", before, "hidenFlag") != 0) return fail("a machine that is no TM changed");
-      if (value("item_data_prime", item->second, "doc") != TmDescription(t, tm, now)) {
+      if (t.PackMoveAt(now) == nullptr && value("item_data_prime", item->second, "doc") != TmDescription(t, tm, now)) {
         return fail(TmName(m) + "'s description is not its new move's");
       }
     }
@@ -1931,7 +2097,67 @@ bool LoadSpeciesFile(const std::filesystem::path& file, std::vector<Gen4Species>
   return true;
 }
 
-bool LoadGen4Species(const std::filesystem::path& file, std::string& error) { return LoadSpeciesFile(file, sGen4, 100, error); }
+std::vector<PackMove> sGen4Moves, sGen57Moves;
+std::vector<PackForm> sPackForms;
+
+namespace {
+bool ReadJson(const std::filesystem::path& file, engine::mods::json::Value& out) {
+  std::ifstream in(file, std::ios::binary);
+  if (!in) return false;
+  const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  engine::mods::json::Reader reader(text);
+  return reader.Document(out);
+}
+
+const engine::mods::json::Value* Field(const engine::mods::json::Value& v, const char* name) {
+  if (v.kind != engine::mods::json::Value::Kind::Object) return nullptr;
+  const auto it = v.fields.find(name);
+  return it != v.fields.end() ? &it->second : nullptr;
+}
+
+const char* const kGen4Failing[] = {"Stealth Rock", "Trick Room", "Tailwind", "Gravity", "Magnet Rise", "Aqua Ring", "Toxic Spikes", "Lucky Chant", "Acupressure",
+                                    "Defog", "Miracle Eye", "Gastro Acid", "Worry Seed", "Embargo", "Heal Block", "Captivate", "Power Swap", "Guard Swap",
+                                    "Heart Swap", "Psycho Shift", "Me First", "Copycat", "Healing Wish", "Lunar Dance", "Power Trick"};
+
+bool ReadMoveFile(const std::filesystem::path& file, std::vector<std::pair<std::string, PackMove>>& out) {
+  engine::mods::json::Value root;
+  if (!ReadJson(file, root)) return false;
+  const auto* add = Field(root, "add");
+  const auto* moves = add != nullptr ? Field(*add, "moves") : nullptr;
+  if (moves == nullptr) return false;
+  for (const std::string& key : moves->order) {
+    const engine::mods::json::Value& m = moves->fields.at(key);
+    PackMove p;
+    p.name = key;
+    if (const auto* text = Field(m, "text")) {
+      for (const auto& [k, v] : text->fields) {
+        if (v.kind != engine::mods::json::Value::Kind::String) continue;
+        if (k == "name") p.name = v.text;
+        else if (k == "doc") p.doc = v.text;
+        else if (k.rfind("doc.", 0) == 0) p.docIn[k.substr(4)] = v.text;
+      }
+    }
+    out.emplace_back(key, std::move(p));
+  }
+  return true;
+}
+}
+
+bool LoadGen4Species(const std::filesystem::path& file, std::string& error) {
+  if (!LoadSpeciesFile(file, sGen4, 100, error)) return false;
+  sGen4Moves.clear();
+  std::vector<std::pair<std::string, PackMove>> moves;
+  if (ReadMoveFile(file.parent_path() / "data" / "01_moves.json", moves) && moves.size() == 113 && moves.front().first == "Roost" && moves[91].first == "Stealth Rock" &&
+      moves.back().first == "Shadow Force") {
+    for (size_t k = 0; k < moves.size(); k++) {
+      PackMove p = std::move(moves[k].second);
+      p.national = 355 + static_cast<uint32_t>(k);
+      p.works = std::find_if(std::begin(kGen4Failing), std::end(kGen4Failing), [&](const char* f) { return moves[k].first == f; }) == std::end(kGen4Failing);
+      sGen4Moves.push_back(std::move(p));
+    }
+  }
+  return true;
+}
 
 void ReadPackAbilities(const std::filesystem::path& folder) {
   gPackAbilities.clear();
@@ -1983,7 +2209,73 @@ void ReadPackAbilities(const std::filesystem::path& folder) {
 bool LoadGen57Species(const std::filesystem::path& file, std::string& error) {
   if (!LoadSpeciesFile(file, sGen57, 300, error)) return false;
   ReadPackAbilities(file.parent_path());
+  const std::filesystem::path folder = file.parent_path();
+  sGen57Moves.clear();
+  sPackForms.clear();
+  std::vector<std::pair<std::string, PackMove>> moves;
+  engine::mods::json::Value report;
+  if (ReadMoveFile(folder / "data" / "01_moves.json", moves) && ReadJson(folder / "moves_report.json", report) && report.kind == engine::mods::json::Value::Kind::Array) {
+    std::map<std::string, std::pair<uint32_t, bool>> byName;
+    for (const auto& e : report.items) {
+      const auto *id = Field(e, "id"), *name = Field(e, "name"), *status = Field(e, "status");
+      if (id != nullptr && name != nullptr && status != nullptr) byName[name->text] = {static_cast<uint32_t>(id->number), status->text != "name only"};
+    }
+    bool ok = true;
+    std::vector<PackMove> made;
+    for (auto& [key, p] : moves) {
+      const auto it = byName.find(key);
+      if (it == byName.end() || it->second.first != 468 + made.size()) { ok = false; break; }
+      p.national = it->second.first;
+      p.works = it->second.second;
+      made.push_back(std::move(p));
+    }
+    if (ok) {
+      for (const char* lang : {"fr", "ge", "it", "sp", "jp"}) {
+        std::vector<std::pair<std::string, PackMove>> other;
+        if (!ReadMoveFile(folder / (std::string("data_") + lang) / "01_moves.json", other)) continue;
+        std::map<std::string, std::string> docs;
+        for (auto& [key, p] : other) docs[key] = p.doc;
+        for (size_t k = 0; k < made.size(); k++) {
+          if (const auto it = docs.find(moves[k].first); it != docs.end() && !it->second.empty()) made[k].docIn[lang] = it->second;
+        }
+      }
+      sGen57Moves = std::move(made);
+    }
+  }
+  {
+    engine::mods::json::Value forms;
+    std::set<std::string> alolan;
+    std::ifstream in(folder / "forms.txt");
+    std::string line;
+    while (std::getline(in, line)) {
+      if (!line.empty() && line.back() == '\r') line.pop_back();
+      if (line.rfind("form ", 0) != 0) continue;
+      const size_t a = line.find('|', 5), b = a == std::string::npos ? a : line.find('|', a + 1);
+      if (b != std::string::npos && line.compare(b + 1, 5, "alola") == 0 && (line.size() == b + 6 || line[b + 6] == '|')) alolan.insert(line.substr(5, a - 5));
+    }
+    const auto* add = ReadJson(folder / "data" / "03_forms.json", forms) ? Field(forms, "add") : nullptr;
+    const auto* pokemon = add != nullptr ? Field(*add, "pokemon") : nullptr;
+    if (pokemon != nullptr) {
+      for (const std::string& key : pokemon->order) {
+        PackForm f;
+        f.name = key;
+        if (const auto* n = Field(pokemon->fields.at(key), "numPokemon")) f.national = static_cast<uint32_t>(n->number);
+        if (const auto* c = Field(pokemon->fields.at(key), "copy")) {
+          if (c->kind == engine::mods::json::Value::Kind::Number) f.copyRow = static_cast<uint32_t>(c->number);
+          else f.copy = c->text;
+        }
+        f.alolan = alolan.count(key) != 0;
+        sPackForms.push_back(std::move(f));
+      }
+    }
+  }
   return true;
+}
+
+void SetPackMoves(std::vector<PackMove> gen4, std::vector<PackMove> gen57, std::vector<PackForm> forms) {
+  sGen4Moves = std::move(gen4);
+  sGen57Moves = std::move(gen57);
+  sPackForms = std::move(forms);
 }
 
 void TranslateGen4Species(const std::function<void(Gen4Species&)>& fix) {
@@ -2148,6 +2440,37 @@ bool Generate(const em::DataCatalog& catalog, const em::EntryReader& read, const
     t.UseLearnsets(&sLearnsets);
     out.mod.spoiler.push_back("Level-up moves: the playthrough's Gen " + std::to_string(sLearnsetGen) + " lists (the code names none)");
   }
+  if (s.Get(sc, "moves.gen7") != 0 && s.Get(sc, "gen4") != 0 && !t.XG()) {
+    const uint32_t discMoves = t.DiscCount("waza_data");
+    std::map<uint32_t, const PackMove*> byRow;
+    for (size_t k = 0; k < sGen4Moves.size(); k++) byRow[discMoves + static_cast<uint32_t>(k)] = &sGen4Moves[k];
+    if (s.Get(sc, "gen57") != 0 && sGen4Moves.size() == 113) {
+      for (size_t k = 0; k < sGen57Moves.size(); k++) byRow[discMoves + 113 + static_cast<uint32_t>(k)] = &sGen57Moves[k];
+    }
+    std::vector<std::pair<uint32_t, PackForm>> forms;
+    if (s.Get(sc, "gen57") != 0) {
+      const auto norm = [](const std::string& name) {
+        std::string out;
+        for (char c : name) {
+          if (std::isalnum(static_cast<unsigned char>(c))) out += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        }
+        return out;
+      };
+      std::map<std::string, uint32_t> byName;
+      for (uint32_t row = 1; row < t.Count("pokemon_data"); row++) {
+        if (const uint32_t nat = t.Get("pokemon_data", row, "numPokemon"); nat != 0) byName.emplace(norm(t.Name("species", row)), nat);
+      }
+      for (size_t k = 0; k < sPackForms.size(); k++) {
+        PackForm f = sPackForms[k];
+        if (f.national == 0 && f.copyRow != 0) f.national = t.Get("pokemon_data", f.copyRow, "numPokemon");
+        if (f.national == 0 && !f.copy.empty()) {
+          if (const auto it = byName.find(norm(f.copy)); it != byName.end()) f.national = it->second;
+        }
+        forms.emplace_back(t.Count("pokemon_data") + static_cast<uint32_t>(k), std::move(f));
+      }
+    }
+    t.UseGen7Moves(std::move(byRow), std::move(forms));
+  }
   Species sp;
   if (!ReadSpecies(t, sp, error)) return false;
   if (!FilterGenerations(sp, s, error)) return false;
@@ -2305,7 +2628,7 @@ bool WriteMod(const Result& r, const er::Settings& s, const std::filesystem::pat
 }
 
 Style StyleOf(const er::Settings& s) {
-  static const char* const kDerived[] = {"move_kinds_xg", "shadow.lugia_dex_order", "abilities.rules", "learnsets", "learnsets.gen4"};
+  static const char* const kDerived[] = {"move_kinds_xg", "shadow.lugia_dex_order", "abilities.rules", "learnsets", "learnsets.gen4", "moves.gen7"};
   for (Style style : {Style::Light, Style::Classic, Style::Chaos}) {
     er::Settings t;
     ApplyStyle(t, style);
@@ -2364,6 +2687,10 @@ bool ParseMoreShadows(const std::string& whole, MoreShadowsPlan& plan) {
   plan = MoreShadowsPlan{};
   std::string text = whole;
   bool cover = false;
+  if (text.size() > 2 && text.compare(text.size() - 2, 2, ":l") == 0) {
+    plan.oneLine = true;
+    text.resize(text.size() - 2);
+  }
   if (text.size() > 2 && text.compare(text.size() - 2, 2, ":s") == 0) {
     plan.shadowRules = true;
     text.resize(text.size() - 2);
@@ -2405,10 +2732,10 @@ uint32_t ShadowCatchRateFor(uint32_t r) {
   return std::min<uint32_t>(120, (r + 45 + 5) / 10 * 10);
 }
 
-std::string MoreShadowsText(int amount, uint64_t seed, int percent, bool coverMoves, bool shadowRules) {
+std::string MoreShadowsText(int amount, uint64_t seed, int percent, bool coverMoves, bool shadowRules, bool oneLine) {
   static const char* const kNames[] = {"", "few", "many", "all", "all", "pct", "own", "own2"};
   if (amount < 1 || amount > 7) return {};
-  const std::string m = std::string(coverMoves ? ":m" : "") + (shadowRules ? ":s" : "");
+  const std::string m = std::string(coverMoves ? ":m" : "") + (shadowRules ? ":s" : "") + (oneLine && amount >= 6 ? ":l" : "");
   if (amount >= 5) return std::string(kNames[amount]) + ":" + std::to_string(percent) + ":" + std::to_string(seed) + m;
   return std::string(kNames[amount]) + ":" + std::to_string(seed) + (amount == 3 ? ":2" : "") + m;
 }
@@ -2625,6 +2952,15 @@ bool GenerateMoreShadows(const em::DataCatalog& catalog, const em::EntryReader& 
   if (plan.amount == 6 || plan.amount == 7) {
     const auto speciesOf = [&](const Candidate& c) { return now(c.mt ? "hundred_pokemon" : "story_pokemon", c.entry, "pokemonID"); };
     std::vector<bool> used = isShadow;
+    const auto lineOf = [&](uint32_t x) -> uint32_t { return plan.oneLine && x < sp.line.size() ? sp.line[x] : x; };
+    const auto takeLine = [&](uint32_t x) {
+      used[x] = true;
+      if (!plan.oneLine || x >= sp.line.size()) return;
+      for (uint32_t y = 0; y < sp.line.size() && y < used.size(); y++) if (sp.line[y] == sp.line[x]) used[y] = true;
+    };
+    if (plan.oneLine) {
+      for (uint32_t x = 0; x < isShadow.size() && x < sp.line.size(); x++) if (isShadow[x]) takeLine(x);
+    }
     uint32_t capTrainers = 0, capSlots = 0, capSpecies = 0, capCount = 0, capSpeciesStory = 0, capSpeciesMt = 0;
     uint32_t rowsLeft = room;
     const auto pickPool = [&](const std::vector<Candidate>& places, const std::set<uint32_t>& notCounted, uint32_t* possibleOut) {
@@ -2645,7 +2981,7 @@ bool GenerateMoreShadows(const em::DataCatalog& catalog, const em::EntryReader& 
       for (const auto& round : rounds) {
         for (const Candidate& c : round) {
           const uint32_t x = speciesOf(c);
-          if (x != 0 && x < used.size() && !used[x] && notCounted.count(x) == 0) freeSpecies.insert(x);
+          if (x != 0 && x < used.size() && !used[x] && notCounted.count(x) == 0) freeSpecies.insert(lineOf(x));
         }
       }
       const uint32_t possible = static_cast<uint32_t>(freeSpecies.size());
@@ -2663,7 +2999,7 @@ bool GenerateMoreShadows(const em::DataCatalog& catalog, const em::EntryReader& 
       const auto take = [&](const Candidate& c) {
         const uint32_t x = speciesOf(c);
         if (remaining == 0 || x == 0 || x >= used.size() || used[x]) return false;
-        used[x] = true;
+        takeLine(x);
         chosen.push_back(c);
         remaining--;
         return true;

@@ -67,6 +67,9 @@ std::vector<Row> SettingRows(const RoomRules& r, const PcInfo& pc) {
   std::vector<Row> rows;
   const bool g4 = r.ruleSet != "classic";
   const std::string noPack = pc.gen4Off.empty() ? std::string(kNoPack) : pc.gen4Off;
+  const bool g57 = g4 && pc.gen57Loaded;
+  const std::string no57 = !pc.gen57Loaded ? pc.gen57Why : std::string("Needs a rule set with the Gen 4 Pokemon.");
+  const bool has57 = RoomGen57Pokemon(r);
   if (!pc.formats.empty()) {
     std::vector<Option> fo = {Opt("", "Custom")};
     for (const PcInfo::FormatChoice& f : pc.formats) fo.push_back(Opt(f.id, f.name, f.enabled, f.why));
@@ -79,13 +82,17 @@ std::vector<Row> SettingRows(const RoomRules& r, const PcInfo& pc) {
                           Opt("gen5", "Gen 5 rules and numbers", pc.gen4PackPresent && pc.gen4RulesOff.empty(), pc.gen4RulesOff.empty() ? noPack : pc.gen4RulesOff),
                           Opt("gen6", "Gen 6 rules and numbers", pc.gen4PackPresent && pc.gen4RulesOff.empty(), pc.gen4RulesOff.empty() ? noPack : pc.gen4RulesOff),
                           Opt("gen7", "Gen 7 rules and numbers", pc.gen4PackPresent && pc.gen4RulesOff.empty(), pc.gen4RulesOff.empty() ? noPack : pc.gen4RulesOff)},
-                         (r.rs == "gen5" || r.rs == "gen6" || r.rs == "gen7") ? r.rs : r.ruleSet));
+                         (r.rs == "gen5" || r.rs == "gen6" || r.rs == "gen7") ? r.rs : RoomOldRuleSet(r)));
   rows.push_back(MakeRow("split", "Physical / special split", {Opt("off", pc.edition == "xg" ? "Off (as in XG)" : "Off (as in XD)"), Opt("on", "On (as in Gen 4)")}, r.split ? "on" : "off"));
   rows.push_back(MakeRow("style", "Battle style", {Opt("single", "Single battle"), Opt("double", "Double battle")}, r.style));
   rows.push_back(MakeRow("team", "Teams",
                          {Opt("preset", "Preset teams"), Opt("save", "From a save (party or PC)"), Opt("free12", "Free pick, Gen 1-3"),
-                          Opt("free14", "Free pick, Gen 1-4", g4, "Needs the Gen 4 rules."), Opt("draft", "Snake draft"), Opt("offer", "Random offers")},
-                         r.team));
+                          Opt("free14", "Free pick, Gen 1-4", g4, "Needs the Gen 4 rules."), Opt("free17", "Free pick, Gen 1-7", g57, no57), Opt("draft", "Snake draft"),
+                          Opt("offer", "Random offers")},
+                         r.team == "free14" && has57 ? std::string("free17") : r.team));
+  if (r.team == "save") {
+    rows.push_back(MakeRow("gen57", "Gen 5-7 Pokemon", {Opt("off", "Not allowed"), Opt("on", "Allowed", g57, no57)}, has57 ? "on" : "off"));
+  }
   if (r.team == "draft" || r.team == "offer") {
     const draft::Settings s = DraftOf(r);
     rows.push_back(NumberRow("d_size", "Pokemon each", s.teamSize));
@@ -96,7 +103,8 @@ std::vector<Row> SettingRows(const RoomRules& r, const PcInfo& pc) {
     } else {
       rows.push_back(NumberRow("d_offer", "Offers per pick", s.offerCount));
     }
-    rows.push_back(MakeRow("d_gen", "Pool", {Opt("3", "Gen 1-3"), Opt("4", "Gen 1-4", g4, "Needs the Gen 4 rules.")}, s.gen4 ? "4" : "3"));
+    rows.push_back(MakeRow("d_gen", "Pool", {Opt("3", "Gen 1-3"), Opt("4", "Gen 1-4", g4, "Needs the Gen 4 rules."), Opt("7", "Gen 1-7", g57, no57)},
+                           s.gen7 ? "7" : s.gen4 ? "4" : "3"));
     rows.push_back(MakeRow("d_evo", "Evolution", {Opt("any", "Any stage"), Opt("full", "Fully evolved only"), Opt("final", "Last stage of a line")},
                            s.finalStage ? "final" : s.fullyEvolved ? "full" : "any"));
     rows.push_back(MakeRow("d_legend", "Legendary Pokemon", {Opt("yes", "Allowed"), Opt("no", "Not allowed")}, s.noLegend ? "no" : "yes"));
@@ -126,7 +134,19 @@ std::vector<Row> SettingRows(const RoomRules& r, const PcInfo& pc) {
 }
 
 RoomRules Sanitized(RoomRules r, const PcInfo& pc) {
-  if (r.ruleSet != "classic" && !pc.gen4PackPresent) r.ruleSet = "classic";
+  if (r.ruleSet != "classic" && !pc.gen4PackPresent) {
+    r.ruleSet = "classic";
+    r.rs.clear(), r.gens.clear(), r.details.clear();
+  }
+  {
+    draft::Settings s = DraftOf(r);
+    const bool source = r.team == "free14" || r.team == "save" || ((r.team == "draft" || r.team == "offer") && s.gen7);
+    if (RoomGen57Pokemon(r) && (!pc.gen57Loaded || r.ruleSet == "classic" || !source)) SetRoomGen57(r, false);
+    if ((r.team == "draft" || r.team == "offer") && s.gen7 && !RoomGen57Pokemon(r)) {
+      s.gen7 = false;
+      r.draft = draft::SettingsText(s);
+    }
+  }
   if (r.ruleSet == "classic") {
     if (r.team == "free14") r.team = "free12";
     if (r.team == "draft" || r.team == "offer") {
@@ -176,14 +196,17 @@ bool Cycle(RoomRules& r, const std::string& id, int dir, const PcInfo& pc) {
     std::string err;
     if (!value.empty() && pc.applyFormat != nullptr && !pc.applyFormat(r)) { r = before; return false; }
   } else if (id == "rules") {
+    const bool had57 = RoomGen57Pokemon(r);
     if (value == "gen5" || value == "gen6" || value == "gen7") SetRuleChoice(r, value, "3,4", "");
     else { r.ruleSet = value; r.rs.clear(); r.gens.clear(); r.details.clear(); }
+    if (had57 && value != "classic") SetRoomGen57(r, true);
   }
   else if (id == "split") r.split = value == "on";
   else if (id == "style") r.style = value;
   else if (id == "team") {
-    r.team = value;
-    if ((value == "free12" || value == "free14" || value == "draft" || value == "offer") && r.level == "asis") r.level = "all:50";
+    r.team = value == "free17" ? "free14" : value;
+    SetRoomGen57(r, value == "free17");
+    if ((value == "free12" || value == "free14" || value == "free17" || value == "draft" || value == "offer") && r.level == "asis") r.level = "all:50";
     if (value == "draft" || value == "offer") {
       draft::Settings s = DraftOf(r);
       draft::Settings d;
@@ -202,6 +225,7 @@ bool Cycle(RoomRules& r, const std::string& id, int dir, const PcInfo& pc) {
   else if (id == "shadow") r.shadowAllowed = value == "on";
   else if (id == "edited" && kOfferEditedShadowsRow) r.editedShadows = value == "on";
   else if (id == "obey") r.shadowObey = value;
+  else if (id == "gen57") SetRoomGen57(r, value == "on");
   else if (id.compare(0, 2, "d_") == 0) {
     draft::Settings s = DraftOf(r);
     if (id == "d_size") s.teamSize = std::atoi(value.c_str());
@@ -209,7 +233,7 @@ bool Cycle(RoomRules& r, const std::string& id, int dir, const PcInfo& pc) {
     else if (id == "d_bans") s.bans = std::atoi(value.c_str());
     else if (id == "d_offer") s.offerCount = std::atoi(value.c_str());
     else if (id == "d_first") s.first = value;
-    else if (id == "d_gen") s.gen4 = value == "4";
+    else if (id == "d_gen") s.gen4 = value != "3", s.gen7 = value == "7", SetRoomGen57(r, value == "7");
     else if (id == "d_evo") s.fullyEvolved = value != "any", s.finalStage = value == "final";
     else if (id == "d_legend") s.noLegend = value == "no";
     r.draft = draft::SettingsText(s);
@@ -249,7 +273,8 @@ bool SelectFormat(RoomRules& r, const std::string& id, const PcInfo& pc) {
 
 std::vector<std::string> RoomLines(const RoomRules& r, const std::string& edition) {
   std::vector<std::string> l;
-  l.push_back(std::string("Rules: ") + (r.ruleSet == "gen4pokemon" ? (edition == "xg" ? "Gen 4 Pokemon with the classic XG rules" : "Gen 4 Pokemon with the classic XD rules") : r.ruleSet == "gen4" ? "Gen 4 Pokemon and moves" : r.ruleSet == "gen4mt" ? "Gen 4 Pokemon and moves with the modern types" : (edition == "xg" ? "Classic XG" : "Classic XD")));
+  const std::string old = RoomOldRuleSet(r);
+  l.push_back(std::string("Rules: ") + (old == "gen4pokemon" ? (edition == "xg" ? "Gen 4 Pokemon with the classic XG rules" : "Gen 4 Pokemon with the classic XD rules") : old == "gen4" ? "Gen 4 Pokemon and moves" : old == "gen4mt" ? "Gen 4 Pokemon and moves with the modern types" : (edition == "xg" ? "Classic XG" : "Classic XD")));
   if (!r.format.empty()) l.push_back("Format: " + r.format);
   if (!r.rs.empty() || !r.gens.empty() || !r.details.empty()) {
     l.push_back("Rule set: " + RoomRuleSetId(r) + ", Pokemon generations " + RoomGens(r) + (RoomDetails(r).empty() ? "" : ", details " + RoomDetails(r)));
@@ -258,7 +283,7 @@ std::vector<std::string> RoomLines(const RoomRules& r, const std::string& editio
   std::string team = r.team == "preset"   ? "preset teams"
                      : r.team == "save"   ? "you bring a team from one of your saves"
                      : r.team == "free12" ? "free pick from Gen 1-3 Pokemon"
-                     : r.team == "free14" ? "free pick from Gen 1-4 Pokemon"
+                     : r.team == "free14" ? (RoomGen57Pokemon(r) ? "free pick from Gen 1-7 Pokemon" : "free pick from Gen 1-4 Pokemon")
                      : r.team == "draft"  ? "snake draft"
                                           : "random offers";
   l.push_back("Teams: " + team);
@@ -281,7 +306,7 @@ std::string RulesToText(const RoomRules& r) {
   o << "rules=" << r.ruleSet << ";items=" << r.items << ";timer=" << r.timerSeconds << ";shadow=" << (r.shadowAllowed ? "on" : "off")
     << ";shadow_obey=" << r.shadowObey << (r.editedShadows ? ";shadow_edited=on" : "") << ";level=" << r.level << ";team=" << r.team << ";split=" << (r.split ? "on" : "off") << ";style=" << r.style;
   if (!r.draft.empty()) o << ";draft=" << r.draft;
-  if (!r.rs.empty()) o << ";rs=" << r.rs;
+  if (!r.rs.empty()) o << ";rs=" << WireRuleSet(r.rs);
   if (!r.gens.empty()) o << ";gens=" << r.gens;
   if (!r.details.empty()) o << ";details=" << r.details;
   if (!r.format.empty()) o << ";format=" << r.format << ";fmthash=" << r.formatHash;

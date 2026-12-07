@@ -30,5 +30,18 @@ struct GenTable {
 };
 const GenTable* Table(int gen);
 
+struct AbilityDiff {
+  uint16_t national;
+  uint16_t gameId;
+  const char* name;
+  uint8_t ability[2];
+};
+struct AbilityTable {
+  int gen;
+  const AbilityDiff* species;
+  size_t nSpecies;
+};
+const AbilityTable* AbilitiesOf(int gen);
+
 }
 #endif

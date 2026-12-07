@@ -434,14 +434,20 @@ std::string message(const std::vector<Bank>& banks, uint32_t key) {
       if (k == sub) {
         const uint32_t at = be32(b.data + 0x10 + mid * 8 + 4);
         std::string out;
+        bool swapped = false;
         for (size_t i = 0; i < 256; i++) {
           if (b.size != 0 && at + i * 2 + 2 > b.size) break;
           const uint8_t* p = b.data + at + i * 2;
-          const uint16_t ch = be16(p);
-          if (ch == 0) break;
+          uint16_t ch = be16(p);
           if (ch == 0xFFFF) {
-            break;
+            swapped = !swapped;
+            if (!out.empty() && out.back() != ' ') out.push_back(' ');
+            continue;
           }
+          if (swapped) ch = static_cast<uint16_t>((ch << 8) | (ch >> 8));
+          if (ch == 0) break;
+          if (ch < 0x20) ch = ' ';
+          if (ch == ' ' && (out.empty() || out.back() == ' ')) continue;
           if (ch < 0x80) {
             out.push_back(static_cast<char>(ch));
           } else if (ch < 0x800) {
@@ -453,6 +459,7 @@ std::string message(const std::vector<Bank>& banks, uint32_t key) {
             out.push_back(static_cast<char>(0x80 | (ch & 0x3F)));
           }
         }
+        while (!out.empty() && out.back() == ' ') out.pop_back();
         return out;
       }
       if (k < sub) lo = mid + 1;

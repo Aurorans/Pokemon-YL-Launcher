@@ -59,6 +59,7 @@ struct MoveInfo {
   uint8_t type = 0;
   std::string typeName, text;
 };
+std::string MoveDescriptionOf(uint16_t move);
 MoveInfo MoveInfoOf(uint16_t move);
 
 }

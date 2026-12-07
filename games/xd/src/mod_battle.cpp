@@ -100,6 +100,7 @@ void* fightFloorGetFightOutPokemonPtrToFightTrainerPtr(void* floor, void* fightO
 void* fightOutPokemon_GetMotoFightPokemonPtr(void* fop);
 int fightOutPokemon_GetIrekaetaFlag(void* fop);
 void fightOutPokemonCreate(void* fop, void* fp, void* seq);
+void fightOutPokemonDasuEffect(void* trainer, void* fop, uint8_t mode);
 void* fightPokemon_GetPokemonBuffPtr(void* fp);
 void fightPokemon_SetLevelUpFlag(void* fp, uint8_t flag);
 void* fightPokemon_GetMotoPokemonPtr(void* fp);
@@ -185,6 +186,7 @@ extern "C" void PortXD_SetStrongWinds(int on);
 extern "C" void PortXD_RebuildBattlerModel(void* fop);
 extern "C" void PortXD_SetCarried(void* target, void* carrier);
 extern "C" void PortXD_ReleaseCarried(void* target);
+extern "C" void PortXD_RebuildBattlerModel(void* fop);
 extern "C" void PortXD_SetShownAs(void* fop, void* shownAs);
 
 xb::Defs sDefs;
@@ -1712,6 +1714,7 @@ bool TryDance() {
   return true;
 }
 
+void* sIllusionModelPending = nullptr;
 void IllusionSetup(void* fop) {
   if (!sLoaded || fop == nullptr) return;
   const xb::AbilityDef* a = AbilityOf(fop);
@@ -1725,6 +1728,7 @@ void IllusionSetup(void* fop) {
     void* pk = fightPokemon_GetPokemonBuffPtr(fp);
     if (pk == nullptr || pokemon_GetHp(pk) == 0) continue;
     PortXD_SetShownAs(fop, pk);
+    sIllusionModelPending = fop;
     Log("Illusion: sent out as party slot ", std::to_string(i));
     return;
   }
@@ -2204,6 +2208,14 @@ struct CarryHookInstaller { CarryHookInstaller() { PortXD_CarriedChanged = &Carr
 void PortXD_ModOutCreate(void* fop, void* fp, void* seq) {
   fightOutPokemonCreate(fop, fp, seq);
   xd::modbattle::IllusionSetup(fop);
+}
+extern "C" void PortXD_RebuildBattlerModel(void* fop);
+void PortXD_ModDasu(void* trainer, void* fop, uint8_t mode) {
+  if (fop != nullptr && fop == xd::modbattle::sIllusionModelPending) {
+    xd::modbattle::sIllusionModelPending = nullptr;
+    PortXD_RebuildBattlerModel(fop);
+  }
+  fightOutPokemonDasuEffect(trainer, fop, mode);
 }
 namespace { struct IllusionHookInstaller { IllusionHookInstaller() { PortXD_IllusionBroken = &xd::modbattle::IllusionBroken; } } sIllusionHookInstaller; }
 extern "C" int (*PortXD_VanishKind)(uint16_t waza);

@@ -29,12 +29,14 @@ struct TextFix {
   struct Source {
     uint32_t own = 0, source = 0;
     bool fit = false;
+    std::map<std::string, std::string> words;
   };
   std::vector<Source> sources;
   std::map<std::string, std::map<uint32_t, std::string>> byLanguage;
   bool Empty() const { return messages.empty(); }
 };
 std::string FitTmLines(const std::string& text);
+std::string FitPackMoveLines(const std::string& text);
 
 struct StarterBase {
   uint32_t count = 1;
@@ -89,6 +91,20 @@ void TranslateGen57Species(const std::function<void(Gen4Species&)>& fix);
 bool CodeIncludesGen4(const std::string& code);
 bool LoadGen57Species(const std::filesystem::path& randomizerTxt, std::string& error);
 bool CodeIncludesGen57(const std::string& code);
+struct PackMove {
+  uint32_t national = 0;
+  std::string name, doc;
+  std::map<std::string, std::string> docIn;
+  bool works = true;
+};
+struct PackForm {
+  std::string name;
+  uint32_t national = 0;
+  std::string copy;
+  uint32_t copyRow = 0;
+  bool alolan = false;
+};
+void SetPackMoves(std::vector<PackMove> gen4, std::vector<PackMove> gen57, std::vector<PackForm> forms);
 void SetLearnsets(int gen, xd::learnsets::Lists lists);
 void SetPlaythroughLearnsets(bool on);
 int CodeLearnsetGen(const std::string& code);
@@ -121,6 +137,7 @@ struct MoreShadowsPlan {
   bool capacityOnly = false;
   bool coverMoves = false;
   bool shadowRules = false;
+  bool oneLine = false;
 };
 struct MoreShadowsCapacity {
   uint32_t trainers = 0, slots = 0, species = 0, rows = 0, count = 0;
@@ -128,7 +145,7 @@ struct MoreShadowsCapacity {
 };
 uint32_t ShadowCatchRateFor(uint32_t speciesRate);
 bool ParseMoreShadows(const std::string& text, MoreShadowsPlan& plan);
-std::string MoreShadowsText(int amount, uint64_t seed, int percent = 0, bool coverMoves = false, bool shadowRules = false);
+std::string MoreShadowsText(int amount, uint64_t seed, int percent = 0, bool coverMoves = false, bool shadowRules = false, bool oneLine = false);
 uint32_t MoreShadowsRows();
 bool GenerateMoreShadows(const engine::mods::DataCatalog& catalog, const engine::mods::EntryReader& read, const MoreShadowsPlan& plan,
                          const Result* rando, bool gen4, engine::randomizer::ModOutput& out, std::string& error, bool gen57 = false,

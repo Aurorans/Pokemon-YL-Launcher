@@ -33,6 +33,7 @@ for sub in ('pbr_survey', 'pbr_convert'):
 import gen57_data as D
 import gen57_pack as P
 import gen57_all as A
+import gen57_evolutions as EV
 import gen57_speed as SP
 import concurrent.futures as cf
 
@@ -378,6 +379,10 @@ def main():
                     break
                 if e.form and kind == 'alola':
                     row['sinka.pokemonDataId'][slot] = form_key(u.species_name(e.species, 'en'), 'alola', e.form, e.species)
+                    if EV.form_rule(pr['name'], u.species_name(e.species, 'en')):
+                        row['sinka.kind'] = list(row['sinka.kind'])
+                        row['sinka.buff'] = list(row['sinka.buff'])
+                        row['sinka.kind'][slot], row['sinka.buff'][slot], row['sinka.pokemonDataId'][slot] = 0, 0, 0
                 else:
                     row['sinka.pokemonDataId'][slot] = u.species_name(e.species, 'en')
                 slot += 1
@@ -422,6 +427,21 @@ def main():
         lines += P.ability_lines(u, add_ids).split('\n')[1:-1]
         open(ab_path, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     open(os.path.join(pack, 'forms.txt'), 'w', encoding='utf-8').write('\n'.join(form_lines) + '\n')
+
+    evo_path = os.path.join(pack, 'evolutions.txt')
+    evo_add = []
+    for pr in prepared:
+        if pr['f']['kind'] != 'alola':
+            continue
+        for e in u.evolutions(pr['record']):
+            r = EV.form_rule(pr['name'], u.species_name(e.species, 'en'))
+            if r and e.form:
+                evo_add.append('evo %s 7 %s %s' % (pr['key'].replace(' ', '_'), r[2].replace(' ', '_'),
+                                                   form_key(r[1], 'alola', e.form, e.species).replace(' ', '_')))
+    if evo_add and os.path.exists(evo_path):
+        old_lines = [x for x in open(evo_path, encoding='utf-8').read().splitlines() if x and x not in evo_add]
+        at = next((i for i, x in enumerate(old_lines) if x.startswith('shop ')), len(old_lines))
+        open(evo_path, 'w', encoding='utf-8').write(chr(10).join(old_lines[:at] + evo_add + old_lines[at:]) + chr(10))
     info_path = os.path.join(pack, 'gen57.json')
     info = json.load(open(info_path))
     info['forms'] = len(prepared)

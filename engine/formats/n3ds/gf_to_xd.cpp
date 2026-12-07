@@ -150,10 +150,27 @@ Levels shut_levels(const Species& sp, const std::string& name, std::array<double
     }
     if (nb > 1) ++*ties;
   }
+  if (const GfMotion* own = sp.mot("_blink"); own != nullptr && std::fabs(shut - op) <= 0.26) {
+    double held_row = op;
+    for (double v : vals) {
+      if (v < 0.7 || v <= held_row) continue;
+      int run = 0, best_run = 0;
+      for (int f = 0; f <= own->frames; f++) {
+        if (std::fabs(pyround(uv_at(*own, name, f, base)[1], 3) - v) < 1e-6) best_run = std::max(best_run, ++run); else run = 0;
+      }
+      if (best_run >= 3) held_row = v;
+    }
+    if (held_row > op + 0.5) shut = held_row;
+  }
   double lo = std::min(op, shut) + 0.01, hi = std::max(op, shut) - 0.01;
   std::vector<double> between;
-  for (double v : vals) if (lo < v && v < hi) between.push_back(v);
+  const auto on_row = [](double v) { return std::fabs(v * 4.0 - std::nearbyint(v * 4.0)) < 0.02; };
+  for (double v : vals) if (lo < v && v < hi && on_row(v)) between.push_back(v);
   double half = (op + shut) / 2;
+  if (between.empty()) {
+    const double steps = std::floor(std::fabs(half - op) * 4.0 + 1e-9);
+    half = op + (shut > op ? 1.0 : -1.0) * 0.25 * steps;
+  }
   if (!between.empty()) {
     double best = 1e300, t = (op + shut) / 2;
     int nb = 0;

@@ -11,7 +11,13 @@
 #include <port_win_compat.h>
 #endif
 
+struct PortHeroVec {
+  float x, y, z;
+};
+
 extern "C" {
+void heroMoveGetHeroPos(PortHeroVec* pos);
+void heroMoveGetHeroRot(PortHeroVec* rot);
 void (*PortInput_SetFrameHook(void (*hook)(uint32_t frame)))(uint32_t frame);
 
 void floorLink(u32 floorID, u32 posIndex);
@@ -128,6 +134,31 @@ extern "C" void PortXD_WarpStart(void) {
     std::fprintf(stderr, "[warp] XD_WARP: floor 0x%X entrance %u from game frame %u\n", sTarget, sEntrance, sFrom);
   }
   sPrevious = PortInput_SetFrameHook(on_frame);
+}
+
+extern "C" int PortXD_ReportHero(char* out, int size) {
+  if (out == nullptr || size < 96) {
+    return 0;
+  }
+  out[0] = '\0';
+  PORT_SEH_TRY {
+    const s32 current = GSfloorGetCurrent();
+    if (current <= 0) {
+      return 0;
+    }
+    PortHeroVec pos = {0.0f, 0.0f, 0.0f}, rot = {0.0f, 0.0f, 0.0f};
+    heroMoveGetHeroPos(&pos);
+    if (pos.x == 0.0f && pos.y == 0.0f && pos.z == 0.0f) {
+      return 0;
+    }
+    heroMoveGetHeroRot(&rot);
+    std::snprintf(out, static_cast<size_t>(size), "hero position %.2f %.2f %.2f, facing %.1f degrees, floor 0x%03X", pos.x,
+                  pos.y, pos.z, rot.y * 57.29578f, static_cast<unsigned>(current));
+    return 1;
+  } PORT_SEH_EXCEPT {
+    out[0] = '\0';
+    return 0;
+  }
 }
 
 extern "C" int PortXD_ReportMap(char* out, int size) {

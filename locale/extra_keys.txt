@@ -42,6 +42,12 @@ From a save (party or PC)
 Free pick, Gen 1-3
 Free pick, Gen 1-4
 Needs the Gen 4 rules.
+Free pick, Gen 1-7
+Needs a rule set with the Gen 4 Pokemon.
+No Gen 5-7 pack on this PC (the launcher makes it from Ultra Sun / Ultra Moon).
+This game has no Gen 5-7 Pokemon loaded: continue a playthrough that has them.
+Gen 5-7 Pokemon
+Gen 1-7
 Snake draft
 Random offers
 The host

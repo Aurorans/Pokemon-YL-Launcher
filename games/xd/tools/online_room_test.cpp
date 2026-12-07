@@ -25,7 +25,13 @@ static bool Has(const std::vector<std::string>& v, const char* part) {
   return false;
 }
 
-int main() {
+int main(int argc, char** argv) {
+  if (argc >= 3 && std::string(argv[1]) == "--digest") {
+    bool g57 = false, legacy = false;
+    for (int i = 3; i < argc; i++) g57 = g57 || std::string(argv[i]) == "gen57", legacy = legacy || std::string(argv[i]) == "legacy";
+    std::printf("%s\n", (legacy ? PackLegacyDigest(argv[2], g57) : PackBattleDigest(argv[2], g57)).c_str());
+    return 0;
+  }
   RoomRules r;
   std::string err;
   CHECK(ParseRules("", r, &err));
@@ -105,6 +111,56 @@ int main() {
   Capabilities otherPack = host.caps;
   otherPack.gen4Pack = "aaaaaaaaaaaaaaaa";
   CHECK(Has(Judge(back.caps, back.rules, otherPack, true).refuse, "different version"));
+
+  {
+
+    Capabilities newPbr = host.caps, newUsum = host.caps, oldPbr = host.caps, oldUsum = host.caps;
+    newPbr.packFormat = newUsum.packFormat = 2;
+    newPbr.gen4Pack = newUsum.gen4Pack = "N1N1N1N1N1N1N1N1";
+    newPbr.gen4PackLegacy = "L1L1L1L1L1L1L1L1";
+    newUsum.gen4PackLegacy = "L2L2L2L2L2L2L2L2";
+    oldPbr.packFormat = oldUsum.packFormat = 1;
+    oldPbr.gen4Pack = "L1L1L1L1L1L1L1L1";
+    oldUsum.gen4Pack = "L2L2L2L2L2L2L2L2";
+    const RoomRules& rr = back.rules;
+
+    CHECK(Judge(newPbr, rr, newUsum, true).Ok() && Judge(newUsum, rr, newPbr, false).Ok());
+
+    CHECK(Judge(oldPbr, rr, newPbr, true).Ok() && Judge(newPbr, rr, oldPbr, true).Ok() && Judge(oldPbr, rr, newPbr, false).Ok());
+
+    CHECK(Has(Judge(oldPbr, rr, newUsum, true).refuse, "checks the Gen 4 pack another way"));
+    CHECK(Has(Judge(newUsum, rr, oldPbr, true).refuse, "checks the Gen 4 pack another way"));
+    CHECK(Has(Judge(newUsum, rr, oldPbr, false).refuse, "checks the Gen 4 pack another way"));
+    CHECK(!Has(Judge(oldPbr, rr, newUsum, true).refuse, "Make the pack again"));
+
+    CHECK(Judge(oldPbr, rr, oldPbr, true).Ok());
+    CHECK(Has(Judge(oldPbr, rr, oldUsum, true).refuse, "different version") && !Has(Judge(oldPbr, rr, oldUsum, true).refuse, "another way"));
+
+    Fingerprint f, g, h;
+    f.caps = newPbr;
+    const std::vector<uint8_t> blob = Encode(f);
+    std::string text(blob.begin(), blob.end());
+    CHECK(text.find("pack=L1L1L1L1L1L1L1L1\n") != std::string::npos && text.find("packd=N1N1N1N1N1N1N1N1\n") != std::string::npos && text.find("packfmt=2\n") != std::string::npos);
+    CHECK(Decode(blob, g) && g.caps.packFormat == 2 && g.caps.gen4Pack == newPbr.gen4Pack && g.caps.gen4PackLegacy == newPbr.gen4PackLegacy);
+    Fingerprint o;
+    o.caps = oldPbr;
+    const std::vector<uint8_t> oblob = Encode(o);
+    std::string otext(oblob.begin(), oblob.end());
+    otext.erase(otext.find("packfmt=1\n"), 11);
+    CHECK(otext.find("packd=") == std::string::npos && Decode(std::vector<uint8_t>(otext.begin(), otext.end()), h) && h.caps.packFormat == 1 && h.caps.gen4Pack == oldPbr.gen4Pack);
+
+    RoomRules classicRoom2;
+    CHECK(Judge(oldUsum, classicRoom2, newPbr, true).Ok());
+
+    newPbr.gen4Pack += "+g57AAAAAAAAAAAAAAAA";
+    newPbr.gen4PackLegacy += "+g57BBBBBBBBBBBBBBBB";
+    oldPbr.gen4Pack += "+g57BBBBBBBBBBBBBBBB";
+    RoomRules r57 = rr;
+    SetRoomGen57(r57, true);
+    CHECK(Judge(oldPbr, r57, newPbr, true).Ok());
+    oldPbr.gen4Pack = "L1L1L1L1L1L1L1L1+g57CCCCCCCCCCCCCCCC";
+    CHECK(Has(Judge(oldPbr, r57, newPbr, true).refuse, "another way"));
+  }
 
 
   RoomRules classicRoom;
@@ -285,6 +341,41 @@ int main() {
       Capabilities oldGame = mine;
       oldGame.knownRuleSets = "xd,gen4";
       CHECK(Has(Judge(roomCaps, g6, oldGame, true).refuse, "rule set \"gen6\""));
+      {
+        Fingerprint wf;
+        wf.caps = roomCaps;
+        wf.rules = g6;
+        const std::vector<uint8_t> wire = Encode(wf);
+        const std::string text(wire.begin(), wire.end());
+        CHECK(text.find("r.rs=gen6b" + std::string(1, 10)) != std::string::npos && text.find("r.rs=gen6" + std::string(1, 10)) == std::string::npos);
+        Fingerprint wb;
+        CHECK(Decode(wire, wb) && wb.rules.rs == "gen6" && !wb.rules.oldAbilities && !Has(Judge(roomCaps, wb.rules, mine, true).refuse, "older version"));
+        CHECK(RulesKeyText(g6).find("rs=gen6b") != std::string::npos);
+        RoomRules fromOld;
+        std::string perr;
+        CHECK(ParseRules("rules=gen4;rs=gen6;gens=3,4", fromOld, &perr) && fromOld.oldAbilities);
+        CHECK(Has(Judge(roomCaps, fromOld, mine, true).refuse, "older version") && Has(Judge(roomCaps, fromOld, mine, false).refuse, "older version"));
+        CHECK(!Judge(roomCaps, fromOld, mine, true).refuse.empty());
+
+        Capabilities v015 = mine;
+        RoomRules seenBy015 = g6;
+        seenBy015.rs = "gen6b";
+        CHECK(Has(Judge(roomCaps, seenBy015, v015, true).refuse, "rule set \"gen6b\"") && Has(Judge(roomCaps, seenBy015, v015, false).refuse, "rule set \"gen6b\""));
+
+        for (const char* rs : {"classic", "gen4pokemon", "gen4", "gen4mt"}) {
+          RoomRules c = nf.rules;
+          c.ruleSet = rs;
+          c.rs.clear(), c.gens.clear(), c.details.clear();
+          Fingerprint cf;
+          cf.caps = roomCaps;
+          cf.rules = c;
+          const std::vector<uint8_t> cw = Encode(cf);
+          const std::string ct(cw.begin(), cw.end());
+          Fingerprint cb;
+          CHECK(ct.find("gen5b") == std::string::npos && ct.find("gen6b") == std::string::npos && ct.find("gen7b") == std::string::npos);
+          CHECK(Decode(cw, cb) && !cb.rules.oldAbilities && !Has(Judge(roomCaps, cb.rules, mine, true).refuse, "rule set") && !Has(Judge(roomCaps, cb.rules, mine, true).refuse, "older version"));
+        }
+      }
       Capabilities has3 = mine, has6 = mine;
       has3.numbers = "3";
       has6.numbers = "6f";
@@ -302,7 +393,11 @@ int main() {
     }
     later = nf.rules;
     later.gens = "3,4,5";
-    CHECK(Has(Judge(roomCaps, later, mine, true).refuse, "generation 5"));
+    {
+      Capabilities olderGame = mine;
+      olderGame.knownMaxGen = 4;
+      CHECK(Has(Judge(roomCaps, later, olderGame, true).refuse, "generation 5"));
+    }
     later = nf.rules;
     later.formatHash = "ffffffff";
     CHECK(Has(Judge(roomCaps, later, mine, true).refuse, "another version"));
@@ -392,6 +487,49 @@ int main() {
       write("battle/moves.json", "{\"moves\":{\"B\":{}}}");
       CHECK(PackBattleDigest(root) != first);
       fs::remove_all(root, ec);
+    }
+    {
+
+      namespace fs = std::filesystem;
+      const fs::path a = fs::temp_directory_path() / "xd_pack_digest_a", b = fs::temp_directory_path() / "xd_pack_digest_b";
+      std::error_code ec;
+      for (const fs::path& root : {a, b}) {
+        fs::remove_all(root, ec);
+        fs::create_directories(root / "data", ec);
+      }
+      const auto write = [&](const fs::path& root, const char* rel, const std::string& text) { std::ofstream(root / rel, std::ios::binary) << text; };
+      const char* kMoves = "{\"add\":{\"moves\":{\"Roost\":{\"copy\":\"RECOVER\",\"pp\":10,\"rangeId\":%d,\"animation\":\"%s\",\"text\":{\"name\":\"ROOST\"}},"
+                           "\"Feint\":{\"copy\":\"QUICK ATTACK\",\"pp\":10,\"oumugaesi\":%d}}}}";
+      const auto moves = [&](int range, const char* anim, int mirror) {
+        char t[600];
+        std::snprintf(t, sizeof t, kMoves, range, anim, mirror);
+        return std::string(t);
+      };
+      const auto species = [&](const char* extra) {
+        return std::string("{\"add\":{\"pokemon\":{\"Turtwig\":{\"zokuseiDataId\":[12,12],\"waza.level\":[1,5]") + extra + "}}}}";
+      };
+
+      write(a, "data/01_moves.json", moves(5, "Recover", 0));
+      write(a, "data/02_species.json", species(",\"cgData.spriteId\":[838,839],\"voice\":1,\"nakigoeId\":4"));
+      write(a, "machines.txt", "format 1\nmachine 58 51 Roost\n");
+      write(a, "tables.txt", "format 1\nrow snd_file 516\n");
+      write(b, "data/01_moves.json", moves(0, "Mist", 1));
+      write(b, "data/02_species.json", species(",\"face\":\"textures/faces/387.png\",\"icon\":\"x.png\",\"voice\":7"));
+      write(b, "machines.txt", "format 1\nmachine 58 51 Roost\n");
+      write(b, "tables.txt", "format 1\nrow snd_file 999\n");
+
+      CHECK(PackBattleDigest(a) == PackBattleDigest(b));
+      write(b, "data/02_species.json", species(",\"face\":\"textures/faces/387.png\",\"voice\":7,\"tokuseiDataId\":[5,6]"));
+      CHECK(PackBattleDigest(a) != PackBattleDigest(b));
+      write(b, "data/02_species.json", species(",\"voice\":7"));
+      CHECK(PackBattleDigest(a) == PackBattleDigest(b));
+      write(b, "machines.txt", "format 1\nmachine 58 52 Roost\n");
+      CHECK(PackBattleDigest(a) != PackBattleDigest(b));
+      write(b, "machines.txt", "format 1\nmachine 58 51 Roost\n");
+      write(b, "data/01_moves.json", moves(0, "Mist", 1) + " ");
+      CHECK(PackBattleDigest(a) == PackBattleDigest(b));
+      fs::remove_all(a, ec);
+      fs::remove_all(b, ec);
     }
     {
     CHECK(kBattleProtocol == 11);
@@ -530,6 +668,123 @@ int main() {
 
     RoomRules classic;
     CHECK(AfterRoomRestart(rando, classic).ruleSet == "classic" && AfterRoomRestart(rando, classic).numbers == "3");
+  }
+  {
+    RoomRules g;
+    g.ruleSet = "gen4pokemon";
+    CHECK(!RoomGen57Pokemon(g));
+    SetRoomGen57(g, true);
+    CHECK(RoomGen57Pokemon(g) && g.gens == "3,4,5,6,7" && g.rs == "xd" && g.ruleSet == "gen4pokemon" && RoomOldRuleSet(g) == "gen4pokemon" && NeedsNewProtocol(g));
+    SetRoomGen57(g, false);
+    CHECK(!RoomGen57Pokemon(g) && g.ruleSet == "gen4pokemon" && g.rs.empty() && g.gens.empty() && !NeedsNewProtocol(g));
+    RoomRules mt;
+    mt.ruleSet = "gen4mt";
+    SetRoomGen57(mt, true);
+    CHECK(RoomGen57Pokemon(mt) && RoomOldRuleSet(mt) == "gen4mt" && RoomGen4Rules(mt.ruleSet) && RoomDetails(mt) == "modern_types:on");
+    SetRoomGen57(mt, false);
+    CHECK(mt.ruleSet == "gen4mt" && mt.rs.empty());
+    RoomRules g6;
+    SetRuleChoice(g6, "gen6", "3,4", "");
+    SetRoomGen57(g6, true);
+    CHECK(RoomGen57Pokemon(g6) && g6.rs == "gen6" && RoomNumbers(g6) == "6f" && RoomGen4Rules(g6.ruleSet));
+    CHECK(RestartPlan(g6).gen57 && RestartPlan(g6).ruleSet == "gen6");
+    RoomRules cl;
+    SetRoomGen57(cl, true);
+    CHECK(!RoomGen57Pokemon(cl) && cl.ruleSet == "classic");
+    g.team = "free14";
+    SetRoomGen57(g, true);
+    CHECK(RulesText(g).find("free pick, Gen 1-7") != std::string::npos);
+    RoomRules again;
+    CHECK(ParseRules(RulesKeyText(g), again, &err) && RoomGen57Pokemon(again) && again.team == "free14");
+
+
+    Fingerprint host;
+    host.caps.gen4Pack = "aaaa1111bbbb2222+g57cccc3333dddd4444";
+    host.caps.ruleSet = "gen4";
+    host.rules = g;
+    const std::vector<uint8_t> blob = Encode(host);
+    const std::string text(blob.begin(), blob.end());
+    CHECK(text.find("maxgen=7\n") != std::string::npos && text.find("r.gens=3,4,5,6,7\n") != std::string::npos && text.find("g57here") == std::string::npos && blob.size() <= 400);
+    Fingerprint back;
+    CHECK(Decode(blob, back) && back.caps.knownMaxGen == 7 && RoomGen57Pokemon(back.rules) && back.caps.gen4Pack == host.caps.gen4Pack);
+    std::string oldText = text;
+    oldText.erase(oldText.find("maxgen=7\n"), 9);
+    Fingerprint oldBack;
+    CHECK(Decode(std::vector<uint8_t>(oldText.begin(), oldText.end()), oldBack) && oldBack.caps.knownMaxGen == 4);
+    Fingerprint here = host;
+    here.caps.gen4Pack = "aaaa1111bbbb2222";
+    here.caps.gen57Here = "cccc3333dddd4444";
+    Fingerprint hereBack;
+    CHECK(Decode(Encode(here), hereBack) && hereBack.caps.gen57Here == "cccc3333dddd4444");
+    CHECK(PackPart57("a+g57b+xg3") == "b" && PackWithout57("a+g57b+xg3") == "a+xg3" && PackPart57("a+xg3").empty() && PackWithout57("a") == "a");
+
+
+    const Capabilities room = host.caps;
+    Capabilities same = room;
+    CHECK(Judge(room, g, same, true).Ok() && !Judge(room, g, same, true).NeedsRestart() && Judge(room, g, same, false).Ok());
+    Capabilities notLoaded = room;
+    notLoaded.gen4Pack = "aaaa1111bbbb2222";
+    notLoaded.gen57Here = "cccc3333dddd4444";
+    Verdict v = Judge(room, g, notLoaded, true);
+    CHECK(v.Ok() && Has(v.restart, "restarts with the Gen 5-7 Pokemon"));
+    CHECK(Has(Judge(room, g, notLoaded, false).restart, "Your friend's game restarts with the Gen 5-7 Pokemon"));
+    Capabilities none = room;
+    none.gen4Pack = "aaaa1111bbbb2222";
+    v = Judge(room, g, none, true);
+    CHECK(!v.Ok() && Has(v.refuse, "You need the Gen 5-7 pack") && !Has(v.refuse, "different version"));
+    CHECK(Has(Judge(room, g, none, false).refuse, "Your friend does not have the Gen 5-7 pack"));
+    Capabilities other = room;
+    other.gen4Pack = "aaaa1111bbbb2222+g57eeee5555ffff6666";
+    CHECK(Has(Judge(room, g, other, true).refuse, "Gen 5-7 pack is a different version"));
+    other.gen4Pack = "aaaa1111bbbb2222";
+    other.gen57Here = "eeee5555ffff6666";
+    CHECK(Has(Judge(room, g, other, true).refuse, "Gen 5-7 pack is a different version"));
+    Capabilities other4 = room;
+    other4.gen4Pack = "9999111bbbb2222+g57cccc3333dddd4444";
+    CHECK(Has(Judge(room, g, other4, true).refuse, "Gen 4 pack is a different version"));
+    Capabilities noGen4;
+    CHECK(Has(Judge(room, g, noGen4, true).refuse, "Gen 4 pack from your Pokemon Battle Revolution"));
+    Capabilities old = same;
+    old.knownMaxGen = 4;
+    CHECK(Has(Judge(room, g, old, true).refuse, "up to generation 7") && Has(Judge(room, g, old, true).refuse, "Update the game"));
+    CHECK(Has(Judge(room, g, oldBack.caps, false).refuse, "does not have the Pokemon of generation 7"));
+    CHECK(Judge(room, g, back.caps, false).Ok());
+
+    Capabilities xgRoom = room, xgMine = room;
+    xgRoom.edition = xgMine.edition = "xg";
+    xgRoom.gen4Pack = xgMine.gen4Pack = "aaaa1111bbbb2222+g57cccc3333dddd4444+xg3";
+    CHECK(Judge(xgRoom, g, xgMine, true).Ok());
+    xgMine.gen4Pack = "aaaa1111bbbb2222+xg3";
+    xgMine.gen57Here = "cccc3333dddd4444";
+    CHECK(Judge(xgRoom, g, xgMine, true).Ok() && Has(Judge(xgRoom, g, xgMine, true).restart, "Gen 5-7 Pokemon"));
+    xgMine.gen4Pack = "aaaa1111bbbb2222+xg2";
+    CHECK(Has(Judge(xgRoom, g, xgMine, true).refuse, "Gen 4 pack is a different version"));
+
+    RoomRules g4;
+    g4.ruleSet = "gen4pokemon";
+    CHECK(Judge(room, g4, same, true).Ok());
+    CHECK(Has(Judge(room, g4, notLoaded, true).refuse, "Gen 5-7 pack is a different version"));
+    CHECK(!Has(Judge(room, g4, same, true).restart, "Gen 5-7"));
+
+
+    const RoomRestart plan = RestartPlan(g);
+    CHECK(plan.gen4 && !plan.gen4Rules && plan.gen57);
+    CHECK(!RestartPlan(g4).gen57);
+    const Capabilities after = AfterRoomRestart(notLoaded, g);
+    CHECK(after.gen4Pack == room.gen4Pack && after.gen57Here.empty() && after.ruleSet == "gen4");
+    CHECK(NotCuredByRestart(room, g, after).empty());
+    CHECK(AfterRoomRestart(notLoaded, g4).gen4Pack == "aaaa1111bbbb2222" && AfterRoomRestart(notLoaded, g4).gen57Here == "cccc3333dddd4444");
+    CHECK(AfterRoomRestart(same, g4).gen4Pack == "aaaa1111bbbb2222" && AfterRoomRestart(same, g4).gen57Here == "cccc3333dddd4444");
+    Capabilities xgNot = xgMine;
+    xgNot.gen4Pack = "aaaa1111bbbb2222+xg3";
+    CHECK(AfterRoomRestart(xgNot, g).gen4Pack == "aaaa1111bbbb2222+g57cccc3333dddd4444+xg3");
+    const std::vector<std::string> left = NotCuredByRestart(room, g, AfterRoomRestart(none, g));
+    CHECK(!left.empty() && Has(left, "Gen 5-7 pack"));
+    Capabilities fresh;
+    fresh.gen4Pack = "aaaa1111bbbb2222";
+    fresh.gen57Here = "cccc3333dddd4444";
+    v = Judge(room, g, fresh, true);
+    CHECK(v.Ok() && Has(v.restart, "Gen 4 Pokemon") && Has(v.restart, "Gen 5-7 Pokemon") && NotCuredByRestart(room, g, AfterRoomRestart(fresh, g)).empty());
   }
   std::printf("online_room_test: %d checks, %d failed\n", sChecks, sFailed);
   return sFailed ? 1 : 0;

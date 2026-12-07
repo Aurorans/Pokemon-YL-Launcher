@@ -3849,6 +3849,9 @@
 = Looks only change the pictures of this playthrough, never how battles work. A change shows the next time the game starts.
 > Die Optik ändert nur die Bilder dieses Spielstands, nie den Ablauf der Kämpfe. Eine Änderung wird beim nächsten Start des Spiels sichtbar.
 
+= Close the game first: a running game would put the old looks back the next time it saves.
+> Schließe zuerst das Spiel: Ein laufendes Spiel würde beim nächsten Speichern die alte Optik wieder einsetzen.
+
 = PC boxes: %d
 > PC-Boxen: %d
 
@@ -8754,6 +8757,12 @@
 = Keep Shadow Lugia
 > Crypto-Lugia behalten
 
+= One per evolution line
+> Eine pro Entwicklungslinie
+
+= Shadow Pokemon. One per line: no two Shadow Pokemon come from the same evolution line (not Bulbasaur and Ivysaur); a line that splits, like Eevee's, counts each branch. Every species once: only no species twice.
+> Crypto-Pokémon. Eine pro Linie: Nie zwei Crypto-Pokémon aus derselben Entwicklungslinie (nicht Bisasam und Bisaknosp); eine sich verzweigende Linie, wie die von Evoli, zählt jeden Zweig einzeln. Jede Art einmal: nur keine Art doppelt.
+
 = On: Shadow Lugia stays Lugia, because the story and its scenes show Lugia. Recommended. Off: Lugia can be any Pokemon, and the scenes still show Lugia.
 > An: Crypto-Lugia bleibt Lugia, denn die Story und ihre Szenen zeigen Lugia. Empfohlen. Aus: Es kann jedes Pokémon sein, die Szenen zeigen aber weiterhin Lugia.
 
@@ -10853,6 +10862,62 @@
 = It was made by an older version of the converter. Made again, Ho-Oh and Articuno stay at their places in battle (not high up in the sky), shiny Gen 4 Pokemon such as Gible, Shinx and Lucario wear their real shiny colours (their own shiny models), Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
 > Mit einer älteren Version des Konverters erstellt. Neu erstellt bleiben Ho-Oh und Arktos im Kampf an ihrem Platz (nicht hoch oben am Himmel), tragen schillernde Pokémon der Gen 4 wie Kaumalat, Sheinux und Lucario ihre echten schillernden Farben (eigene Modelle), sehen Kyogre, Zygarde und Golbit / Golgantes richtig aus (keine dunklen Streifen oder weißen Flecken, Proto-Kyogre in seiner eigenen Farbe), Metagross hat seine Augen, und die Pokémon der Gen 5-7 können die TMs und Attacken-Lehrer-Attacken lernen, die sie in Ultrasonne / Ultramond lernen (auch bei Pokémon XG). Es funktioniert weiterhin so; drücke Erstellen, um es neu zu erstellen.
 
+= Also, Pansage, Pansear and a few other Gen 5-7 Pokemon blink with a properly closed eye, and the East Sea Shellos and Gastrodon show their own face.
+> Außerdem blinzeln Pansage, Pansear und ein paar weitere Pokémon der Gen 5-7 mit richtig geschlossenem Auge, und die Shellos und Gastrodon des Ostmeers zeigen ihr eigenes Gesicht.
+
+= Also, every form has its own face picture (the Alolan forms, the East Sea Shellos and Gastrodon, Rotom's forms ...), and Aegislash's Blade Forme, Mimikyu's Busted Form, Minior's Core and Zygarde's Complete Forme show their own models in battle.
+> Außerdem hat jede Form ihr eigenes Gesichtsbild (die Alola-Formen, Muschas und Gastrodon des Ostmeers, die Formen von Rotom ...), und Durengard in Klingenform, Mimigma in zerstörter Form, Minior als Kern und Zygarde in Komplettform zeigen im Kampf ihre eigenen Modelle.
+
 = {0F} was trapped by {0D}!
 > {0F} wurde von {0D} gefangen!
+
+= Shadow species
+> Crypto-Arten
+
+= For More Shadow Pokemon. One per line: no two Shadow Pokemon from the same evolution line (a line that splits, like Eevee's, counts each branch). Every species once: only no species twice.
+> Für Mehr Crypto-Pokémon. Eine pro Linie: nie zwei Crypto-Pokémon aus derselben Entwicklungslinie (eine sich verzweigende Linie, wie die von Evoli, zählt jeden Zweig). Jede Art einmal: nur keine Art doppelt.
+
+= One per line
+> Eine pro Linie
+
+= Each once
+> Je einmal
+
+= %d%%: Pokemon of trainers become Shadow Pokemon, one per evolution line.
+> %d%%: Pokémon von Trainern werden Crypto-Pokémon, eines pro Entwicklungslinie.
+= gen must be 3 (Gen 1-3), 4 (Gen 1-4) or 7 (Gen 1-7)
+> gen muss 3 (Gen 1-3), 4 (Gen 1-4) oder 7 (Gen 1-7) sein
+
+= a Gen 1-7 draft needs a room with the Gen 5-7 Pokemon
+> ein Gen-1-7-Draft braucht einen Raum mit den Pokémon der Gen. 5-7
+
+= free pick from Gen 1-7 Pokemon
+> freie Wahl aus Gen-1-7-Pokémon
+
+= Pokemon: Gen 1-7 (both players need the same Gen 5-7 pack)
+> Pokémon: Gen 1-7 (beide Spieler brauchen dasselbe Gen-5-7-Paket)
+
+= Free pick, Gen 1-7
+> Freie Wahl, Gen 1-7
+
+= No Gen 5-7 pack on this PC (the launcher makes it from Ultra Sun / Ultra Moon).
+> Kein Gen-5-7-Paket auf diesem PC (der Launcher erstellt es aus Ultrasonne / Ultramond).
+
+= This game has no Gen 5-7 Pokemon loaded: continue a playthrough that has them.
+> Dieses Spiel hat keine Gen-5-7-Pokémon geladen: setze einen Spielstand fort, der sie hat.
+
+= Needs a rule set with the Gen 4 Pokemon.
+> Braucht ein Regelwerk mit den Gen-4-Pokémon.
+
+= This room plays with Gen 5-7 Pokemon. You need the Gen 5-7 pack from your Ultra Sun or Ultra Moon (the launcher makes it on its Extra assets page).
+> Dieser Raum spielt mit Gen-5-7-Pokémon. Du brauchst das Gen-5-7-Paket aus deinem Ultrasonne oder Ultramond (der Launcher erstellt es auf seiner Seite Zusatzinhalte).
+
+= Your friend does not have the Gen 5-7 pack (from Ultra Sun or Ultra Moon), which this room needs.
+> Dein Freund hat das Gen-5-7-Paket (aus Ultrasonne oder Ultramond) nicht, das dieser Raum braucht.
+
+= The game restarts with the Gen 5-7 Pokemon for this battle (it comes back to your own game afterwards).
+> Das Spiel startet für diesen Kampf mit den Gen-5-7-Pokémon neu (danach kehrt es zu deinem eigenen Spiel zurück).
+
+= Your friend's game restarts with the Gen 5-7 Pokemon (it comes back to your own game afterwards).
+> Das Spiel deines Freundes startet mit den Gen-5-7-Pokémon neu (danach kehrt es zu seinem eigenen Spiel zurück).
 

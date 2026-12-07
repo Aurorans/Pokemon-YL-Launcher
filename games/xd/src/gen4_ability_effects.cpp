@@ -305,7 +305,7 @@ void TurnAbility(void* fop) {
     break;
   }
   case kSnowWarning:
-    if (weather == 4) fightFloorSetNowKaisuuJoutaiDataId(nullptr, 0x53, 0);
+    if (weather == 4 && !xd::rulegen::AtLeast(6)) fightFloorSetNowKaisuuJoutaiDataId(nullptr, 0x53, 0);
     break;
   default:
     break;
@@ -574,6 +574,7 @@ void PortXD_TokuseiCheckTurnExtra(void* p, uint16_t tokusei) {
 
 int PortXD_StatusBlockedByAbility(void* p, uint8_t effect) {
   if (xd::modbattle::Active() && p != nullptr && xd::modbattle::StatusBlocked(p, effect)) return 1;
+  if (xd::rulegen::StatusImmune(p, effect)) return 1;
   if (!On() || p == nullptr) return 0;
   sStatusHookSeen = true;
   const uint8_t e = effect & 0x3F;

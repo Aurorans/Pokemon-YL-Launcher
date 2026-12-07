@@ -692,30 +692,31 @@ bool Translator::RunPack(bool gen57, std::vector<engine::mods::DataModFile>& fil
       }
       return false;
     };
+    const auto xdTeach = numbers(Get(s, "teachWaza"));
+    const auto packTeaches = [&](const std::string& mk) {
+      if (mk.empty()) return false;
+      if (can(mk, xdTm, xdBits) || can(mk, xdTutor, xdTeach)) return true;
+      if (bitsIt != extraBits.end()) {
+        for (size_t e = 0; e < extraMoveKeys.size() && e < bitsIt->second.size(); e++) {
+          if (extraMoveKeys[e] == mk && bitsIt->second[e] == '1') return true;
+        }
+      }
+      return false;
+    };
     if (Get(s, "wazaMcn")) {
       J::Value arr = Arr();
       for (size_t j = 0; j < 58; j++) {
-        bool bit = false;
         const std::string mk = j < xgTm.size() ? xgTm[j] : std::string();
-        if (!mk.empty()) {
-          bit = can(mk, xdTm, xdBits);
-          if (!bit && bitsIt != extraBits.end()) {
-            for (size_t e = 0; e < extraMoveKeys.size() && e < bitsIt->second.size(); e++) {
-              if (extraMoveKeys[e] == mk && bitsIt->second[e] == '1') bit = true;
-            }
-          }
-          if (!bit) bit = learns.count(mk) != 0 || ownXd.count(mk) != 0 || taughtHas(mk);
-        }
+        const bool bit = !mk.empty() && (packTeaches(mk) || learns.count(mk) != 0 || ownXd.count(mk) != 0 || taughtHas(mk));
         arr.items.push_back(Num(bit ? 1 : 0));
       }
       Set(s, "wazaMcn", std::move(arr));
     }
-    if (J::Value* tw = Get(s, "teachWaza")) {
-      const auto xdTeach = numbers(tw);
+    if (Get(s, "teachWaza")) {
       J::Value arr = Arr();
       for (size_t k = 0; k < 12; k++) {
         const std::string mk = k < xgTutor.size() ? xgTutor[k] : std::string();
-        bool bit = !mk.empty() && (can(mk, xdTutor, xdTeach) || learns.count(mk) != 0 || ownXd.count(mk) != 0 || taughtHas(mk));
+        const bool bit = !mk.empty() && (packTeaches(mk) || learns.count(mk) != 0 || ownXd.count(mk) != 0 || taughtHas(mk));
         arr.items.push_back(Num(bit ? 1 : 0));
       }
       Set(s, "teachWaza", std::move(arr));

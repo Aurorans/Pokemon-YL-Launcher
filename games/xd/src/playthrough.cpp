@@ -120,13 +120,33 @@ void MergeCheats(ep::Setup& stamped) {
   }
   if (PortXD_CheatsWarned() != 0) stamped.cheatWarned = true;
 }
+std::map<std::string, engine::rulesets::Looks> sLooksBaseline;
+void NoteLooksBaseline(const fs::path& file, const ep::Setup& s) { if (s.rules.present) sLooksBaseline[file.generic_string()] = s.rules.looks; }
+void KeepOutsideLooks(const fs::path& file, ep::Setup& stamped) {
+  const std::string key = file.generic_string();
+  const auto base = sLooksBaseline.find(key);
+  ep::Setup onDisk;
+  std::string error;
+  std::error_code ec;
+  if (base == sLooksBaseline.end() || !fs::exists(file, ec) || !ep::ReadFile(file, onDisk, error) || !onDisk.rules.present || !stamped.rules.present) return;
+  const engine::rulesets::Looks& was = base->second;
+  if (onDisk.rules.looks.sources == was.sources && onDisk.rules.looks.preset == was.preset) return;
+  if (stamped.rules.looks.sources == onDisk.rules.looks.sources) return;
+  std::fprintf(stderr, "[playthrough] the looks in %ls were changed from outside: kept\n", file.wstring().c_str());
+  stamped.rules.looks.sources = onDisk.rules.looks.sources;
+  stamped.rules.looks.preset = onDisk.rules.looks.preset;
+  if (stamped.rules.looks.overrides == was.overrides) stamped.rules.looks.overrides = onDisk.rules.looks.overrides;
+}
 bool WriteSetup(const fs::path& file, const ep::Setup& setup) {
   ep::Setup stamped = setup;
+  KeepOutsideLooks(file, stamped);
   MergeCheats(stamped);
   xd::rulesets::Stamp(stamped);
   if (xd::pcboxes::Count() > stamped.pcBoxes && xd::pcboxes::Count() > xd::pcboxes::kGameBoxes) stamped.pcBoxes = xd::pcboxes::Count();
   if (xd::xg::On() && stamped.edition.empty()) stamped.edition = "xg";
-  return ep::WriteFile(file, stamped);
+  const bool ok = ep::WriteFile(file, stamped);
+  if (ok && sLooksBaseline.find(file.generic_string()) == sLooksBaseline.end()) NoteLooksBaseline(file, stamped);
+  return ok;
 }
 void AdoptCheats(const ep::Setup* setup) {
   if (setup == nullptr) {
@@ -363,6 +383,7 @@ extern "C" void PortXD_PlaythroughBoot(void) {
     if (!fs::exists(file, ec)) {
       sCardState = CardState::NoFile;
     } else if (ep::ReadFile(file, sCardSetup, error)) {
+      NoteLooksBaseline(file, sCardSetup);
       sCardState = CardState::Setup;
       xd::rulesets::Resolve(sCardSetup);
       xd::pcboxes::Configure(sCardSetup.pcBoxes);
@@ -570,12 +591,13 @@ void RestartNow(const char* why) {
   sRestartNow = true;
 }
 
-bool RestartForRoom(bool gen4, bool gen4Rules, const std::string& ruleSet) {
+bool RestartForRoom(bool gen4, bool gen4Rules, const std::string& ruleSet, bool gen57) {
   ep::Setup setup;
   setup.engine = ep::DefaultEngine(es::Global());
   setup.mods = sLoaded;
   if (gen4) setup.challenges.push_back("gen4_pokemon");
   if (gen4 && gen4Rules) setup.challenges.push_back("gen4_rules");
+  if (gen4 && gen57) setup.challenges.push_back("gen57_pokemon");
   if (gen4 && (ruleSet == "gen5" || ruleSet == "gen6" || ruleSet == "gen7")) {
     setup.challenges.push_back("gen_numbers");
     setup.challenges.push_back(ruleSet + "_rules");
@@ -587,7 +609,7 @@ bool RestartForRoom(bool gen4, bool gen4Rules, const std::string& ruleSet) {
     return false;
   }
   SetEnvironmentVariableW(L"XD_NEWGAME_SETUP", file.c_str());
-  std::fprintf(stderr, "[playthrough] starting the game again for an online room (Gen 4 rules %s)\n", gen4 ? "on" : "off");
+  std::fprintf(stderr, "[playthrough] starting the game again for an online room (Gen 4 rules %s, Gen 5-7 Pokemon %s)\n", gen4 ? "on" : "off", gen4 && gen57 ? "on" : "off");
   std::fflush(stderr);
   xd::picker::SetForRestart(xd::picker::Intent::Title);
   sRestartNow = true;

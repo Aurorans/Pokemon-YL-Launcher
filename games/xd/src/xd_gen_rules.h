@@ -16,6 +16,7 @@ int GenOfIds(const std::vector<std::string>& ids);
 int NumbersOfIds(const std::vector<std::string>& ids);
 
 int NumbersLoaded();
+int AbilityPairsLoaded();
 void PrepareNumbers(int gen, std::vector<engine::mods::DataModFile>& dataFiles);
 
 int LearnsetsOfIds(const std::vector<std::string>& ids);
@@ -28,6 +29,10 @@ uint32_t ParalysisSpeed(void* fop, uint32_t speed);
 int32_t DamageRules(void* attacker, void* defender, uint16_t waza, uint16_t type, int32_t damage);
 void SetCritTable();
 int32_t BurnDamage(void* fop, uint16_t divisorGameUsed);
+void AbilityWeatherTimed();
+bool StatusImmune(void* fop, uint8_t effect);
+bool PowderImmune(void* fop, uint16_t move);
+bool TrapImmune(void* fop);
 
 }
 #endif

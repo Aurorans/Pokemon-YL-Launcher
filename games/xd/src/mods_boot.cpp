@@ -137,7 +137,15 @@ void TmTextsInLanguage(xd::randomizer::TextFix& fix, const engine::mods::DataCat
   size_t english = 0, fitted = 0;
   for (const auto& s : fix.sources) {
     std::string words;
-    if (!text(s.source, words) || words.empty()) {
+    bool have;
+    if (s.source == 0) {
+      const auto w = s.words.find(lang);
+      have = w != s.words.end() && !w->second.empty();
+      if (have) words = w->second;
+    } else {
+      have = text(s.source, words) && !words.empty();
+    }
+    if (!have) {
       const auto e = fix.messages.find(s.own);
       if (e == fix.messages.end()) continue;
       made[s.own] = e->second;
@@ -146,7 +154,7 @@ void TmTextsInLanguage(xd::randomizer::TextFix& fix, const engine::mods::DataCat
       continue;
     }
     if (s.fit && !jp) {
-      if (const std::string f = xd::randomizer::FitTmLines(words); !f.empty()) words = f, fitted++;
+      if (const std::string f = s.source == 0 ? xd::randomizer::FitPackMoveLines(words) : xd::randomizer::FitTmLines(words); !f.empty()) words = f, fitted++;
     }
     made[s.own] = words;
   }

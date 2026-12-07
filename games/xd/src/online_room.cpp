@@ -1,4 +1,6 @@
 #include "online_room.h"
+#include "xd_move_targets.h"
+#include "../../../engine/mods/json.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -94,10 +96,28 @@ std::string RoomNumbers(const RoomRules& r) {
   if (rs == "gen7") return "7f";
   return "3";
 }
+std::string WireRuleSet(const std::string& rs) { return rs == "gen5" || rs == "gen6" || rs == "gen7" ? rs + "b" : rs; }
+std::string FromWireRuleSet(const std::string& rs, bool* older) {
+  if (rs == "gen5b" || rs == "gen6b" || rs == "gen7b") return rs.substr(0, 4);
+  if (older && (rs == "gen5" || rs == "gen6" || rs == "gen7")) *older = true;
+  return rs;
+}
 int RoomMaxGen(const RoomRules& r) {
   int best = 0;
   for (const std::string& g : Split(RoomGens(r), ',')) best = std::max(best, std::atoi(g.c_str()));
   return best;
+}
+bool RoomGen57Pokemon(const RoomRules& r) { return RoomMaxGen(r) >= 5; }
+std::string RoomOldRuleSet(const RoomRules& r) {
+  if (r.rs.empty()) return r.ruleSet;
+  if (r.rs == "xd") return RoomMaxGen(r) >= 4 ? "gen4pokemon" : "classic";
+  if (r.rs == "gen4") return RoomDetails(r).find("modern_types:on") != std::string::npos ? "gen4mt" : "gen4";
+  return r.ruleSet;
+}
+void SetRoomGen57(RoomRules& r, bool on) {
+  if (on == RoomGen57Pokemon(r)) return;
+  if (on && r.ruleSet == "classic") return;
+  SetRuleChoice(r, RoomRuleSetId(r), on ? kGens57 : RoomGen4Pokemon(r.ruleSet) ? "3,4" : "3", RoomDetails(r));
 }
 void SetRuleChoice(RoomRules& r, const std::string& rs, const std::string& gens, const std::string& details) {
   const bool pack = gens != "3";
@@ -120,7 +140,7 @@ bool NeedsNewProtocol(const RoomRules& r) { return !r.rs.empty() || !r.gens.empt
 bool NeedsExtras(const RoomRules& r) { return r.sleepClause || r.preview || r.bankSeconds > 0; }
 std::string ExtrasKeyText(const RoomRules& r) {
   std::ostringstream o;
-  if (!r.rs.empty()) o << ";rs=" << r.rs;
+  if (!r.rs.empty()) o << ";rs=" << WireRuleSet(r.rs);
   if (!r.gens.empty()) o << ";gens=" << r.gens;
   if (!r.details.empty()) o << ";details=" << r.details;
   if (!r.format.empty()) o << ";format=" << r.format << ";fmthash=" << r.formatHash;
@@ -179,7 +199,7 @@ bool ParseRules(const std::string& text, RoomRules& out, std::string* error) {
     else if (k == "draft") r.draft = v;
     else if (k == "style") r.style = v;
     else if (k == "split") r.split = v == "on" || v == "1";
-    else if (k == "rs") r.rs = v;
+    else if (k == "rs") r.rs = FromWireRuleSet(v, &r.oldAbilities);
     else if (k == "gens") r.gens = v;
     else if (k == "details") r.details = v;
     else if (k == "format") r.format = v;
@@ -231,7 +251,7 @@ std::string RulesText(const RoomRules& r, const std::string& edition) {
   if (r.sleepClause) o << "; Sleep clause: on";
   if (r.preview) o << "; team preview: bring up to 6, pick " << (r.pick > 0 ? r.pick : 6);
   if (r.bankSeconds > 0) o << "; battle clock: " << r.bankSeconds << " s each";
-  o << "; teams: " << (r.team == "preset" ? "preset teams" : r.team == "save" ? "from a save" : r.team == "free12" ? "free pick, Gen 1-3" : r.team == "draft" ? "snake draft (" + r.draft + ")" : r.team == "offer" ? "random offers (" + r.draft + ")" : "free pick, Gen 1-4");
+  o << "; teams: " << (r.team == "preset" ? "preset teams" : r.team == "save" ? "from a save" : r.team == "free12" ? "free pick, Gen 1-3" : r.team == "draft" ? "snake draft (" + r.draft + ")" : r.team == "offer" ? "random offers (" + r.draft + ")" : RoomGen57Pokemon(r) ? "free pick, Gen 1-7" : "free pick, Gen 1-4");
   return o.str();
 }
 
@@ -245,13 +265,20 @@ std::vector<uint8_t> Encode(const Fingerprint& f) {
     o << "disc=" << f.caps.disc << "\n";
     o << "edition=" << f.caps.edition << "\n";
     o << "loaded=" << f.caps.ruleSet << "\n";
-    o << "pack=" << f.caps.gen4Pack << "\n";
+    o << "pack=" << (f.caps.packFormat >= 2 ? f.caps.gen4PackLegacy : f.caps.gen4Pack) << "\n";
+    o << "packfmt=" << f.caps.packFormat << "\n";
+    if (f.caps.packFormat >= 2 && !f.caps.gen4Pack.empty()) o << "packd=" << f.caps.gen4Pack << "\n";
     if (f.caps.numbers != "3") o << "numbers=" << f.caps.numbers << "\n";
     o << "modsum=" << Hex(Fnv64(f.caps.mods.data(), f.caps.mods.size())) << "\n";
     o << "mods=" << f.caps.mods.substr(0, maxModNames) << "\n";
     o << "rando=" << f.caps.randomizer.substr(0, 90) << "\n";
     o << "tables=" << Hex(f.caps.tables) << "\n";
     if (!f.caps.formatsDigest.empty()) o << "fmts=" << f.caps.formatsDigest << "\n";
+    o << "maxgen=" << f.caps.knownMaxGen << "\n";
+    if (f.caps.packFormat >= 2) {
+      if (!f.caps.gen57HereLegacy.empty()) o << "g57here=" << f.caps.gen57HereLegacy << "\n";
+      if (!f.caps.gen57Here.empty()) o << "g57hered=" << f.caps.gen57Here << "\n";
+    } else if (!f.caps.gen57Here.empty()) o << "g57here=" << f.caps.gen57Here << "\n";
     if (f.caps.cheats) o << "cheats=1\n";
     o << "r.rules=" << f.rules.ruleSet << "\n";
     o << "r.items=" << f.rules.items << "\n";
@@ -265,7 +292,7 @@ std::vector<uint8_t> Encode(const Fingerprint& f) {
     o << "r.draft=" << f.rules.draft << "\n";
     o << "r.style=" << f.rules.style << "\n";
     if (NeedsNewProtocol(f.rules)) {
-      o << "r.rs=" << f.rules.rs << "\n";
+      o << "r.rs=" << WireRuleSet(f.rules.rs) << "\n";
       o << "r.gens=" << f.rules.gens << "\n";
       o << "r.det=" << f.rules.details << "\n";
       o << "r.fmt=" << f.rules.format << ":" << f.rules.formatHash << "\n";
@@ -299,12 +326,19 @@ bool Decode(const std::vector<uint8_t>& blob, Fingerprint& out) {
   f.caps.edition = kv.count("edition") ? get("edition") : std::string("xd");
   f.caps.ruleSet = get("loaded");
   f.caps.gen4Pack = get("pack");
+  f.caps.packFormat = kv.count("packfmt") ? std::atoi(get("packfmt").c_str()) : 1;
+  f.caps.gen4PackLegacy = f.caps.gen4Pack;
+  if (f.caps.packFormat >= 2) f.caps.gen4Pack = get("packd");
   f.caps.numbers = kv.count("numbers") ? get("numbers") : std::string("3");
   f.caps.mods = get("mods");
   f.caps.randomizer = get("rando");
   f.caps.tables = std::strtoull(get("tables").c_str(), nullptr, 16);
   f.caps.formatsDigest = get("fmts");
   f.caps.cheats = get("cheats") == "1";
+  f.caps.knownMaxGen = kv.count("maxgen") ? std::atoi(get("maxgen").c_str()) : 4;
+  f.caps.gen57Here = get("g57here").substr(0, 16);
+  f.caps.gen57HereLegacy = f.caps.gen57Here;
+  if (f.caps.packFormat >= 2) f.caps.gen57Here = get("g57hered").substr(0, 16);
   f.rules.ruleSet = get("r.rules");
   f.rules.items = get("r.items");
   f.rules.timerSeconds = std::atoi(get("r.timer").c_str());
@@ -316,7 +350,8 @@ bool Decode(const std::vector<uint8_t>& blob, Fingerprint& out) {
   f.rules.draft = get("r.draft");
   if (kv.count("r.style")) f.rules.style = get("r.style");
   f.rules.split = get("r.split") == "1";
-  f.rules.rs = get("r.rs");
+  f.rules.oldAbilities = false;
+  f.rules.rs = FromWireRuleSet(get("r.rs"), &f.rules.oldAbilities);
   f.rules.gens = get("r.gens");
   f.rules.details = get("r.det");
   if (const std::string fmt = get("r.fmt"); !fmt.empty()) {
@@ -361,6 +396,19 @@ std::set<std::string> ModSet(const std::string& mods) {
   return s;
 }
 
+}
+
+std::string PackPart57(const std::string& pack) {
+  const size_t p = pack.find("+g57");
+  if (p == std::string::npos) return std::string();
+  const size_t e = pack.find('+', p + 1);
+  return pack.substr(p + 4, e == std::string::npos ? std::string::npos : e - p - 4);
+}
+std::string PackWithout57(const std::string& pack) {
+  const size_t p = pack.find("+g57");
+  if (p == std::string::npos) return pack;
+  const size_t e = pack.find('+', p + 1);
+  return pack.substr(0, p) + (e == std::string::npos ? std::string() : pack.substr(e));
 }
 
 std::string VersionLabel(const Capabilities& c) {
@@ -418,6 +466,10 @@ Verdict Judge(const Capabilities& room, const RoomRules& rules, const Capabiliti
     v.refuse.push_back(they + " uses the disc " + room.disc + "; " + you + " has " + mine.disc + ".");
   }
   {
+    if (rules.oldAbilities) {
+      v.refuse.push_back(joiner ? "The room is from an older version of the game: its " + rules.rs + " rule set does not give the older Pokemon their later abilities. Both players need the same game version."
+                                : "Your friend's game is an older version: its " + rules.rs + " rule set does not give the older Pokemon their later abilities. Both players need the same game version.");
+    }
     const std::string rsId = RoomRuleSetId(rules);
     const std::set<std::string> known = ModSet(mine.knownRuleSets);
     if (!known.count(rsId)) {
@@ -444,22 +496,69 @@ Verdict Judge(const Capabilities& room, const RoomRules& rules, const Capabiliti
       }
     }
   }
+  const bool bothNew = room.packFormat >= 2 && mine.packFormat >= 2;
+  const auto oldView = [](const Capabilities& c) {
+    Capabilities o = c;
+    if (c.packFormat >= 2) {
+      o.gen4Pack = c.gen4PackLegacy;
+      o.gen57Here = c.gen57HereLegacy;
+    }
+    return o;
+  };
+  const Capabilities mineP = bothNew ? mine : oldView(mine), roomP = bothNew ? room : oldView(room);
+  const size_t refusedBefore = v.refuse.size();
   if (rules.ruleSet != "classic") {
     if (mine.gen4Pack.empty()) {
       v.refuse.push_back(joiner ? "This room plays with Gen 4 Pokemon. You need the Gen 4 pack from your Pokemon Battle Revolution disc (the launcher makes it)."
                                 : "Your friend does not have the Gen 4 pack from the Pokemon Battle Revolution disc, which this room needs.");
-    } else if (room.gen4Pack != mine.gen4Pack && room.gen4Pack.substr(0, room.gen4Pack.find("+g57")) == mine.gen4Pack.substr(0, mine.gen4Pack.find("+g57"))) {
+    } else if (RoomGen57Pokemon(rules)) {
+      const std::string room57 = PackPart57(roomP.gen4Pack), mine57 = PackPart57(mineP.gen4Pack);
+      if (PackWithout57(roomP.gen4Pack) != PackWithout57(mineP.gen4Pack)) {
+        v.refuse.push_back(joiner ? "Your Gen 4 pack is a different version from the room's (yours " + mineP.gen4Pack.substr(0, 8) + ", the room's " +
+                                        roomP.gen4Pack.substr(0, 8) + "). Make the pack again in the launcher."
+                                  : "Your friend's Gen 4 pack is a different version from yours. Ask them to make it again in the launcher.");
+      } else if (mine57.empty() && mineP.gen57Here.empty()) {
+        v.refuse.push_back(joiner ? "This room plays with Gen 5-7 Pokemon. You need the Gen 5-7 pack from your Ultra Sun or Ultra Moon (the launcher makes it on its Extra assets page)."
+                                  : "Your friend does not have the Gen 5-7 pack (from Ultra Sun or Ultra Moon), which this room needs.");
+      } else if ((mine57.empty() ? mineP.gen57Here : mine57) != room57) {
+        const std::string have = mine57.empty() ? mineP.gen57Here : mine57;
+        v.refuse.push_back(joiner ? "Your Gen 5-7 pack is a different version from the room's (yours " + have.substr(0, 8) + ", the room's " +
+                                        (room57.empty() ? std::string("none") : room57.substr(0, 8)) + "). Make the pack again in the launcher."
+                                  : "Your friend's Gen 5-7 pack is a different version from yours. Ask them to make it again in the launcher.");
+      } else {
+        if (mine.ruleSet != "gen4") {
+          v.restart.push_back(std::string(joiner ? "The game restarts with the Gen 4 Pokemon for this battle" : "Your friend's game restarts with the Gen 4 Pokemon") +
+                              " (it comes back to your own game afterwards).");
+        }
+        if (mine57.empty()) {
+          v.restart.push_back(std::string(joiner ? "The game restarts with the Gen 5-7 Pokemon for this battle" : "Your friend's game restarts with the Gen 5-7 Pokemon") +
+                              " (it comes back to your own game afterwards).");
+        }
+      }
+    } else if (roomP.gen4Pack != mineP.gen4Pack && roomP.gen4Pack.substr(0, roomP.gen4Pack.find("+g57")) == mineP.gen4Pack.substr(0, mineP.gen4Pack.find("+g57"))) {
       const auto tail = [](const std::string& s) { const size_t p = s.find("+g57"); return p == std::string::npos ? std::string("none") : s.substr(p + 4, 8); };
-      v.refuse.push_back(joiner ? "Your Gen 5-7 pack is a different version from the room's (yours " + tail(mine.gen4Pack) + ", the room's " + tail(room.gen4Pack) +
+      v.refuse.push_back(joiner ? "Your Gen 5-7 pack is a different version from the room's (yours " + tail(mineP.gen4Pack) + ", the room's " + tail(roomP.gen4Pack) +
                                       "). Make the pack again in the launcher."
                                 : "Your friend's Gen 5-7 pack is a different version from yours. Ask them to make it again in the launcher.");
-    } else if (room.gen4Pack != mine.gen4Pack) {
-      v.refuse.push_back(joiner ? "Your Gen 4 pack is a different version from the room's (yours " + mine.gen4Pack.substr(0, 8) + ", the room's " +
-                                      room.gen4Pack.substr(0, 8) + "). Make the pack again in the launcher."
+    } else if (roomP.gen4Pack != mineP.gen4Pack) {
+      v.refuse.push_back(joiner ? "Your Gen 4 pack is a different version from the room's (yours " + mineP.gen4Pack.substr(0, 8) + ", the room's " +
+                                      roomP.gen4Pack.substr(0, 8) + "). Make the pack again in the launcher."
                                 : "Your friend's Gen 4 pack is a different version from yours. Ask them to make it again in the launcher.");
     } else if (mine.ruleSet != "gen4") {
       v.restart.push_back(std::string(joiner ? "The game restarts with the Gen 4 Pokemon for this battle" : "Your friend's game restarts with the Gen 4 Pokemon") +
                           " (it comes back to your own game afterwards).");
+    }
+    if (!bothNew && (room.packFormat >= 2 || mine.packFormat >= 2)) {
+      bool differs = false;
+      for (size_t r = refusedBefore; r < v.refuse.size(); r++) differs = differs || v.refuse[r].find("different version") != std::string::npos;
+      if (differs) {
+        v.refuse.resize(refusedBefore);
+        const Capabilities& other = joiner ? room : mine;
+        v.refuse.push_back(joiner ? "This room's game checks the Gen 4 pack another way (a different game version, " + VersionLabel(other) + "; yours is " + VersionLabel(mine) +
+                                        "). Both players need the same game version for a Gen 4 room."
+                                  : "Your friend's game checks the Gen 4 pack another way (a different game version, " + VersionLabel(room) + "; yours is " + VersionLabel(mine) +
+                                        "). Both players need the same game version for a Gen 4 room.");
+      }
     }
   }
   {
@@ -516,6 +615,7 @@ RoomRestart RestartPlan(const RoomRules& rules) {
   p.gen4 = RoomGen4Pokemon(rules.ruleSet);
   p.gen4Rules = RoomGen4Rules(rules.ruleSet);
   p.ruleSet = RoomRuleSetId(rules);
+  p.gen57 = p.gen4 && RoomGen57Pokemon(rules);
   return p;
 }
 
@@ -526,10 +626,20 @@ Capabilities AfterRoomRestart(const Capabilities& mine, const RoomRules& rules) 
   a.ruleSet = gen4 ? "gen4" : "classic";
   const bool later = p.ruleSet == "gen5" || p.ruleSet == "gen6" || p.ruleSet == "gen7";
   a.numbers = gen4 && later && mine.edition != "xg" ? RoomNumbers(rules) : std::string("3");
-  if (const size_t g = a.gen4Pack.find("+g57"); g != std::string::npos) {
-    const size_t end = a.gen4Pack.find('+', g + 1);
-    a.gen4Pack.erase(g, end == std::string::npos ? std::string::npos : end - g);
-  }
+  const auto settle = [&](std::string& pack, std::string& here) {
+    std::string have57 = PackPart57(pack);
+    if (have57.empty()) have57 = here;
+    pack = PackWithout57(pack);
+    here.clear();
+    if (p.gen57 && gen4 && !have57.empty()) {
+      const size_t xg = pack.find('+');
+      pack.insert(xg == std::string::npos ? pack.size() : xg, "+g57" + have57);
+    } else {
+      here = have57;
+    }
+  };
+  settle(a.gen4Pack, a.gen57Here);
+  settle(a.gen4PackLegacy, a.gen57HereLegacy);
   a.randomizer.clear();
   return a;
 }
@@ -550,7 +660,37 @@ std::vector<std::string> NotCuredByRestart(const Capabilities& room, const RoomR
   return out;
 }
 
-std::string PackBattleDigest(const std::filesystem::path& folder) {
+namespace {
+bool IsLookKey(const std::string& k) {
+  return k == "text" || k == "doc" || k == "face" || k == "icon" || k == "voice" || k == "nakigoeId" || k == "animation" || k == "wazawzxdataId" || k == "pkxDataId" ||
+         k.compare(0, 6, "cgData") == 0 || (!k.empty() && k[0] == '_');
+}
+void Canonical(const engine::mods::json::Value& v, std::string& out) {
+  using K = engine::mods::json::Value::Kind;
+  switch (v.kind) {
+    case K::Null: out += 'n'; break;
+    case K::Bool: out += v.boolean ? 't' : 'f'; break;
+    case K::Number: out += engine::mods::json::Number(v.number); out += ';'; break;
+    case K::String: out += 's' + std::to_string(v.text.size()) + ':' + v.text; break;
+    case K::Array:
+      out += '[';
+      for (const auto& i : v.items) Canonical(i, out);
+      out += ']';
+      break;
+    case K::Object:
+      out += '{';
+      for (const auto& kv : v.fields) {
+        if (IsLookKey(kv.first)) continue;
+        out += std::to_string(kv.first.size()) + ':' + kv.first;
+        Canonical(kv.second, out);
+      }
+      out += '}';
+      break;
+  }
+}
+}
+
+std::string PackBattleDigest(const std::filesystem::path& folder, bool gen57) {
   namespace fs = std::filesystem;
   std::string all;
   bool any = false;
@@ -559,7 +699,47 @@ std::string PackBattleDigest(const std::filesystem::path& folder) {
     if (!in) return;
     std::ostringstream o;
     o << in.rdbuf();
+    std::string bytes = o.str();
+    if (file.extension() == ".json") {
+      if (file.filename() == "01_moves.json") xd::movetargets::PatchPackMoves(bytes, gen57);
+      engine::mods::json::Value doc;
+      engine::mods::json::Reader reader(bytes);
+      std::string canon;
+      if (reader.Document(doc)) {
+        Canonical(doc, canon);
+        bytes = canon;
+      }
+    }
+    all += name + '\n' + std::to_string(bytes.size()) + '\n' + bytes + '\n';
+    any = true;
+  };
+  std::error_code ec;
+  for (const char* sub : {"data", "battle"}) {
+    std::vector<std::string> names;
+    for (const auto& e : fs::directory_iterator(folder / sub, ec)) {
+      if (e.is_regular_file(ec) && e.path().extension() == ".json") names.push_back(e.path().filename().string());
+    }
+    std::sort(names.begin(), names.end());
+    for (const std::string& n : names) add(folder / sub / n, std::string(sub) + "/" + n);
+  }
+  add(folder / "machines.txt", "machines.txt");
+  return any ? Hex(Fnv64(all.data(), all.size())) : std::string("unknown");
+}
+
+std::string PackLegacyDigest(const std::filesystem::path& folder, bool gen57) {
+  namespace fs = std::filesystem;
+  std::string all;
+  bool any = false, fixed = false;
+  const auto add = [&](const fs::path& file, const std::string& name) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return;
+    std::ostringstream o;
+    o << in.rdbuf();
     const std::string bytes = o.str();
+    if (name == "data/01_moves.json") {
+      std::string copy = bytes;
+      fixed = xd::movetargets::PatchPackMoves(copy, gen57) > 0;
+    }
     all += name + '\n' + std::to_string(bytes.size()) + '\n' + bytes + '\n';
     any = true;
   };
@@ -573,7 +753,10 @@ std::string PackBattleDigest(const std::filesystem::path& folder) {
     for (const std::string& n : names) add(folder / sub / n, std::string(sub) + "/" + n);
   }
   for (const char* n : {"tables.txt", "machines.txt"}) add(folder / n, n);
-  return any ? Hex(Fnv64(all.data(), all.size())) : std::string("unknown");
+  if (!any) return "unknown";
+  uint64_t h = Fnv64(all.data(), all.size());
+  if (fixed) h ^= 0x9e3779b97f4a7c15ull;
+  return Hex(h);
 }
 
 }

@@ -164,6 +164,71 @@ void ShortMoveTexts(std::string& text) {
   }
 }
 
+std::string RewrapDoc(const std::string& raw, size_t limit) {
+  if (raw.find('{') != std::string::npos) {
+    size_t at = 0;
+    while ((at = raw.find('{', at)) != std::string::npos) {
+      if (raw.compare(at, 4, "{00}") != 0) return raw;
+      at += 4;
+    }
+  }
+  const auto letters = [](const std::string& t) {
+    size_t n = 0;
+    for (size_t i = 0; i < t.size(); i++) {
+      const unsigned char c = static_cast<unsigned char>(t[i]);
+      if (c == '\\') { i++; n++; continue; }
+      if ((c & 0xC0) != 0x80) n++;
+    }
+    return n;
+  };
+  bool fits = true;
+  for (size_t from = 0; from <= raw.size();) {
+    size_t to = raw.find("{00}", from);
+    if (to == std::string::npos) to = raw.size();
+    if (letters(raw.substr(from, to - from)) > limit) { fits = false; break; }
+    from = to + 4;
+  }
+  if (fits) return raw;
+  std::vector<std::string> words;
+  std::string cur;
+  for (size_t i = 0; i <= raw.size(); i++) {
+    const bool end = i == raw.size();
+    if (!end && raw.compare(i, 4, "{00}") == 0) { i += 3; if (!cur.empty()) words.push_back(cur); cur.clear(); continue; }
+    if (end || raw[i] == ' ') { if (!cur.empty()) words.push_back(cur); cur.clear(); continue; }
+    cur += raw[i];
+  }
+  std::string out, line;
+  for (const std::string& w : words) {
+    if (!line.empty() && letters(line) + 1 + letters(w) > limit) { out += (out.empty() ? "" : "{00}") + line; line.clear(); }
+    line += (line.empty() ? "" : " ") + w;
+  }
+  if (!line.empty()) out += (out.empty() ? "" : "{00}") + line;
+  return out;
+}
+
+void FitMoveDocs(std::string& text) {
+  int changed = 0;
+  for (size_t at = 0; (at = text.find("\"doc", at)) != std::string::npos;) {
+    size_t k = at + 4;
+    while (k < text.size() && text[k] != '"') k++;
+    const std::string sep = "\": \"";
+    if (text.compare(k, sep.size(), sep) != 0 || k - at > 12) { at = k; continue; }
+    const size_t from = k + sep.size();
+    size_t to = from;
+    while (to < text.size() && text[to] != '"') to += text[to] == '\\' ? 2 : 1;
+    if (to >= text.size()) break;
+    const std::string was = text.substr(from, to - from);
+    const std::string now = RewrapDoc(was, 29);
+    if (now != was) {
+      text.replace(from, to - from, now);
+      changed++;
+      to = from + now.size();
+    }
+    at = to;
+  }
+  if (changed > 0) std::fprintf(stderr, "[gen57] move text: %d description(s) of the pack wrapped again to fit the summary page's box (29 letters a line)\n", changed);
+}
+
 std::string NormKey(const std::string& s) {
   std::string out;
   for (char c : s) {
@@ -612,6 +677,7 @@ void Prepare(bool wanted, bool spots, engine::mods::LoadOptions& options, std::v
       const int n = xd::movetargets::PatchPackMoves(d.text, true);
       if (n > 0) std::fprintf(stderr, "[gen57] move targets: %d field(s) of the pack's moves put right (a pack made before 0.7.5)\n", n);
       ShortMoveTexts(d.text);
+      FitMoveDocs(d.text);
       if (const int a = xd::movetargets::PatchPackAnimations(d.text); a > 0)
         std::fprintf(stderr, "[gen57] move animations: %d move(s) play Charm's animation instead of Screech's (a pack made before 0.8.13)\n", a);
     }

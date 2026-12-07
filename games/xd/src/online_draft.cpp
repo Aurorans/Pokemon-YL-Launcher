@@ -94,7 +94,7 @@ bool ParseSettings(const std::string& mode, const std::string& text, Settings& o
     else if (k == "bans") { if (!Number(v, 0, 5, n)) return fail(Tr("bans must be 0 to 5")); s.bans = n; }
     else if (k == "offer") { if (!Number(v, 2, 5, n)) return fail(Tr("offer must be 2 to 5")); s.offerCount = n; }
     else if (k == "first") { if (v != "host" && v != "coin") return fail(Tr("first must be host or coin")); s.first = v; }
-    else if (k == "gen") { if (v != "3" && v != "4") return fail(Tr("gen must be 3 (Gen 1-3) or 4 (Gen 1-4)")); s.gen4 = v == "4"; }
+    else if (k == "gen") { if (v != "3" && v != "4" && v != "7") return fail(Tr("gen must be 3 (Gen 1-3), 4 (Gen 1-4) or 7 (Gen 1-7)")); s.gen4 = v != "3"; s.gen7 = v == "7"; }
     else if (k == "evo") {
       if (v != "any" && v != "full" && v != "final") return fail(Tr("evo must be any, full or final"));
       s.fullyEvolved = v != "any";
@@ -111,7 +111,7 @@ bool ParseSettings(const std::string& mode, const std::string& text, Settings& o
 
 std::string SettingsText(const Settings& s) {
   return "size:" + std::to_string(s.teamSize) + ",pool:" + std::to_string(s.poolSize) + ",bans:" + std::to_string(s.bans) + ",first:" + s.first +
-         ",gen:" + (s.gen4 ? "4" : "3") + ",evo:" + (s.finalStage ? "final" : s.fullyEvolved ? "full" : "any") + ",legend:" + (s.noLegend ? "no" : "yes") +
+         ",gen:" + (s.gen7 ? "7" : s.gen4 ? "4" : "3") + ",evo:" + (s.finalStage ? "final" : s.fullyEvolved ? "full" : "any") + ",legend:" + (s.noLegend ? "no" : "yes") +
          ",offer:" + std::to_string(s.offerCount);
 }
 
@@ -119,7 +119,7 @@ std::string SettingsDescribe(const Settings& s) {
   std::string o = s.mode == "offer" ? Fmt(Tr("Random offers: %d to choose from for each of %d places"), s.offerCount, s.teamSize)
                                     : Fmt(Tr("Snake draft: %d Pokemon in the pool, %d each"), s.poolSize, s.teamSize);
   if (s.bans > 0) o += ", " + (s.bans > 1 ? Fmt(Tr("%d bans each first"), s.bans) : Fmt(Tr("%d ban each first"), s.bans));
-  o += std::string("; ") + (s.gen4 ? Tr("Gen 1-4") : Tr("Gen 1-3"));
+  o += std::string("; ") + (s.gen7 ? Tr("Gen 1-7") : s.gen4 ? Tr("Gen 1-4") : Tr("Gen 1-3"));
   if (s.finalStage) o += std::string("; ") + Tr("final stages only");
   else if (s.fullyEvolved) o += std::string("; ") + Tr("fully evolved only");
   if (s.noLegend) o += std::string("; ") + Tr("no legendaries");
@@ -131,17 +131,22 @@ std::vector<uint16_t> Candidates(const Settings& s, const std::vector<Species>& 
   std::vector<uint16_t> out;
   for (const Species& sp : table) {
     if (!sp.valid || sp.id == 0) continue;
-    if (sp.gen > (s.gen4 ? 4 : 3)) continue;
+    if (sp.gen > (s.gen7 ? 7 : s.gen4 ? 4 : 3)) continue;
     if (s.fullyEvolved && !sp.fullyEvolved) continue;
     if (s.finalStage && !sp.hasPreEvo) continue;
     if (s.noLegend && sp.legend) continue;
+    if (s.gen7 && sp.otherForm) continue;
     out.push_back(sp.id);
   }
   return out;
 }
 
 bool CheckForRoom(const Settings& s, const std::string& ruleSet, const std::vector<Species>& table, std::string* error) {
+  return CheckForRoom(s, ruleSet, false, table, error);
+}
+bool CheckForRoom(const Settings& s, const std::string& ruleSet, bool roomGen57, const std::vector<Species>& table, std::string* error) {
   auto fail = [&](const std::string& m) { if (error) *error = m; return false; };
+  if (s.gen7 && !roomGen57) return fail(Tr("a Gen 1-7 draft needs a room with the Gen 5-7 Pokemon"));
   if (s.gen4 && ruleSet == "classic") return fail(Tr("a Gen 1-4 draft needs the Gen 4 rules"));
   const size_t n = Candidates(s, table).size();
   if (s.mode == "snake" && n < static_cast<size_t>(s.poolSize)) return fail(Fmt(Tr("only %d Pokemon pass the filters; the pool wants %d"), static_cast<int>(n), s.poolSize));

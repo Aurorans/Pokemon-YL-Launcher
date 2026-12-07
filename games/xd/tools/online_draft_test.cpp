@@ -2,6 +2,7 @@
 
 #include "../src/online_draft.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <deque>
 #include <set>
@@ -382,6 +383,34 @@ int main() {
     CHECK(pr.host.state() == Session::State::Failed && pr.host.error().find("gone") != std::string::npos);
   }
 
+  {
+    Settings s7;
+    CHECK(ParseSettings("draft", "gen:7", s7, &err) && s7.gen7 && s7.gen4 && SettingsText(s7).find("gen:7") != std::string::npos);
+    Settings back7;
+    CHECK(ParseSettings("draft", SettingsText(s7), back7, &err) && back7.gen7);
+    Settings s4;
+    CHECK(ParseSettings("draft", "gen:4", s4, &err) && s4.gen4 && !s4.gen7);
+    CHECK(!ParseSettings("draft", "gen:5", s4, &err));
+    std::vector<Species> t = table;
+    for (int id = 91; id <= 100; id++) {
+      Species x;
+      x.id = static_cast<uint16_t>(id);
+      x.valid = true;
+      x.gen = id <= 95 ? 5 : 7;
+      x.fullyEvolved = true;
+      x.otherForm = id == 100;
+      t.push_back(x);
+    }
+    t[5].otherForm = true;
+    const std::vector<uint16_t> c4 = Candidates(s4, t), c7 = Candidates(s7, t);
+    CHECK(c4 == Candidates(s4, table));
+    CHECK(std::find(c7.begin(), c7.end(), 91) != c7.end() && std::find(c7.begin(), c7.end(), 99) != c7.end());
+    CHECK(std::find(c7.begin(), c7.end(), 100) == c7.end() && std::find(c7.begin(), c7.end(), 6) == c7.end() && std::find(c4.begin(), c4.end(), 6) != c4.end());
+    CHECK(!CheckForRoom(s7, "gen4pokemon", false, t, &err) && err.find("Gen 5-7") != std::string::npos);
+    s7.poolSize = 24;
+    CHECK(CheckForRoom(s7, "gen4pokemon", true, t, &err));
+    CHECK(SettingsDescribe(s7).find("Gen 1-7") != std::string::npos);
+  }
   std::printf("online_draft_test: %d checks, %d failed\n", sChecks, sFailed);
   return sFailed == 0 ? 0 : 1;
 }

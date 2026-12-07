@@ -360,6 +360,9 @@ uint32_t PickLook(uint32_t row, uint32_t pid, bool force) {
 uint32_t AlolaEvolution(uint32_t current, uint32_t held, uint32_t result) {
   if (!sLoaded || sCharm == 0 || result == 0 || held != sCharm || IsForm(current)) return result;
   for (const Form& f : sForms) {
+    if (f.kind == Kind::Alola && f.base == current) return result;
+  }
+  for (const Form& f : sForms) {
     if (f.kind == Kind::Alola && f.base == result) return f.row;
   }
   return result;

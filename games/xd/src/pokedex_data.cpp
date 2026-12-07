@@ -163,6 +163,37 @@ void ClearLookPinsChanged() { sPinsChanged = false; }
 
 std::string TypeNameOf(uint8_t id) { return TypeName(id); }
 
+std::string MoveDescriptionOf(uint16_t move) {
+  void* p = wazaDataBiosGetPtr(move);
+  if (p == nullptr) return std::string();
+  const u16* c = GSmsgGetGSchar(wazaDataBiosGetDoc(static_cast<u8*>(p)));
+  std::string out;
+  bool swapped = false;
+  for (int i = 0; c != nullptr && i < 400; i++) {
+    uint32_t u = c[i];
+    if (u == 0xFFFF) {
+      swapped = !swapped;
+      out += ' ';
+      continue;
+    }
+    if (swapped) u = ((u & 0xFFu) << 8) | (u >> 8);
+    if (u == 0) break;
+    if (u == 0x201C || u == 0x201D) u = '"';
+    if (u == 0x2019 || u == 0x2018) u = 0x27;
+    if (u < 0x20 || (u >= 0x7F && u < 0xA0)) u = ' ';
+    if (u < 0x80) out += static_cast<char>(u);
+    else if (u < 0x800) out += static_cast<char>(0xC0 | (u >> 6)), out += static_cast<char>(0x80 | (u & 0x3F));
+    else out += static_cast<char>(0xE0 | (u >> 12)), out += static_cast<char>(0x80 | ((u >> 6) & 0x3F)), out += static_cast<char>(0x80 | (u & 0x3F));
+  }
+  std::string tidy;
+  for (char ch : out) {
+    if (ch == ' ' && (tidy.empty() || tidy.back() == ' ')) continue;
+    tidy += ch;
+  }
+  while (!tidy.empty() && tidy.back() == ' ') tidy.pop_back();
+  return tidy;
+}
+
 MoveInfo MoveInfoOf(uint16_t move) {
   MoveInfo r;
   void* p = wazaDataBiosGetPtr(move);
@@ -172,7 +203,7 @@ MoveInfo MoveInfoOf(uint16_t move) {
   r.accuracy = wazaDataBiosGetAvg(static_cast<u8*>(p));
   r.type = wazaDataBiosGetZokuseiDataId(static_cast<u8*>(p));
   r.typeName = TypeName(r.type);
-  r.text = Msg(wazaDataBiosGetDoc(static_cast<u8*>(p)));
+  r.text = MoveDescriptionOf(move);
   return r;
 }
 

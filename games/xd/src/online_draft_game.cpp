@@ -2,6 +2,7 @@
 
 #include "online_draft.h"
 #include "i18n.h"
+#include "xd_forms.h"
 #include "xd_ui.h"
 
 #include <gx_texture_decode.h>
@@ -55,7 +56,7 @@ template <class... A> std::string Fmt(const char* f, A... a) {
 
 constexpr int kMaxId = 0x2000;
 
-int GenOfNationalDex(int dex) { return dex <= 151 ? 1 : dex <= 251 ? 2 : dex <= 386 ? 3 : 4; }
+int GenOfNationalDex(int dex) { return dex <= 151 ? 1 : dex <= 251 ? 2 : dex <= 386 ? 3 : dex <= 493 ? 4 : dex <= 649 ? 5 : dex <= 721 ? 6 : 7; }
 
 std::vector<dr::Species> BuildTable() {
   std::vector<dr::Species> out;
@@ -78,7 +79,7 @@ std::vector<dr::Species> BuildTable() {
     const PokemonData& d = pokemon_data[id];
     dr::Species s;
     s.id = static_cast<uint16_t>(id);
-    s.valid = d.name != 0 && d.numPokemon >= 1 && d.numPokemon <= 493;
+    s.valid = d.name != 0 && d.numPokemon >= 1 && d.numPokemon <= 809;
     s.gen = GenOfNationalDex(d.numPokemon);
     s.fullyEvolved = true;
     for (int k = 0; k < 5; k++) {
@@ -87,6 +88,9 @@ std::vector<dr::Species> BuildTable() {
     s.hasPreEvo = hasPre[id];
     s.legend = legend[id];
     out.push_back(s);
+  }
+  for (const xd::forms::Form& f : xd::forms::All()) {
+    if (f.row >= 1 && f.row < n && f.kind != xd::forms::Kind::Alola) out[f.row - 1].otherForm = true;
   }
   return out;
 }
@@ -450,7 +454,7 @@ bool RunDraft(bool host, const RoomRules& rules, BattleTransport* link, std::vec
   if (page.table.empty()) { why = Tr("The game's Pokemon tables are not available for the draft."); return false; }
   dr::Settings cfg;
   if (!dr::ParseSettings(rules.team, rules.draft, cfg, &why)) { why = Fmt(Tr("The room's draft options are not valid: %s"), why.c_str()); return false; }
-  if (!dr::CheckForRoom(cfg, rules.ruleSet, page.table, &why)) { why = Fmt(Tr("The room's draft cannot be made: %s"), why.c_str()); return false; }
+  if (!dr::CheckForRoom(cfg, rules.ruleSet, RoomGen57Pokemon(rules), page.table, &why)) { why = Fmt(Tr("The room's draft cannot be made: %s"), why.c_str()); return false; }
   size_t valid = 0;
   for (const dr::Species& sp : page.table) valid += sp.valid;
   std::fprintf(stderr, "[online draft] %s; %zu species in the tables (%zu usable), %zu pass the filters\n", dr::SettingsDescribe(cfg).c_str(), page.table.size(), valid,

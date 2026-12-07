@@ -53,6 +53,16 @@ s8 menuFaceSearchEnable(u16 id);
 void PortXD_RealMemoList(void);
 }
 
+extern "C" bool PortXD_PreloadFace(uint32_t row, uint32_t notLike) {
+  if (pokemon_data == nullptr || pokemon_data_number == nullptr || poke_face == nullptr || poke_face_number == nullptr) return false;
+  if (row >= *pokemon_data_number || notLike >= *pokemon_data_number) return false;
+  const uint16_t id = pokemon_data[row].cgData[0].spriteId;
+  if (id == 0 || id >= *poke_face_number || static_cast<const MenuFaceData*>(poke_face)[id].texID == 0) return false;
+  if (id == pokemon_data[notLike].cgData[0].spriteId || menuFaceSearchEnable(id) == 1) return false;
+  menuFaceLoadFromID(id, nullptr, nullptr);
+  return true;
+}
+
 namespace xd::pokedex {
 namespace {
 
@@ -704,8 +714,13 @@ void DrawMoves(ImDrawList* dl, const PortMenuInput* in, const ep::Species& s) {
       Text(dl, x, 290, va, kWhite, 0.66f, 1);
       Text(dl, 62, 312, Tr("TYPE"), kYellow, 0.66f, 1);
       BigType(dl, 66 + ui::Width(Tr("TYPE"), 0.66f, 1), 311, mi.type);
-      const auto lines = ep::Wrap(mi.text, 262.f, [](const std::string& t) { return ui::Width(t, 0.7f, 1); });
-      for (size_t i = 0; i < lines.size() && i < 3; i++) Text(dl, 62, 338.f + 22.f * static_cast<float>(i), lines[i], kWhite, 0.7f, 1);
+      float ds = 0.7f, dp = 22.f;
+      auto lines = ep::Wrap(mi.text, 262.f, [&](const std::string& t) { return ui::Width(t, ds, 1); });
+      if (lines.size() > 3) {
+        ds = 0.58f; dp = 18.f;
+        lines = ep::Wrap(mi.text, 262.f, [&](const std::string& t) { return ui::Width(t, ds, 1); });
+      }
+      for (size_t i = 0; i < lines.size() && i < 4; i++) Text(dl, 62, 338.f + dp * static_cast<float>(i), lines[i], kWhite, ds, 1);
     }
   }
   if (in->repeat & PAD_BUTTON_DOWN) S.rowCursor = std::min(n - 1, S.rowCursor + 1);

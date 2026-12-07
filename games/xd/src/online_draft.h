@@ -18,6 +18,7 @@ struct Species {
   bool fullyEvolved = false;
   bool hasPreEvo = false;
   bool legend = false;
+  bool otherForm = false;
 };
 
 struct Settings {
@@ -27,6 +28,7 @@ struct Settings {
   int bans = 0;
   std::string first = "host";
   bool gen4 = false;
+  bool gen7 = false;
   bool fullyEvolved = false;
   bool finalStage = false;
   bool noLegend = false;
@@ -37,6 +39,7 @@ bool ParseSettings(const std::string& mode, const std::string& text, Settings& o
 std::string SettingsText(const Settings& s);
 std::string SettingsDescribe(const Settings& s);
 bool CheckForRoom(const Settings& s, const std::string& ruleSet, const std::vector<Species>& table, std::string* error);
+bool CheckForRoom(const Settings& s, const std::string& ruleSet, bool roomGen57, const std::vector<Species>& table, std::string* error);
 
 std::vector<uint16_t> Candidates(const Settings& s, const std::vector<Species>& table);
 std::vector<uint16_t> MakePool(const Settings& s, const std::vector<Species>& table, uint64_t seed);

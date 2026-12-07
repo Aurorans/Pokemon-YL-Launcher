@@ -109,6 +109,8 @@ void PortInput_PadSetupLog(void);
 void PortInput_ControlsHandleEvent(const SDL_Event* event);
 void PortXD_InstallTexturePackSource(void);
 void PortXD_HdTexturesUpdate(void);
+void PortPointerAwake_Init(void);
+void PortPointerAwake_Frame(void);
 void PortXD_ButtonIconsUpdate(void);
 void PortXD_SettingsSwitchesUpdate(void);
 void PortXD_LoadSettings(void);
@@ -379,6 +381,7 @@ static void frame_hook(void) {
   PortXD_PcTradeFrame();
   PortPhoto_Frame(handle_events);
   PortFocusPause_Frame();
+  PortPointerAwake_Frame();
   PortMenu_Frame(handle_events);
   PortXD_PlaythroughFrame();
   PortXD_SpeedupsFrame();
@@ -1156,6 +1159,7 @@ int aurora_main(int argc, char** argv) {
   PortFrameRate_Init(VIGetRetraceCount);
   PortCapture_Init(PortVI_GetFlipCount, VIGetRetraceCount);
   PortXD_SettingsMenuInit();
+  PortPointerAwake_Init();
   {
     const char* requireOriginal = getenv("XD_REQUIRE_ORIGINAL");
     PortFocusPause_SetHold(PortXD_LandingCoverActive);

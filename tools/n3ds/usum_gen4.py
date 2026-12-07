@@ -270,6 +270,18 @@ def learnset_record(us, dex, values=None):
     return bytes(out)
 
 
+
+
+
+
+TARGET_OF_GEN7 = {0: 0x000, 1: 0x200, 2: 0x100, 3: 0x400, 4: 0x008, 5: 0x004, 6: 0x010, 7: 0x010, 8: 0x020, 9: 0x002, 10: 0x040, 11: 0x080, 12: 0x020, 13: 0x001}
+
+GEN4_TARGET = {"Copycat": 0x001}
+
+
+GEN4_FLAG_CLEAR = {'Feint': (4,), 'Chatter': (4,), 'Metal Burst': (1,)}
+
+
 def move_row(us, m, values, donors, plan_names):
     """24 bytes of Battle Revolution's move table (+0 effect, +14 class, +15 power, +16 type, +17 accuracy, +18 PP, +19 chance,
     +20 priority, +21 flags). The effect number only has to group moves the way the pack builder expects: a Gen 1-3 move is its
@@ -293,8 +305,11 @@ def move_row(us, m, values, donors, plan_names):
     for src, dst in FLAG_BITS:
         f |= ((flags >> src) & 1) << dst
     r[21] = f
+    r[2:4] = be16(GEN4_TARGET.get(name, TARGET_OF_GEN7.get(u[20], 0)))
     if values is not None and m > 354:
         values.apply_move(name, r)
+    for bit in GEN4_FLAG_CLEAR.get(name, ()):
+        r[21] &= ~(1 << bit) & 0xFF
     return bytes(r)
 
 

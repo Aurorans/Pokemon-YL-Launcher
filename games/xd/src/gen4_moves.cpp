@@ -311,6 +311,9 @@ constexpr uint32_t kSelfOffset = 0x300, kFoeOffset = 0x330, kSeedFlareOffset = 0
 constexpr int kSelfSlot = 61, kFoeSlot = 63, kSeedFlareSlot = 64, kChargeBeamSlot = 74, kSuckerSlot = 96;
 constexpr uint32_t kHitExtraOffset = 0x440, kCopyOffset = 0x4E0, kWishOffset = 0x500, kWishHealOffset = 0x540, kLunarHealOffset = 0x570,
                    kBerryHealOffset = 0x5A0;
+constexpr uint32_t kChargePlusOffset = 0x5D0;
+constexpr int kCrunchSeq = 72, kIronTailSeq = 69, kChargeSeq = 174;
+constexpr uint16_t kCrunchMove = 242, kChargeMove = 268, kDestinyBond = 194;
 constexpr int kHitExtraSlot = 110, kCopySlot = 131, kWishSlot = 141;
 constexpr uint8_t kPortOp = 0x53, kPortMark = 0xF0;
 constexpr uint32_t kBank = 0x7D0u << 20;
@@ -380,7 +383,7 @@ constexpr uint32_t kMakibishiSize = 0x33, kMakibishiMessage = 0x80417095u;
 constexpr uint32_t kServerWork3 = 0x804E85C3u;
 constexpr uint8_t kSelf = 0x40, kAlways = 0x80;
 constexpr uint8_t kSeedFlareEffect = 0x2D + 5;
-uint8_t sScripts[0x5D0];
+uint8_t sScripts[0x640];
 bool sInstalled = false;
 
 struct SideState {
@@ -403,6 +406,7 @@ struct MonState {
   bool powerTrick = false;
   uint8_t usedMask = 0;
   int meFirstTurn = -1;
+  uint16_t lastMove = 0;
 };
 uint16_t sLastMove = 0;
 MonState sMons[8];
@@ -550,6 +554,21 @@ size_t BuildSuckerPunch(uint8_t* out) {
   return static_cast<size_t>(o + 4 - out);
 }
 
+size_t BuildChargePlus(uint8_t* out) {
+  const auto* table = static_cast<const uint8_t*>(PortXD_GameAddress(kWazaEffectTbl + 4 * kChargeSeq));
+  const auto* src = static_cast<const uint8_t*>(PortXD_GameAddress(GetBe32(table)));
+  if (src == nullptr || src[0] != 0x00 || src[1] != 0x02 || src[2] != 0x04 || src[17] != 0x29 || GetBe32(src + 18) != kWazaEnd) return 0;
+  std::memcpy(out, src, 17);
+  size_t n = 17;
+  const uint8_t set[6] = {0x2F, 0x80, 0x4E, 0x85, 0xC3, uint8_t(kSelf | 0x13)};
+  std::memcpy(out + n, set, 6);
+  n += 6;
+  out[n++] = 0x17;
+  out[n++] = 0x29;
+  PutBe32(out + n, kWazaEnd);
+  return n + 4;
+}
+
 size_t BuildHealScript(uint8_t* out, uint32_t msg) {
   const auto* src = static_cast<const uint8_t*>(PortXD_GameAddress(0x80417E41u));
   if (src == nullptr || src[0] != 0x46 || src[0x13] != 0x11 || src[0x14] != 0x11 || src[0x20] != 0x3D) return 0;
@@ -644,6 +663,7 @@ void EnsureInstalled() {
   BuildHitWithEffect(sScripts + kSeedFlareOffset, kSeedFlareEffect);
   BuildHitWithEffect(sScripts + kChargeBeamOffset, kSelf | 0x12);
   BuildSuckerPunch(sScripts + kSuckerOffset);
+  BuildChargePlus(sScripts + kChargePlusOffset);
   const size_t aqua = BuildAquaHeal(sScripts + kAquaHealOffset);
   const size_t hitExtra = BuildHitExtra(sScripts + kHitExtraOffset, kScriptBase + kHitExtraOffset);
   BuildCopy(sScripts + kCopyOffset);
@@ -1376,9 +1396,28 @@ void PortXD_Gen4CallWazaSeq(void* floor, void* script, uint32_t flag) {
       MonState& ms = MonOf(mover);
       ms.movedTurn = turn;
       const uint16_t used = fightOutPokemon_GetUseWazaDataId(mover);
+      const uint16_t previous = ms.lastMove;
+      ms.lastMove = used;
+      if (used == kDestinyBond && previous == kDestinyBond && xd::rulegen::AtLeast(7)) {
+        std::fprintf(stderr, "[gen4] Destiny Bond used twice in a row fails (Gen 7 rules)\n");
+        script = PortXD_GameAddress(kFailedWithMessage);
+      }
+      if (xd::rulegen::AtLeast(6) && script != PortXD_GameAddress(kFailedWithMessage)) {
+        if (xd::rulegen::PowderImmune(fightTargetGetPtrAsNowFightType(0x12, 0), used)) script = PortXD_GameAddress(kFailedWithMessage);
+      }
       const int slot = fightWaza_GetWazaBanme(fightOutPokemon_GetFightWazaPtr(mover));
       if (slot >= 0 && slot < 4) ms.usedMask |= static_cast<uint8_t>(1u << slot);
       if (used != kCopycat && used != kMeFirst) sLastMove = used;
+      if (used == kCrunchMove || used == kChargeMove) {
+        const auto* wtab = static_cast<const uint8_t*>(PortXD_GameAddress(kWazaEffectTbl));
+        if (used == kCrunchMove && script == PortXD_GameAddress(GetBe32(wtab + 4 * kCrunchSeq))) {
+          script = PortXD_GameAddress(GetBe32(wtab + 4 * kIronTailSeq));
+          std::fprintf(stderr, "[gen4] Crunch lowers Defense (Gen 4 rules)\n");
+        } else if (used == kChargeMove && script == PortXD_GameAddress(GetBe32(wtab + 4 * kChargeSeq)) && sScripts[kChargePlusOffset + 17] == 0x2F) {
+          script = PortXD_GameAddress(kScriptBase + kChargePlusOffset);
+          std::fprintf(stderr, "[gen4] Charge also raises Sp. Def (Gen 4 rules)\n");
+        }
+      }
       if (GravityActive() && (used == 19 || used == 340 || used == 150 || used == 136 || used == 26)) {
         std::fprintf(stderr, "[gen4] move %u stopped by Gravity at turn %d\n", used, turn);
         script = PortXD_GameAddress(kFailedWithMessage);
@@ -1436,11 +1475,31 @@ void PortXD_Gen4ReshuffleEnd(void) {
 }
 
 void PortXD_Gen4TurnEnd(void) {
+  if (Gen4On()) xd::rulegen::AbilityWeatherTimed();
   fightSeqFloorJoutaiCheck();
   if (Gen4On()) {
     EndOfTurn();
     wazaSequenceSysFreeAllWaza();
   }
+}
+
+uint8_t fightFloorCheckFightActionFightOutPokemonIrekaeSelect(void* floor, void* pokemon, void** out);
+uint8_t EscapeNGCheck(void* pokemon);
+uint8_t PortXD_Gen4IrekaeSelect(void* floor, void* pokemon, void** out) {
+  const uint8_t r = fightFloorCheckFightActionFightOutPokemonIrekaeSelect(floor, pokemon, out);
+  if (r == 2 && xd::rulegen::TrapImmune(pokemon)) return 0;
+  return r;
+}
+uint8_t PortXD_Gen4EscapeNG(void* pokemon) {
+  const uint8_t r = EscapeNGCheck(pokemon);
+  if (r == 2 && xd::rulegen::TrapImmune(pokemon)) {
+    if (fightOutPokemonIsJoutaiDataId(pokemon, 0xE) == 1 || fightOutPokemonIsJoutaiDataId(pokemon, 0x16) == 1 || fightOutPokemonIsJoutaiDataId(pokemon, 0x25) == 1) {
+      ServerWork[5] = 0;
+      return 1;
+    }
+    return 0;
+  }
+  return r;
 }
 
 void PortXD_Gen4Kaifuku(void) {

@@ -3,6 +3,7 @@
 #include "gen_numbers.h"
 #include "xd_challenges.h"
 #include "xd_gen4.h"
+#include "xd_gen4_abilities.h"
 #include "xd_gen57.h"
 #include "xd_xg.h"
 
@@ -24,10 +25,16 @@ void* fightWazaCriticalDataBiosGetPtr(uint16_t index);
 uint32_t PortXD_SplitCheckDarkWaza(uint16_t waza);
 int32_t PortXD_SplitTypeKind(uint16_t type);
 uint16_t fightOutPokemonMaxHpWaruValue(void* fop, uint16_t divisor);
+uint8_t fightOutPokemonIsZokuseiDataId(void* fop, uint16_t type);
+uint8_t fightFloorIsJoutaiDataId(void* floor, uint16_t id);
+void fightFloorInitJoutaiDataId(void* floor, uint16_t id);
+void fightFloorWriteJoutaiDataId(void* floor, uint16_t id, uint16_t value);
+void fightFloorSetNowKaisuuJoutaiDataId(void* floor, uint16_t id, int8_t value);
 }
 
 namespace {
 int sNumbers = 3;
+int sAbilityRows = 0;
 int sLearnsets = 3;
 int sLogged = 0;
 constexpr uint16_t kQuickFeet = 95;
@@ -78,6 +85,7 @@ int Gen() {
 }
 
 int NumbersLoaded() { return sNumbers; }
+int AbilityPairsLoaded() { return sAbilityRows; }
 
 void PrepareNumbers(int gen, std::vector<engine::mods::DataModFile>& files) {
   sNumbers = 3;
@@ -103,6 +111,28 @@ void PrepareNumbers(int gen, std::vector<engine::mods::DataModFile>& files) {
     if (body.empty()) continue;
     rows.emplace_back(key, body);
   }
+  int na = 0, skipped = 0;
+  if (const gennum::AbilityTable* at = gennum::AbilitiesOf(gen)) {
+    for (size_t i = 0; i < at->nSpecies; i++) {
+      const gennum::AbilityDiff& d = at->species[i];
+      const std::string key = d.gameId != 0 ? "#" + std::to_string(d.gameId) : std::string(d.name);
+      if (d.gameId == 0 && !PackHas(packs, d.name)) continue;
+      if ((d.ability[0] > 123 || d.ability[1] > 123) && !xd::gen57::Loaded()) {
+        skipped++;
+        continue;
+      }
+      const std::string field = "\"tokuseiDataId\": [" + std::to_string(xd::gen4::PackAbilityToXd(d.ability[0])) + ", " +
+                                std::to_string(xd::gen4::PackAbilityToXd(d.ability[1])) + "]";
+      auto it = std::find_if(rows.begin(), rows.end(), [&](const auto& r) { return r.first == key; });
+      if (it != rows.end()) {
+        it->second += ", " + field;
+      } else {
+        rows.emplace_back(key, field);
+      }
+      na++;
+    }
+  }
+  sAbilityRows = na;
   for (const CatchRateDiff& c : kCatchRates) {
     if (gen < c.fromGen || !PackHas(packs, c.name)) continue;
     const std::string field = "\"get\": " + std::to_string(c.rate);
@@ -141,7 +171,7 @@ void PrepareNumbers(int gen, std::vector<engine::mods::DataModFile>& files) {
            " from public data (tools/gen_numbers.py)\",\n \"pokemon\": {\n" + pokemon + "\n },\n \"moves\": {\n" + moves + "\n }\n}\n";
   files.push_back(std::move(f));
   sNumbers = gen;
-  std::fprintf(stderr, "[rules] gen %d numbers: %d species rows and %d move rows changed from the game's own\n", gen, ns, nm);
+  std::fprintf(stderr, "[rules] gen %d numbers: %d species rows and %d move rows changed from the game's own (%d ability pairs, %d left out: Gen 5-7 abilities need the Gen 5-7 pack)\n", gen, ns, nm, na, skipped);
 }
 
 int LearnsetsOfIds(const std::vector<std::string>& ids) {
@@ -301,6 +331,37 @@ void SetCritTable() {
   if (g >= 6) std::fprintf(stderr, "[rules] gen %d: critical hit table 1 in %u / %u / %u / %u / %u\n", g, t[0], t[1], t[2], t[3], t[4]);
 }
 
+void AbilityWeatherTimed() {
+  if (Gen() < 6) return;
+  static const uint16_t kStates[3][2] = {{0x4F, 0x54}, {0x50, 0x55}, {0x51, 0x56}};
+  for (const auto& st : kStates) {
+    if (fightFloorIsJoutaiDataId(nullptr, st[0]) != 1) continue;
+    fightFloorInitJoutaiDataId(nullptr, st[0]);
+    fightFloorWriteJoutaiDataId(nullptr, st[1], 0);
+    fightFloorSetNowKaisuuJoutaiDataId(nullptr, st[1], 0);
+    Note("weather from an ability now lasts 5 turns", st[0], st[1]);
+  }
+}
+
+bool StatusImmune(void* fop, uint8_t effect) {
+  if (fop == nullptr || Gen() < 6) return false;
+  if ((effect & 0x3F) == 5 && fightOutPokemonIsZokuseiDataId(fop, 13) == 1) {
+    Note("Electric Pokemon cannot be paralysed", 5, 0);
+    return true;
+  }
+  return false;
+}
+bool PowderImmune(void* fop, uint16_t move) {
+  if (fop == nullptr || Gen() < 6) return false;
+  if (move != 77 && move != 78 && move != 79 && move != 147 && move != 178) return false;
+  if (fightOutPokemonIsZokuseiDataId(fop, 12) != 1) return false;
+  Note("Grass Pokemon are not affected by powder moves", move, 0);
+  return true;
+}
+bool TrapImmune(void* fop) {
+  return fop != nullptr && Gen() >= 6 && fightOutPokemonIsZokuseiDataId(fop, 7) == 1;
+}
+
 int32_t BurnDamage(void* fop, uint16_t divisor) {
   if (fop == nullptr || Gen() < 7) return -1;
   const int32_t d = fightOutPokemonMaxHpWaruValue(fop, divisor);
@@ -311,6 +372,13 @@ int32_t BurnDamage(void* fop, uint16_t divisor) {
 
 namespace xd::gennum {
 #include "data/gen_numbers_data.inc"
+#include "data/gen_abilities_data.inc"
+const AbilityTable* AbilitiesOf(int gen) {
+  for (const AbilityTable& t : kAbilityTables) {
+    if (t.gen == gen) return &t;
+  }
+  return nullptr;
+}
 const GenTable* Table(int gen) {
   for (const GenTable& t : kTables) {
     if (t.gen == gen) return &t;

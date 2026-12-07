@@ -3849,6 +3849,9 @@
 = Looks only change the pictures of this playthrough, never how battles work. A change shows the next time the game starts.
 > L'apparence ne change que les images de cette partie, jamais le fonctionnement des combats. Un changement apparaît au prochain lancement du jeu.
 
+= Close the game first: a running game would put the old looks back the next time it saves.
+> Fermez d'abord le jeu : un jeu en cours remettrait l'ancien aspect à sa prochaine sauvegarde.
+
 = PC boxes: %d
 > Boîtes du PC : %d
 
@@ -8754,6 +8757,12 @@
 = Keep Shadow Lugia
 > Garder Lugia Obscur
 
+= One per evolution line
+> Une par lignée d'évolution
+
+= Shadow Pokemon. One per line: no two Shadow Pokemon come from the same evolution line (not Bulbasaur and Ivysaur); a line that splits, like Eevee's, counts each branch. Every species once: only no species twice.
+> Pokémon Obscurs. Une par lignée : jamais deux Pokémon Obscurs de la même lignée d'évolution (pas Bulbizarre et Herbizarre) ; une lignée qui se divise, comme celle d'Évoli, compte chaque branche. Chaque espèce une fois : seulement pas deux fois la même espèce.
+
 = On: Shadow Lugia stays Lugia, because the story and its scenes show Lugia. Recommended. Off: Lugia can be any Pokemon, and the scenes still show Lugia.
 > Activé : Lugia Obscur reste Lugia, car l'histoire et ses scènes montrent Lugia. Recommandé. Désactivé : ce peut être n'importe quel Pokémon, mais les scènes montrent toujours Lugia.
 
@@ -10853,6 +10862,62 @@
 = It was made by an older version of the converter. Made again, Ho-Oh and Articuno stay at their places in battle (not high up in the sky), shiny Gen 4 Pokemon such as Gible, Shinx and Lucario wear their real shiny colours (their own shiny models), Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
 > Fait par une version plus ancienne du convertisseur. Refait, Ho-Oh et Artikodin restent à leur place en combat (pas tout en haut dans le ciel), les Pokémon chromatiques de Gen 4 comme Griknot, Lixy et Lucario ont leurs vraies couleurs chromatiques (leurs propres modèles), Kyogre, Zygarde et Gringolem / Golemastoc s'affichent correctement (sans bandes sombres ni taches blanches, Primo-Kyogre avec sa propre couleur), Métalosse a ses yeux, et les Pokémon de Gen 5-7 peuvent apprendre les CT et les capacités du Maître des Capacités qu'ils apprennent dans Ultra-Soleil / Ultra-Lune (aussi sur Pokémon XG). Il marche encore tel quel ; appuyez sur Créer pour le refaire.
 
+= Also, Pansage, Pansear and a few other Gen 5-7 Pokemon blink with a properly closed eye, and the East Sea Shellos and Gastrodon show their own face.
+> De plus, Pansage, Pansear et quelques autres Pokémon de Gen 5-7 clignent des yeux correctement, et les Shellos et Gastrodon de la mer Est montrent leur propre visage.
+
+= Also, every form has its own face picture (the Alolan forms, the East Sea Shellos and Gastrodon, Rotom's forms ...), and Aegislash's Blade Forme, Mimikyu's Busted Form, Minior's Core and Zygarde's Complete Forme show their own models in battle.
+> De plus, chaque forme a son propre visage (les formes d'Alola, Sancoki et Tritosor de la mer Est, les formes de Motisma ...), et la Forme Lame d'Exagide, la Forme Déguisée brisée de Mimiqui, le Cœur de Météno et la Forme Complète de Zygarde montrent leurs propres modèles en combat.
+
 = {0F} was trapped by {0D}!
 > {0F} est piégé par {0D} !
+
+= Shadow species
+> Espèces Obscurs
+
+= For More Shadow Pokemon. One per line: no two Shadow Pokemon from the same evolution line (a line that splits, like Eevee's, counts each branch). Every species once: only no species twice.
+> Pour Plus de Pokémon Obscurs. Une par lignée : jamais deux Pokémon Obscurs de la même lignée d'évolution (une lignée qui se divise, comme celle d'Évoli, compte chaque branche). Chaque espèce une fois : seulement pas deux fois la même espèce.
+
+= One per line
+> Une par lignée
+
+= Each once
+> Une fois
+
+= %d%%: Pokemon of trainers become Shadow Pokemon, one per evolution line.
+> %d%% : des Pokémon de dresseurs deviennent Obscurs, un par lignée d'évolution.
+= gen must be 3 (Gen 1-3), 4 (Gen 1-4) or 7 (Gen 1-7)
+> gen doit valoir 3 (1re à 3e génération), 4 (1re à 4e génération) ou 7 (1re à 7e génération)
+
+= a Gen 1-7 draft needs a room with the Gen 5-7 Pokemon
+> une draft de la 1re à la 7e génération demande un salon avec les Pokémon des générations 5 à 7
+
+= free pick from Gen 1-7 Pokemon
+> choix libre parmi les Pokémon de 1re à 7e génération
+
+= Pokemon: Gen 1-7 (both players need the same Gen 5-7 pack)
+> Pokémon : 1re à 7e génération (les deux joueurs ont besoin du même pack des générations 5 à 7)
+
+= Free pick, Gen 1-7
+> Choix libre, 1re à 7e génération
+
+= No Gen 5-7 pack on this PC (the launcher makes it from Ultra Sun / Ultra Moon).
+> Pas de pack des générations 5 à 7 sur ce PC (le lanceur le crée à partir d'Ultra-Soleil / Ultra-Lune).
+
+= This game has no Gen 5-7 Pokemon loaded: continue a playthrough that has them.
+> Ce jeu n'a pas chargé les Pokémon des générations 5 à 7 : continuez une partie qui les a.
+
+= Needs a rule set with the Gen 4 Pokemon.
+> Nécessite un ensemble de règles avec les Pokémon de 4e génération.
+
+= This room plays with Gen 5-7 Pokemon. You need the Gen 5-7 pack from your Ultra Sun or Ultra Moon (the launcher makes it on its Extra assets page).
+> Ce salon joue avec des Pokémon des générations 5 à 7. Vous avez besoin du pack des générations 5 à 7 de votre Ultra-Soleil ou Ultra-Lune (le lanceur le crée sur sa page Contenus supplémentaires).
+
+= Your friend does not have the Gen 5-7 pack (from Ultra Sun or Ultra Moon), which this room needs.
+> Votre ami n'a pas le pack des générations 5 à 7 (d'Ultra-Soleil ou Ultra-Lune), dont ce salon a besoin.
+
+= The game restarts with the Gen 5-7 Pokemon for this battle (it comes back to your own game afterwards).
+> Le jeu redémarre avec les Pokémon des générations 5 à 7 pour ce combat (il revient ensuite à votre propre partie).
+
+= Your friend's game restarts with the Gen 5-7 Pokemon (it comes back to your own game afterwards).
+> Le jeu de votre ami redémarre avec les Pokémon des générations 5 à 7 (il revient ensuite à sa propre partie).
 

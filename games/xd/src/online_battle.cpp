@@ -296,10 +296,16 @@ xd::online::Capabilities MyCapabilities() {
   if (xd::xg::Off(xd::xg::Feature::Gen4Pokemon) == nullptr && (xd::gen4::Loaded() || xd::gen4::PackPresent())) {
     if (xd::gen4::Loaded()) c.ruleSet = "gen4";
     c.gen4Pack = xd::online::PackBattleDigest(xd::gen4::PackFolder());
+    c.gen4PackLegacy = xd::online::PackLegacyDigest(xd::gen4::PackFolder());
     if (xd::gen57::Loaded()) {
-      c.gen4Pack += "+g57" + xd::online::PackBattleDigest(xd::gen57::PackFolder());
+      c.gen4Pack += "+g57" + xd::online::PackBattleDigest(xd::gen57::PackFolder(), true);
+      c.gen4PackLegacy += "+g57" + xd::online::PackLegacyDigest(xd::gen57::PackFolder(), true);
     }
-    if (xd::xg::On()) c.gen4Pack += "+xg3";
+    else if (xd::xg::Off(xd::xg::Feature::Gen57Pokemon) == nullptr && xd::gen57::PackPresent()) {
+      c.gen57Here = xd::online::PackBattleDigest(xd::gen57::PackFolder(), true);
+      c.gen57HereLegacy = xd::online::PackLegacyDigest(xd::gen57::PackFolder(), true);
+    }
+    if (xd::xg::On()) c.gen4Pack += "+xg3", c.gen4PackLegacy += "+xg3";
   }
   std::vector<std::string> ids = xd::pt::LoadedModIds();
   std::sort(ids.begin(), ids.end());
@@ -701,6 +707,7 @@ void ApplyRoomRules() {
     room.push_back(roomRs + "_rules");
     if (roomRs != "gen5") room.push_back("mega_evolution");
   }
+  if (xd::online::RoomGen57Pokemon(S.rules)) room.push_back("gen57_pokemon");
   xd::challenges::SetActive(room, "online battle: the room's rules");
   Log("the room's rules are in force for this battle (split %s, Gen 4 Pokemon %s, Gen 4 rules %s, own challenge rules off: %zu)", S.rules.split ? "on" : "off",
       xd::online::RoomGen4Pokemon(S.rules.ruleSet) ? "on" : "off", xd::online::RoomGen4Rules(S.rules.ruleSet) ? "on" : "off", sSavedChallenges.size());
@@ -1352,6 +1359,10 @@ PcInfo LobbyPcInfo() {
   if (const char* why = xd::xg::Off(xd::xg::Feature::Gen4Pokemon)) p.gen4Off = why;
   p.gen4PackPresent = xd::gen4::PackPresent() && p.gen4Off.empty();
   p.gen4Loaded = xd::gen4::Loaded();
+  p.gen57Loaded = xd::gen57::Loaded() && p.gen4Off.empty();
+  if (const char* why = xd::xg::Off(xd::xg::Feature::Gen57Pokemon)) p.gen57Why = why;
+  else if (std::string why; !xd::gen57::PackPresent(&why)) p.gen57Why = "No Gen 5-7 pack on this PC (the launcher makes it from Ultra Sun / Ultra Moon).";
+  else p.gen57Why = "This game has no Gen 5-7 Pokemon loaded: continue a playthrough that has them.";
   for (const engine::rulesets::Format& f : xd::rulesets::Formats()) {
     PcInfo::FormatChoice c;
     c.id = f.id;

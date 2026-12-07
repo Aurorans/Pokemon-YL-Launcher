@@ -404,7 +404,8 @@
    "form": 1,
    "kind": "battle",
    "label": "Blade",
-   "model": "none",
+   "model": "11",
+   "nth": 1,
    "tag": "Blade Forme"
   },
   {
@@ -412,7 +413,8 @@
    "form": 7,
    "kind": "battle",
    "label": "Core",
-   "model": "none",
+   "model": "11",
+   "nth": 7,
    "tag": "Core"
   },
   {
@@ -420,7 +422,7 @@
    "form": 4,
    "kind": "battle",
    "label": "Complete",
-   "model": "none",
+   "model": "15",
    "tag": "Complete"
   },
   {
@@ -428,7 +430,8 @@
    "form": 1,
    "kind": "battle",
    "label": "Busted",
-   "model": "none",
+   "model": "11",
+   "nth": 1,
    "tag": "Busted Form"
   },
   {
@@ -1692,6 +1695,60 @@
    "kind": "mega",
    "move": "Dragon Ascent",
    "move_level": 55
+  },
+  {
+   "nat": 774,
+   "form": 8,
+   "kind": "battle",
+   "label": "Core Orange",
+   "model": "11",
+   "nth": 8,
+   "tag": "Core"
+  },
+  {
+   "nat": 774,
+   "form": 9,
+   "kind": "battle",
+   "label": "Core Yellow",
+   "model": "11",
+   "nth": 9,
+   "tag": "Core"
+  },
+  {
+   "nat": 774,
+   "form": 10,
+   "kind": "battle",
+   "label": "Core Green",
+   "model": "11",
+   "nth": 10,
+   "tag": "Core"
+  },
+  {
+   "nat": 774,
+   "form": 11,
+   "kind": "battle",
+   "label": "Core Blue",
+   "model": "11",
+   "nth": 11,
+   "tag": "Core"
+  },
+  {
+   "nat": 774,
+   "form": 12,
+   "kind": "battle",
+   "label": "Core Indigo",
+   "model": "11",
+   "nth": 12,
+   "tag": "Core"
+  },
+  {
+   "nat": 774,
+   "form": 13,
+   "kind": "battle",
+   "label": "Core Violet",
+   "model": "11",
+   "nth": 13,
+   "tag": "Core"
   }
  ]
 }

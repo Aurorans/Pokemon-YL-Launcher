@@ -80,6 +80,13 @@ uint32_t EditedShadowMask(const std::vector<xd::save::Pokemon>& team, const std:
   return mask;
 }
 
+bool IsGen57Row(const xd::legality::Rules& rules, uint16_t species) {
+  if (species >= rules.species.size()) return false;
+  const xd::legality::SpeciesRules& s = rules.species[species];
+  if (s.formOf != 0 && s.formOf != species) return s.formKind == 1 || IsGen57Row(rules, s.formOf);
+  return s.national > 493;
+}
+
 std::vector<std::string> CheckTeam(const std::vector<xd::save::Pokemon>& team, const xd::legality::Rules& rules, const RoomRules& room, uint32_t editedMask) {
   std::vector<std::string> out;
   size_t members = 0;
@@ -92,6 +99,7 @@ std::vector<std::string> CheckTeam(const std::vector<xd::save::Pokemon>& team, c
   for (const xd::save::Pokemon& p : team) {
     slot++;
     if (p.IsEmpty()) continue;
+    if (!RoomGen57Pokemon(room) && IsGen57Row(rules, p.species)) out.push_back("Pokemon " + std::to_string(slot) + " is a Gen 5-7 Pokemon; this room does not allow them.");
     xd::legality::Context context;
     context.shadowStaysInItsSave = true;
     const xd::legality::Result r = xd::legality::Check(p, rules, xd::legality::Level::Safe, context);

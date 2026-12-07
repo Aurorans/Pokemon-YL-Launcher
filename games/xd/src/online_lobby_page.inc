@@ -380,11 +380,23 @@ bool StepSettings(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
   }
   if (!onButton) {
     const xd::online::Row& row = rows[static_cast<size_t>(L.row)];
+    std::vector<const xd::online::Option*> greyed;
     for (const xd::online::Option& o : row.options) {
-      if (!o.enabled) {
-        kit::Window(dl, sc, 40.f, 394.f, 600.f, 440.f);
-        kit::Para(dl, sc, 64.f, 403.f, 512.f, Tr(o.label) + ": " + Tr(o.why), kit::kBad, 0.66f, 15.f, 2);
-        break;
+      if (o.enabled || std::any_of(greyed.begin(), greyed.end(), [&](const xd::online::Option* g) { return g->why == o.why; })) continue;
+      greyed.push_back(&o);
+    }
+    if (greyed.size() == 1) {
+      kit::Window(dl, sc, 40.f, 394.f, 600.f, 440.f);
+      kit::Para(dl, sc, 64.f, 403.f, 512.f, Tr(greyed[0]->label) + ": " + Tr(greyed[0]->why), kit::kBad, 0.66f, 15.f, 2);
+    } else if (greyed.size() > 1) {
+      kit::Window(dl, sc, 40.f, 394.f, 600.f, 440.f);
+      float y = 399.f;
+      int left = 3;
+      for (const xd::online::Option* o : greyed) {
+        if (left <= 0) break;
+        const int used = kit::Para(dl, sc, 64.f, y, 512.f, Tr(o->label) + ": " + Tr(o->why), kit::kBad, 0.58f, 12.5f, left);
+        y += 12.5f * static_cast<float>(used);
+        left -= used;
       }
     }
   }
@@ -515,14 +527,16 @@ bool StepAddress(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
 
 std::vector<std::string> RoomLinesTr(const RoomRules& r) {
   std::vector<std::string> l;
-  l.push_back(Fmt(Tr("Rules: %s"), r.ruleSet == "gen4pokemon" ? Tr("Gen 4 Pokemon with the classic XD rules") : r.ruleSet == "gen4" ? Tr("Gen 4 Pokemon and moves") : r.ruleSet == "gen4mt" ? Tr("Gen 4 Pokemon and moves with the modern types") : L.pc.edition == "xg" ? Tr("Classic XG") : Tr("Classic XD")));
+  const std::string old = xd::online::RoomOldRuleSet(r);
+  l.push_back(Fmt(Tr("Rules: %s"), old == "gen4pokemon" ? Tr("Gen 4 Pokemon with the classic XD rules") : old == "gen4" ? Tr("Gen 4 Pokemon and moves") : old == "gen4mt" ? Tr("Gen 4 Pokemon and moves with the modern types") : L.pc.edition == "xg" ? Tr("Classic XG") : Tr("Classic XD")));
   l.push_back(Fmt(Tr("Battle: %s, physical/special split %s"), r.style == "double" ? Tr("double") : Tr("single"), r.split ? Tr("on") : Tr("off")));
   l.push_back(Fmt(Tr("Teams: %s"), r.team == "preset"   ? Tr("preset teams")
                                    : r.team == "save"   ? Tr("you bring a team from one of your saves")
                                    : r.team == "free12" ? Tr("free pick from Gen 1-3 Pokemon")
-                                   : r.team == "free14" ? Tr("free pick from Gen 1-4 Pokemon")
+                                   : r.team == "free14" ? (xd::online::RoomGen57Pokemon(r) ? Tr("free pick from Gen 1-7 Pokemon") : Tr("free pick from Gen 1-4 Pokemon"))
                                    : r.team == "draft"  ? Tr("snake draft")
                                                         : Tr("random offers")));
+  if (xd::online::RoomGen57Pokemon(r)) l.push_back(Tr("Pokemon: Gen 1-7 (both players need the same Gen 5-7 pack)"));
   if (r.team == "draft" || r.team == "offer") {
     xd::online::draft::Settings ds;
     xd::online::draft::ParseSettings(r.team == "offer" ? "offer" : "snake", r.draft, ds, nullptr);
@@ -539,6 +553,14 @@ std::vector<std::string> RoomLinesTr(const RoomRules& r) {
 }
 
 std::string TrVerdictLine(const std::string& s) {
+  if (s == "This room plays with Gen 5-7 Pokemon. You need the Gen 5-7 pack from your Ultra Sun or Ultra Moon (the launcher makes it on its Extra assets page).")
+    return Tr("This room plays with Gen 5-7 Pokemon. You need the Gen 5-7 pack from your Ultra Sun or Ultra Moon (the launcher makes it on its Extra assets page).");
+  if (s == "Your friend does not have the Gen 5-7 pack (from Ultra Sun or Ultra Moon), which this room needs.")
+    return Tr("Your friend does not have the Gen 5-7 pack (from Ultra Sun or Ultra Moon), which this room needs.");
+  if (s == "The game restarts with the Gen 5-7 Pokemon for this battle (it comes back to your own game afterwards).")
+    return Tr("The game restarts with the Gen 5-7 Pokemon for this battle (it comes back to your own game afterwards).");
+  if (s == "Your friend's game restarts with the Gen 5-7 Pokemon (it comes back to your own game afterwards).")
+    return Tr("Your friend's game restarts with the Gen 5-7 Pokemon (it comes back to your own game afterwards).");
   if (s == "This room plays with Gen 4 Pokemon. You need the Gen 4 pack from your Pokemon Battle Revolution disc (the launcher makes it).")
     return Tr("This room plays with Gen 4 Pokemon. You need the Gen 4 pack from your Pokemon Battle Revolution disc (the launcher makes it).");
   if (s == "Your friend does not have the Gen 4 pack from the Pokemon Battle Revolution disc, which this room needs.")
@@ -715,7 +737,7 @@ bool StepRestart(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
         Send(xd::online::Msg("LEAVE"));
       }
       const xd::online::RoomRestart plan = xd::online::RestartPlan(L.rules);
-      if (xd::pt::RestartForRoom(plan.gen4, plan.gen4Rules, plan.ruleSet)) {
+      if (xd::pt::RestartForRoom(plan.gen4, plan.gen4Rules, plan.ruleSet, plan.gen57)) {
 #ifdef _WIN32
         _putenv_s("XD_ONLINE_ROOM_RESUME", resume.c_str());
 #else
@@ -783,13 +805,27 @@ bool EnsureRules() {
   const bool ok = xd::legality::LoadRulesFromRunningGame(*rules, err);
   PortDisc_Close();
   if (!ok) { L.message = Fmt(Tr("The game's Pokemon tables could not be read: %s"), err.c_str()); return false; }
+  for (const xd::forms::Form& f : xd::forms::All()) {
+    if (f.row >= rules->rules.species.size() || f.base >= 65536) continue;
+    rules->rules.species[f.row].formOf = static_cast<uint16_t>(f.base);
+    rules->rules.species[f.row].formKind = static_cast<uint8_t>(f.kind);
+  }
   L.rulesData = std::move(rules);
   return true;
 }
 
+std::string RowName(uint16_t id) {
+  std::string n = L.rulesData && L.rulesData->names ? L.rulesData->names->Species(id) : std::string();
+  if (n.empty()) {
+    n = xd::starter::SpeciesName(id);
+    if (!n.empty() && n[0] == '#') n.clear();
+    for (char& c : n) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+  }
+  if (!n.empty() && L.rulesData && id < L.rulesData->rules.species.size() && L.rulesData->rules.species[id].formKind == 1) n += " (ALOLA)";
+  return n;
+}
 std::string SpeciesName(uint16_t id) {
-  if (!L.rulesData || !L.rulesData->names) return "#" + std::to_string(id);
-  const std::string n = L.rulesData->names->Species(id);
+  const std::string n = RowName(id);
   return n.empty() ? "#" + std::to_string(id) : n;
 }
 
@@ -842,8 +878,13 @@ void BeginTeam() {
   L.species.clear();
   const xd::legality::Rules& r = L.rulesData->rules;
   const size_t limit = t == "free12" ? std::min<size_t>(r.vanillaSpecies, r.species.size()) : r.species.size();
+  const bool with57 = xd::online::RoomGen57Pokemon(L.rules);
   for (size_t i = 1; i < limit; i++) {
-    if (r.species[i].exists && !L.rulesData->names->Species(static_cast<uint16_t>(i)).empty()) L.species.push_back(static_cast<uint16_t>(i));
+    if (!r.species[i].exists || RowName(static_cast<uint16_t>(i)).empty()) continue;
+    const xd::legality::SpeciesRules& sp = r.species[i];
+    if (sp.formOf != 0 && sp.formOf != i && (sp.formKind != 1 || !with57)) continue;
+    if (!with57 && xd::online::IsGen57Row(r, static_cast<uint16_t>(i))) continue;
+    L.species.push_back(static_cast<uint16_t>(i));
   }
   L.step = Step::Choose;
 }
@@ -1489,7 +1530,8 @@ void StartDrive(bool rematch) {
   static RoomRules sRules;
   if (!rematch) sRules = L.rules;
   std::vector<std::string> chips;
-  chips.push_back(sRules.ruleSet == "gen4pokemon" ? Tr("Gen 4 Pokemon") : sRules.ruleSet == "gen4" ? Tr("Gen 4 rules") : sRules.ruleSet == "gen4mt" ? Tr("Gen 4 with modern types") : L.pc.edition == "xg" ? Tr("Classic XG") : Tr("Classic XD"));
+  const std::string oldRs = xd::online::RoomOldRuleSet(sRules);
+  chips.push_back(oldRs == "gen4pokemon" ? Tr("Gen 4 Pokemon") : oldRs == "gen4" ? Tr("Gen 4 rules") : oldRs == "gen4mt" ? Tr("Gen 4 with modern types") : L.pc.edition == "xg" ? Tr("Classic XG") : Tr("Classic XD"));
   chips.push_back(sRules.style == "double" ? Tr("Double battle") : Tr("Single battle"));
   if (sRules.split) chips.push_back(Tr("Split on"));
   ls::CoverBattle(chips, rematch);

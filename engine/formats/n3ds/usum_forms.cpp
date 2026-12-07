@@ -39,6 +39,14 @@ std::string form_key(const std::string& name, const std::string& kind, int form,
   if (kind == "primal") return name + " (Primal)";
   return name + " (" + (label.empty() ? kind : label) + ")";
 }
+const char* stone_form_rule(const std::string& source, const std::string& target) {
+  if ((source == "Vulpix" && target == "Ninetales") || (source == "Sandshrew" && target == "Sandslash")) return "Ice_Stone";
+  return nullptr;
+}
+std::string underscored(std::string t) {
+  std::replace(t.begin(), t.end(), ' ', '_');
+  return t;
+}
 std::string shown_form(const std::string& name, const std::string& kind, int nat, int form) {
   const std::string n = shown(name);
   if (kind == "mega") {
@@ -319,6 +327,16 @@ void make_gen57_forms_data(const DataOptions& o, const Plan& plan, const ModelRe
         std::string target;
         if (e.form && p.kind == "alola") target = form_key(u.species_name(e.species, "en"), "alola", e.form, e.species, "");
         else target = u.species_name(e.species, "en");
+        if (e.form && p.kind == "alola" && stone_form_rule(u.species_name(p.nat, "en"), u.species_name(e.species, "en"))) {
+          Json k = jget(row, "sinka.kind"), b = jget(row, "sinka.buff");
+          k.a[slot] = Json(0);
+          b.a[slot] = Json(0);
+          row.set("sinka.kind", k);
+          row.set("sinka.buff", b);
+          evo.a[slot] = Json(0);
+          slot++;
+          continue;
+        }
         if (p.kind == "alt") {
           const Json* mylab = p.f->find("label");
           if (mylab) {
@@ -427,6 +445,16 @@ void make_gen57_forms_data(const DataOptions& o, const Plan& plan, const ModelRe
     for (auto& l : other) t += "\n" + l;
     pf.write("tables.txt", t + "\n", false, true);
   }
+  {
+    std::string t;
+    for (auto& p : prepared) {
+      if (p.no_pkx || !mr.present) continue;
+      const Json* px = p.row.find("pkxDataId");
+      if (!px) continue;
+      t += p.key + "\t" + std::to_string(p.nat) + "\t" + std::to_string(p.form) + "\t" + std::to_string((int)px->i) + "\n";
+    }
+    pf.write("forms_models.tsv", t, true);
+  }
   if (!shiny_new.empty()) {
     const std::string sp_path = pack + "/shiny_models.txt";
     std::vector<std::string> lines = fs::exists(sp_path) ? split_lines(slurp_lines_lf(sp_path)) : std::vector<std::string>{"# the own shiny models (rare_pokemon_pkx_data rows)"};
@@ -477,6 +505,29 @@ void make_gen57_forms_data(const DataOptions& o, const Plan& plan, const ModelRe
       }
     }
     pf.write("forms.txt", t, true);
+  }
+  {
+    std::vector<std::string> add;
+    for (auto& p : prepared) {
+      if (p.kind != "alola") continue;
+      for (const EvoRec& e : u.evolutions(p.record)) {
+        const std::string target = u.species_name(e.species, "en");
+        if (e.form && stone_form_rule(u.species_name(p.nat, "en"), target))
+          add.push_back("evo " + underscored(p.key) + " 7 Ice_Stone " + underscored(form_key(target, "alola", e.form, e.species, "")));
+      }
+    }
+    if (!add.empty() && fs::exists(pack + "/evolutions.txt")) {
+      std::vector<std::string> lines;
+      std::string in = slurp_lines_lf(pack + "/evolutions.txt"), line;
+      for (char ch : in) { if (ch == '\n') { if (!line.empty() && std::find(add.begin(), add.end(), line) == add.end()) lines.push_back(line); line.clear(); } else line += ch; }
+      if (!line.empty() && std::find(add.begin(), add.end(), line) == add.end()) lines.push_back(line);
+      size_t at = lines.size();
+      for (size_t k = 0; k < lines.size(); k++) if (lines[k].rfind("shop ", 0) == 0) { at = k; break; }
+      lines.insert(lines.begin() + (std::ptrdiff_t)at, add.begin(), add.end());
+      std::string t;
+      for (auto& l : lines) t += l + "\n";
+      pf.write("evolutions.txt", t);
+    }
   }
   if (std::any_of(prepared.begin(), prepared.end(), [](auto& p) { return p.kind == "plate"; })) {
     Json mv = Json::object(), jd = Json::object(), top = Json::object();

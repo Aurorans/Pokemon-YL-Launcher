@@ -20,6 +20,7 @@
 #include "xd_languages.h"
 #include "xd_randomizer.h"
 #include "xd_starter.h"
+#include "xd_forms.h"
 #include "xd_user_folder.h"
 #include "xd_xg.h"
 #include "xd_test_run.h"
@@ -2216,7 +2217,7 @@ namespace ng {
 
 constexpr int kShadowPcts[] = {10, 25, 50, 75, 100};
 
-enum class Kind { Original, RuleSet, Pokemon, Looks, Engine, Timer, Setting, Mod, Randomizer, RandomizerSwitch, RandomizerCode, RandomizerPaste, MoreShadows, Challenges, ShinyOdds, ShinyShadow, ShinyGift, ShinySpot, Starter, StarterTwo, ExpShare, PcBoxes, Start };
+enum class Kind { Original, RuleSet, Pokemon, Looks, Engine, Timer, Setting, Mod, Randomizer, RandomizerSwitch, RandomizerCode, RandomizerPaste, MoreShadows, Challenges, ShinyOdds, ShinyShadow, ShinyGift, ShinySpot, Starter, StarterTwo, ExpShare, ShadowLines, PcBoxes, Start };
 struct SRow {
   Kind kind;
   const Row* setting = nullptr;
@@ -2248,6 +2249,7 @@ struct State {
   std::string moreShadowsNote;
   int shinyOdds = 0;
   int starterChoose = 0, starterTwo = 0;
+  int shadowLines = 0;
   int expShare = 0;
   int pcBoxes = 8;
   int shinyUnlock = 0;
@@ -2337,6 +2339,9 @@ const SwitchText kSwitchTexts[] = {
     {"shadow.keep_lugia", [] { return Tr("Keep Shadow Lugia"); },
      [] { return Tr("On: Shadow Lugia stays Lugia, because the story and its scenes show Lugia. Recommended. Off: Lugia can be "
                     "any Pokemon, and the scenes still show Lugia."); }},
+    {"shadow.one_per_line", [] { return Tr("One per evolution line"); },
+     [] { return Tr("Shadow Pokemon. One per line: no two Shadow Pokemon come from the same evolution line (not Bulbasaur and Ivysaur); "
+                    "a line that splits, like Eevee's, counts each branch. Every species once: only no species twice."); }},
     {"items.ground", [] { return Tr("Items on the ground"); },
      [] { return Tr("The item boxes lying on the maps. Important items (the story's, Battle CDs) never move. "
                     "Shuffle keeps the same items, so nothing is lost or doubled."); }},
@@ -2725,6 +2730,7 @@ void BuildRows() {
       if (swId == "move_kinds_xg") continue;
       if (swId == "shadow.moves_cover") continue;
       if (swId == "trainer_levels.shadows") continue;
+      if (swId == "moves.gen7") continue;
       if (swId == "shadow.lugia_dex_order") continue;
       if ((swId == "gens_5" || swId == "gens_6" || swId == "gens_7") && rs.Get(schema, "gen57") == 0) continue;
       if ((swId == "battle_similar" || swId == "battle_moves") && rs.Get(schema, "battles_mt") + rs.Get(schema, "battles_colosseum") == 0) {
@@ -2740,6 +2746,7 @@ void BuildRows() {
   if (xd::xg::Off(xd::xg::Feature::Randomizer) == nullptr) s.rows.push_back({Kind::MoreShadows});
   s.rows.push_back({Kind::Starter});
   if (s.starterChoose != 0) s.rows.push_back({Kind::StarterTwo});
+  if (s.engine == engine::playthrough::Engine::Enhanced && xd::xg::Off(xd::xg::Feature::Randomizer) == nullptr) s.rows.push_back({Kind::ShadowLines});
   if (s.engine == engine::playthrough::Engine::Enhanced) s.rows.push_back({Kind::PcBoxes});
   if (s.engine == engine::playthrough::Engine::Enhanced) s.rows.push_back({Kind::ExpShare});
   for (int i = 0; i < static_cast<int>(xd::challenges::Rules().size()); i++) {
@@ -2815,12 +2822,16 @@ engine::playthrough::Setup Chosen() {
       rs.Set(schema, "trainer_levels.shadows", 1);
       changed = true;
     }
+    if (!xd::xg::On() && (rs.Get(schema, "tm_moves") != 0 || rs.Get(schema, "tutor_moves") != 0) && rs.Get(schema, "gen4") != 0 && rs.Get(schema, "moves.gen7") == 0) {
+      rs.Set(schema, "moves.gen7", 1);
+      changed = true;
+    }
     if (changed) {
       setup.seed = engine::randomizer::EncodeCode(schema, rs);
       setup.randomizerVersion = std::to_string(xd::randomizer::CodeVersionOf(setup.seed));
     }
   }
-  if (s.moreShadows != 0 && xd::xg::Off(xd::xg::Feature::Randomizer) == nullptr) setup.moreShadows = xd::randomizer::MoreShadowsText(s.moreShadows, s.moreShadowsSeed, s.moreShadowsPct, true, true);
+  if (s.moreShadows != 0 && xd::xg::Off(xd::xg::Feature::Randomizer) == nullptr) setup.moreShadows = xd::randomizer::MoreShadowsText(s.moreShadows, s.moreShadowsSeed, s.moreShadowsPct, true, true, s.shadowLines != 0);
   setup.pcBoxes = s.engine == engine::playthrough::Engine::Enhanced ? xd::pcboxes::Clamp(s.pcBoxes) : 8;
   if (setup.pcBoxes <= 8) setup.pcBoxes = 0;
   setup.speedrun.present = setup.speedrun.on = s.timer[0] != 0;
@@ -2875,6 +2886,7 @@ std::string RowLabel(const SRow& r) {
   case Kind::Starter: return Tr("Starter");
   case Kind::StarterTwo: return Tr("Two starters");
   case Kind::ExpShare: return Tr("Modern Exp. Share");
+  case Kind::ShadowLines: return Tr("Shadow species");
   case Kind::PcBoxes: return Tr("PC boxes");
   case Kind::Challenges:
     if (!RuleBlockedWhy(xd::challenges::Rules()[r.sw].id).empty()) {
@@ -2888,6 +2900,7 @@ std::string RowLabel(const SRow& r) {
 
 std::string MoreShadowsInfo() {
   if (s.moreShadows >= 5 && s.moreShadowsPct > 0) {
+    if (s.shadowLines != 0) return Fmt(Tr("%d%%: Pokemon of trainers become Shadow Pokemon, one per evolution line."), s.moreShadowsPct);
     xd::randomizer::MoreShadowsCapacity cap;
     bool have = false;
     if (s.rStyle != 0 && !s.rCode.empty()) {
@@ -2970,6 +2983,8 @@ std::string RowInfo(const SRow& r) {
     if (!StarterBlockedWhy().empty()) return StarterBlockedWhy() + " " + Tr("Turn its starter switch off to choose your own.");
     return std::string(Tr("Choosing your starter marks this playthrough as cheats used.")) + " " + Tr("Eevee: the game's own partner Pokemon. Choose: after you name yourself, pick your starter from every Pokemon of this playthrough "
               "(Pokemon of the generations you turned on). It starts at level 10 with the moves it would know, like Eevee. Kept with this playthrough.");
+  case Kind::ShadowLines:
+    return Tr("For More Shadow Pokemon. One per line: no two Shadow Pokemon from the same evolution line (a line that splits, like Eevee's, counts each branch). Every species once: only no species twice.");
   case Kind::ExpShare:
     return Tr("On: Pokemon that didn't battle get half the experience of the ones that did (the Gen 6 and 7 rule). Shadow Pokemon store theirs as usual, "
               "the level cap still counts, and the Exp. Share item works as before. Kept with this playthrough. Off: as the game.");
@@ -3042,7 +3057,7 @@ void Open(void*) {
   }
   if (!s.defaults.moreShadows.empty()) {
     xd::randomizer::MoreShadowsPlan plan;
-    if (xd::randomizer::ParseMoreShadows(s.defaults.moreShadows, plan)) s.moreShadows = plan.amount, s.moreShadowsSeed = plan.seed, s.moreShadowsPct = plan.percent;
+    if (xd::randomizer::ParseMoreShadows(s.defaults.moreShadows, plan)) s.moreShadows = plan.amount, s.moreShadowsSeed = plan.seed, s.moreShadowsPct = plan.percent, s.shadowLines = plan.oneLine ? 1 : 0;
   }
   s.starterChoose = xd::starter::ChooseOn(s.defaults.options) ? 1 : 0;
   s.starterTwo = xd::starter::TwoOn(s.defaults.options) ? 1 : 0;
@@ -3109,7 +3124,7 @@ void Close(void*) {
     s.rStyle = 0;
     s.choice = engine::rulesets::Default(xd::rulesets::Registry());
     s.choice.looks.preset = "original_xd", s.choice.looks.sources = {"xd"};
-    s.shinyOdds = 0, s.shinyUnlock = 0, s.starterChoose = 0, s.starterTwo = 0, s.expShare = 0, s.pcBoxes = 8;
+    s.shinyOdds = 0, s.shinyUnlock = 0, s.starterChoose = 0, s.starterTwo = 0, s.expShare = 0, s.shadowLines = 0, s.pcBoxes = 8;
     s.rules.assign(s.rules.size(), false);
   }
   const es::Registry& reg = es::Global();
@@ -3157,6 +3172,9 @@ void RowValues(const SRow& r, std::string& left, std::string& right, std::string
   } else if (r.kind == Kind::StarterTwo) {
     left = Tr("On"), right = Tr("Off");
     set = s.starterTwo != 0 ? 0 : 1;
+  } else if (r.kind == Kind::ShadowLines) {
+    left = Tr("One per line"), right = Tr("Each once");
+    set = s.shadowLines != 0 ? 0 : 1;
   } else if (r.kind == Kind::ExpShare) {
     left = Tr("On"), right = Tr("Off");
     set = s.expShare != 0 ? 0 : 1;
@@ -3684,6 +3702,12 @@ bool Frame(void*, const PortMenuInput* in) {
   case Kind::StarterTwo:
     if ((left || right || a) && StarterBlockedWhy().empty()) {
       s.starterTwo = 1 - s.starterTwo;
+      event = kSoundMove;
+    }
+    break;
+  case Kind::ShadowLines:
+    if (left || right || a) {
+      s.shadowLines = 1 - s.shadowLines;
       event = kSoundMove;
     }
     break;

@@ -140,6 +140,62 @@ int main() {
   CHECK(OutcomeOf(2, true, false) == Outcome::Won && OutcomeOf(2, false, false) == Outcome::Lost);
   CHECK(OutcomeOf(5, true, false) == Outcome::FriendQuit && OutcomeOf(5, false, false) == Outcome::YouQuit);
   CHECK(OutcomeOf(1, true, false) == Outcome::ConnectionLost && OutcomeOf(1, true, true) == Outcome::Desync);
+  {
+    PcInfo p57 = pack;
+    p57.gen57Loaded = true;
+    PcInfo here = pack;
+    here.gen57Why = "This game has no Gen 5-7 Pokemon loaded.";
+    RoomRules g = DefaultRoom();
+    g.ruleSet = "gen4pokemon";
+    const std::vector<Row> teamRows = SettingRows(g, here);
+    const Row* team = Find(teamRows, "team");
+    bool found = false;
+    for (const Option& o : team->options) {
+      if (o.value != "free17") continue;
+      found = true;
+      CHECK(!o.enabled && o.why == here.gen57Why && o.label == "Free pick, Gen 1-7");
+    }
+    CHECK(found);
+    RoomRules c = DefaultRoom();
+    for (const Option& o : Find(SettingRows(c, p57), "team")->options) {
+      if (o.value == "free17") CHECK(!o.enabled && o.why.find("Gen 4 Pokemon") != std::string::npos);
+    }
+    g.team = "free14";
+    CHECK(Cycle(g, "team", 1, p57) && g.team == "free14" && RoomGen57Pokemon(g) && g.level == "all:50");
+    CHECK(Find(SettingRows(g, p57), "team")->Current().value == "free17");
+    CHECK(Find(SettingRows(g, p57), "rules")->Current().value == "gen4pokemon");
+    CHECK([&] { for (const std::string& l : RoomLines(g)) if (l.find("free pick from Gen 1-7") != std::string::npos) return true; return false; }());
+    CHECK(Cycle(g, "rules", 1, p57) && g.ruleSet == "gen4" && RoomGen57Pokemon(g) && Find(SettingRows(g, p57), "rules")->Current().value == "gen4");
+    CHECK(Cycle(g, "rules", 1, p57) && RoomOldRuleSet(g) == "gen4mt" && RoomGen57Pokemon(g) && Find(SettingRows(g, p57), "rules")->Current().value == "gen4mt");
+    CHECK(Cycle(g, "rules", 1, p57) && g.rs == "gen5" && RoomGen57Pokemon(g) && Find(SettingRows(g, p57), "rules")->Current().value == "gen5");
+    RoomRules remembered = g;
+    CHECK(!RoomGen57Pokemon(Sanitized(remembered, here)) && Sanitized(remembered, here).rs == "gen5");
+    CHECK(Sanitized(remembered, here).team == "free14");
+    CHECK(Cycle(g, "team", 1, p57) && g.team == "draft" && !RoomGen57Pokemon(g));
+
+    const std::vector<Row> poolRows = SettingRows(g, p57);
+    const Row* pool = Find(poolRows, "d_gen");
+    CHECK(pool && pool->options.size() == 3 && pool->options[2].value == "7" && pool->options[2].enabled);
+    CHECK(!Find(SettingRows(g, here), "d_gen")->options[2].enabled);
+    CHECK(Cycle(g, "d_gen", -1, p57) && RoomGen57Pokemon(g) && g.draft.find("gen:7") != std::string::npos && Find(SettingRows(g, p57), "d_gen")->Current().value == "7");
+    CHECK(!RoomGen57Pokemon(Sanitized(g, here)) && Sanitized(g, here).draft.find("gen:4") != std::string::npos);
+    CHECK(Cycle(g, "d_gen", 1, p57) && !RoomGen57Pokemon(g) && g.draft.find("gen:3") != std::string::npos);
+
+    RoomRules s = DefaultRoom();
+    s.ruleSet = "gen4pokemon";
+    s.team = "save";
+    const std::vector<Row> saveRows = SettingRows(s, p57);
+    const Row* row = Find(saveRows, "gen57");
+    CHECK(row && row->Current().value == "off" && row->options[1].enabled);
+    CHECK(!Find(SettingRows(s, here), "gen57")->options[1].enabled);
+    CHECK(Find(SettingRows(DefaultRoom(), p57), "gen57") == nullptr);
+    CHECK(Cycle(s, "gen57", 1, p57) && RoomGen57Pokemon(s) && s.team == "save");
+    CHECK(Cycle(s, "gen57", 1, p57) && !RoomGen57Pokemon(s));
+    CHECK(!Cycle(s, "gen57", 1, here) && !RoomGen57Pokemon(s));
+    Cycle(s, "gen57", 1, p57);
+    CHECK(Cycle(s, "team", -1, p57) && s.team == "preset" && !RoomGen57Pokemon(s));
+    CHECK(Cycle(s, "rules", -1, p57) == true);
+  }
   std::printf("%d checks, %d failed\n", sChecks, sFailed);
   return sFailed ? 1 : 0;
 }

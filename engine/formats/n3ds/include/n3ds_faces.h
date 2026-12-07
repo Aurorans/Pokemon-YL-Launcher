@@ -16,6 +16,7 @@ struct FaceView {
 };
 
 bool face_view(const GfModel& gm, const Bytes& pkx, int nat, bool wide, FaceView* out, bool baked = false);
+inline int form_key(int nat, int form) { return 100000 + nat * 100 + form; }
 std::string view_key(int nat, const std::string& file_hash, bool wide);
 double framing_share(int nat);
 Bytes fsys_pkx(const Bytes& fsys);
@@ -29,6 +30,8 @@ struct FacesArgs {
   std::set<int> nats;
   struct ExtraModel { std::string fsys; int row = 0; };
   std::map<int, ExtraModel> extra;
+  struct FormModel { int nat = 0, form = 0, row = 0; };
+  std::map<int, FormModel> forms;
   std::string extra_pack;
   int jobs = 8, xd_runs = 1;
   bool eol_crlf = false;

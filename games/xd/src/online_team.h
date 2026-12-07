@@ -22,6 +22,7 @@ std::vector<std::string> EditorOrdersOfCardRoot(const std::filesystem::path& car
 std::vector<std::string> EditorOrdersBesideSave(const std::filesystem::path& savePath, const std::vector<uint8_t>& saveFileData);
 
 std::vector<std::string> CheckTeam(const std::vector<xd::save::Pokemon>& team, const xd::legality::Rules& rules, const RoomRules& room, uint32_t editedMask = 0);
+bool IsGen57Row(const xd::legality::Rules& rules, uint16_t species);
 bool ApplyFormat(RoomRules& room, std::string* error);
 std::vector<std::string> CheckTeamFormat(const std::vector<xd::save::Pokemon>& team, const xd::legality::Rules& rules, const RoomRules& room);
 

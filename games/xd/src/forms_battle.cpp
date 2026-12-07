@@ -474,6 +474,37 @@ const xd::forms::Form* AltForm(uint32_t base, const char* tag) {
   return nullptr;
 }
 
+bool MiniorPair(uint32_t sp, uint32_t base, uint32_t* meteor, uint32_t* core) {
+  std::string colour;
+  bool found = sp == base;
+  for (const auto& f : xd::forms::All()) {
+    if (f.base != base || f.row != sp) continue;
+    const size_t m = f.key.find(" Meteor)"), c = f.key.find("(Core ");
+    if (m != std::string::npos && f.key.find('(') != std::string::npos) {
+      const size_t b = f.key.find('(');
+      colour = f.key.substr(b + 1, m - b - 1);
+      found = true;
+    } else if (c != std::string::npos) {
+      colour = f.key.substr(c + 6, f.key.size() - c - 7);
+      found = true;
+    } else if (f.key.find("(Core)") != std::string::npos) {
+      found = true;
+    }
+  }
+  if (!found) return false;
+  const xd::forms::Form* co = AltForm(base, colour.empty() ? "Core" : (std::string("Core ") + colour).c_str());
+  if (co == nullptr) return false;
+  uint32_t me = base;
+  if (!colour.empty()) {
+    me = 0;
+    for (const auto& f : xd::forms::All()) if (f.base == base && f.key.find("(" + colour + " Meteor)") != std::string::npos) me = f.row;
+    if (me == 0) return false;
+  }
+  *meteor = me;
+  *core = co->row;
+  return true;
+}
+
 bool ChangeTo(void* fop, uint32_t row, uint32_t message) {
   if (figthOutPokemonGetPokemonDataId(fop) == row) return false;
   xd::forms::Form tmp;
@@ -506,7 +537,14 @@ void Evaluate(void* fop, bool afterHit) {
   case 161: tag = "Zen"; want = hp * 2 <= mx; on = kTextZenOn; off = kTextZenOff; if (afterHit) return; break;
   case 208: tag = "School"; want = pokemon_GetLevel(p) >= 20 && hp * 4 > mx; on = kTextSchoolOn; off = kTextSchoolOff; if (afterHit) return; break;
   case 211: tag = "Complete"; want = hp * 2 <= mx; on = kTextComplete; off = 0; if (afterHit || !want) return; break;
-  case 197: tag = "Core"; want = hp * 2 <= mx; on = kTextShellOff; off = kTextShellOn; break;
+  case 197: {
+    uint32_t meteor = 0, core = 0;
+    if (!MiniorPair(sp, base, &meteor, &core)) return;
+    const bool wantCore = hp * 2 <= mx;
+    if (wantCore && sp != core) ChangeTo(fop, core, kTextShellOff);
+    else if (!wantCore && sp == core) ChangeTo(fop, meteor, kTextShellOn);
+    return;
+  }
   case 121: {
     const uint32_t target = xd::forms::PlateFormRow(base, fightOutPokemonGetSoubiItemDataId(fop));
     if (afterHit) return;
@@ -525,7 +563,19 @@ void Evaluate(void* fop, bool afterHit) {
 
 namespace xd::forms {
 
-void BattleFormEntry(void* fop) { Evaluate(fop, false); }
+extern "C" bool PortXD_PreloadFace(uint32_t row, uint32_t notLike);
+static void PreloadFormFaces(uint32_t base) {
+  for (const auto& f : xd::forms::All())
+    if (f.kind == xd::forms::Kind::Battle && f.base == base) PortXD_PreloadFace(f.row, base);
+}
+
+void BattleFormEntry(void* fop) {
+  if (Loaded() && fop != nullptr && fightOutPokemonCheckFightOut(fop)) {
+    const uint32_t sp = figthOutPokemonGetPokemonDataId(fop);
+    PreloadFormFaces(BaseOf(sp));
+  }
+  Evaluate(fop, false);
+}
 
 void BattleFormTurnEnd() {
   if (!Loaded()) return;

@@ -56,6 +56,16 @@ int main(int argc, char** argv) {
     Check(PatchPackMoves(t, true) == 0, "the Gen 5-7 table does not know these");
   }
   {
+    std::string t = "{\"add\": {\"moves\": {\"Roost\": {\"rangeId\": 0}, \"Trick Room\": {\"rangeId\": 0}, \"Stealth Rock\": {\"rangeId\": 0}, \"Heal Block\": {\"rangeId\": 0},"
+                    " \"Metal Burst\": {\"rangeId\": 0, \"mamoru\": 1}, \"Feint\": {\"oumugaesi\": 1}, \"Chatter\": {\"oumugaesi\": 1}}}}";
+    PatchPackMoves(t, false);
+    Check(t.find("\"Roost\": {\"rangeId\": 5") != std::string::npos && t.find("\"Trick Room\": {\"rangeId\": 5") != std::string::npos, "Roost, Trick Room: the user");
+    Check(t.find("\"Stealth Rock\": {\"rangeId\": 7") != std::string::npos && t.find("\"Heal Block\": {\"rangeId\": 4") != std::string::npos, "Stealth Rock 7, Heal Block 4");
+    Check(t.find("\"oumugaesi\": 1") == std::string::npos, "Feint and Chatter: Mirror Move cannot copy them");
+    Check(t.find("\"mamoru\": 0") != std::string::npos, "Metal Burst: Protect does not stop it");
+    Check(PatchPackMoves(t, false) == 0, "idempotent");
+  }
+  {
     std::string t = "{\"add\": {\"moves\": {\n \"Play Nice\": {\"copy\": \"Splash\", \"animation\": \"Screech\", \"text\": {\"name\": \"PLAY NICE\"}},\n"
                     " \"Baby-Doll Eyes\": {\"copy\": \"Splash\", \"animation\": \"Screech\"},\n \"Noble Roar\": {\"copy\": \"Splash\", \"animation\": \"Screech\"},\n"
                     " \"Confide\": {\"copy\": \"Splash\", \"animation\": \"Growl\"},\n \"Tearful Look\": {\"copy\": \"Splash\"}}}}";

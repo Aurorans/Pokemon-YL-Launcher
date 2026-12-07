@@ -53,6 +53,7 @@ const char* PortXD_ShadersPreparedReport(void);
 const char* PortXD_PlaythroughReport(void);
 const char* PortSpeedups_Report(void);
 int PortXD_ReportMap(char* out, int size);
+int PortXD_ReportHero(char* out, int size);
 uint32_t PortVI_GetFlipCount(void);
 uint32_t VIGetRetraceCount(void);
 struct PortTasksSnapshot;
@@ -136,6 +137,7 @@ struct Press {
   std::shared_ptr<PictureSlot> slot;
   uint32_t field = 0, gameFrame = 0;
   std::string when;
+  std::string hero;
   std::string map;
   PortTasksSnapshot* tasks = nullptr;
   const PortCrashReport* crash = nullptr;
@@ -281,6 +283,9 @@ bool WriteBundle(Press& p) {
   if (!p.map.empty()) {
     info << "map " << p.map << "\n";
   }
+  if (!p.hero.empty()) {
+    info << p.hero << "\n";
+  }
   if (tasksSummary[0] != '\0') {
     info << tasksSummary << "\n";
   }
@@ -383,6 +388,11 @@ void OnCrash(const PortCrashReport* report) {
   (*map)[0] = '\0';
   if (WithTimeout([map] { PortXD_ReportMap(map->data(), static_cast<int>(map->size())); }, kStepTimeoutMs)) {
     p.map = map->data();
+  }
+  auto hero = std::make_shared<std::array<char, 160>>();
+  (*hero)[0] = '\0';
+  if (WithTimeout([hero] { PortXD_ReportHero(hero->data(), static_cast<int>(hero->size())); }, kStepTimeoutMs)) {
+    p.hero = hero->data();
   }
   auto tasks = std::make_shared<std::atomic<PortTasksSnapshot*>>(nullptr);
   if (WithTimeout([tasks] { *tasks = PortXD_TasksSnapshot(); }, kStepTimeoutMs)) {
@@ -548,6 +558,10 @@ void PortXD_BugReport(void*, uint32_t field, uint32_t gameFrame) {
   char map[160];
   if (PortXD_ReportMap(map, static_cast<int>(sizeof map))) {
     p.map = map;
+  }
+  char hero[160];
+  if (PortXD_ReportHero(hero, static_cast<int>(sizeof hero))) {
+    p.hero = hero;
   }
   if (!MakeFolder(p, nullptr)) {
     std::fprintf(stderr, "[bug report] could not create %s\n", p.folder.string().c_str());

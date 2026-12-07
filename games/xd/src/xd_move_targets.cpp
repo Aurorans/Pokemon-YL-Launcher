@@ -19,10 +19,16 @@ const Fix kGen4[] = {
     {"Mud Bomb", "rangeId", 0}, {"Mirror Shot", "rangeId", 0}, {"Psycho Cut", "rangeId", 0}, {"Stone Edge", "rangeId", 0},
     {"Attack Order", "rangeId", 0},
     {"Dark Void", "rangeId", 4}, {"Toxic Spikes", "rangeId", 7},
+    {"Roost", "rangeId", 5}, {"Gravity", "rangeId", 5}, {"Healing Wish", "rangeId", 5}, {"Tailwind", "rangeId", 5}, {"Acupressure", "rangeId", 5},
+    {"Power Trick", "rangeId", 5}, {"Lucky Chant", "rangeId", 5}, {"Aqua Ring", "rangeId", 5}, {"Magnet Rise", "rangeId", 5},
+    {"Rock Polish", "rangeId", 5}, {"Nasty Plot", "rangeId", 5}, {"Trick Room", "rangeId", 5}, {"Defend Order", "rangeId", 5},
+    {"Heal Order", "rangeId", 5}, {"Lunar Dance", "rangeId", 5}, {"Heal Block", "rangeId", 4}, {"Captivate", "rangeId", 4},
+    {"Stealth Rock", "rangeId", 7}, {"Metal Burst", "rangeId", 1}, {"Me First", "rangeId", 1}, {"Copycat", "rangeId", 1},
     {"Bug Buzz", "bouon", 1}, {"Chatter", "bouon", 1}, {"Dark Void", "bouon", 0},
-    {"Chatter", "yubiwohuru", 0}, {"Chatter", "monomane", 0}, {"Chatter", "nekonote", 0}, {"Chatter", "negoto", 0},
+    {"Chatter", "oumugaesi", 0}, {"Chatter", "yubiwohuru", 0}, {"Chatter", "monomane", 0}, {"Chatter", "nekonote", 0}, {"Chatter", "negoto", 0},
     {"Metal Burst", "yubiwohuru", 1}, {"Metal Burst", "nekonote", 1}, {"Me First", "monomane", 1}, {"Copycat", "monomane", 1},
     {"Shadow Force", "hidenFlag", 0},
+    {"Feint", "oumugaesi", 0}, {"Metal Burst", "mamoru", 0},
 };
 
 const Fix kGen57[] = {

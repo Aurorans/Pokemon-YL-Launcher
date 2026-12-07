@@ -23,6 +23,7 @@ struct RoomRules {
   std::string shadowObey = "story";
   std::string level = "asis";
   std::string team = "preset";
+  bool oldAbilities = false;
   std::string draft;
   std::string style = "single";
   bool split = false;
@@ -41,6 +42,9 @@ struct RoomRules {
 inline bool RoomGen4Pokemon(const std::string& ruleSet) { return ruleSet != "classic"; }
 inline bool RoomGen4Rules(const std::string& ruleSet) { return ruleSet == "gen4" || ruleSet == "gen4mt"; }
 
+constexpr const char* kGens57 = "3,4,5,6,7";
+bool RoomGen57Pokemon(const RoomRules& r);
+
 std::string RoomRuleSetId(const RoomRules& r);
 std::string RoomGens(const RoomRules& r);
 std::string RoomDetails(const RoomRules& r);
@@ -49,7 +53,11 @@ bool NeedsNewProtocol(const RoomRules& r);
 bool NeedsExtras(const RoomRules& r);
 std::string ExtrasKeyText(const RoomRules& r);
 std::string RoomNumbers(const RoomRules& r);
+std::string WireRuleSet(const std::string& rs);
+std::string FromWireRuleSet(const std::string& rs, bool* older);
 int RoomMaxGen(const RoomRules& r);
+void SetRoomGen57(RoomRules& r, bool on);
+std::string RoomOldRuleSet(const RoomRules& r);
 
 struct Capabilities {
   int protocol = kBattleProtocol;
@@ -59,13 +67,17 @@ struct Capabilities {
   std::string ruleSet = "classic";
   std::string numbers = "3";
   std::string gen4Pack;
+  int packFormat = 2;
+  std::string gen4PackLegacy;
+  std::string gen57HereLegacy;
+  std::string gen57Here;
   std::string mods;
   std::string randomizer;
   uint64_t tables = 0;
   bool cheats = false;
   std::string formatsDigest;
   std::string knownRuleSets = "xd,gen4,gen5,gen6,gen7";
-  int knownMaxGen = 4;
+  int knownMaxGen = 7;
   std::string knownFormats;
   std::map<std::string, std::string> modAssets;
   std::set<std::string> modsBlocked;
@@ -96,6 +108,7 @@ Verdict Judge(const Capabilities& room, const RoomRules& rules, const Capabiliti
 struct RoomRestart {
   bool gen4 = false;
   bool gen4Rules = false;
+  bool gen57 = false;
   std::string ruleSet;
 };
 RoomRestart RestartPlan(const RoomRules& rules);
@@ -107,7 +120,10 @@ int ActionNumbers(const std::string& text);
 
 uint64_t Fnv64(const void* data, size_t size, uint64_t seed = 1469598103934665603ull);
 std::string Hex(uint64_t v);
-std::string PackBattleDigest(const std::filesystem::path& folder);
+std::string PackBattleDigest(const std::filesystem::path& folder, bool gen57 = false);
+std::string PackLegacyDigest(const std::filesystem::path& folder, bool gen57 = false);
+std::string PackPart57(const std::string& pack);
+std::string PackWithout57(const std::string& pack);
 
 }
 

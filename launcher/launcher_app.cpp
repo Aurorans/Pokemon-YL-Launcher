@@ -10200,12 +10200,15 @@ void App::DrawSetup(const SaveSummary& save) {
     Dim(Tr(n));
   }
   if (!save.looksStyles.empty() && game_.changeLooks) {
+    ImGui::BeginDisabled(gameRunning_);
     if (ImGui::Button(Lbl(Tr("Change looks..."), "Change looks...").c_str())) {
       askLooks_ = true;
     }
-    Dim(looksMessage_.empty() ? std::string(Tr("Looks only change the pictures of this playthrough, never how battles work. A change shows the next "
-                                               "time the game starts."))
-                              : looksMessage_);
+    ImGui::EndDisabled();
+    Dim(gameRunning_ ? std::string(Tr("Close the game first: a running game would put the old looks back the next time it saves."))
+        : looksMessage_.empty() ? std::string(Tr("Looks only change the pictures of this playthrough, never how battles work. A change shows the next "
+                                                 "time the game starts."))
+                                : looksMessage_);
   }
   if (save.pcBoxesCanRaise && game_.raisePcBoxes) {
     ImGui::AlignTextToFramePadding();

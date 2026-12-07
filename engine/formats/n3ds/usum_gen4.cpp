@@ -225,6 +225,11 @@ struct Gen4 {
     int f = 0;
     for (auto& b : fb) f |= ((flags >> b[0]) & 1) << b[1];
     r[21] = (uint8_t)f;
+    {
+      static const uint16_t kTarget[14] = {0x000, 0x200, 0x100, 0x400, 0x008, 0x004, 0x010, 0x010, 0x020, 0x002, 0x040, 0x080, 0x020, 0x001};
+      const unsigned tg = u7[20];
+      be16(r, 2, name == "Copycat" ? 0x001u : (uint32_t)(tg < 14 ? kTarget[tg] : 0));
+    }
     if (m > 354) {
       if (on) {
         if (const Json* mv = jget(T.j, "moves").find(name)) {
@@ -242,6 +247,8 @@ struct Gen4 {
       for (auto& x : jget(T.j, "kings_rock").a) if (x.s == name) kr = true;
       if (kr) r[21] |= 32; else r[21] &= (uint8_t)~32;
     }
+    if (name == "Feint" || name == "Chatter") r[21] &= (uint8_t)~16;
+    if (name == "Metal Burst") r[21] &= (uint8_t)~2;
     return r;
   }
 };

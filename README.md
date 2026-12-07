@@ -13,7 +13,7 @@ This repository contains **no game assets, ROMs, ISOs or executables**, and none
 You need your own legally obtained copy of the game (USA, `GXXE01`); the port reads everything from your disc
 image while it runs.
 
-## Status: public beta — version 0.8.16
+## Status: public beta — version 0.8.17
 
 **Playable from New Game into the story, with known bugs.** It is not finished: expect crashes, stalls and
 graphics differences, and keep backups of saves you care about. Downloads are on the [Releases](../../releases)
@@ -159,6 +159,21 @@ Saves, settings, mods, logs and bug reports live in one data folder (`%APPDATA%\
 - Launcher, Save page, "Where your data is kept": "Open data folder"; "Move my data..." (user folder <-> portable: it
   copies everything, checks the copy, switches, and puts the old folder in the recycle bin / trash so nothing is lost; the
   launcher then starts again); "Remove all game data..." (asks first, names the folder, offers to export your saves first).
+
+### New in 0.8.17
+
+- Online: the Gen 5-7 Pokemon can be used in online rooms ("Free pick, Gen 1-7", draft and offers from Gen 1-7, teams from a save when the room allows it). Both players need the same Gen 5-7 pack. Players on 0.8.14 to 0.8.16 are refused only in rooms that use them and can still battle you in every other room.
+- Online: the Gen 4 pack check now looks at the battle data the game really loaded, so players whose pack came from Battle Revolution and players whose pack came from Ultra Sun / Ultra Moon can meet when the data is the same.
+- Gen 4 pack from Ultra Sun / Ultra Moon: 21 moves had the wrong target (Stealth Rock, Trick Room, Roost ...). Fixed, and Feint, Chatter and Metal Burst are flagged as in Platinum. A pack you already made is corrected when the game loads it.
+- Gen 4-7 rule sets: older Pokemon now get the abilities they gained in later generations (109 species). Alolan Vulpix and Sandshrew evolve with an Ice Stone (make the Gen 5-7 pack again to get that).
+- Gen 5-7 pack (converter 0.2.16, make it again to get this): every form has its own face and PC box picture (the Alolan forms, the East Sea Shellos and Gastrodon, Rotom's forms ...). Aegislash's Blade Forme, Mimikyu's Busted Form, Minior's Core and Zygarde's Complete Forme show their own models in battle. Pansage, Pansear and a few others blink with a properly closed eye.
+- Randomizer (code version 16): random TM and tutor moves can also come from the packs, only for Pokemon that learn the move in Sun, Moon or Ultra Sun / Ultra Moon. Codes from before give the same game as before.
+- Alola Charm: a Pokemon that has its own Alolan form no longer turns Alolan with it (Kanto Vulpix with a Fire Stone becomes Kanto Ninetales, as in Sun / Moon).
+- Pokedex: the Moves page shows the whole move description, and long descriptions of added moves stay inside the box and scroll smoothly. Zoroark shows its Illusion disguise until it breaks.
+- XG: tutor moves that are XD TMs (Protect) count for XG tutor compatibility. Gen 4 rules: Crunch and Charge fixed, and the Gen 6 / 7 rules as well.
+- New Game: the "Shadow species" row fits on the screen, and there is a new option "one Shadow Pokemon per evolution line".
+- The mouse pointer hides after 2 seconds while you play, the screen saver is allowed again after 10 minutes without movement, and the footer buttons look like the GameCube's.
+- The launcher's Change looks is greyed out while the game is running (the running game would put the old looks back when it saves). Bug reports now say where the hero was.
 
 ### New in 0.8.16
 

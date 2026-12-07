@@ -16,7 +16,7 @@ struct FullArgs {
 
 const int kUsumGen4Recipe = 5;
 const int GEN57_MAKE_VERSION = 16;
-const char* kConverterVersion = "0.2.14";
+const char* kConverterVersion = "0.2.16";
 
 int run_process(const std::string& exe, const std::vector<std::string>& args, const std::map<std::string, std::string>* env, const std::string& logfile,
                 const std::function<void(const std::string&)>& on_line = nullptr) {
@@ -723,6 +723,32 @@ int run_full(FullArgs& a) {
           log("Gen 4 faces: " + std::to_string(fa.extra.size()) + " species to draw");
         } catch (const std::exception& e) { log(std::string("Gen 4 faces: not drawn (") + e.what() + ")"); fa.extra.clear(); }
       }
+      std::vector<std::vector<std::string>> form_rows;
+      {
+        std::map<std::string, int> group_of;
+        for (auto& it : plan_all.items) if (it.pack == "form" && it.skip.empty() && it.group >= 0) group_of[it.name] = it.group;
+        const fs::path tsv = pack_f / "forms_models.tsv";
+        if (fs::exists(tsv)) {
+          std::istringstream in(read_all(tsv));
+          std::string ln;
+          while (std::getline(in, ln)) {
+            if (!ln.empty() && ln.back() == '\r') ln.pop_back();
+            std::vector<std::string> c;
+            for (size_t at = 0;;) { const size_t e = ln.find('\t', at); c.push_back(ln.substr(at, e == std::string::npos ? e : e - at)); if (e == std::string::npos) break; at = e + 1; }
+            if (c.size() != 4) continue;
+            const int nat = atoi(c[1].c_str()), form = atoi(c[2].c_str());
+            if (only57.empty() ? false : !only57.count(nat)) continue;
+            const auto g = group_of.find("n3f_" + c[1] + "_" + c[2]);
+            if (g == group_of.end() || !fs::exists(pack_f / "files" / ("pkx_n3f_" + c[1] + "_" + c[2] + ".fsys"))) continue;
+            const int key = form_key(nat, form);
+            fa.forms[key] = {nat, form, atoi(c[3].c_str())};
+            fa.nat_group[key] = g->second;
+            fa.nats.insert(key);
+            form_rows.push_back(c);
+          }
+          log("form faces: " + std::to_string(fa.forms.size()) + " forms to draw");
+        }
+      }
       fa.run = [](const std::string& exe, const std::vector<std::string>& args, const std::map<std::string, std::string>* env, const std::string& lf) { return run_process(exe, args, env, lf); };
       fa.progress = [](int dn, int tt, const std::string& w) { say("progress " + std::to_string(dn) + " " + std::to_string(tt) + " " + w); };
       fa.log = log;
@@ -736,6 +762,30 @@ int run_full(FullArgs& a) {
         say("progress 1 1 faces (not drawn: xd was not found)");
       } else {
         try { make_faces(fa); } catch (const Fail&) { throw; } catch (const std::exception& e) { throw Fail(std::string("The faces could not be drawn (") + e.what() + ")."); }
+        if (!fa.forms.empty()) {
+          const fs::path fj = pack_f / "data" / "03_forms.json";
+          try {
+            Json forms = Json::parse(read_all(fj));
+            const std::string before = read_all(fj);
+            if (eolfix(forms.dump(1, false), a.eol_crlf) != before) {
+              log("form faces: the forms file does not read back as it is (left alone: the forms show their species' faces)");
+            } else {
+              Json* pk = forms.find("add") ? forms.find("add")->find("pokemon") : nullptr;
+              int n = 0;
+              for (auto& c : form_rows) {
+                const std::string base = "f" + c[1] + "_" + c[2] + ".png";
+                if (!pk || !fs::exists(pack_f / "textures" / "faces" / base)) continue;
+                Json* row = pk->find(c[0]);
+                if (!row) continue;
+                row->set("face", Json("textures/faces/" + base));
+                if (fs::exists(pack_f / "textures" / "icons" / base)) row->set("icon", Json("textures/icons/" + base));
+                n++;
+              }
+              write_all(fj, eolfix(forms.dump(1, false), a.eol_crlf));
+              log("form faces: " + std::to_string(n) + " form rows point at their own face");
+            }
+          } catch (const std::exception& e) { log(std::string("form faces: forms file not changed (") + e.what() + ")"); }
+        }
         if (!fa.extra.empty()) {
           try {
             const std::string before = read_all(gen4json);
@@ -770,6 +820,7 @@ int run_full(FullArgs& a) {
         }
       }
     }
+    if (!skip.count("faces")) { std::error_code ec; fs::remove(pack_f / "forms_models.tsv", ec); }
     check_cancel();
     mark("faces");
   }
