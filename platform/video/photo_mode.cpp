@@ -134,6 +134,7 @@ bool sPadAResumes = false;
 bool sRequested = false;
 bool sActive = false;
 bool sLive = false;
+bool sExitLiveAfterPause = false;
 bool sLiveShown = false;
 AuroraViewOverride sLiveOverride{};
 bool sLivePick = false;
@@ -500,6 +501,84 @@ void SetLooking(bool on) {
   SDL_SetWindowRelativeMouseMode(aurora_get_window(), on);
 }
 
+// Version 1: Photomode without pause
+
+/* void Run(void (*pump)(void)) {
+  PortMenuMusic_SetNext(PORT_MENU_MUSIC_FADE);
+  if (!PortFreeze_Begin()) {
+    return;
+  }
+  {
+    size_t size = 0;
+    const uint8_t* picture = PortFreeze_Picture(&size);
+    sFrame.assign(picture, picture + size);
+  }
+  sActive = true;
+  const uint32_t frame = sProgress != nullptr ? sProgress() : 0;
+  PortInput_PhotoNote("on");
+  std::fprintf(stderr, "[photo] paused at game frame %u (picture of %zu bytes of commands)\n", frame, sFrame.size());
+  if (!sLive) sCam = Camera{};
+  sHaveScene = false;
+  std::memset(sSceneProj, 0, sizeof sSceneProj);
+  sWantShot = sWantReset = sWantExit = false;
+  sStatus.clear();
+  const int photosBefore = sPhotosTaken;
+  uint64_t last = SDL_GetTicksNS();
+  bool leaving = false;
+  int releaseWait = 0;
+  for (;;) {
+    const uint64_t now = SDL_GetTicksNS();
+    const float dt = std::min(static_cast<float>(now - last) * 1e-9f, 0.1f);
+    last = now;
+    RunScriptStep();
+    if (sWantReset) {
+      sCam = Camera{};
+      sWantReset = false;
+    }
+    if (sWantShot) {
+      StartShot();
+      sWantShot = false;
+    }
+    if (sWantExit && sShot == Shot::None && !leaving) {
+      leaving = true;
+      SetLooking(false);
+    }
+    if (!leaving) {
+      ApplyInput(dt);
+    }
+    const bool picking = !sHaveScene;
+    DrawFrame(false);
+    DrawOverlay();
+    aurora_end_frame();
+    if (picking) {
+      PickSceneProjection();
+    }
+    CollectShot();
+    pump();
+    while (!aurora_begin_frame()) {
+      pump();
+      SDL_Delay(10);
+    }
+    if (leaving && (!GamepadHeld() || ++releaseWait > 240)) {
+      break;
+    }
+  }
+  DrawFrame(true);
+  PortFreeze_Present(pump);
+  AuroraSetViewOverride(nullptr);
+  PortFreeze_End();
+  char note[64];
+  std::snprintf(note, sizeof note, "off (%d photo%s)", sPhotosTaken - photosBefore,
+                sPhotosTaken - photosBefore == 1 ? "" : "s");
+  PortInput_PhotoNote(note);
+  std::fprintf(stderr, "[photo] the game carries on at game frame %u\n", frame);
+  sActive = false;
+  sRequested = false;
+  sRunning = nullptr;
+} */
+
+// Version 2: Photomode with pause
+
 void Run(void (*pump)(void)) {
   PortMenuMusic_SetNext(PORT_MENU_MUSIC_FADE);
   if (!PortFreeze_Begin()) {
@@ -572,6 +651,11 @@ void Run(void (*pump)(void)) {
   sActive = false;
   sRequested = false;
   sRunning = nullptr;
+  sLiveLast = SDL_GetTicksNS();
+  if (sExitLiveAfterPause) {
+    sExitLiveAfterPause = false;
+    PortPhoto_LiveSet(false);
+  }
 }
 
 int sWaitHooks = 0;
@@ -607,7 +691,9 @@ bool PortPhoto_Init(const char* appFolder, uint32_t (*progress)(void)) {
   return true;
 }
 
-void PortPhoto_HandleEvent(const void* sdlEvent) {
+// Version 0: Photomode, pause only
+
+/* void PortPhoto_HandleEvent(const void* sdlEvent) {
   if (!sEnabled) return;
   const auto* e = static_cast<const SDL_Event*>(sdlEvent);
   const bool imguiMouse = ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureMouse;
@@ -648,9 +734,128 @@ void PortPhoto_HandleEvent(const void* sdlEvent) {
   } else if (e->type == SDL_EVENT_MOUSE_WHEEL && !imguiMouse) {
     sWheel += e->wheel.y;
   }
+} */
+
+// Version 1: Photomode with no Pause
+
+/* void PortPhoto_HandleEvent(const void* sdlEvent) {
+  if (!sEnabled) return;
+  const auto* e = static_cast<const SDL_Event*>(sdlEvent);
+  const bool imguiMouse = ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureMouse;
+  if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) {
+    if (e->key.scancode == sKey) {
+      PortPhoto_LiveSet(!sLive);
+      return;
+    }
+    if (!sActive && !sLive) return;
+    switch (e->key.scancode) {
+    case SDL_SCANCODE_ESCAPE:
+      if (sActive) sWantExit = true;
+      if (sLive) PortPhoto_LiveSet(false);
+      break;
+    case SDL_SCANCODE_P: if (sActive) sWantShot = true; break;
+    case SDL_SCANCODE_R: sWantReset = true; break;
+    case SDL_SCANCODE_H: if (sActive) sOverlay = !sOverlay; else sHide2D = !sHide2D; break;
+    default: break;
+    }
+    return;
+  }
+  if (!sActive && !sLive) return;
+  if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+    if (e->gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH) (sPadAResumes && sActive ? sWantExit : sWantShot) = true;
+    if (e->gbutton.button == SDL_GAMEPAD_BUTTON_NORTH) sWantReset = true;
+    if (e->gbutton.button == SDL_GAMEPAD_BUTTON_WEST) sHide2D = !sHide2D;
+    if (e->gbutton.button == SDL_GAMEPAD_BUTTON_START || e->gbutton.button == SDL_GAMEPAD_BUTTON_EAST) {
+      if (sActive) sWantExit = true;
+      if (sLive) PortPhoto_LiveSet(false);
+    }
+  } else if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.button == SDL_BUTTON_RIGHT && !imguiMouse) {
+    SetLooking(true);
+  } else if (e->type == SDL_EVENT_MOUSE_BUTTON_UP && e->button.button == SDL_BUTTON_RIGHT) {
+    SetLooking(false);
+  } else if (e->type == SDL_EVENT_MOUSE_MOTION && sLooking) {
+    sMouseDx += e->motion.xrel;
+    sMouseDy += e->motion.yrel;
+  } else if (e->type == SDL_EVENT_MOUSE_WHEEL && !imguiMouse) {
+    sWheel += e->wheel.y;
+  }
+} */
+
+// Version 2: Photomode with pause
+
+void PortPhoto_HandleEvent(const void* sdlEvent) {
+  if (!sEnabled) return;
+  const auto* e = static_cast<const SDL_Event*>(sdlEvent);
+  const bool imguiMouse = ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureMouse;
+  if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) {
+    if (e->key.scancode == sKey) {
+      if (sActive) {
+        sWantExit = true;
+        sExitLiveAfterPause = true;
+      } else {
+        sRequested = false;
+        PortPhoto_LiveSet(!sLive);
+      }
+      return;
+    }
+    if (!sActive && !sLive) return;
+    switch (e->key.scancode) {
+    case SDL_SCANCODE_BACKSPACE:
+      if (sActive) {
+        sWantExit = true;  // Unfreeze back into live free cam
+      } else if (sLive) {
+        sRequested = true; // Freeze game at current camera position
+      }
+      break;
+    case SDL_SCANCODE_ESCAPE:
+      if (sActive) {
+        sWantExit = true;
+        sExitLiveAfterPause = true;
+      } else if (sLive) {
+        sRequested = false;
+        PortPhoto_LiveSet(false);
+      }
+      break;
+    case SDL_SCANCODE_P: if (sActive) sWantShot = true; break;
+    case SDL_SCANCODE_R: sWantReset = true; break;
+    case SDL_SCANCODE_H: if (sActive) sOverlay = !sOverlay; else sHide2D = !sHide2D; break;
+    default: break;
+    }
+    return;
+  }
+  if (!sActive && !sLive) return;
+  if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+    if (e->gbutton.button == SDL_GAMEPAD_BUTTON_BACK) {
+      if (sActive) sWantExit = true;
+      else if (sLive) sRequested = true;
+    }
+    if (e->gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH) (sPadAResumes && sActive ? sWantExit : sWantShot) = true;
+    if (e->gbutton.button == SDL_GAMEPAD_BUTTON_NORTH) sWantReset = true;
+    if (e->gbutton.button == SDL_GAMEPAD_BUTTON_WEST) sHide2D = !sHide2D;
+    if (e->gbutton.button == SDL_GAMEPAD_BUTTON_START || e->gbutton.button == SDL_GAMEPAD_BUTTON_EAST) {
+      if (sActive) {
+        sWantExit = true;
+        sExitLiveAfterPause = true;
+      } else if (sLive) {
+        sRequested = false;
+        PortPhoto_LiveSet(false);
+      }
+    }
+  } else if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.button == SDL_BUTTON_RIGHT && !imguiMouse) {
+    SetLooking(true);
+  } else if (e->type == SDL_EVENT_MOUSE_BUTTON_UP && e->button.button == SDL_BUTTON_RIGHT) {
+    SetLooking(false);
+  } else if (e->type == SDL_EVENT_MOUSE_MOTION && sLooking) {
+    sMouseDx += e->motion.xrel;
+    sMouseDy += e->motion.yrel;
+  } else if (e->type == SDL_EVENT_MOUSE_WHEEL && !imguiMouse) {
+    sWheel += e->wheel.y;
+  }
 }
 
-void PortPhoto_Frame(void (*pump)(void)) {
+// Version 0: Photomode, pause only
+
+/* void PortPhoto_Frame(void (*pump)(void)) {
   if (!sEnabled || sActive) return;
   if (sNextSession < sScript.size() && sProgress != nullptr && sProgress() >= sScript[sNextSession].frame) {
     sRunning = &sScript[sNextSession++];
@@ -667,7 +872,35 @@ void PortPhoto_Frame(void (*pump)(void)) {
   }
   Run(pump);
 }
-
+ */
+ 
+// Version 1: Photomode without pause
+ 
+/*  void PortPhoto_Frame(void (*pump)(void)) {
+  (void)pump;
+  if (!sEnabled || sActive) return;
+  if (sRequested) {
+    sRequested = false;
+    sWaitHooks = 0;
+    PortPhoto_LiveSet(!sLive);
+  }
+}
+ */
+ 
+// Version 1: Photomode without pause 
+ 
+void PortPhoto_Frame(void (*pump)(void)) {
+  if (!sEnabled || sActive) return;
+  if (!sRequested) {
+    sWaitHooks = 0;
+    return;
+  }
+  if (!PortFreeze_Ready(&sWaitHooks)) {
+    return;
+  }
+  Run(pump);
+}
+ 
 bool PortPhoto_Active(void) { return sActive; }
 
 void PortPhoto_LiveSet(bool on) {
@@ -769,13 +1002,38 @@ bool PortPhoto_LiveAfter(void) {
   return true;
 }
 
-void PortPhoto_Request(bool open) {
+// Version 0: Photomode, pause only
+
+/* void PortPhoto_Request(bool open) {
   if (!sEnabled) return;
   if (open && !sActive) sRequested = true;
   if (!open) {
     if (sActive) sWantExit = true;
     sRequested = false;
   }
+} */
+
+// Version 1: Photomode without pause
+
+/* void PortPhoto_Request(bool open) {
+  if (!sEnabled) return;
+  PortPhoto_LiveSet(open);
+} */
+
+// Version 2: Photomode with pause
+
+void PortPhoto_Request(bool open) {
+  if (!sEnabled) return;
+  if (!open) {
+    if (sActive) {
+      sWantExit = true;
+      sExitLiveAfterPause = true;
+    }
+    sRequested = false;
+    PortPhoto_LiveSet(false);
+    return;
+  }
+  PortPhoto_LiveSet(true);
 }
 
 bool PortPhoto_Enabled(void) { return sEnabled; }
