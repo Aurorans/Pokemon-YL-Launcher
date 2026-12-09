@@ -15,6 +15,8 @@ namespace xd::online {
 bool RunDraft(bool host, const RoomRules& rules, BattleTransport* link, std::vector<xd::save::Pokemon>& mine, std::vector<uint16_t>& friendSpecies,
               std::string& why);
 
+bool RunDraftLocal(const RoomRules& rules, std::vector<xd::save::Pokemon>& team1, std::vector<xd::save::Pokemon>& team2, std::string& why);
+
 bool MakePlaceholderHero(void* hero, int count);
 bool BuildTeamFromSpecies(const RoomRules& rules, const std::vector<uint16_t>& species, std::vector<xd::save::Pokemon>& out, std::string& why);
 

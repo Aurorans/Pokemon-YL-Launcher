@@ -1,6 +1,7 @@
 #include <aurora/time.hpp>
 
 #include "port_savestate.h"
+#include <settings_c.h>
 
 #include <algorithm>
 #include <any>
@@ -254,7 +255,11 @@ __attribute__((noinline)) void irq_trace(char what) {
 #endif
 }
 #endif
+std::atomic<bool> gSandboxHold{false};
+inline bool sandbox_held() { return gSandboxHold.load(std::memory_order_relaxed); }
+
 inline void irq_point(char what) {
+  if (sandbox_held()) return;
   ++gIrqCount;
   if (gTraceFrom != UINT64_MAX) {
     const uint64_t at = gTraceByFrame ? PortVI_GetFlipCount() : gIrqCount;
@@ -425,6 +430,9 @@ bool irq_due(char kind) { return gSchedOn ? sched_due(kind) : !gPendingInterrupt
 
 void reschedule(std::unique_lock<SchedMutex>& lock, char kind = 'p') {
   if (tInHandler) {
+    return;
+  }
+  if (sandbox_held()) {
     return;
   }
   PThread* self = tSelf;
@@ -780,6 +788,21 @@ void timer_main() {
       }
     }
     if (dueKey != nullptr && next <= now) {
+      {
+        static const bool logLate = std::getenv("XD_TIMER_LATE_LOG") != nullptr;
+        if (logLate) {
+          static int64_t sumTicks = 0, maxTicks = 0, over500 = 0, count = 0;
+          const int64_t late = now - next;
+          sumTicks += late;
+          if (late > maxTicks) maxTicks = late;
+          if (late > 500 * 40500 / 1000) ++over500;
+          if (++count % 2000 == 0) {
+            std::fprintf(stderr, "[timer late] %lld alarms: mean %.0f us, max %.0f us, %lld later than 500 us\n", static_cast<long long>(count),
+                         static_cast<double>(sumTicks) / 40.5 / static_cast<double>(count), static_cast<double>(maxTicks) / 40.5,
+                         static_cast<long long>(over500));
+          }
+        }
+      }
       raise_interrupt(lock, alarm_fire(dueKey, gAlarms[dueKey]));
       continue;
     }
@@ -791,7 +814,16 @@ void timer_main() {
     const int64_t remainingUs = static_cast<int64_t>((next - now) * 8 / 324 / (scale > 0.0f ? scale : 1.0f));
 #ifdef _WIN32
     static HANDLE hrTimer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
-    const int64_t kSpinUs = hrTimer != nullptr ? 700 : 1500;
+    static const int64_t fixedSpinUs = [] {
+      const char* v = std::getenv("XD_TIMER_SPIN_US");
+      return v != nullptr ? static_cast<int64_t>(std::atoll(v)) : static_cast<int64_t>(-1);
+    }();
+    static const int32_t* performanceMode = EngineSettings_IntSlot("video.performance");
+    int64_t kSpinUs = hrTimer != nullptr ? 700 : 1500;
+    if (hrTimer != nullptr) {
+      if (fixedSpinUs >= 0) kSpinUs = fixedSpinUs;
+      else if (performanceMode != nullptr && *performanceMode != 0) kSpinUs = 300;
+    }
 #else
     constexpr int64_t kSpinUs = 400;
 #endif
@@ -883,6 +915,7 @@ void PortOS_BusyLater(int64_t ticks) {
 }
 
 int PortOS_InHandler(void) { return tInHandler ? 1 : 0; }
+void PortOS_SandboxHold(int on) { gSandboxHold.store(on != 0, std::memory_order_relaxed); }
 int PortOS_ThreadKnown(void) { return (tSelf != nullptr || tInHandler) ? 1 : 0; }
 
 int PortOS_OnGameThread(void) { return tSelf != nullptr ? 1 : 0; }
@@ -890,12 +923,12 @@ int PortOS_OnGameThread(void) { return tSelf != nullptr ? 1 : 0; }
 int OSEnableInterrupts(void) {
   const int previous = tInterruptsEnabled ? 1 : 0;
   tInterruptsEnabled = true;
-  if (!previous && tBusyOwed > 0 && tSelf != nullptr && !tInHandler) {
+  if (!previous && tBusyOwed > 0 && tSelf != nullptr && !tInHandler && !sandbox_held()) {
     const int64_t owed = tBusyOwed;
     tBusyOwed = 0;
     PortOS_BusyFor(owed);
   }
-  if (!previous && tSelf != nullptr && !tInHandler) {
+  if (!previous && tSelf != nullptr && !tInHandler && !sandbox_held()) {
     {
       std::unique_lock<SchedMutex> lock(gSched);
       irq_point('e');
@@ -1107,6 +1140,7 @@ int32_t OSSuspendThread(void* thread) {
 }
 
 void OSYieldThread(void) {
+  if (sandbox_held()) return;
   PThread* self = current_or_register();
   {
     std::unique_lock<SchedMutex> lock(gSched);

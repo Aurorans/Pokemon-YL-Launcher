@@ -1,4 +1,5 @@
 #include <launcher.h>
+#include <modbrowse.h>
 #include <mods.h>
 
 #include "cli_options.h"
@@ -20,6 +21,7 @@
 #include "xd_settings.h"
 #include "xd_user_folder.h"
 #include "xd_playthrough_files.h"
+#include "xd_script_effects.h"
 #include "xd_rulesets.h"
 #include "xd_ruleset_texts.h"
 
@@ -33,6 +35,8 @@
 #include <save_backups.h>
 #include <update.h>
 #include <xd_save.h>
+#include <xd_legality.h>
+#include <xd_legality_disc.h>
 #include <xd_save_edition.h>
 #include <xd_save_convert.h>
 #include <xd_save_region.h>
@@ -72,6 +76,8 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <chrono>
@@ -177,7 +183,8 @@ xd::save::GameNames sNames;
 std::string sNamesDisc;
 std::string sNamesFailedDisc;
 std::mutex sOneReader;
-void SummaryOf(const xd::save::Save& save, const std::string& discPath, launcher::SaveSummary& out);
+void SummaryOf(const xd::save::Save& save, const std::string& discPath, launcher::SaveSummary& out,
+               const std::map<uint16_t, std::string>* addedSpecies = nullptr);
 
 std::string Number(uint32_t n) {
   std::string s = std::to_string(n);
@@ -279,6 +286,28 @@ xd::save::Edition EditionOfFile(const fs::path& file) {
   return xd::save::Edition::Unknown;
 }
 std::string WrongEditionOf(const fs::path& file) { return WrongEditionText(EditionOfFile(file)); }
+
+void NoteRestored(const fs::path& gciFile) {
+  std::vector<uint8_t> bytes;
+  {
+    std::ifstream in(gciFile, std::ios::binary);
+    if (!in) return;
+    bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+  }
+  if (bytes.size() > 0x40) bytes.erase(bytes.begin(), bytes.begin() + 0x40);
+  const xd::playthrough::SaveId id = xd::playthrough::SaveIdOf(bytes);
+  if (!id.found) return;
+  const fs::path cardFolder = gciFile.parent_path();
+  const fs::path file = cardFolder.parent_path().parent_path() / L"playthroughs" / cardFolder.filename() / fs::path(id.key + ".json");
+  engine::playthrough::Setup setup;
+  std::string error;
+  if (!engine::playthrough::ReadFile(file, setup, error)) return;
+  bool nuzlocke = false;
+  for (const std::string& c : setup.challenges) nuzlocke = nuzlocke || c.rfind("nuzlocke", 0) == 0;
+  if (!nuzlocke) return;
+  setup.challengeLog.push_back(engine::playthrough::Now() + ": went back to an earlier save (a backup was restored)");
+  if (engine::playthrough::WriteFile(file, setup)) std::fprintf(stderr, "[launcher] restore backup: the Nuzlocke playthrough %s is marked (went back to an earlier save)\n", id.key.c_str());
+}
 std::string EditionRefusal(int answer) {
   return WrongEditionText(answer == 1 ? xd::save::Edition::XG : xd::save::Edition::XD);
 }
@@ -551,12 +580,15 @@ void ReadSetup(const std::vector<uint8_t>& data, SaveSummary& out) {
                        setup.engineChanged.empty()
                            ? std::string(ep::EngineName(setup.engine))
                            : Fmt(Tr("%s (started as %s)"), ep::EngineName(setup.engine), ep::EngineName(setup.StartedAs()))});
-  std::string world, looks;
+  std::string world, looks, places;
   for (const ep::ModUse& m : setup.mods) {
-    std::string& list = m.applies == engine::mods::Applies::NewPlaythrough ? world : looks;
+    std::string& list = m.applies == engine::mods::Applies::NewPlaythrough ? world : m.applies == engine::mods::Applies::Place ? places : looks;
     list += (list.empty() ? "" : ", ") + (m.name.empty() ? m.id : m.name) + (m.version.empty() ? "" : " " + m.version);
   }
   out.setup.push_back({Tr("Mods"), world.empty() ? std::string(Tr("none")) : world});
+  if (!places.empty()) {
+    out.setup.push_back({Tr("Places"), places});
+  }
   if (!looks.empty()) {
     out.setup.push_back({Tr("Looks and sound"), looks});
   }
@@ -566,13 +598,50 @@ void ReadSetup(const std::vector<uint8_t>& data, SaveSummary& out) {
     out.pcBoxesFile = file;
     if (setup.pcBoxes > 8) out.setup.push_back({Tr("PC boxes"), std::to_string(setup.pcBoxes)});
   }
-  if (setup.rules.present) {
+  {
     namespace tx = xd::rulesets::text;
-    const std::string style = setup.rules.looks.Says() ? (setup.rules.looks.preset.empty() ? std::string("custom") : setup.rules.looks.preset) : std::string();
+    const engine::rulesets::Choice choice = xd::rulesets::ChoiceOf(setup);
+    const std::string style = choice.looks.Says() ? (choice.looks.preset.empty() ? std::string("custom") : choice.looks.preset) : std::string();
     out.setup.push_back({Tr("Looks"), style.empty() ? std::string(Tr("your own setting")) : style == "custom" ? std::string(Tr("Custom...")) : std::string(tx::StyleName(style))});
     out.setupFile = file;
     out.looksStyle = style;
     for (const char* sid : {"original_xd", "most_modern", "br_first"}) out.looksStyles.push_back({sid, tx::StyleName(sid)});
+    for (const char* sid : {"usum", "br", "xd"}) {
+      const xd::rulesets::SourceFolder* f = xd::rulesets::SourceLayer(sid);
+      std::error_code sec;
+      out.looksSources.push_back({sid, tx::SourceName(sid), f == nullptr || fs::is_directory(xd::SettingsFolder() / L"extra_assets" / f->layerId / L"fsys", sec)});
+    }
+    out.looksOrder = xd::rulesets::RankedOf(setup);
+    for (const auto& [number, source] : xd::rulesets::ChoiceOf(setup).looks.overrides) out.looksPins.push_back({number, "", source});
+  }
+  {
+    namespace em = engine::mods;
+    std::vector<em::Message> messages;
+    em::ModList list;
+    std::vector<std::string> warnings;
+    em::ReadModListFile(xd::SettingsFolder() / em::kListFile, list, warnings);
+    for (const em::ModFolder& f : em::FindMods(xd::SettingsFolder() / L"mods", messages)) {
+      if (f.manifest.choices.empty()) continue;
+      const auto lower = [](std::string t) {
+        for (char& c : t) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return t;
+      };
+      const bool recorded = std::any_of(setup.mods.begin(), setup.mods.end(), [&](const ep::ModUse& m) { return lower(m.id) == lower(f.manifest.id); });
+      const bool on = std::any_of(list.Active().mods.begin(), list.Active().mods.end(), [&](const auto& e) { return e.second && lower(e.first) == lower(f.manifest.id); });
+      if (!recorded && !on) continue;
+      const em::Applies applies = em::CheckApplies(f, xd::playthrough::LooksOrSound, nullptr).effective;
+      const bool startMod = applies == em::Applies::AnyTime || applies == em::Applies::Restart;
+      for (const em::ChoiceDef& def : f.manifest.choices) {
+        if (!startMod && !em::ChoiceChangeableLater(f.folder, def)) continue;
+        SaveSummary::ModChoiceRow row;
+        row.modId = f.manifest.id, row.modName = f.manifest.name, row.choiceId = def.id, row.label = def.label, row.help = def.help;
+        row.value = ep::ModChoiceOf(setup, f.manifest.id, def.id);
+        if (def.Find(row.value) == nullptr) row.value = def.defaultValue;
+        for (const em::ChoiceOption& o : def.options) row.options.push_back({o.value, o.label, o.help, em::ChoiceOffered(f.folder, def, o)});
+        out.modChoices.push_back(std::move(row));
+      }
+    }
+    out.setupFile = file;
   }
   if (!setup.randomizer.empty()) {
     const std::string& code = setup.seed;
@@ -617,7 +686,26 @@ void AddGameFact(const xd::save::Save& save, SaveSummary& out) {
   if (const std::string wrong = WrongEditionText(seen); !wrong.empty()) out.notes.push_back(wrong);
 }
 
-void SummaryOf(const xd::save::Save& save, const std::string& discPath, SaveSummary& out) {
+std::map<uint16_t, std::string> AddedSpeciesNames(const std::vector<uint8_t>& saveFile) {
+  std::map<uint16_t, std::string> out;
+  const xd::playthrough::SaveId id = xd::playthrough::SaveIdOf(saveFile);
+  if (!id.found) return out;
+  engine::playthrough::Setup setup;
+  std::string error;
+  std::error_code ec;
+  const fs::path file = xd::playthrough::SetupFileFor(id);
+  if (!fs::exists(file, ec) || !engine::playthrough::ReadFile(file, setup, error)) return out;
+  for (const engine::playthrough::AddedRowRef& r : setup.addedRows) {
+    if (r.table != "pokemon_data" || r.name.empty() || r.id == 0 || r.id > 0xFFFF) continue;
+    std::string name = r.name;
+    if (name.size() > 5 && name.compare(name.size() - 5, 5, " (XD)") == 0) name.resize(name.size() - 5);
+    out[static_cast<uint16_t>(r.id)] = name;
+  }
+  return out;
+}
+
+void SummaryOf(const xd::save::Save& save, const std::string& discPath, SaveSummary& out,
+               const std::map<uint16_t, std::string>* addedSpecies) {
   namespace xs = xd::save;
   if (!discPath.empty() && discPath != sNamesDisc && discPath != sNamesFailedDisc) {
     std::string nameError;
@@ -639,7 +727,11 @@ void SummaryOf(const xd::save::Save& save, const std::string& discPath, SaveSumm
   }
   const bool named = !sNamesDisc.empty() && sNames.Loaded();
   const auto species = [&](uint16_t id) {
-    const std::string n = named ? sNames.Species(id) : std::string();
+    std::string n = named ? sNames.Species(id) : std::string();
+    if (n.empty() && addedSpecies != nullptr) {
+      const auto it = addedSpecies->find(id);
+      if (it != addedSpecies->end()) n = it->second;
+    }
     return n.empty() ? Fmt(Tr("Pokemon #%d"), static_cast<int>(id)) : n;
   };
   const auto item = [&](uint16_t id) {
@@ -715,7 +807,8 @@ SaveSummary ReadSave(const std::string& discPath) {
     return out;
   }
 
-  SummaryOf(save, discPath, out);
+  const std::map<uint16_t, std::string> added = AddedSpeciesNames(data);
+  SummaryOf(save, discPath, out, &added);
   AddGameFact(save, out);
   ReadSetup(data, out);
   return out;
@@ -886,6 +979,50 @@ void SetUpUpdates(launcher::GameInfo::Updates& u, const fs::path& own) {
 #endif
 }
 
+constexpr uint64_t kModBrowserSection = 0;
+constexpr const char* kModBrowserThunderstoreCommunity = "pokemon-xd-gale-of-darkness-pc-port";
+
+void SetUpModBrowser(launcher::GameInfo::ModBrowser& b, const launcher::GameInfo::Updates& u) {
+  b.section = kModBrowserSection;
+  b.thunderstoreCommunity = kModBrowserThunderstoreCommunity;
+  if (const char* api = std::getenv("XD_MODBROWSE_THUNDERSTORE_API")) {
+    const std::string a = api;
+    if (a.rfind("http://127.0.0.1:", 0) == 0 || a.rfind("http://localhost:", 0) == 0) {
+      b.thunderstoreApi = a;
+      b.allowLocal = true;
+      std::fprintf(stderr, "[launcher] testing: Thunderstore site %s\n", api);
+    } else {
+      std::fprintf(stderr, "[launcher] XD_MODBROWSE_THUNDERSTORE_API ignored: only a site on this PC can be used for tests\n");
+    }
+  }
+  if (const char* community = std::getenv("XD_MODBROWSE_THUNDERSTORE_COMMUNITY"); community != nullptr && std::string(community) == "-") {
+    b.thunderstoreCommunity.clear();
+    std::fprintf(stderr, "[launcher] testing: no Thunderstore community\n");
+  } else if (community != nullptr && engine::modbrowse::thunderstore::ValidCommunity(community)) {
+    b.thunderstoreCommunity = community;
+    std::fprintf(stderr, "[launcher] testing: Thunderstore community %s\n", community);
+  }
+  b.userAgent = "PokemonXDPC/" + u.version + " (launcher mod browser)";
+  if (const char* api = std::getenv("XD_MODBROWSE_API")) {
+    const std::string a = api;
+    if (a.rfind("http://127.0.0.1:", 0) == 0 || a.rfind("http://localhost:", 0) == 0) {
+      b.api = a;
+      b.allowLocal = true;
+      std::fprintf(stderr, "[launcher] testing: mod browser site %s\n", api);
+    } else {
+      std::fprintf(stderr, "[launcher] XD_MODBROWSE_API ignored: only a site on this PC can be used for tests\n");
+    }
+  }
+  if (const char* any = std::getenv("XD_MODBROWSE_ANY_DATE"); any != nullptr && std::string(any) == "1") {
+    b.anyDate = true;
+    std::fprintf(stderr, "[launcher] testing: mod browser lists files from before the port too\n");
+  }
+  if (const char* section = std::getenv("XD_MODBROWSE_SECTION")) {
+    b.section = std::strtoull(section, nullptr, 10);
+    std::fprintf(stderr, "[launcher] testing: mod browser section %llu\n", static_cast<unsigned long long>(b.section));
+  }
+}
+
 fs::path sGameProgram;
 
 sys::Process* StartHiddenGame(const std::vector<std::string>& extra, const std::string& discPath, bool lowPriority) {
@@ -982,7 +1119,7 @@ bool PrepareShaders(const std::string& discPath, const std::function<void(uint32
   }
   fs::create_directories(cache, ec);
   const fs::path stamp = cache / L"shaders_prepared.txt";
-  std::string key = "1|" XD_PORT_VERSION "|list " + Fnv64File(list) + "|" + GraphicsAdapters();
+  std::string key = "2|" XD_PORT_VERSION "|list " + Fnv64File(list) + "|" + GraphicsAdapters();
   for (char& c : key) {
     if (static_cast<unsigned char>(c) < 0x20 || static_cast<unsigned char>(c) >= 0x7F) c = '?';
   }
@@ -1377,6 +1514,7 @@ int main(int argc, char** argv) {
   game.recordingsFolder = xd::UserFolder() / L"recordings";
   game.saveBackupsFolder = engine::memcard::backups::FolderFor(xd::CardRoot());
   game.cardFolder = [](const std::string& card) { return CardFolderOf(fs::path(), card); };
+  game.saves.restored = NoteRestored;
   if (xd::SaveSlotsInUse()) {
     game.saves.dataFolder = xd::UserFolder();
     game.saves.dataFolderFor = [](const std::string& edition) { return xd::SaveDataFolder(edition == "XG"); };
@@ -1452,18 +1590,83 @@ int main(int argc, char** argv) {
     ep::Setup setup;
     if (!ep::ReadFile(file, setup, error)) return false;
     const engine::rulesets::LooksPreset* preset = xd::rulesets::Registry().FindPreset(style);
-    if (preset == nullptr || !setup.rules.present) {
+    if (preset == nullptr) {
       error = engine::i18n::Tr("This playthrough has no looks choice to change.");
       return false;
     }
-    setup.rules.looks.preset = preset->id;
-    setup.rules.looks.sources = preset->sources;
-    setup.rules = engine::rulesets::Normalize(setup.rules, xd::rulesets::Registry());
+    if (!xd::rulesets::ChangeLooks(setup, preset->sources, xd::rulesets::ChoiceOf(setup).looks.overrides, error)) return false;
+    setup.setupChanged.push_back(ep::Now() + ": looks changed in the launcher");
+    std::error_code ec;
+    fs::path backup = file;
+    backup += L".looks.bak";
+    fs::copy_file(file, backup, fs::copy_options::overwrite_existing, ec);
+    if (ec) {
+      error = engine::i18n::Tr("The old setup file could not be kept first, so nothing was changed.");
+      return false;
+    }
     if (!ep::WriteFile(file, setup)) {
       error = engine::i18n::Tr("The setup file could not be written.");
       return false;
     }
     return true;
+  };
+  game.saveLooks = [](const fs::path& file, const std::vector<std::string>& order, const std::vector<std::pair<int, std::string>>& pins, std::string& error) {
+    namespace ep = engine::playthrough;
+    ep::Setup setup;
+    if (!ep::ReadFile(file, setup, error)) return false;
+    std::map<int, std::string> pinMap;
+    for (const auto& [number, source] : pins) pinMap[number] = source;
+    if (!xd::rulesets::ChangeLooks(setup, order, pinMap, error)) return false;
+    setup.setupChanged.push_back(ep::Now() + ": looks changed in the launcher");
+    std::error_code ec;
+    fs::path backup = file;
+    backup += L".looks.bak";
+    fs::copy_file(file, backup, fs::copy_options::overwrite_existing, ec);
+    if (ec) {
+      error = engine::i18n::Tr("The old setup file could not be kept first, so nothing was changed.");
+      return false;
+    }
+    if (!ep::WriteFile(file, setup)) {
+      error = engine::i18n::Tr("The setup file could not be written.");
+      return false;
+    }
+    return true;
+  };
+  game.looksSpecies = [](const std::string& disc) {
+    static std::mutex mutex;
+    static std::string forDisc;
+    static std::vector<std::pair<int, std::string>> cache;
+    const std::lock_guard<std::mutex> lock(mutex);
+    if (!cache.empty() && forDisc == disc) return cache;
+    cache.clear();
+    auto rules = std::make_shared<xd::legality::DiscRules>();
+    std::string error;
+    if (disc.empty() || !xd::legality::LoadRulesFromDisc(disc, *rules, error)) return cache;
+    for (int n = 1; n <= 386; n++) {
+      const std::string name = rules->names->Species(static_cast<uint16_t>(n <= 251 ? n : n + 25));
+      if (!name.empty()) cache.emplace_back(n, name);
+    }
+    forDisc = disc;
+    return cache;
+  };
+  game.changeModChoice = [](const fs::path& file, const std::string& modId, const std::string& choiceId, const std::string& value, std::string& error) {
+    namespace em = engine::mods;
+    std::vector<em::Message> messages;
+    for (const em::ModFolder& f : em::FindMods(xd::SettingsFolder() / L"mods", messages)) {
+      if (f.manifest.id != modId) continue;
+      const em::ChoiceDef* def = nullptr;
+      for (const em::ChoiceDef& d : f.manifest.choices) {
+        if (d.id == choiceId) def = &d;
+      }
+      if (def == nullptr || def->Find(value) == nullptr) {
+        error = engine::i18n::Tr("This mod has no such choice.");
+        return false;
+      }
+      const em::Manifest& m = f.manifest;
+      return xd::playthrough::ChangeChoiceInSetupFile(file, {m.id, m.name, m.version, em::CheckApplies(f, xd::playthrough::LooksOrSound, nullptr).effective, {}}, choiceId, value, error);
+    }
+    error = engine::i18n::Tr("The mod is not in the mods folder.");
+    return false;
   };
   game.raisePcBoxes = [](const fs::path& file, int boxes, std::string& error) {
     namespace ep = engine::playthrough;
@@ -1490,7 +1693,16 @@ int main(int argc, char** argv) {
     c.assets = xd::SettingsFolder() / L"extra_assets";
     return xd::modassets::Reason(id, c);
   };
+  xd::scripteffects::Install();
   game.modLooks = xd::playthrough::LooksOrSound;
+  game.placesInSave = [] {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const xd::playthrough::PlaceInfo& p : xd::playthrough::PlacesInActiveSave()) out.emplace_back(p.id, p.name);
+    return out;
+  };
+  game.takePlacesOut = [](const std::vector<std::string>& ids, const std::function<std::vector<std::string>(const std::string&)>& roomsOf, std::string& error) {
+    return xd::playthrough::TakePlacesOut(ids, roomsOf, error);
+  };
   game.extra.sources = xd::ExtraSources();
   game.extra.identifyDisc = IdentifyDisc;
   game.extra.otherVersion = [](const std::string& id) { return id.rfind("GXX", 0) == 0 && id != "GXXE01"; };
@@ -1511,6 +1723,7 @@ int main(int argc, char** argv) {
     return cached;
   };
   SetUpUpdates(game.updates, own);
+  SetUpModBrowser(game.modBrowser, game.updates);
 #if defined(__ANDROID__)
   game.playInProcess = true;
   game.installApk = [](const fs::path& apk, std::string& error) {

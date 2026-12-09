@@ -10,6 +10,9 @@ namespace xd::xg {
 
 inline bool On() { return PortXD_IsXG() != 0; }
 
+inline constexpr const char* kMoveFixesRule = "xg_move_fixes";
+inline constexpr bool kMoveFixesDefaultOn = true;
+
 enum class Feature { Gen4, Gen4Pokemon, Gen57Pokemon, PrizeDesk, ModernTypes, LanguagePacks, DataAddRows, Mods, Randomizer, Online };
 inline const char* Off(Feature f) {
   if (!On()) return nullptr;

@@ -306,6 +306,7 @@ const char* KindName(Kind kind) {
   case Kind::ModJson: return "mod.json";
   case Kind::Json: return "JSON data";
   case Kind::Lua: return "Luau script";
+  case Kind::MakeScript: return "make script";
   case Kind::StoryText: return "story script text";
   case Kind::Text: return "text";
   case Kind::Png: return "PNG picture";
@@ -345,6 +346,7 @@ Kind KindOf(const std::string& path, const std::vector<GameRules::ExtraFolder>* 
   if (top == "fsys") return Kind::DiscEntry;
   if (top == "data") return ext == "json" ? Kind::Json : Kind::Unknown;
   if (top == "scripts") return (ext == "luau" || ext == "lua") && segs.size() == 2 ? Kind::Lua : Kind::Unknown;
+  if (top == "make") return ext == "luau" ? Kind::MakeScript : (ext == "plan" || text) ? Kind::Text : Kind::Unknown;
   if (top == "sounds") return ext == "json" ? Kind::Json : (ext == "wav" || ext == "ogg") ? Kind::Sound : Kind::Unknown;
   if (top == "textures") return ext == "png" ? Kind::Png : ext == "dds" ? Kind::Dds : Kind::Unknown;
   if (extras != nullptr) {
@@ -686,7 +688,7 @@ bool ScanZip(const std::vector<uint8_t>& z, const SafetyLimits& limits, Report& 
       if (start == 0 || start + r.e.packed > z.size()) fail("zip-damaged", "the entry's data is cut off or its header is damaged");
       else if (localName != n) fail("zip-name-mismatch", "the name in the entry's own header (\"" + localName + "\") differs from the directory's");
       const std::string exe = ExecutableNameReason(path);
-      if (!exe.empty()) fail("program-file", "this is " + exe + ": mods may not contain programs");
+      if (!exe.empty()) fail("program-file", "this is " + exe + ": mods can't contain programs; mods build their pieces with safe scripts (make.script)");
       const std::string arc = ArchiveReason(path, nullptr, 0);
       if (!arc.empty()) fail("nested-archive", "this is " + arc + " inside the archive; the port can't look into it");
     } else {

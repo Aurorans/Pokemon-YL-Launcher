@@ -528,8 +528,8 @@
 = made for a newer script interface than this port has (script_api %d)
 > fatto per un'interfaccia di script più recente di quella di questo port (script_api %d)
 
-= "applies" must be "any_time", "restart" or "new_playthrough" (it is "%s")
-> "applies" deve essere "any_time", "restart" o "new_playthrough" (è "%s")
+= "applies" must be "any_time", "restart", "new_playthrough" or "place" (it is "%s")
+> "applies" deve essere "any_time", "restart", "new_playthrough" o "place" (è "%s")
 
 = made for a newer version of the port (mod.json format %d)
 > fatto per una versione più recente del port (formato mod.json %d)
@@ -3036,8 +3036,14 @@
 = Make HD textures
 > Crea texture HD
 
-= Makes a sharper copy of the game's 3D pictures (ground, walls, buildings, Pokemon) from your own disc, with an upscaler program that runs on your graphics card. Menus, text, fades and people's faces and hair are left alone. It takes a while; you can stop it and continue later. The result is a texture pack in your data folder (on the Mods page) that the HD textures setting switches on and off at any moment, also in the middle of the game.
-> Crea una copia più nitida delle immagini 3D del gioco (terreno, muri, edifici, Pokémon) dal tuo disco, con un programma di ingrandimento che gira sulla tua scheda grafica. Menu, testo, dissolvenze e volti e capelli dei personaggi restano intatti. Ci vuole del tempo; puoi fermarlo e continuare più tardi. Il risultato è un pacchetto di texture nella tua cartella dati (pagina Mod) che l'impostazione Texture HD attiva e disattiva in qualsiasi momento, anche a gioco in corso.
+= Makes a sharper copy of the game's pictures (ground, walls, buildings, Pokemon, battle portraits, icons and the boxes of the menus) from your own disc, with an upscaler program that runs on your graphics card. Text, fades, flat menu panels and people's faces and hair are left alone. It takes a while; you can stop it and continue later, and a later Make only makes the pictures that are new or changed. The result is a texture pack in your data folder (on the Mods page) that the HD textures setting switches on and off at any moment, also in the middle of the game.
+> Crea una copia più nitida delle immagini del gioco (terreno, muri, edifici, Pokémon, ritratti di lotta, icone e riquadri dei menu) dal tuo disco, con un programma di ingrandimento che funziona sulla tua scheda grafica. Testo, dissolvenze, pannelli dei menu a tinta unita e volti e capelli dei personaggi non vengono toccati. Richiede un po' di tempo; puoi fermarlo e continuare più tardi, e una creazione successiva fa solo le immagini nuove o cambiate. Il risultato è un pacchetto di texture nella tua cartella dei dati (pagina Mod) che l'impostazione Texture HD attiva e disattiva in qualsiasi momento, anche a metà partita.
+
+= This pack is out of date: %llu new pictures to make (the maker has learned to make more of the game's pictures, or a setting changed). Press Make HD textures: only those are made, the %llu pictures already made are kept.
+> Questo pacchetto non è aggiornato: %llu nuove immagini da creare (il creatore ora sa creare più immagini del gioco, o un'impostazione è cambiata). Premi Crea texture HD: vengono create solo quelle, le %llu immagini già create restano.
+
+= This pack is up to date (%llu pictures).
+> Questo pacchetto è aggiornato (%llu immagini).
 
 = Pack name
 > Nome del pacchetto
@@ -3407,6 +3413,24 @@
 
 = This zip is not a mod the launcher can use, so it was not added.
 > Questo zip non è una mod utilizzabile dal launcher, quindi non è stato aggiunto.
+
+= This zip contains a program. Mods can't contain programs: mods build their pieces with safe scripts. It was not added.
+> Questo zip contiene un programma. Le mod non possono contenere programmi: le mod costruiscono le loro parti con script sicuri. Non è stato aggiunto.
+
+= mods can't contain programs; mods build their pieces with safe scripts (make.script)
+> le mod non possono contenere programmi; le mod costruiscono le loro parti con script sicuri (make.script)
+
+= "make_api" must be a whole number, 1 or more
+> "make_api" deve essere un numero intero, 1 o più
+
+= "make" has a "script": it can't also name a "program" (mods can't contain programs)
+> "make" ha uno "script": non può nominare anche un "program" (le mod non possono contenere programmi)
+
+= "script" must be the path of a .luau file inside the mod, like make/make.luau
+> "script" deve essere il percorso di un file .luau nella mod, come make/make.luau
+
+= "make_api" is for a make "script"
+> "make_api" è per uno "script" di creazione
 
 = (It has no usable mod.json.)
 > (Non ha un mod.json utilizzabile.)
@@ -6690,6 +6714,9 @@
 = A Shadow Pokemon cannot use this yet.
 > Un Pokémon Ombra non può ancora usarlo.
 
+= {32} changed Forme!
+> {32} ha cambiato forma!
+
 = ALOLAN
 > DI ALOLA
 
@@ -6737,6 +6764,12 @@
 
 = Held by Feebas, it{00}evolves when it{00}levels up.
 > Tenuto da Feebas,{00}evolve salendo{00}di livello.
+
+= REVEAL GLASS
+> VERISPECCHIO
+
+= Switches Tornadus,{00}Thundurus, Landorus{00}between Formes.
+> Cambia la forma di{00}Tornadus, Thundurus{00}e Landorus.
 
 = Its effect isn't in the game yet.
 > Effetto non ancora nel gioco.
@@ -7430,6 +7463,7 @@
 
 = WHICH SAVE IS YOUR TEAM FROM?
 > DA QUALE SALVATAGGIO VIENE LA TUA SQUADRA?
+
 
 = CHOOSE YOUR TEAM FROM YOUR SAVE
 > SCEGLI LA TUA SQUADRA DAL SALVATAGGIO
@@ -9381,47 +9415,11 @@
 = Switch to Enhanced
 > Passa a Potenziato
 
-= This playthrough is marked Faithful: it plays exactly like the GameCube game.
-> Questa partita è segnata come Fedele: si gioca esattamente come il gioco GameCube.
-
-= For a Faithful playthrough some settings stay as on the GameCube, whatever you have set.
-> In una partita Fedele alcune impostazioni restano come su GameCube, qualunque cosa tu abbia impostato.
-
-= They are: %s.
-> Sono: %s.
-
-= Your settings are Enhanced now. You can keep this playthrough Faithful, or switch it to Enhanced so that those settings work in it.
-> Le tue impostazioni ora sono Potenziato. Puoi mantenere questa partita Fedele, oppure passarla a Potenziato perché quelle impostazioni funzionino.
-
-= Warning: you can switch back later, but a playthrough that was Enhanced for a while no longer counts as Faithful from the start.
-> Attenzione: puoi tornare indietro più tardi, ma una partita che è stata Potenziato per un po' non conta più come Fedele dall'inizio.
-
-= Its label will always show that it was switched. Picture, sound and controls settings are yours either way.
-> La sua etichetta mostrerà sempre che è stata cambiata. Le impostazioni di immagine, suono e comandi sono tue in ogni caso.
-
-= Keep this playthrough Faithful, or switch it to Enhanced?
-> Mantenere questa partita Fedele o passarla a Potenziato?
-
 = Keep Enhanced
 > Resta Potenziato
 
 = Switch to Faithful
 > Passa a Fedele
-
-= This playthrough is marked Enhanced: it plays with your own gameplay settings.
-> Questa partita è segnata come Potenziato: si gioca con le tue impostazioni di gioco.
-
-= Your settings are the Original ones now, so it plays like the GameCube game anyway. But it stays marked Enhanced.
-> Le tue impostazioni ora sono quelle Originali, quindi si gioca comunque come il gioco GameCube. Ma resta segnata come Potenziato.
-
-= You can keep it Enhanced, or switch it to Faithful. Faithful holds those settings as on the GameCube, whatever you set later.
-> Puoi mantenerla Potenziato, oppure passarla a Fedele. Fedele tiene quelle impostazioni come su GameCube, qualunque cosa imposti dopo.
-
-= Its label will always show that it was Enhanced for a while: it does not count as Faithful from the start. You can switch again later.
-> La sua etichetta mostrerà sempre che è stata Potenziato per un po': non conta come Fedele dall'inizio. Puoi cambiare di nuovo più tardi.
-
-= Keep this playthrough Enhanced, or switch it to Faithful?
-> Mantenere questa partita Potenziato o passarla a Fedele?
 
 = Your partner Pokemon is not Eevee this time. Choose one of these three to start with.
 > Stavolta il tuo Pokémon compagno non è Eevee. Scegline uno di questi tre per iniziare.
@@ -9695,6 +9693,9 @@
 
 = DONE
 > FATTO
+
+= CHOOSE
+> SCEGLI
 
 = Up/Down: row   A: change   B: done
 > Su/Giù: riga   A: cambia   B: fatto
@@ -10587,8 +10588,8 @@
 = Your game has mods that this room does not use: %s. A restart keeps your mods: switch them off on the MODS page (EXTRAS), then come back.
 > Il tuo gioco ha mod che questa stanza non usa: %s. Un riavvio mantiene le tue mod: disattivale nella pagina MOD (EXTRA), poi torna.
 
-= It was made by an older version of the converter. Made again, the models also keep their walking and running animations, for followers. It still works as it is; press Make to make it again.
-> Sono stati creati con una versione precedente del convertitore. Se ricreati, i modelli mantengono anche le animazioni di camminata e di corsa, per i compagni. Funzionano ancora così come sono; premi Crea per ricrearli.
+= It was made by an older version of the converter. Made again, the models also keep their walking and running animations, for followers, and the eyes are sharper (Jigglypuff's eye ring was dotted). It still works as it is; press Make to make it again.
+> Sono stati creati con una versione precedente del convertitore. Se ricreati, i modelli mantengono anche le animazioni di camminata e di corsa, per i compagni, e gli occhi sono più nitidi (l'anello dell'occhio di Jigglypuff era puntinato). Funzionano ancora così come sono; premi Crea per ricrearli.
 
 = It was made by an older version of the converter. Made again, the Gen 4 rule set also takes its level-up moves from your Battle Revolution disc. It still works as it is; press Make to make it again.
 > È stato creato da una versione precedente del convertitore. Ricreato, il set di regole della 4ª generazione prende anche le mosse apprese per livello dal tuo disco di Battle Revolution. Funziona anche così; premi Crea per ricrearlo.
@@ -10859,8 +10860,1147 @@
 = Remove this pack...
 > Rimuovi questo pacchetto...
 
-= It was made by an older version of the converter. Made again, Ho-Oh and Articuno stay at their places in battle (not high up in the sky), shiny Gen 4 Pokemon such as Gible, Shinx and Lucario wear their real shiny colours (their own shiny models), Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
-> È stato creato da una versione più vecchia del convertitore. Ricreato, Ho-Oh e Articuno restano al loro posto in lotta (non in alto nel cielo), i Pokémon cromatici di Gen 4 come Gible, Shinx e Lucario hanno i loro veri colori cromatici (modelli propri), Kyogre, Zygarde e Golett / Golurk appaiono correttamente (niente bande scure o macchie bianche, Archeo-Kyogre con il suo colore), Metagross ha i suoi occhi, e i Pokémon di Gen 5-7 possono imparare le MT e le mosse dell'Insegnamosse che imparano in Ultrasole / Ultraluna (anche su Pokémon XG). Funziona ancora così com'è; premi Crea per ricrearlo.
+= It was made by an older version of the converter. Made again, Ho-Oh and Articuno stay at their places in battle (not high up in the sky), shiny Gen 4 Pokemon such as Gible, Shinx and Lucario wear their real shiny colours (their own shiny models), Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, Cutiefly's face picture shows its head and not only its wings, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
+> È stato creato da una versione più vecchia del convertitore. Ricreato, Ho-Oh e Articuno restano al loro posto in lotta (non in alto nel cielo), i Pokémon cromatici di Gen 4 come Gible, Shinx e Lucario hanno i loro veri colori cromatici (modelli propri), Kyogre, Zygarde e Golett / Golurk appaiono correttamente (niente bande scure o macchie bianche, Archeo-Kyogre con il suo colore), Metagross ha i suoi occhi, l'immagine del viso di Cutiefly mostra la testa e non solo le ali, e i Pokémon di Gen 5-7 possono imparare le MT e le mosse dell'Insegnamosse che imparano in Ultrasole / Ultraluna (anche su Pokémon XG). Funziona ancora così com'è; premi Crea per ricrearlo.
+
+= DEFAULT
+> PREDEFINITO
+
+= ORIGINAL
+> ORIGINALE
+
+= ENHANCED
+> MIGLIORATO
+
+= CUSTOM
+> PERSONALIZZATO
+
+= Off in the Original preset: the game plays as on the GameCube.
+> Disattivato nel profilo Originale: il gioco si comporta come su GameCube.
+
+= Old SETTINGS page
+> Vecchia pagina IMPOSTAZIONI
+
+= Shows the in-game SETTINGS page as the port drew it before 0.9.0 instead of the page built from the game's own windows. Only meant as a way back if the new page gives trouble; it goes away in a later version.
+> Mostra la pagina IMPOSTAZIONI del gioco come la disegnava il port prima della 0.9.0, invece della pagina fatta con le finestre del gioco. Serve solo per tornare indietro se la nuova pagina dà problemi; sparirà in una versione futura.
+
+= Keyboard keys
+> Tasti della tastiera
+
+= Controller buttons
+> Pulsanti del controller
+
+= The key that presses this. A: press a new key. A key used for another control asks to swap them.
+> Il tasto che fa questo. A: premi un nuovo tasto. Un tasto già usato da un altro comando chiede di scambiarli.
+
+= The controller button that presses this. A: press a new one. One used for another control asks to swap them.
+> Il pulsante del controller che fa questo. A: premine uno nuovo. Uno già usato da un altro comando chiede di scambiarli.
+
+= The keyboard's keys for each GameCube button and stick. A opens the list.
+> I tasti della tastiera per ogni pulsante e levetta GameCube. A apre la lista.
+
+= Controller 1's buttons for each GameCube button and stick. A opens the list.
+> I pulsanti del controller 1 per ogni pulsante e levetta GameCube. A apre la lista.
+
+= KEYBOARD KEYS
+> TASTI DELLA TASTIERA
+
+= CONTROLLER
+> CONTROLLER
+
+= %s already presses %s. Swap them?
+> %s fa già %s. Scambiarli?
+
+= Press the new key for %s. Esc keeps the old one.
+> Premi il nuovo tasto per %s. Esc tiene quello vecchio.
+
+= Press the new button for %s. Waiting keeps the old one.
+> Premi il nuovo pulsante per %s. Aspettare tiene quello vecchio.
+= Copies taken before an auto save are marked "Auto save" and counted apart: the newest %d of them are kept besides the others, so auto saves never push out the copies of your own saves.
+> Le copie fatte prima di un salvataggio automatico sono segnate "Salvataggio auto" e contate a parte: le %d più recenti sono tenute oltre alle altre, così i salvataggi automatici non cacciano mai le copie dei tuoi salvataggi.
+
+= Before
+> Prima di
+
+= Auto save
+> Salvataggio auto
+
+= Taken just before an auto save.
+> Fatta poco prima di un salvataggio automatico.
+
+= Taken just before one of your own saves.
+> Fatta poco prima di uno dei tuoi salvataggi.
+
+= Saving
+> Salvataggio
+
+= the memory card needs your answer (save from the menu)
+> la Memory Card aspetta la tua risposta (salva dal menu)
+
+= memory card error
+> errore della Memory Card
+
+= Not saved: %s
+> Non salvato: %s
+
+= Auto save rests until the game is started again.
+> Il salvataggio automatico riposa fino al prossimo avvio del gioco.
+
+= Save at a new place
+> Salva in un nuovo luogo
+
+= Save every
+> Salva ogni
+
+= Save after a catch
+> Salva dopo una cattura
+
+= Save after battles
+> Salva dopo le lotte
+
+= The game saves by itself into your save at a quiet moment while you walk around (never in a battle, a scene, a talk or a menu): when you reach a new place, every few minutes of play and after you catch a Pokemon (each can be switched below). It is the game's own save, done at once without its windows; a small sign in the corner says Saving and Saved. The first save of a new game is always yours. Before each save a backup of the save is kept (the launcher's Save page can put one back). Never in Original, while a speedrun timer runs or online.
+> Il gioco salva da solo nel tuo salvataggio in un momento tranquillo mentre giri (mai in una lotta, una scena, un dialogo o un menu): quando arrivi in un nuovo luogo, ogni pochi minuti di gioco e dopo aver catturato un POKéMON (ognuno si regola qui sotto). È il salvataggio del gioco stesso, fatto subito senza le sue finestre; un piccolo segno nell'angolo dice Salvataggio e Salvato. Il primo salvataggio di una nuova partita è sempre tuo. Prima di ogni salvataggio viene tenuta una copia di riserva (la pagina Salvataggio del launcher può rimetterla). Mai in Originale, mentre gira un timer da speedrun o online.
+
+= Auto save: new place
+> Salvataggio auto: nuovo luogo
+
+= With auto save on: a save when you reach another place (at most once every 2 minutes of play, so walking through the doors of a town doesn't save at every door).
+> Con il salvataggio automatico: un salvataggio quando arrivi in un altro luogo (al massimo una volta ogni 2 minuti di gioco, così attraversare le porte di una città non salva a ogni porta).
+
+= Auto save: every
+> Salvataggio auto: ogni
+
+= With auto save on: a save after this many minutes of play since the last save (counted on the game's own play-time clock).
+> Con il salvataggio automatico: un salvataggio dopo questi minuti di gioco dall'ultimo salvataggio (contati sull'orologio del tempo di gioco del gioco stesso).
+
+= Auto save: after a catch
+> Salvataggio auto: dopo una cattura
+
+= With auto save on: a save at the first quiet moment after a battle in which you caught or snagged a Pokemon.
+> Con il salvataggio automatico: un salvataggio al primo momento tranquillo dopo una lotta in cui hai catturato o rubato un POKéMON.
+
+= Auto save: after battles
+> Salvataggio auto: dopo le lotte
+
+= With auto save on: a save at the first quiet moment after a battle (trainer battles, or every battle). Off by default: with it on a lost battle is saved at once, and trying again from your last save is no longer possible.
+> Con il salvataggio automatico: un salvataggio al primo momento tranquillo dopo una lotta (contro allenatori, o ogni lotta). Spento di base: acceso, una lotta persa viene salvata subito, e riprovare dal tuo ultimo salvataggio non è più possibile.
+
+= Trainer battles
+> Lotte contro allenatori
+
+= 5 minutes
+> 5 minuti
+
+= 10 minutes
+> 10 minuti
+
+= 15 minutes
+> 15 minuti
+
+= 20 minutes
+> 20 minuti
+
+= 25 minutes
+> 25 minuti
+
+= 30 minutes
+> 30 minuti
+= XG: complete move effects
+> XG: effetti delle mosse completi
+
+= Recommended on Pokemon XG. A few of XG's newer moves use an older move's effect and leave out part of what they do, and the Battle CD machine in Realgam Tower does nothing. With this the moves work as in the later games (Roost takes away the Flying type for the turn, Fire Fang and Ice Fang can make the target flinch, Ice Fang can freeze, Flare Blitz can burn, Bug Bite eats the target's Berry, Head Smash takes half the damage as recoil, Draining Kiss heals three quarters, Stomping Tantrum is twice as strong after a failed move, Knock Off is stronger against a held item, Hurricane and Thunder are less accurate in sun), the Battle CD machine works, and the Battle CD Pokemon XG left unchanged get XG's moves of the same name. Numbers and the rest of XG stay as XG made them. Kept with this playthrough.
+> Consigliato su Pokémon XG. Alcune mosse più recenti di XG usano l'effetto di una mossa più vecchia e ne tralasciano una parte, e la macchina dei CD lotta della Torre Realgam non fa nulla. Con questa opzione le mosse funzionano come nei giochi successivi (Trespolo toglie il tipo Volante per il turno, Rogodenti e Gelodenti possono far tentennare, Gelodenti può congelare, Fuococarica può scottare, Coleomorso mangia la Bacca del bersaglio, Zuccata subisce metà del danno come contraccolpo, Assorbibacio cura tre quarti, Battiterra è due volte più forte dopo una mossa fallita, Botta è più forte contro uno strumento tenuto, Tifone e Tuono sono meno precisi col sole), la macchina dei CD lotta funziona e i Pokémon dei CD lotta che XG ha lasciato invariati ricevono le mosse di XG con lo stesso nome. I valori e il resto di XG restano come XG li ha fatti. Salvato con questa partita.
+
+= This XG save has Venonat, Hypno, Furret or Hoppip. Choose your plain Pokemon XD disc on the launcher's Disc page so the game can load them.
+> Questo salvataggio XG contiene Venonat, Hypno, Furret o Hoppip. Scegli il tuo disco originale di Pokémon XD nella pagina Disco del launcher, così il gioco può caricarli.
+
+= "choices": the default of "%s" is not one of its options
+> "choices": il valore predefinito di "%s" non è una delle sue opzioni
+
+= "choices": "%s" is there twice
+> "choices": "%s" compare due volte
+
+= %s: %s is not made on this PC, so %s is shown (make it on the launcher's Extra assets page).
+> %s: %s non è stato creato su questo PC, quindi viene mostrato %s (crealo nella pagina Risorse extra del launcher).
+
+= Installed
+> Installate
+
+= Browse
+> Sfoglia
+
+= Find mods on the Browse tab, or press "Add a mod (.zip)..." and choose a mod's zip file.
+> Trova mod nella scheda Sfoglia, oppure premi "Aggiungi una mod (.zip)..." e scegli il file zip di una mod.
+
+= just now
+> proprio ora
+
+= %d minutes ago
+> %d minuti fa
+
+= an hour ago
+> un'ora fa
+
+= %d hours ago
+> %d ore fa
+
+= yesterday
+> ieri
+
+= %d days ago
+> %d giorni fa
+
+= %d months ago
+> %d mesi fa
+
+= %d years ago
+> %d anni fa
+
+= Update available
+> Aggiornamento disponibile
+
+= From %s (file %s, installed %s).
+> Da %s (file %s, installata il %s).
+
+= On the port's safety block list: %s. Switch it off and remove it.
+> Nella lista di blocco di sicurezza del port: %s. Disattivala e rimuovila.
+
+= No longer on %s.
+> Non è più su %s.
+
+= No longer offered on %s.
+> Non è più offerta su %s.
+
+= Newer on %s: %s (%s).
+> Più recente su %s: %s (%s).
+
+= This is a test run on your own files: nothing is installed.
+> Questa è una prova sui tuoi file: non viene installato nulla.
+
+= Not installed: it is on the port's safety block list (%s).
+> Non installata: è nella lista di blocco di sicurezza del port (%s).
+
+= Not installed: the download address is not GameBanana's.
+> Non installata: l'indirizzo di download non è di GameBanana.
+
+= Not installed: this game has no place for texture packs.
+> Non installata: questo gioco non ha un posto per i pacchetti di texture.
+
+= Not installed: it is %s, more than the launcher downloads (%s).
+> Non installata: è di %s, più di quanto il launcher scarica (%s).
+
+= Not installed: there isn't enough free space on the disk (it needs about %s).
+> Non installata: non c'è abbastanza spazio libero sul disco (servono circa %s).
+
+= Cancelled. Nothing was installed.
+> Annullato. Non è stato installato nulla.
+
+= The download failed: %s
+> Il download non è riuscito: %s
+
+= Not installed: the download is %s but GameBanana lists %s.
+> Non installata: il download è di %s ma GameBanana indica %s.
+
+= Not installed: the download's checksum doesn't match the one GameBanana lists, so it is not the file the author uploaded.
+> Non installata: il checksum del download non corrisponde a quello di GameBanana, quindi non è il file caricato dall'autore.
+
+= Not installed: the system's virus scanner refused it (%s).
+> Non installata: l'antivirus del sistema l'ha rifiutata (%s).
+
+= Not installed: %s
+> Non installata: %s
+
+= Added the texture pack "%s" (%llu pictures). It is in your mods, switched on.
+> Pacchetto di texture "%s" aggiunto (%llu immagini). È tra le tue mod, attivato.
+
+= Not installed: the download couldn't be read back.
+> Non installata: non è stato possibile rileggere il download.
+
+= Not installed: it has no usable mod.json.
+> Non installata: non ha un mod.json utilizzabile.
+
+= Not installed: the safety scan or the checker found problems in it.
+> Non installata: il controllo di sicurezza o il verificatore ha trovato dei problemi.
+
+= Not installed: the mod's signing key is not the one kept for it, so it may not be from the same author.
+> Non installata: la chiave di firma della mod non è quella salvata per lei, quindi potrebbe non essere dello stesso autore.
+
+= Updated %s to version %s. The old version is kept: "Roll back" in your mods puts it back.
+> %s aggiornata alla versione %s. La vecchia versione è conservata: "Torna a" tra le tue mod la rimette.
+
+= Added %s %s. It is switched off: tick it in your mods to use it.
+> %s %s aggiunta. È disattivata: spuntala tra le tue mod per usarla.
+
+= Mods on this page are made and uploaded by other players to %s (gamebanana.com), a website the port's makers don't run. We don't make, check, host or approve them; GameBanana's rules apply, and it handles reports and copyright notices (the "Report" link on the mod's page there). The launcher checks every download for programs and for files the port can't use, but no check can prove a mod is harmless: install mods from people you trust. Mods never include the game: you always need your own disc.
+> Le mod di questa pagina sono create e caricate da altri giocatori su %s (gamebanana.com), un sito che gli autori del port non gestiscono. Non le creiamo, controlliamo, ospitiamo né approviamo; valgono le regole di GameBanana, che gestisce segnalazioni e avvisi di copyright (il link "Report" sulla pagina della mod). Il launcher controlla ogni download alla ricerca di programmi e di file che il port non può usare, ma nessun controllo può provare che una mod sia innocua: installa mod da persone di cui ti fidi. Le mod non contengono mai il gioco: ti serve sempre il tuo disco.
+
+= Mods for the PC port, from %s
+> Mod per il port PC, da %s
+
+= This page reads %s: the list of mods in the Pokemon XD PC Port section, their pictures, and the files you choose to install. It also reads the port's own update information (on GitHub) for a short safety list.
+> Questa pagina legge %s: l'elenco delle mod della sezione Pokemon XD PC Port, le loro immagini e i file che scegli di installare. Legge anche le informazioni di aggiornamento del port (su GitHub) per una breve lista di sicurezza.
+
+= Those sites see your computer's internet address and that this launcher is asking. Nothing else is sent: no account, no name, no list of your mods or your saves. Nothing goes online until you press one of the buttons below.
+> Questi siti vedono l'indirizzo internet del tuo computer e che questo launcher sta chiedendo. Non viene inviato nient'altro: nessun account, nessun nome, nessun elenco delle tue mod o dei tuoi salvataggi. Niente va online finché non premi uno dei pulsanti qui sotto.
+
+= Show the mods
+> Mostra le mod
+
+= Show them, and don't ask again
+> Mostrale e non chiedere più
+
+= Rated
+> Classificata
+
+= No picture
+> Nessuna immagine
+
+= Search
+> Cerca
+
+= Open %s
+> Apri %s
+
+= Reading the list from %s...
+> Lettura dell'elenco da %s...
+
+= Can't reach %s (%s). This is the list from %s; installing needs the internet.
+> Impossibile raggiungere %s (%s). Questo è l'elenco di %s; per installare serve internet.
+
+= %d mods for the PC port. List from %s.
+> %d mod per il port PC. Elenco di %s.
+
+= Checking %d more...
+> Controllo di altre %d...
+
+= version %s
+> versione %s
+
+= updated %s
+> aggiornata %s
+
+= Content rating on GameBanana. Shown after a warning: choose it to see it.
+> Classificazione dei contenuti su GameBanana. Mostrata dopo un avviso: sceglila per vederla.
+
+= Content rating: %s. Shown after a warning: choose it to see it.
+> Classificazione dei contenuti: %s. Mostrata dopo un avviso: sceglila per vederla.
+
+= %s downloads
+> %s download
+
+= %s likes
+> %s mi piace
+
+= Looking at the mods...
+> Esame delle mod...
+
+= No mods for the PC port on %s yet.
+> Ancora nessuna mod per il port PC su %s.
+
+= No mod matches the search and the kind chosen.
+> Nessuna mod corrisponde alla ricerca e al tipo scelto.
+
+= Files
+> File
+
+= added %s
+> aggiunto %s
+
+= Texture pack
+> Pacchetto di texture
+
+= Port mod: %s
+> Mod del port: %s
+
+= %s pictures
+> %s immagini
+
+= Install this file
+> Installa questo file
+
+= Added switched on, like texture packs you add yourself.
+> Aggiunto attivato, come i pacchetti di texture che aggiungi tu.
+
+= Checked like "Add a mod (.zip)", then added switched off.
+> Controllata come "Aggiungi una mod (.zip)", poi aggiunta disattivata.
+
+= Not checked yet.
+> Non ancora controllato.
+
+= Not offered:
+> Non offerto:
+
+= This mod has no files.
+> Questa mod non ha file.
+
+= < Back to the list
+> < Torna all'elenco
+
+= Open on %s
+> Apri su %s
+
+= Added %s, updated %s
+> Aggiunta il %s, aggiornata %s
+
+= %s views
+> %s visualizzazioni
+
+= Category: %s
+> Categoria: %s
+
+= Content rating: %s
+> Classificazione dei contenuti: %s
+
+= Still being checked...
+> Controllo in corso...
+
+= About this mod
+> Informazioni su questa mod
+
+= What the author allows
+> Cosa permette l'autore
+
+= Yes:
+> Sì:
+
+= Ask first:
+> Chiedi prima:
+
+= No:
+> No:
+
+= The PC port's section isn't open yet
+> La sezione del port PC non è ancora aperta
+
+= The list on this page comes from the Pokemon XD PC Port section on %s. It isn't there yet: when it is, this page shows its mods (a launcher update or the port's update information tells it where). Until then, mods can be added with "Add a mod (.zip)..." on the Installed tab.
+> L'elenco di questa pagina viene dalla sezione Pokemon XD PC Port su %s. Non esiste ancora: quando ci sarà, questa pagina ne mostrerà le mod (un aggiornamento del launcher o le informazioni di aggiornamento del port le diranno dove). Fino ad allora le mod si possono aggiungere con "Aggiungi una mod (.zip)..." nella scheda Installate.
+
+= Can't reach %s: %s.
+> Impossibile raggiungere %s: %s.
+
+= This mod has a content rating
+> Questa mod ha una classificazione dei contenuti
+
+= "%s" is rated on %s: %s.
+> "%s" è classificata su %s: %s.
+
+= not suitable for everyone
+> non adatta a tutti
+
+= Its pictures and description may show things that are not meant for children. They are not fetched until you choose to see them.
+> Le sue immagini e la sua descrizione possono mostrare cose non adatte ai bambini. Non vengono scaricate finché non scegli di vederle.
+
+= Show it
+> Mostrala
+
+= Installing %s
+> Installazione di %s
+
+= Downloading...
+> Download in corso...
+
+= Checking the download...
+> Controllo del download...
+
+= Installing...
+> Installazione...
+
+= Version %s of %s changes things your saves depend on.
+> La versione %s di %s cambia cose da cui dipendono i tuoi salvataggi.
+
+= These playthroughs were started with the version you have:
+> Queste partite sono state iniziate con la versione che hai:
+
+= With the update they may not continue as they were. The old version is kept either way ("Roll back").
+> Con l'aggiornamento potrebbero non continuare come prima. La vecchia versione viene conservata comunque ("Torna a").
+
+= Install it anyway
+> Installala comunque
+
+= Keep the version I have
+> Tieni la mia versione
+
+= Kept the version you have. Version %s was not installed.
+> La tua versione è stata tenuta. La versione %s non è stata installata.
+
+= See it in your mods
+> Vedila tra le tue mod
+
+= Data mod
+> Mod di dati
+
+= Script mod
+> Mod di script
+
+= Models
+> Modelli
+
+= Maps
+> Mappe
+
+= All kinds
+> Tutti i tipi
+
+= Texture packs
+> Pacchetti di texture
+
+= Data mods
+> Mod di dati
+
+= Script mods
+> Mod di script
+
+= Newest
+> Più recenti
+
+= Recently updated
+> Aggiornate di recente
+
+= Most downloaded
+> Più scaricate
+
+= Most liked
+> Più apprezzate
+
+= GameBanana found a program in it.
+> GameBanana vi ha trovato un programma.
+
+= GameBanana's file analysis did not pass it.
+> L'analisi dei file di GameBanana non l'ha superata.
+
+= GameBanana's virus scan did not pass it.
+> La scansione antivirus di GameBanana non l'ha superata.
+
+= It has a mod.json but also files outside the mod's folder.
+> Ha un mod.json ma anche file fuori dalla cartella della mod.
+
+= It holds a disc image or a game program.
+> Contiene un'immagine disco o un programma del gioco.
+
+= It holds a program.
+> Contiene un programma.
+
+= It holds another packed archive (the launcher unpacks only one zip).
+> Contiene un altro archivio compresso (il launcher decomprime un solo zip).
+
+= It is a Riivolution patch for an emulator.
+> È una patch Riivolution per un emulatore.
+
+= It is a list of cheat codes for an emulator.
+> È un elenco di codici trucco per un emulatore.
+
+= It is a memory card save, not a mod.
+> È un salvataggio della memory card, non una mod.
+
+= It is a patch for a disc image.
+> È una patch per un'immagine disco.
+
+= It is neither a port mod (no mod.json) nor a texture pack (no Dolphin-named pictures).
+> Non è né una mod del port (nessun mod.json) né un pacchetto di texture (nessuna immagine con nomi di Dolphin).
+
+= It replaces the disc's files the emulator way (no mod.json).
+> Sostituisce i file del disco come si fa con un emulatore (nessun mod.json).
+
+= It was uploaded before the PC port was released.
+> È stato caricato prima dell'uscita del port PC.
+
+= On the port's safety block list.
+> Nella lista di blocco di sicurezza del port.
+
+= The launcher installs .zip files only. Get it from its page on GameBanana.
+> Il launcher installa solo file .zip. Scaricalo dalla sua pagina su GameBanana.
+
+= It holds a memory card save.
+> Contiene un salvataggio della memory card.
+
+= It holds a patch file.
+> Contiene un file di patch.
+
+= %d of %d mods for the PC port shown. List from %s.
+> %d mod su %d per il port PC mostrate. Elenco di %s.
+
+= Follower out / back
+> Compagno: fuori / dentro
+
+= Stay out
+> Resta fuori
+
+= Come back
+> Torna qui
+
+= FOLLOW
+> SEGUIRE
+
+= PUT AWAY
+> RICHIAMA
+= The mod "%s" is made on your PC from your own disc, and that is not done yet: switch it on, then press "%s" on the launcher's Extra assets page (tab Other). It is not used until then.
+> La mod "%s" si crea sul tuo PC dal tuo disco, e non è ancora stato fatto: attivala, poi premi "%s" nella pagina Risorse extra del launcher (scheda Altro). Fino ad allora non viene usata.
+
+= Needs Enhanced: choose it in "How it plays" (RULES).
+> Richiede Potenziato: sceglilo in "Come si gioca" (REGOLE).
+= Turn "%s" on first.
+> Attiva prima "%s".
+= Classic GameCube
+> GameCube classico
+= Modern rules
+> Regole moderne
+= Randomizer run
+> Partita randomizer
+= Nuzlocke run
+> Partita Nuzlocke
+= Randomizer Nuzlocke
+> Randomizer Nuzlocke
+= As last time
+> Come l'ultima volta
+= My own
+> Personalizzato
+= Classic GameCube: the game exactly as on the GameCube (Faithful, no mods).
+> GameCube classico: il gioco esattamente come su GameCube (Fedele, nessuna mod).
+= Modern rules: Enhanced with the newest battle rules this PC can have (Gen 7 with both packs, Gen 4 with the Gen 4 pack, else XD rules with the physical/special split and the Fairy type).
+> Regole moderne: Potenziato con le regole di lotta più recenti possibili su questo PC (7ª gen. con entrambi i pacchetti, 4ª gen. con il pacchetto 4ª gen., altrimenti le regole di XD con la divisione fisico/speciale e il tipo Folletto).
+= Randomizer run: the randomizer on Classic with a new code: other Pokemon, trainers' teams, items and moves.
+> Partita randomizer: il randomizer su Classico con un nuovo codice: altri Pokémon, squadre degli Allenatori, strumenti e mosse.
+= Nuzlocke run: a fainted Pokemon is lost, one catch per area, and level caps.
+> Partita Nuzlocke: un Pokémon esausto è perso, una cattura per zona e limiti di livello.
+= Randomizer Nuzlocke: the randomizer on Classic and the Nuzlocke rules with level caps.
+> Randomizer Nuzlocke: il randomizer su Classico e le regole Nuzlocke con limiti di livello.
+= As last time: the setup this screen opened with.
+> Come l'ultima volta: le impostazioni con cui si è aperta questa schermata.
+= My own: what you set on the pages.
+> Personalizzato: ciò che hai impostato nelle pagine.
+= %s (changed)
+> %s (modificato)
+= randomizer's starter
+> iniziale del randomizer
+= Choose two
+> Scegline due
+= Choose one
+> Scegline uno
+= Fainted is lost
+> Esausto = perso
+= One catch per area
+> Una cattura per zona
+= No items
+> Niente strumenti
+= XG move effects
+> Effetti mosse XG
+= No timer
+> Nessun timer
+= no mods
+> nessuna mod
+= %d mods - %d on
+> %d mod - %d attive
+= Trainers
+> Allenatori
+= Items and shops
+> Strumenti e negozi
+= Moves and abilities
+> Mosse e abilità
+= Other battles
+> Altre lotte
+= Which Pokemon
+> Quali Pokémon
+= The wild Pokemon at the three Poke Spots: which ones, how strong, their types and levels. A: open.
+> I Pokémon selvatici dei tre Poké Spot: quali, quanto forti, tipi e livelli. A: apri.
+= The story trainers' teams: which Pokemon, their moves, levels, held items and natures. A: open.
+> Le squadre degli Allenatori della storia: quali Pokémon, mosse, livelli, strumenti tenuti e natura. A: apri.
+= Which Pokemon are the Shadow Pokemon you snag. A: open.
+> Quali Pokémon sono i Pokémon Ombra da catturare. A: apri.
+= The items on the ground and what the Poke Marts sell. A: open.
+> Gli strumenti a terra e cosa vendono i Pokémon Market. A: apri.
+= TM moves, who learns them, the tutor's moves and abilities. A: open.
+> Le mosse delle MT, chi le impara, le mosse dell'insegnante e le abilità. A: apri.
+= Your starter instead of Eevee. A: open.
+> Il tuo iniziale al posto di Eevee. A: apri.
+= The teams of Mt. Battle and the Orre Colosseum. A: open.
+> Le squadre del Monte Lotta e del Colosseo di Orre. A: apri.
+= Which Pokemon the randomizer may hand out: legendaries and generations. A: open.
+> Quali Pokémon può dare il randomizer: leggendari e generazioni. A: apri.
+= Not used for "Eevee family".
+> Non usato per "Famiglia Eevee".
+= Turn "Include Gen 4 Pokemon" on first.
+> Attiva prima "Includi Pokémon di 4ª gen.".
+= Turn "Include Gen 5-7 Pokemon" on first.
+> Attiva prima "Includi Pokémon di 5ª-7ª gen.".
+= Turn "Mt. Battle teams" or "Orre Colosseum teams" on first.
+> Attiva prima "Squadre del Monte Lotta" o "Squadre del Colosseo di Orre".
+= Any strength
+> Qualsiasi forza
+= Similar
+> Simile
+= by level
+> per livello
+= moves kept
+> mosse mantenute
+= Lugia kept
+> Lugia mantenuto
+= Lugia too
+> anche Lugia
+= shops
+> negozi
+= %d of 4 on
+> %d su 4 attive
+= Both
+> Entrambi
+= Mt. Battle
+> Monte Lotta
+= Colosseum
+> Colosseo
+= Start from
+> Parti da
+= A: pick a ready-made setup. It fills in every page; you can still change any of them.
+> A: scegli impostazioni pronte. Riempiono ogni pagina; puoi comunque cambiarle tutte.
+= How the game plays (Faithful or Enhanced), the battle rules, speed-ups, Exp. Share and PC boxes. A: open.
+> Come si gioca (Fedele o Potenziato), regole di lotta, accelerazioni, Condividi Esp. e box del PC. A: apri.
+= Which Pokemon exist, your starter, more Shadow Pokemon, shiny odds and the randomizer. A: open.
+> Quali Pokémon esistono, il tuo iniziale, più Pokémon Ombra, probabilità di cromatici e il randomizer. A: apri.
+= Challenges
+> Sfide
+= Nuzlocke rules, level caps and no items in battle. A: open.
+> Regole Nuzlocke, limiti di livello e niente strumenti in lotta. A: apri.
+= How the Pokemon look: the game's own models or the ones you made. Looks only, never a battle. A: open.
+> L'aspetto dei Pokémon: i modelli del gioco o quelli che hai creato. Solo l'aspetto, mai la lotta. A: apri.
+= Extras
+> Extra
+= The speedrun timer and the mods kept with this playthrough. A: open.
+> Il timer speedrun e le mod tenute con questa partita. A: apri.
+= A: see your playthrough, then begin.
+> A: vedi la tua partita, poi inizia.
+= How it plays
+> Come si gioca
+= Battle rules
+> Regole di lotta
+= Not available yet.
+> Non ancora disponibile.
+= Only XD original here: %s
+> Qui solo XD originale: %s
+= Part of the Gen 4 and later battle rules.
+> Parte delle regole di lotta dalla 4ª gen. in poi.
+= The Fairy type and the later games' type chart.
+> Il tipo Folletto e la tabella dei tipi dei giochi successivi.
+= Part of the Gen 6 and Gen 7 battle rules.
+> Parte delle regole di lotta di 6ª e 7ª gen.
+= Speed-ups
+> Accelerazioni
+= Needs Enhanced
+> Richiede Potenziato
+= Text speed, fast-forward and fast battle animations for this playthrough. A: open.
+> Velocità del testo, avanti veloce e animazioni di lotta rapide per questa partita. A: apri.
+= The newer Pokemon also show up at the three Poke Spots.
+> I Pokémon più recenti compaiono anche nei tre Poké Spot.
+= Needs Gen 4 Pokemon or more: choose them in "Which Pokemon".
+> Richiede i Pokémon di 4ª gen. o più: sceglili in "Quali Pokémon".
+= Comes with the Gen 6 and Gen 7 battle rules and the Gen 5-7 Pokemon.
+> Arriva con le regole di lotta di 6ª e 7ª gen. e i Pokémon di 5ª-7ª gen.
+= Mega Evolution in battle, with the Mega Stones.
+> La Megaevoluzione in lotta, con le Megapietre.
+= The randomizer's
+> Quello del randomizer
+= How often a Pokemon is shiny, and which Pokemon may be shiny at all. A: open.
+> Quanto spesso un Pokémon è cromatico e quali possono esserlo. A: apri.
+= Other Pokemon, trainers' teams, items and moves, from a code you can share. A: its own page.
+> Altri Pokémon, squadre degli Allenatori, strumenti e mosse da un codice condivisibile. A: la sua pagina.
+= Makes a new game from your own disc. It is made when you start and can't be changed in a running game.
+> Crea un nuovo gioco dal tuo disco. Viene creato all'inizio e non si può cambiare in una partita in corso.
+= The code holds the seed and every switch, so a friend who uses the same code gets exactly your game: same Pokemon, same teams, same items. Share it from the launcher's Save page. Left / right or A: a new random seed, which makes a different game. A save keeps its code for good.
+> Il codice contiene il seme e ogni opzione: un amico con lo stesso codice ottiene esattamente il tuo gioco (stessi Pokémon, stesse squadre, stessi strumenti). Condividilo dalla pagina Salvataggio del launcher. Sinistra / destra o A: un nuovo seme casuale, quindi un altro gioco. Un salvataggio tiene il suo codice per sempre.
+= Choose a style first.
+> Scegli prima uno stile.
+= Code
+> Codice
+= Type or paste
+> Scrivi o incolla
+= Type a friend's code (or a seed number), or paste one you copied on the PC. It replaces all the switches with your friend's.
+> Scrivi il codice di un amico (o un numero di seme) o incollane uno copiato sul PC. Sostituisce tutte le opzioni con quelle del tuo amico.
+= Both rules
+> Entrambe le regole
+= A fainted Pokemon is lost, and one catch per area. A: the two rules.
+> Un Pokémon esausto è perso, e una cattura per zona. A: le due regole.
+= On - Poke Spots too
+> Sì - anche Poké Spot
+= Your Pokemon can't grow past the next story boss's strongest Pokemon. A: more (Poke Spot Pokemon too).
+> I tuoi Pokémon non superano il Pokémon più forte del prossimo boss della storia. A: altro (anche Pokémon dei Poké Spot).
+= Pokemon models
+> Modelli dei Pokémon
+= Only pictures change, never a battle.
+> Cambia solo l'immagine, mai la lotta.
+= Model order
+> Ordine dei modelli
+= Which made models come first, for "Custom": each Pokemon uses the first source in the list that has it. A: open.
+> Quali modelli vengono prima, per "Personalizzato": ogni Pokémon usa la prima fonte dell'elenco che lo ha. A: apri.
+= Choose "Custom" in Pokemon models first.
+> Scegli prima "Personalizzato" in Modelli dei Pokémon.
+= Per Pokemon
+> Per Pokémon
+= None pinned
+> Nessuno fissato
+= Pin one Pokemon to a source of models. A pin only changes how that one Pokemon looks, never how it battles. A: open.
+> Fissa un Pokémon a una fonte di modelli. Cambia solo il suo aspetto, mai come lotta. A: apri.
+= A: on / off. X: move up, Y: move down. The game uses the first source in the list that has a Pokemon, so there are never gaps.
+> A: sì / no. X: su, Y: giù. Il gioco usa la prima fonte dell'elenco che ha un Pokémon, quindi non ci sono mai buchi.
+= Your style
+> Il tuo stile
+= Left / right: the source (only those on this PC). A pin only changes looks, never a battle.
+> Sinistra / destra: la fonte (solo quelle su questo PC). Fissare cambia solo l'aspetto, mai la lotta.
+= A timer over the picture, kept with this save. Only drawn: the game plays exactly the same with it. A: open.
+> Un timer sopra l'immagine, tenuto con questo salvataggio. Solo disegnato: il gioco va esattamente uguale. A: apri.
+= Mods that are chosen at New Game and kept with this save. A: one row per mod you have on.
+> Mod scelte alla Nuova partita e tenute con questo salvataggio. A: una riga per ogni mod attiva.
+= No mods for new playthroughs are installed and switched on in the launcher.
+> Nel launcher non ci sono mod per nuove partite installate e attive.
+= Timer
+> Timer
+= Category
+> Categoria
+= Starts at
+> Inizia a
+= Ends at
+> Finisce a
+= HOME
+> HOME
+= RULES
+> REGOLE
+= CHALLENGES
+> SFIDE
+= SPEED-UPS
+> ACCELERAZIONI
+= RANDOMIZER
+> RANDOMIZER
+= NUZLOCKE
+> NUZLOCKE
+= LEVEL CAPS
+> LIMITI DI LIVELLO
+= MODEL ORDER
+> ORDINE MODELLI
+= PER POKEMON
+> PER POKÉMON
+= SPEEDRUN TIMER
+> TIMER SPEEDRUN
+= YOUR PLAYTHROUGH
+> LA TUA PARTITA
+= A FRIEND'S CODE
+> CODICE DI UN AMICO
+= speed-ups
+> accelerazioni
+= %d%% more Shadow Pokemon
+> %d%% di Pokémon Ombra in più
+= CHANGE
+> CAMBIA
+= Choosing your starter marks this playthrough "cheats used".
+> Scegliere il tuo iniziale segna questa partita come "trucchi usati".
+= The game starts again once for this setup: then choose NEW GAME again.
+> Il gioco riparte una volta per queste impostazioni: poi scegli di nuovo NUOVA PARTITA.
+= PASTE
+> INCOLLA
+= CLEAR
+> CANCELLA
+= Type the code your friend sent you (letters, digits and dashes) or a seed number. B rubs out, START or OK takes it. PASTE takes a code you copied on the PC.
+> Scrivi il codice che ti ha mandato l'amico (lettere, cifre e trattini) o un numero di seme. B cancella, START o OK lo prende. INCOLLA prende un codice copiato sul PC.
+= Type a code first.
+> Scrivi prima un codice.
+= mods: %d on
+> mod: %d attive
+= Text
+> Testo
+= fast-forward
+> avanti veloce
+= Poke Spot Pokemon too
+> Anche i Pokémon dei Poké Spot
+= Lone bosses let go
+> Boss solitari esclusi
+= Player 2
+> Giocatore 2
+
+= Player 3
+> Giocatore 3
+
+= Player 4
+> Giocatore 4
+
+= PLAYER %d
+> GIOCATORE %d
+
+= PLAYER %d KEYS
+> GIOCATORE %d TASTI
+
+= PLAYER %d PAD
+> GIOCATORE %d CONTROLLER
+
+= The keys and buttons of this player. A opens the two lists.
+> I tasti e i pulsanti di questo giocatore. A apre le due liste.
+
+= This player's keyboard keys for each GameCube button and stick. A opens the list.
+> I tasti della tastiera di questo giocatore per ogni pulsante e levetta GameCube. A apre la lista.
+
+= This player's controller buttons for each GameCube button and stick. A opens the list.
+> I pulsanti del controller di questo giocatore per ogni pulsante e levetta GameCube. A apre la lista.
+
+= Menus at the edges
+> Menu ai bordi
+
+= Mega light show
+> Spettacolo di luci Mega
+
+= Pokédex shows all
+> Il Pokédex mostra tutto
+
+= Pokédex Moon entries
+> Voci Ultraluna del Pokédex
+
+= Auto save is on. The game saves by itself when you reach a new place, every few minutes and after you catch a Pokemon. Keep saving yourself too: a backup is kept before every save (launcher, Save page).
+> Il salvataggio automatico è attivo. Il gioco salva da solo quando arrivi in un nuovo luogo, ogni pochi minuti e dopo aver catturato un Pokémon. Salva anche tu: prima di ogni salvataggio viene conservata una copia di sicurezza (launcher, pagina Salvataggio).
+= ROTOM CATALOG
+> CATALOGO ROTOM
+
+= Changes the appliance{00}form of a Rotom.
+> Cambia la forma{00}di un Rotom.
+
+= No move
+> Nessuna mossa
+
+= Which form should Rotom take?
+> Quale forma deve assumere Rotom?
+
+= Which move should it forget for the new one?
+> Quale mossa deve dimenticare per la nuova?
+= {0F} was trapped by {0D}!
+> {0F} è intrappolato da {0D}!
+
+= Preparing the mod "%s" from your game disc...
+> Preparazione della mod "%s" dal disco di gioco...
+= The mod "%s" could not be prepared: %s
+> La mod "%s" non ha potuto essere preparata: %s
+
+
+= DISCORD
+> DISCORD
+
+= Join the Pokemon XD PC Port Discord? This opens the invite in your web browser.
+> Unirti al Discord di Pokemon XD PC Port? L'invito si apre nel tuo browser.
+
+= This save is Faithful, but your settings are Enhanced.
+> Questo salvataggio è Fedele, ma le tue impostazioni sono Potenziate.
+= Keep it Faithful, or switch it to Enhanced?
+> Tenerlo Fedele o passarlo a Potenziato?
+= This save is Enhanced, but your settings are Original.
+> Questo salvataggio è Potenziato, ma le tue impostazioni sono Originali.
+= Keep it Enhanced, or switch it to Faithful?
+> Tenerlo Potenziato o passarlo a Fedele?
+= Installing %s %s...
+> Installazione di %s %s...
+= Installing %s
+> Installazione di %s
+= Looking at what this mod needs...
+> Controllo di cosa serve a questa mod...
+= This mod is made from another disc. Choose your %s below, then it is made.
+> Questa mod si crea da un altro disco. Scegli sotto il tuo %s, poi viene creata.
+= Making the mod's pieces from your disc...
+> Creazione dei pezzi della mod dal tuo disco...
+= Stop installing
+> Interrompi l'installazione
+= The mod is added, but its pieces are not made yet. Make them on the Extra assets page.
+> La mod è aggiunta, ma i suoi pezzi non sono ancora creati. Creali nella pagina Extra assets.
+= Installed %s. Tick it in the list to use it.
+> %s installata. Spuntala nell'elenco per usarla.
+
+= Pictures only: how a Pokemon looks, never how it battles. A change shows the next time the game starts (a soft reset or CONTINUE does it too).
+> Solo immagini: come appare un Pokémon, mai come lotta. Una modifica si vede al prossimo avvio del gioco (anche un soft reset o CONTINUA).
+
+= The game is running. Change the looks in its SETTINGS (Looks), or close it first.
+> Il gioco è in esecuzione. Cambia l'aspetto nelle sue IMPOSTAZIONI (Aspetto) o chiudilo prima.
+
+= Looks changed. They show the next time the game starts.
+> Aspetto cambiato. Si vedrà al prossimo avvio del gioco.
+
+= Order of the models (the first one that has a Pokemon is used)
+> Ordine dei modelli (si usa il primo che ha un Pokémon)
+
+= not on this PC: add it on the Extra assets page
+> non su questo PC: aggiungilo nella pagina Risorse extra
+
+= Turn off
+> Disattiva
+
+= Turn on
+> Attiva
+
+= Up
+> Su
+
+= Down
+> Giù
+
+= %d.  %s (always last: every Pokemon has it)
+> %d.  %s (sempre ultimo: ce l'hanno tutti i Pokémon)
+
+= One Pokemon at a time (these ignore the order above)
+> Un Pokémon alla volta (ignorano l'ordine qui sopra)
+
+= None pinned yet.
+> Nessuno fissato per ora.
+
+= Remove pin
+> Rimuovi la scelta
+
+= Pinning single Pokemon needs your Pokemon XD disc (Disc page).
+> Fissare un singolo Pokémon richiede il tuo disco Pokémon XD (pagina Disco).
+
+= The old setup file could not be kept first, so nothing was changed.
+> Il vecchio file di configurazione non è stato conservato prima, quindi non è cambiato nulla.
+
+= B keeps your choice. The models are read when the game starts: a soft reset or CONTINUE shows a change.
+> B conserva la tua scelta. I modelli vengono letti all'avvio del gioco: un soft reset o CONTINUA mostra una modifica.
+
+= PLAYTHROUGH LOOKS
+> ASPETTO DELLA PARTITA
+
+= Looks kept. The pictures change the next time the game starts (a soft reset or CONTINUE).
+> Aspetto conservato. Le immagini cambiano al prossimo avvio del gioco (un soft reset o CONTINUA).
+
+= A comparison run always shows the game's own models.
+> Un'esecuzione di confronto mostra sempre i modelli del gioco originale.
+
+= This save has no setup file yet. Save the game once, then the looks can be changed here.
+> Questo salvataggio non ha ancora un file di configurazione. Salva una volta, poi l'aspetto si potrà cambiare qui.
+
+= The picture changes the next time the game starts (a soft reset or CONTINUE).
+> L'immagine cambia al prossimo avvio del gioco (un soft reset o CONTINUA).
+
+= this playthrough: pictures only, shown the next time the game starts
+> questa partita: solo immagini, visibili al prossimo avvio del gioco
+
+= Which models this playthrough shows: the order of Ultra Sun / Ultra Moon, Battle Revolution and XD's own, and a pick for single Pokemon. Press A. Only pictures change, never a battle. The models are read when the game starts: a soft reset or CONTINUE shows a change.
+> Quali modelli mostra questa partita: l'ordine di Ultrasole / Ultraluna, Battle Revolution e quelli di XD, e una scelta per singoli Pokémon. Premi A. Cambiano solo le immagini, mai una lotta. I modelli vengono letti all'avvio del gioco: un soft reset o CONTINUA mostra una modifica.
+
+= the port can't look at scripts here
+> il port non può esaminare gli script qui
+
+= scripts/%s can't be read
+> scripts/%s non può essere letto
+
+= scripts/%s
+> scripts/%s
+
+= its scripts change the game's rules or tables (%s)
+> i suoi script cambiano le regole o le tabelle del gioco (%s)
+
+= its scripts give things, start battles or set story flags, which is more than looks and sound
+> i suoi script danno oggetti, avviano lotte o impostano flag della storia, il che è più di aspetto e suono
+
+= data/%s can't be read
+> data/%s non può essere letto
+
+= data/%s isn't a table file
+> data/%s non è un file di tabella
+
+= it changes rows the game already has (data/%s: %s)
+> cambia righe che il gioco ha già (data/%s: %s)
+
+= it adds %s rows (data/%s), which a place doesn't need
+> aggiunge righe di %s (data/%s), di cui un luogo non ha bisogno
+
+= it changes a room the game already has (%s/%s)
+> cambia una stanza che il gioco ha già (%s/%s)
+
+= it adds rooms (rooms/)
+> aggiunge stanze (rooms/)
+
+= it replaces %s, a file of the game
+> sostituisce %s, un file del gioco
+
+= it brings %s, which can't be told from a game archive without the disc
+> porta %s, che senza il disco non si distingue da un archivio del gioco
+
+= it replaces %s inside an archive of the game
+> sostituisce %s dentro un archivio del gioco
+
+= the place %s is not in the mods folder any more
+> il luogo %s non è più nella cartella dei mod
+
+= the place %s is now version %s
+> il luogo %s ora è alla versione %s
+
+= Take this place out of your game?
+> Togliere questo luogo dalla tua partita?
+
+= Your save was played with this place. Taking it out can break that save: the place's rooms and story flags are gone from the game, and a hero standing in the place has nowhere to be.
+> Il tuo salvataggio è stato giocato con questo luogo. Toglierlo può rovinare quel salvataggio: le stanze e i flag della storia del luogo spariscono dal gioco, e un eroe che si trova nel luogo non ha più dove stare.
+
+= A copy of the save is made first (the Save page can put it back). Nothing else in the save is changed.
+> Prima viene fatta una copia del salvataggio (la pagina Salvataggio può rimetterla). Nient'altro nel salvataggio viene cambiato.
+
+= Keep the place
+> Tieni il luogo
+
+= Take it out
+> Toglilo
+
+= The place could not be taken out, so nothing was changed: %s
+> Il luogo non ha potuto essere tolto, quindi non è stato cambiato nulla: %s
+
+= the place %s is switched off in the mod list
+> il luogo %s è spento nella lista dei mod
+
+= Exp. Share for all
+> Esperienza Extra per tutti
+
+= Adds a place. You can put it into a game that is already going, and take it out again (that asks first, because it can break that save).
+> Aggiunge un luogo. Puoi metterlo in una partita già iniziata e toglierlo di nuovo (prima chiede conferma, perché può rovinare quel salvataggio).
+
+= Careful: your save was played with %s. Taking it out can break that save (the place's rooms and story flags are gone, and a hero standing in it has nowhere to be). A copy of the save is made first. Press APPLY again to take it out, or change the list to keep it.
+> Attenzione: il tuo salvataggio è stato giocato con %s. Toglierlo può rovinare quel salvataggio (le stanze e i flag della storia del luogo spariscono, e un eroe che si trova lì non ha più dove stare). Prima viene fatta una copia del salvataggio. Premi ancora APPLICA per toglierlo, o cambia la lista per tenerlo.
+
+= The place could not be taken out of your save, so nothing was changed: %s
+> Il luogo non ha potuto essere tolto dal tuo salvataggio, quindi non è stato cambiato nulla: %s
+
+= Exp. Share for the whole team
+> Esperienza Extra per tutta la squadra
+
+= Pokemon of your party that did not battle get half of the experience a battling one gets, as in the later games. You can switch it on or off at any time; it changes only how much experience is given. Off: the game's own experience, byte for byte. Never in Original or a Faithful playthrough; a game started with the old New Game choice keeps it on.
+> I Pokémon della tua squadra che non hanno combattuto ricevono metà dell'esperienza di un Pokémon che ha combattuto, come nei giochi successivi. Puoi attivarla o disattivarla in qualsiasi momento; cambia solo quanta esperienza viene data. Spenta: l'esperienza del gioco, byte per byte. Mai in Originale né in una partita Fedele; una partita iniziata con la vecchia scelta di Nuova partita la tiene accesa.
+
+= Places
+> Luoghi
+
+
+= There is no other choice to switch to: the files of the others are not on this PC yet (make them with the mod's Make button in the launcher).
+> Non c'è un'altra scelta: i file delle altre non sono ancora su questo PC (creali con il pulsante Crea del mod nel launcher).
+
+= This test run can't change the playthrough: %s
+> Questa prova non può cambiare la partita: %s
+
+= The choice could not be changed: %s
+> La scelta non ha potuto essere cambiata: %s
+
+= %s: %s. It is kept with your save now and shows the next time the game starts (CONTINUE or a soft reset).
+> %s: %s. Viene tenuta subito nel tuo salvataggio e si vede al prossimo avvio del gioco (CONTINUA o reset).
+
+= Left / right changes it for this playthrough. It is kept with your save at once and shows the next time the game starts (CONTINUE or a soft reset); the game that is open keeps its old look until then.
+> Sinistra / destra la cambia per questa partita. Viene tenuta subito nel tuo salvataggio e si vede al prossimo avvio del gioco (CONTINUA o reset); il gioco aperto mantiene il vecchio aspetto fino ad allora.
+
+= Change %s...
+> Cambia %s...
+
+= This only changes how the game looks, never how it plays. A change shows the next time the game starts. Do this while the game is closed.
+> Cambia solo l'aspetto del gioco, mai come si gioca. Un cambiamento si vede al prossimo avvio del gioco. Fallo a gioco chiuso.
+
+= Change
+> Cambia
+
+= It shows the next time the game starts (CONTINUE or a soft reset). Only the look changes, never how the game plays.
+> Si vede al prossimo avvio del gioco (CONTINUA o reset). Cambia solo l'aspetto, mai come si gioca.
+
+= %s is now %s. It shows the next time the game starts.
+> %s ora è %s. Si vede al prossimo avvio del gioco.
+
+= not made on this PC yet
+> non ancora creato su questo PC
+
+= This mod has no such choice.
+> Questo mod non ha questa scelta.
+
+= The mod is not in the mods folder.
+> Il mod non è nella cartella dei mod.
 
 = Also, Pansage, Pansear and a few other Gen 5-7 Pokemon blink with a properly closed eye, and the East Sea Shellos and Gastrodon show their own face.
 > Inoltre Pansage, Pansear e alcuni altri Pokémon di Gen 5-7 sbattono le palpebre con l'occhio chiuso correttamente, e Shellos e Gastrodon del Mare Est mostrano il loro volto.
@@ -10885,6 +12025,117 @@
 
 = %d%%: Pokemon of trainers become Shadow Pokemon, one per evolution line.
 > %d%%: Pokémon degli allenatori diventano Pokémon Ombra, uno per linea evolutiva.
+
+= Draft and offers are not built for a battle on one PC yet. Choose another team source.
+> Draft e offerte non sono ancora pronti per una lotta su un solo PC. Scegli un'altra fonte per la squadra.
+
+= Player 2's team could not be read: %s
+> Non è stato possibile leggere la squadra del giocatore 2: %s
+
+= Player 1 wins the battle!
+> Il giocatore 1 vince la lotta!
+
+= Player 2 wins the battle!
+> Il giocatore 2 vince la lotta!
+
+= Player 1 gave in. Player 2 wins!
+> Il giocatore 1 si arrende. Vince il giocatore 2!
+
+= Player 2 gave in. Player 1 wins!
+> Il giocatore 2 si arrende. Vince il giocatore 1!
+
+= PLAYER %d'S TURN
+> TOCCA AL GIOCATORE %d
+
+= Player %d, look away.
+> Giocatore %d, non guardare.
+
+= Player %d chooses a Pokemon to send out.
+> Il giocatore %d sceglie un Pokémon da mandare in campo.
+
+= Player %d chooses.
+> Il giocatore %d sceglie.
+
+= Press A on controller %d.
+> Premi A sul controller %d.
+
+= A on controller %d: continue
+> A sul controller %d: continua
+
+= On this PC
+> Su questo PC
+
+= Player %d
+> Giocatore %d
+
+= Turn cards
+> Schermate di turno
+
+= On: before each player's choice a card hides the battle until that player presses A on his controller.
+> Sì: prima della scelta di ogni giocatore una schermata copre la lotta finché quel giocatore non preme A sul suo controller.
+
+= Player 1's team: %d Pokemon.
+> Squadra del giocatore 1: %d Pokémon.
+
+= Player 2's team: %d Pokemon.
+> Squadra del giocatore 2: %d Pokémon.
+
+= Turn cards: on. Each player chooses while the other looks away.
+> Schermate di turno: sì. Ogni giocatore sceglie mentre l'altro guarda altrove.
+
+= Turn cards: off.
+> Schermate di turno: no.
+
+= Start the battle
+> Inizia la lotta
+
+= Choose the teams again
+> Scegli di nuovo le squadre
+
+= On this PC: both players play here, one after the other. Player 1 uses controller 1 or the keyboard, player 2 controller 2.
+> Su questo PC: i due giocatori giocano qui, uno dopo l'altro. Il giocatore 1 usa il controller 1 o la tastiera, il giocatore 2 il controller 2.
+
+= Nothing goes over the network and nothing is saved.
+> Niente passa per la rete e niente viene salvato.
+
+= Make a room for two players,
+> Crea una stanza per due giocatori,
+
+= each with a controller, on this PC.
+> ognuno con un controller, su questo PC.
+
+= No second controller is connected. Player 2 needs one: the keyboard and the first controller are player 1.
+> Nessun secondo controller collegato. Il giocatore 2 ne ha bisogno: la tastiera e il primo controller sono del giocatore 1.
+
+= A: pick / un-pick   B: back
+> A: scegli / togli   B: indietro
+
+= PLAYER %d: %s
+> GIOCATORE %d: %s
+
+= Player %d's team
+> Squadra del giocatore %d
+
+= picked by player %d
+> scelto dal giocatore %d
+
+= Team preview: player %d picks the Pokemon he battles with. Player %d, look away.
+> Anteprima squadre: il giocatore %d sceglie i Pokémon con cui lotta. Giocatore %d, non guardare.
+
+= It is the other controller's turn.
+> Tocca all'altro controller.
+
+= EXCHANGE
+> SCAMBIA
+
+= IN BAG  %d
+> NELLA BORSA  %d
+
+= Leave the counter.
+> Lascia il banco.
+
+= %d of %d chosen
+> %d di %d scelti
 = gen must be 3 (Gen 1-3), 4 (Gen 1-4) or 7 (Gen 1-7)
 > gen deve essere 3 (Gen 1-3), 4 (Gen 1-4) o 7 (Gen 1-7)
 
@@ -10921,3 +12172,545 @@
 = Your friend's game restarts with the Gen 5-7 Pokemon (it comes back to your own game afterwards).
 > Il gioco del tuo amico si riavvia con i Pokémon Gen 5-7 (poi torna alla sua partita).
 
+= "choices": "change_later" of "%s" must be true or false
+> "choices": "change_later" di "%s" deve essere true o false
+
+= Connect
+> Connessione
+
+= How the two games meet: over the internet, on the same network (router or Wi-Fi), or both players here at this PC.
+> Come si incontrano i due giochi: via Internet, nella stessa rete (router o Wi-Fi), oppure entrambi i giocatori su questo PC.
+
+= On this PC: both players play here, one after the other. Player 1 uses controller 1 or the keyboard, player 2 controller 2. Nothing goes over the network and nothing is saved.
+> Su questo PC: entrambi i giocatori giocano qui, uno dopo l'altro. Il giocatore 1 usa il controller 1 o la tastiera, il giocatore 2 il controller 2. Niente passa dalla rete e niente viene salvato.
+
+= Make a room for two players, each with a controller, on this PC.
+> Crea una stanza per due giocatori, ciascuno con un controller, su questo PC.
+
+= Make a room and tell your friend its code. You choose the room's rules.
+> Crea una stanza e dì al tuo amico il codice. Sei tu a scegliere le regole della stanza.
+
+= Join the room your friend made: type its code.
+> Entra nella stanza creata dal tuo amico: digita il suo codice.
+
+= Watch a room
+> Guarda una stanza
+
+= Watch the battles of a room whose host allows watchers: type its code. The game starts again to watch, then comes back to the title.
+> Guarda le lotte di una stanza il cui ospite permette gli spettatori: digita il suo codice. Il gioco riparte per guardare, poi torna al titolo.
+
+= A watcher's game learns the host's internet address (IP), as a player's does.
+> Il gioco di uno spettatore conosce l'indirizzo Internet (IP) dell'ospite, come quello di un giocatore.
+
+= Custom: you set every rule yourself. A ready-made format sets the rules, clauses and bans for you. A: the list of formats.
+> Personalizzato: imposti tu ogni regola. Un formato già pronto imposta per te regole, clausole e divieti. A: la lista dei formati.
+
+= The format's own: choose Custom on ROOM to change it.
+> Quelle del formato: scegli Personalizzato in STANZA per cambiarle.
+
+= Save these settings under a name, load a saved setup, or share them with a friend as a code.
+> Salva queste impostazioni con un nome, carica una configurazione salvata o condividila con un amico come codice.
+
+= Set by the format
+> Impostato dal formato
+
+= Choose "Custom (your own rules)" on ROOM to set these yourself.
+> Scegli "Personalizzato (regole tue)" in STANZA per impostarle tu.
+
+= BANNED POKEMON
+> POKÉMON VIETATI
+
+= BANNED MOVES
+> MOSSE VIETATE
+
+= BANNED ITEMS
+> OGGETTI VIETATI
+
+= BANNED ABILITIES
+> ABILITÀ VIETATE
+
+= Banned
+> Vietato
+
+= FORMAT
+> FORMATO
+
+= Custom (your own rules)
+> Personalizzato (regole tue)
+
+= Clauses: %s.
+> Clausole: %s.
+
+= Custom: you set every rule yourself.
+> Personalizzato: imposti tu ogni regola.
+
+= In use
+> In uso
+
+= A: take it   B: back
+> A: usa   B: indietro
+
+= MAKE THE ROOM
+> CREA LA STANZA
+
+= Start: player 1 chooses a team, then player 2. START works on every page.
+> Inizio: il giocatore 1 sceglie una squadra, poi il giocatore 2. START funziona in ogni pagina.
+
+= Make the room with these settings and get its code. START works on every page.
+> Crea la stanza con queste impostazioni e ottieni il suo codice. START funziona in ogni pagina.
+
+= BANS
+> DIVIETI
+
+= Banned (%d): %s
+> Vietati (%d): %s
+
+= Nothing is banned on this list yet. A: ban or allow   Left / right: 10 at a time
+> In questa lista non c'è ancora nulla di vietato. A: vieta o permetti   Sinistra / destra: 10 alla volta
+
+= SAVED SETUPS
+> CONFIGURAZIONI SALVATE
+
+= Saves the room's settings under the next free name (Setup 1, Setup 2 ...).
+> Salva le impostazioni della stanza con il primo nome libero (Configurazione 1, Configurazione 2 ...).
+
+= Shows these settings as a code your friend can paste on this page.
+> Mostra queste impostazioni come codice che il tuo amico può incollare in questa pagina.
+
+= Takes the settings from a share code you copied (it starts with XD9).
+> Prende le impostazioni da un codice di condivisione copiato (inizia con XD9).
+
+= A: load   X: delete
+> A: carica   X: elimina
+
+= WATCH A ROOM
+> GUARDA UNA STANZA
+
+= A watcher's game learns the host's internet address (IP).
+> Il gioco di uno spettatore conosce l'indirizzo Internet (IP) dell'ospite.
+
+= Type the code of the room to watch. START or OK: the game starts again and watches the room's battles. B rubs out.
+> Digita il codice della stanza da guardare. START o OK: il gioco riparte e guarda le lotte della stanza. B cancella.
+
+= Type the room code your friend sent you (6 symbols; you can also type it on the PC's keyboard). B rubs out, START or OK joins. PASTE takes a code you copied.
+> Digita il codice stanza che ti ha mandato il tuo amico (6 simboli; puoi anche scriverlo con la tastiera del PC). B cancella, START o OK entra. INCOLLA prende un codice copiato.
+
+= Y: type the other PC's address.
+> Y: digita l'indirizzo dell'altro PC.
+
+= B: close the room.
+> B: chiudi la stanza.
+
+= Reading the room's rules...
+> Lettura delle regole della stanza...
+
+= chosen
+> scelta
+
+= FRIEND'S TEAM
+> SQUADRA DELL'AMICO
+
+= choosing...
+> sta scegliendo...
+
+= YOUR FRIEND
+> IL TUO AMICO
+
+= not ready yet
+> non ancora pronto
+
+= WAITING...
+> IN ATTESA...
+
+= Waiting for your friend. B: not ready.
+> In attesa del tuo amico. B: non pronto.
+
+= READY when your team is set. TRAINER CARD: what your friend sees of you. B: leave the room.
+> PRONTO quando la tua squadra è pronta. CARTA ALLENATORE: ciò che il tuo amico vede di te. B: lascia la stanza.
+
+= The code has 6 symbols.
+> Il codice ha 6 simboli.
+
+= Copy your friend's room code first, then choose PASTE again.
+> Copia prima il codice stanza del tuo amico, poi scegli di nuovo INCOLLA.
+
+= This is a test run: setups are not saved.
+> Questa è una prova: le configurazioni non vengono salvate.
+
+= Saved as "%s".
+> Salvato come "%s".
+
+= The code is copied: paste it to your friend. They choose "Paste a share code" here.
+> Il codice è copiato: incollalo al tuo amico. Lui sceglie qui "Incolla un codice di condivisione".
+
+= Copy a share code first (it starts with XD9), then choose this again.
+> Copia prima un codice di condivisione (inizia con XD9), poi scegli di nuovo questa voce.
+
+= The settings from the code are in. Check them, then make the room.
+> Le impostazioni del codice sono state caricate. Controllale, poi crea la stanza.
+
+= "%s" is loaded.
+> "%s" è caricato.
+
+= "%s" is deleted.
+> "%s" è eliminato.
+
+= Rematch
+> Rivincita
+
+= This room has too many settings to send to a friend. Switch some of them off (a long draft, edited Shadows, mods) and try again.
+> Questa stanza ha troppe impostazioni per essere inviata a un amico. Disattivane alcune (un draft lungo, Ombra modificati, mod) e riprova.
+
+= The room's own rules arrived damaged. Ask the host to make the room again.
+> Le regole della stanza sono arrivate danneggiate. Chiedi all'ospite di creare di nuovo la stanza.
+
+= Nothing is banned on this list yet.
+> In questa lista non c'è ancora nulla di vietato.
+
+= Up / down: choose   Left / right: 10 at a time   A: ban / allow   B: back
+> Su / giù: scegli   Sinistra / destra: 10 alla volta   A: vieta / permetti   B: indietro
+
+= Save these settings
+> Salva queste impostazioni
+
+= Show the share code
+> Mostra il codice di condivisione
+
+= Paste a share code
+> Incolla un codice di condivisione
+
+= Load "%s"
+> Carica "%s"
+
+= A: load   X: delete   B: back
+> A: carica   X: elimina   B: indietro
+
+= no battles yet
+> ancora nessuna lotta
+
+= %d win
+> %d vittoria
+
+= %d wins
+> %d vittorie
+
+= %d loss
+> %d sconfitta
+
+= %d losses
+> %d sconfitte
+
+= %d draw
+> %d pareggio
+
+= %d draws
+> %d pareggi
+
+= %d unfinished
+> %d non conclusa
+
+= Your record in this room: no battles yet
+> Il tuo record in questa stanza: ancora nessuna lotta
+
+= Player 1: %s.  Player 2: %s.
+> Giocatore 1: %s.  Giocatore 2: %s.
+
+= Your record in this room: %s
+> Il tuo record in questa stanza: %s
+
+= WHICH SAVE?
+> QUALE SALVATAGGIO?
+
+= The Pokemon of the save you choose: its party and PC boxes. Your save is never changed by the room.
+> I Pokémon del salvataggio scelto: la squadra e i box del PC. La stanza non cambia mai il tuo salvataggio.
+
+= No. %d
+> N. %d
+
+= CHOSEN %d/%d
+> SCELTI %d/%d
+
+= Gen %d
+> Gen. %d
+
+= PICK ONE FIRST
+> SCEGLINE UNO
+
+= Done: this is your team, in this order (the first one leads).
+> Fatto: questa è la tua squadra, in quest'ordine (il primo scende in campo).
+
+= Pick at least one Pokemon.
+> Scegli almeno un Pokémon.
+
+= Nature: %s.
+> Natura: %s.
+
+= Moves: %s.
+> Mosse: %s.
+
+= Item: %s.
+> Strumento: %s.
+
+= Levels: %s.
+> Livelli: %s.
+
+= A: pick / un-pick   Left / right: page
+> A: scegli / togli   Sinistra / destra: pagina
+
+= CHECKED AGAINST THE ROOM'S RULES
+> CONTROLLATA CON LE REGOLE DELLA STANZA
+
+= PICK AGAIN
+> SCEGLI DI NUOVO
+
+= B: leave the room.
+> B: lascia la stanza.
+
+= PLAYER %d'S TEAM
+> SQUADRA DEL GIOCATORE %d
+
+= YOUR FRIEND'S TEAM
+> SQUADRA DEL TUO AMICO
+
+= waiting...
+> in attesa...
+
+= LOCK IN
+> CONFERMA
+
+= PICK %d MORE
+> ANCORA %d
+
+= RESTART
+> RIAVVIA
+
+= A restart alone can't fix this.
+> Un riavvio da solo non basta.
+
+= THE OTHER PC'S ADDRESS
+> L'INDIRIZZO DELL'ALTRO PC
+
+= Type the other PC's address (its screen shows it). Use this only when the game does not find the other one by itself. START: OK   B: back
+> Digita l'indirizzo dell'altro PC (lo mostra il suo schermo). Solo se il gioco non lo trova da solo. START: OK   B: indietro
+
+= PLAYER 1
+> GIOCATORE 1
+
+= PLAYER 2
+> GIOCATORE 2
+
+= TURN CARDS
+> CARTE DEL TURNO
+
+= On: each player chooses while the other looks away
+> Sì: ognuno sceglie mentre l'altro non guarda
+
+= TEAMS AGAIN
+> SQUADRE DI NUOVO
+
+= START: the battle begins. TEAMS AGAIN: both players choose their teams again. B: leave the room.
+> START: inizia la lotta. SQUADRE DI NUOVO: entrambi scelgono di nuovo. B: lascia la stanza.
+
+= free pick
+> scelta libera
+
+= Gen %s
+> Gen. %s
+
+= and
+> e
+
+= Pokemon: %s
+> Pokémon: %s
+
+= (both players need the same Gen 5-7 pack)
+> (servono a entrambi lo stesso pacchetto Gen. 5-7)
+
+= Free pick
+> Scelta libera
+
+= Out
+> Esclusi
+
+= In
+> Inclusi
+
+= Gen 4 rules + modern types
+> Regole Gen. 4 + tipi moderni
+
+= At least one generation stays in the pool.
+> Almeno una generazione resta inclusa.
+
+= This PC has no Gen 4 pack yet (the launcher makes it from your Pokemon Battle Revolution disc or from Ultra Sun / Ultra Moon).
+> Questo PC non ha ancora il pacchetto Gen. 4 (il launcher lo crea dal disco di Pokémon Battle Revolution o da Ultrasole / Ultraluna).
+
+= The battle's rules: how moves, abilities, items and types work (Classic, Gen 4, Gen 5, 6, 7). Which Pokemon may come is the Pokemon pool on TEAMS.
+> Le regole della lotta: come funzionano mosse, abilità, strumenti e tipi (Classiche, Gen. 4, 5, 6, 7). Quali Pokémon possono entrare: la riserva in SQUADRE.
+
+= The Pokemon pool: which generations' Pokemon may come (free pick, the draft, the offers, a save's team). Switch each one in or out; at least one stays in.
+> La riserva di Pokémon: quali generazioni possono entrare (scelta libera, draft, offerte, squadra da un salvataggio). Ognuna dentro o fuori; almeno una resta.
+
+= Gen 4 Pokemon (Turtwig to Arceus) need the Gen 4 pack on both PCs, made from Battle Revolution or from Ultra Sun / Ultra Moon.
+> I Pokémon Gen. 4 (da Turtwig ad Arceus) richiedono il pacchetto Gen. 4 su entrambi i PC, da Battle Revolution o Ultrasole / Ultraluna.
+
+= Gen 5 Pokemon need the Gen 5-7 pack (from Ultra Sun / Ultra Moon) on both PCs, the same version.
+> I Pokémon Gen. 5 richiedono lo stesso pacchetto Gen. 5-7 (da Ultrasole / Ultraluna) su entrambi i PC.
+
+= Gen 6 Pokemon need the Gen 5-7 pack (from Ultra Sun / Ultra Moon) on both PCs, the same version.
+> I Pokémon Gen. 6 richiedono lo stesso pacchetto Gen. 5-7 (da Ultrasole / Ultraluna) su entrambi i PC.
+
+= Gen 7 Pokemon, Alola forms included, need the Gen 5-7 pack (from Ultra Sun / Ultra Moon) on both PCs, the same version.
+> I Pokémon Gen. 7, forme di Alola comprese, richiedono lo stesso pacchetto Gen. 5-7 (da Ultrasole / Ultraluna) su entrambi i PC.
+
+= Gen 1 Pokemon
+> Pokémon Gen. 1
+
+= Gen 2 Pokemon
+> Pokémon Gen. 2
+
+= Gen 3 Pokemon
+> Pokémon Gen. 3
+
+= Gen 5 Pokemon
+> Pokémon Gen. 5
+
+= Gen 6 Pokemon
+> Pokémon Gen. 6
+
+= Gen 7 Pokemon
+> Pokémon Gen. 7
+
+= Where the teams come from: preset teams, a team from one of your saves, a free pick, a snake draft or random offers. The Pokemon pool below says which generations may come.
+> Da dove vengono le squadre: squadre pronte, una squadra da un tuo salvataggio, scelta libera, draft a serpente o offerte casuali. La riserva di Pokémon qui sotto dice quali generazioni possono entrare.
+
+= THE ROOM
+> LA STANZA
+
+= A: challenge someone, or watch a battle   B: to Leave the room
+> A: sfida qualcuno o guarda una lotta   B: a Lascia la stanza
+
+= Your room is open. Give its code to your friends.
+> La tua stanza è aperta. Dai il suo codice ai tuoi amici.
+
+= You are in the room. Choose someone to challenge.
+> Sei nella stanza. Scegli qualcuno da sfidare.
+
+= %s can't battle now.
+> %s ora non può lottare.
+
+= %s said no.
+> %s ha detto di no.
+
+= %s came into the room.
+> %s è entrato nella stanza.
+
+= %s left the room.
+> %s ha lasciato la stanza.
+
+= %s can't battle now or said no.
+> %s ora non può lottare o ha detto di no.
+
+= The host closed the room.
+> L'host ha chiuso la stanza.
+
+= Back in the room.
+> Di nuovo nella stanza.
+
+= (you)
+> (tu)
+
+= (host)
+> (host)
+
+= battling %s
+> lotta con %s
+
+= (left)
+> (uscito)
+
+= Leave the room
+> Lascia la stanza
+
+= %s challenges you! A: battle   B: no
+> %s ti sfida! A: lotta   B: no
+
+= Waiting for %s to answer...
+> In attesa della risposta di %s...
+
+= %s is battling. This room does not allow watchers.
+> %s sta lottando. Questa stanza non ammette spettatori.
+
+= ROOM %s
+> STANZA %s
+
+= A: challenge / watch   B: to Leave
+> A: sfida / guarda   B: a Lascia
+
+= People in the room
+> Persone nella stanza
+
+= Two (you and a friend)
+> Due (tu e un amico)
+
+= Up to 4
+> Fino a 4
+
+= Up to 8
+> Fino a 8
+
+
+= Code of the room to watch?
+> Codice della stanza da guardare?
+
+= The room's code?
+> Codice della stanza?
+
+= PASTE takes a room code you copied. B: back.
+> INCOLLA prende un codice stanza copiato. B: indietro.
+
+= "%s" is not a room code: it has 6 symbols, letters and numbers without 0, 1, I, L and O.
+> "%s" non è un codice stanza: ha 6 simboli, lettere e numeri senza 0, 1, I, L e O.
+
+= Not installed: the download address is not Thunderstore's.
+> Non installata: l'indirizzo di download non è di Thunderstore.
+
+= Not installed: the download is %s but Thunderstore lists %s.
+> Non installata: il download è di %s ma Thunderstore indica %s.
+
+= Mods on this page are uploaded by their authors to Thunderstore (thunderstore.io), a website the port's makers don't run. Thunderstore's rules apply, and it handles reports and copyright notices (the "Report" link on the mod's page there). The launcher checks every download for programs and for files the port can't use, but no check can prove a mod is harmless: install mods from people you trust. Mods never include the game: you always need your own disc.
+> Le mod di questa pagina sono caricate dai loro autori su Thunderstore (thunderstore.io), un sito che i creatori del port non gestiscono. Valgono le regole di Thunderstore, che gestisce anche segnalazioni e avvisi di copyright (il link «Report» sulla pagina della mod). Il launcher controlla ogni download (programmi, file che il port non può usare), ma nessun controllo può dimostrare che una mod sia innocua: installa solo mod di persone di cui ti fidi. Le mod non contengono mai il gioco: serve sempre il tuo disco.
+
+= This page reads Thunderstore: the list of mods in the Pokemon XD PC Port community, their pictures, and the files you choose to install. It also reads the port's own update information (on GitHub) for a short safety list.
+> Questa pagina legge Thunderstore: l'elenco delle mod della community Pokemon XD PC Port, le loro immagini e i file che scegli di installare. Legge anche le informazioni di aggiornamento del port (su GitHub) per una breve lista di sicurezza.
+
+= Source
+> Fonte
+
+= The PC port's community isn't open on Thunderstore yet
+> La community del port PC non è ancora aperta su Thunderstore
+
+= The list on this page comes from the Pokemon XD PC Port community on Thunderstore. It isn't open yet: when it is, this page shows its mods (a launcher update or the port's update information tells it where). Until then, mods can be added with "Add a mod (.zip)..." on the Installed tab.
+> L'elenco di questa pagina viene dalla community Pokemon XD PC Port su Thunderstore. Non è ancora aperta: quando lo sarà, questa pagina mostrerà le sue mod (un aggiornamento del launcher o le informazioni di aggiornamento del port le diranno dove). Fino ad allora si possono aggiungere mod con «Aggiungi una mod (.zip)...» nella scheda Installate.
+= CHOOSE YOUR TEAM
+> SCEGLI LA TUA SQUADRA
+
+= %d are chosen already. A on one takes it back.
+> %d sono già scelti. A su uno lo toglie.
+
+= That Pokemon can't be read from the save.
+> Questo Pokémon non può essere letto dal salvataggio.
+
+= X: choose in the PC box
+> X: scegli nel PC
+
+= This mod needs Pokemon XD PC %s or newer; you have %s.
+> Questa mod richiede Pokemon XD PC %s o più recente; hai la %s.
+
+= The mod in "%s" can't be used: %s
+> La mod in «%s» non può essere usata: %s
+
+= It was not added.
+> Non è stata aggiunta.
+
+= Installing it would be refused here.
+> Qui l'installazione verrebbe rifiutata.

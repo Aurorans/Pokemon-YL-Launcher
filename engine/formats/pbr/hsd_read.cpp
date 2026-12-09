@@ -255,6 +255,9 @@ struct Reader {
   std::vector<Mat> world;
   bool with_meshes = true, skin_root_set = false;
   bool skeleton_root_none = true;
+  bool constraints = false;
+  std::vector<uint32_t> robj_off;
+  std::vector<uint32_t> anim_ptrs;
 
   explicit Reader(const std::vector<uint8_t>& archive_bytes) : arc(archive_bytes), d(arc.d) {}
 
@@ -300,7 +303,8 @@ struct Reader {
           for (int k = 0; k < 12; k++) ib.push_back(f32(m + k * 4));
           j.inv_bind = ib;
         }
-        if (u32(o + 0x3C)) warnings.push_back("joint " + std::to_string(idx) + " has a constraint (robj): not carried over");
+        robj_off.push_back(constraints ? u32(o + 0x3C) : 0);
+        if (u32(o + 0x3C) && !constraints) warnings.push_back("joint " + std::to_string(idx) + " has a constraint (robj): not carried over");
       }
       read_joints(u32(o + 8), idx);
       o = u32(o + 0xC);
@@ -548,6 +552,10 @@ struct Reader {
             p += 1;
             continue;
           }
+          if (constraints && 1 <= a.attr && a.attr <= 8 && t == 1) {
+            p += 1;
+            continue;
+          }
           uint32_t i;
           if (t == 2) {
             i = byte(p);
@@ -769,6 +777,34 @@ struct Reader {
     uint32_t root = u32(ms), aj = u32(ms + 4), maj = u32(ms + 8), saj = u32(ms + 12);
     read_joints(root, -1);
     Model& m = model;
+    if (constraints) {
+      for (size_t i = 0; i < m.joints.size(); i++) {
+        uint32_t o = robj_off[i];
+        while (o) {
+          Robj r;
+          r.flags = u32(o + 4);
+          uint32_t t = r.flags & 0x70000000u, u = u32(o + 8);
+          if (t == 0x10000000u) {
+            auto it = joint_at.find(u);
+            if (it == joint_at.end()) fail("KeyError: constraint joint reference");
+            r.kind = Robj::JOINT;
+            r.joint = it->second;
+          } else if (t == 0x40000000u) {
+            r.kind = Robj::IK;
+            for (int k = 0; k < 8; k++) r.data[k] = (u + k < d.size()) ? d[u + k] : 0;
+          } else if (t == 0x20000000u) {
+            r.kind = Robj::LIMIT;
+            for (int k = 0; k < 4; k++) r.data[k] = byte(o + 8 + k);
+          } else {
+            char buf[64];
+            snprintf(buf, sizeof buf, "constraint type %08X not handled", r.flags);
+            fail(buf);
+          }
+          m.joints[i].robj.push_back(r);
+          o = u32(o);
+        }
+      }
+    }
     world = m.world_static();
     skeleton_root_none = true;
     skin_root_set = false;
@@ -783,6 +819,7 @@ struct Reader {
     }
     if (skeleton_root_none) m.skeleton_root = 0;
     int k = 0;
+    for (int q = 0; aj && u32(aj + q * 4); q++) anim_ptrs.push_back(u32(aj + q * 4));
     while (aj && u32(aj + k * 4)) {
       Animation an;
       int c = 0;
@@ -845,13 +882,26 @@ struct Reader {
 
 }
 
-ReadResult hsd_read_pkx(const std::vector<uint8_t>& b, bool meshes) {
+ReadResult hsd_read_pkx(const std::vector<uint8_t>& b, bool meshes, bool constraints) {
   ReadResult r;
   r.pkx = Pkx::parse(b);
   Reader rd(r.pkx.archive);
+  rd.constraints = constraints;
   rd.read(meshes);
   r.model = std::move(rd.model);
   r.warnings = std::move(rd.warnings);
+  r.anim_ptrs = std::move(rd.anim_ptrs);
+  return r;
+}
+
+ReadResult hsd_read_archive(const std::vector<uint8_t>& archive, bool meshes, bool constraints) {
+  ReadResult r;
+  Reader rd(archive);
+  rd.constraints = constraints;
+  rd.read(meshes);
+  r.model = std::move(rd.model);
+  r.warnings = std::move(rd.warnings);
+  r.anim_ptrs = std::move(rd.anim_ptrs);
   return r;
 }
 

@@ -2,7 +2,7 @@
 
 > Early version: the mod format can still change.
 
-**What this page covers:** what a mod can do in version 0.7.0, and how settled each part is. "Available" means it works and is not expected to
+**What this page covers:** what a mod can do in version 0.9.0, and how settled each part is. "Available" means it works and is not expected to
 change. "Experimental" means it works but is new, so it may change or have rough edges. "Not available yet" means it is only planned (see
 [roadmap.md](roadmap.md)).
 
@@ -32,10 +32,21 @@ change. "Experimental" means it works but is new, so it may change or have rough
 | Check a mod, pack it, and check a downloaded mod from the launcher | Experimental | [sharing.md](sharing.md) |
 | Switch a mod's scripts off while keeping the rest of the mod | Experimental | [sharing.md](sharing.md) |
 | Mod updates in the launcher, with signing and roll back | Available | [sharing.md](sharing.md) |
+| Say when a mod may be switched (`applies`: any time, restart, place, new playthrough), checked against what the mod really changes | Available | [using-mods.md](using-mods.md) |
+| A mod that only adds a place, added to a playthrough that is already going | Experimental | [using-mods.md](using-mods.md) |
+| The oldest port version a mod works with (`needs_port`) | Available | [sharing.md](sharing.md) |
+| A mod's own rows on the New Game setup screen (`choices`, read with `mod_choice`) | Experimental | [hero-looks.md](hero-looks.md) |
+| Make scripts: pieces a mod builds from the player's own disc when it is added (`make`; no programs in mods) | Experimental | [building-from-the-disc.md](building-from-the-disc.md) |
+| Publishing on Thunderstore; installing from the launcher's Browse tab | Experimental | [sharing.md](sharing.md) |
+| Read the game's tables from scripts: `species_info` (also National Dex number and generation), `move_info` (also physical / special), `species_moves` | Experimental | [story-scripts.md](story-scripts.md#data-api-read-the-games-tables-from-luau) |
+| A box of rentals in the game's own PC (`rental_box`, with `pc_pick{details = true}`); mod text set out in the game's message windows (`\n`, `\n\n`, up to 1000 letters) | Experimental | [story-scripts.md](story-scripts.md) |
+| Followers and a second player (`follower_set`, `player2_enable`, `battle.controller`, `battle_partner`) | Experimental | [story-scripts.md](story-scripts.md) |
+| Pokémon walking about in the field (`field_pokemon`), the C-stick camera, Safari battles | Experimental | [story-scripts.md](story-scripts.md), [safari-zone.md](safari-zone.md) |
 | Reload scripts and textures while the game runs (developer setting) | Experimental | [reload.md](reload.md) |
 | One mod folder for more than one game | Experimental | [two-games.md](two-games.md) |
 | Mods on Pokémon XG (change rows; add Pokémon, moves and items) | Experimental | [two-games.md](two-games.md) |
-| New maps; models and animations of your own for new trainers and the world | Not available yet | [roadmap.md](roadmap.md) |
+| New rooms with a floor plan of their own, drawn with the look of the game's rooms | Experimental | [rooms.md](rooms.md) |
+| Outdoor maps; models and animations of your own for new trainers and the world | Not available yet | [roadmap.md](roadmap.md) |
 | Other new game mechanics beyond the hooks | Not available yet | [roadmap.md](roadmap.md) |
 
 ## Known rough edges

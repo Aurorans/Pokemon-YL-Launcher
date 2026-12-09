@@ -1065,6 +1065,7 @@ bool ControlsPanel::DrawMapping(es::Registry& registry, const Options& options) 
     }
     const ec::ActionMap defActions = ec::DefaultActions(port);
     for (size_t a = 0; a < ec::kActionCount; a++) {
+      if (!ec::ActionListed(static_cast<ec::Action>(a), map.actions)) continue;
       ImGui::PushID(static_cast<int>(1000 + a));
       ImGui::TableNextRow();
       ImGui::TableSetColumnIndex(0);

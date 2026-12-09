@@ -25,11 +25,48 @@ struct VersionNeed {
   bool SatisfiedBy(std::string_view have) const;
 };
 int CompareVersions(std::string_view a, std::string_view b);
+std::string PortVersionForMods();
+std::string NeedsPortRefusal(std::string_view needsPort, std::string_view have);
 
-enum class Applies { AnyTime, Restart, NewPlaythrough };
+enum class Applies { AnyTime, Restart, NewPlaythrough, Place };
 const char* AppliesId(Applies applies);
 const char* AppliesName(Applies applies);
 bool ParseApplies(std::string_view text, Applies& out);
+
+enum class ScriptEffect { LooksOnly, Place, World };
+struct ScriptVerdict {
+  ScriptEffect effect = ScriptEffect::World;
+  std::string why;
+};
+using ScriptJudge = std::function<ScriptVerdict(const std::string& file, const std::string& text)>;
+void SetScriptJudge(ScriptJudge judge);
+void SetPlaceTables(std::vector<std::string> tables);
+void SetLooksOnlyColumns(std::map<std::string, std::vector<std::string>> columns);
+
+struct ChoiceOption {
+  std::string value, label, help;
+};
+struct ChoiceDef {
+  std::string id, label, help, defaultValue;
+  bool changeLater = false;
+  std::vector<ChoiceOption> options;
+  const ChoiceOption* Find(std::string_view value) const;
+};
+struct MakeStep {
+  std::string label, provides, how, done;
+  std::string program, programFolder;
+  std::string discName;
+  std::vector<std::string> discGames;
+  bool needsGameDisc = true, needsPlainGameDisc = false;
+  bool required = false;
+  std::vector<std::string> arguments;
+  std::string script;
+  int makeApi = 1;
+  bool Present() const { return !program.empty(); }
+};
+constexpr const char* kMakeScriptProgram = "mod_make_script";
+constexpr const char* kMadeFolder = "made";
+constexpr const char* kChoicesFolder = "choices";
 
 struct Manifest {
   std::string id, name, version, author, description;
@@ -45,11 +82,14 @@ struct Manifest {
   std::map<std::string, std::string> links;
   std::string authorKey;
   std::string labelNamespace;
+  std::string needsPort;
   int priority = 0;
   Applies applies = Applies::NewPlaythrough;
   bool appliesGiven = false;
   bool scripts = false;
   int scriptApi = 1;
+  std::vector<ChoiceDef> choices;
+  MakeStep make;
 };
 constexpr int kScriptApi = 1;
 constexpr size_t kMaxScriptFileBytes = 256 * 1024;
@@ -64,6 +104,8 @@ const std::vector<AssetInfo>& KnownAssets();
 const AssetInfo* FindAsset(std::string_view id);
 std::string AssetNames(const std::vector<std::string>& ids);
 using AssetCheck = std::function<std::string(const std::string& id)>;
+using AutoMake = std::function<bool(const Manifest& manifest, const std::filesystem::path& folder, std::string& error)>;
+using MakeStale = std::function<bool(const Manifest& manifest, const std::filesystem::path& folder, const std::string& madeVersion)>;
 
 bool ParseManifest(std::string_view json, Manifest& out, std::string& error);
 bool ValidModId(std::string_view id);
@@ -179,12 +221,15 @@ struct LoadOptions {
   CatalogBuilder dataCatalog;
   bool catalogForScripts = false;
   AssetCheck assetCheck;
+  MakeStale makeStale;
+  AutoMake autoMake;
   CheckEntry checkEntry;
   LooksOrSound looksOrSound;
   bool usePlaythroughMods = false;
   std::vector<std::string> playthroughMods;
   std::function<bool(const DataCatalog& catalog, const EntryReader& read, std::vector<DataModFile>& out, std::string& error)>
       generateData;
+  std::function<void(const DataCatalog& catalog, const EntryReader& read, DataModFile& file)> prepareData;
   std::function<void(RowsJob& job)> finishRows;
   bool listReadOnly = false;
   struct ExtraLayer {
@@ -265,6 +310,8 @@ std::vector<std::string> AddNewMods(ModList& list, const std::vector<ModFolder>&
 
 AppliesVerdict CheckApplies(const ModFolder& mod, const LooksOrSound& looks, const DiscView* disc = nullptr);
 
+std::vector<std::string> AddedRooms(const ModFolder& mod);
+
 struct ModChanges {
   std::vector<std::string> files;
   std::vector<std::string> entries;
@@ -289,6 +336,7 @@ struct Review {
 Review ReviewList(const ModList::Profile& profile, const std::vector<ModFolder>& found, std::string_view gameId,
                   const AssetCheck& assets = AssetCheck());
 std::string AssetProblemText(const std::string& modName, const std::vector<std::string>& notReady, const std::vector<std::string>& reasons);
+std::string MakeProblemText(const Manifest& manifest);
 
 struct OrderResult {
   std::vector<std::string> order;

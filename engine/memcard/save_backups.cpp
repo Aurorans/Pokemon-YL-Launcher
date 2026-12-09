@@ -132,6 +132,10 @@ std::vector<Backup> List(const fs::path& backupsFolder) {
         if (!e.is_regular_file(ec)) continue;
         File f;
         f.name = Utf8(e.path().filename());
+        if (f.name == kAutoMark) {
+          b.autoSave = true;
+          continue;
+        }
         if (f.name.size() > 4 && f.name.compare(f.name.size() - 4, 4, ".ext") == 0) {
           f.size = e.file_size(ec);
           b.size += f.size;
@@ -155,12 +159,12 @@ std::vector<Backup> List(const fs::path& backupsFolder) {
   return out;
 }
 
-void Prune(const fs::path& cardBackups, size_t keep) {
-  std::vector<fs::path> folders = Folders(cardBackups);
+void Prune(const fs::path& cardBackups, size_t keep, size_t keepAuto) {
   std::error_code ec;
-  for (size_t i = 0; i + keep < folders.size(); i++) {
-    fs::remove_all(folders[i], ec);
-  }
+  std::vector<fs::path> own, autos;
+  for (const fs::path& f : Folders(cardBackups)) (fs::exists(f / PathOf(kAutoMark), ec) ? autos : own).push_back(f);
+  for (size_t i = 0; i + keep < own.size(); i++) fs::remove_all(own[i], ec);
+  for (size_t i = 0; i + keepAuto < autos.size(); i++) fs::remove_all(autos[i], ec);
 }
 
 fs::path Add(const fs::path& backupsFolder, const std::string& card, const std::string& fileName,
@@ -170,7 +174,7 @@ fs::path Add(const fs::path& backupsFolder, const std::string& card, const std::
 
 fs::path AddWith(const fs::path& backupsFolder, const std::string& card, const std::string& fileName,
                  const std::vector<uint8_t>& bytes, const std::vector<Companion>& companions, std::time_t now, size_t keep,
-                 std::string* error) {
+                 std::string* error, bool autoSave) {
   const fs::path cardBackups = backupsFolder / PathOf(card);
   const fs::path file = PathOf(fileName);
   std::error_code ec;
@@ -202,6 +206,11 @@ fs::path AddWith(const fs::path& backupsFolder, const std::string& card, const s
   fs::create_directories(folder, ec);
   bool wrote = !ec && WriteAll(folder / file, bytes);
   for (const Companion& comp : companions) wrote = wrote && WriteAll(folder / PathOf(comp.name), comp.bytes);
+  if (autoSave) {
+    const std::string text = "This backup was taken just before an auto save. The newest " + std::to_string(kKeepAuto) +
+                             " of these are kept apart from the backups taken before your own saves.\n";
+    wrote = wrote && WriteAll(folder / PathOf(kAutoMark), std::vector<uint8_t>(text.begin(), text.end()));
+  }
   if (!wrote) {
     if (error != nullptr) *error = "can't write " + Utf8(folder / file);
     fs::remove_all(folder, ec);

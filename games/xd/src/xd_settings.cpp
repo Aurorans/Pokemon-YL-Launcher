@@ -75,12 +75,54 @@ void Register(es::Registry& registry) {
                        false, false)
                    .ForGames({kGameId})
                    .Implemented());
+  registry.Add(D::Bool("gameplay.exp_share_all", C::Gameplay, "Exp. Share for the whole team",
+                       "Pokemon of your party that did not battle get half of the experience a battling one gets, as in the later games. "
+                       "You can switch it on or off at any time; it changes only how much experience is given. Off: the game's own experience, "
+                       "byte for byte. Never in Original or a Faithful playthrough; a game started with the old New Game choice keeps it on.",
+                       false, false)
+                   .ForGames({kGameId})
+                   .Implemented());
   registry.Add(D::Bool("gameplay.replay_bar", C::Gameplay, "Replay bar",
                        "While you watch a battle replay: the bar with the turn slider, the speed and the pause state, at the battle menu's place. "
                        "On: shown (the Replay bar button, H or Y by default, hides it and shows it again). Off: only a small tab with the turn "
                        "number at the top. It only exists while a replay is watched.",
                        true, true)
                    .Preference()
+                   .ForGames({kGameId})
+                   .Implemented());
+  registry.Add(D::Bool("gameplay.auto_save", C::Gameplay, "Auto save",
+                       "The game saves by itself into your save at a quiet moment while you walk around (never in a battle, a scene, a talk "
+                       "or a menu): when you reach a new place, every few minutes of play and after you catch a Pokemon (each can be switched "
+                       "below). It is the game's own save, done at once without its windows; a small sign in the corner says Saving and Saved. "
+                       "The first save of a new game is always yours. Before each save a backup of the save is kept (the launcher's Save page "
+                       "can put one back). Never in Original, while a speedrun timer runs or online.",
+                       false, false)
+                   .ForGames({kGameId})
+                   .Implemented());
+  registry.Add(D::Int("gameplay.auto_save_new_place", C::Gameplay, "Auto save: new place",
+                      "With auto save on: a save when you reach another place (at most once every 2 minutes of play, so walking through the "
+                      "doors of a town doesn't save at every door).",
+                      0, 1, 1, 1)
+                   .IntNames({{0, "Off"}, {1, "On"}})
+                   .ForGames({kGameId})
+                   .Implemented());
+  registry.Add(D::Int("gameplay.auto_save_every", C::Gameplay, "Auto save: every",
+                      "With auto save on: a save after this many minutes of play since the last save (counted on the game's own play-time "
+                      "clock).",
+                      0, 30, 10, 10)
+                   .IntNames({{0, "Off"}, {5, "5 minutes"}, {10, "10 minutes"}, {15, "15 minutes"}, {20, "20 minutes"}, {25, "25 minutes"}, {30, "30 minutes"}})
+                   .ForGames({kGameId})
+                   .Implemented());
+  registry.Add(D::Int("gameplay.auto_save_catch", C::Gameplay, "Auto save: after a catch",
+                      "With auto save on: a save at the first quiet moment after a battle in which you caught or snagged a Pokemon.",
+                      0, 1, 1, 1)
+                   .IntNames({{0, "Off"}, {1, "On"}})
+                   .ForGames({kGameId})
+                   .Implemented());
+  registry.Add(D::Enum("gameplay.auto_save_battles", C::Gameplay, "Auto save: after battles",
+                       "With auto save on: a save at the first quiet moment after a battle (trainer battles, or every battle). Off by default: "
+                       "with it on a lost battle is saved at once, and trying again from your last save is no longer possible.",
+                       {{"off", "Off"}, {"trainer", "Trainer battles"}, {"every", "Every battle"}}, "off", "off")
                    .ForGames({kGameId})
                    .Implemented());
   registry.Add(D::Bool("system.dev_menu", C::System, "Developer menu (cheats)",

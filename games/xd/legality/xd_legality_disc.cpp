@@ -208,10 +208,24 @@ bool Fill(const XDCommonTables& tables, DiscRules& out, std::string& error, cons
       }
       return o;
     };
+    if (PortXD_IsXG()) {
+      static const uint16_t kXGGifts[][5] = {
+          {0x085, 0x01D, 0x02C, 0x130, 0x0B6}, {0x120, 0x021, 0x02D, 0x0B6, 0x10E}, {0x0AF, 0x0A1, 0x069, 0x128, 0x070},
+          {0x19D, 0x096, 0x083, 0x111, 0x018}, {0x099, 0x079, 0x049, 0x093, 0x0DC}, {0x09C, 0x11C, 0x0FC, 0x155, 0x090},
+          {0x09F, 0x025, 0x15D, 0x02E, 0x11A}, {0x097, 0x0DA, 0x035, 0x111, 0x0E2}, {0x0FB, 0x079, 0x055, 0x111, 0x049},
+          {0x199, 0x135, 0x03A, 0x111, 0x0AA},
+      };
+      for (const auto& g : kXGGifts) {
+        if (g[0] >= nSpecies) continue;
+        for (int m = 1; m < 5; m++)
+          if (g[m] != 0 && g[m] < nMoves) r.giftMoves.push_back({g[0], g[m]});
+      }
+    }
     std::map<std::string, uint16_t> speciesByName, moveByName;
     for (uint32_t i = 1; i < nSpecies; i++) speciesByName.emplace(norm(out.names->Species(static_cast<uint16_t>(i))), static_cast<uint16_t>(i));
     for (uint32_t i = 1; i < nMoves; i++) moveByName.emplace(norm(out.names->Move(static_cast<uint16_t>(i))), static_cast<uint16_t>(i));
     for (const Gift& g : kGifts) {
+      if (PortXD_IsXG()) break;
       const auto sp = speciesByName.find(g.species);
       if (sp == speciesByName.end()) continue;
       for (const char* m : g.moves) {

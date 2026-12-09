@@ -715,6 +715,39 @@ void Prepare(bool wanted, bool spots, engine::mods::LoadOptions& options, std::v
       mine.push_back(std::move(d));
     }
   }
+  {
+    bool packHas = false;
+    for (const auto& d : mine) if (d.text.find("\"Reveal Glass\"") != std::string::npos) packHas = true;
+    if (!packHas) {
+      engine::mods::DataModFile d;
+      d.mod = "gen57";
+      d.builtIn = true;
+      d.modName = "Gen 5-7 Pokemon and moves";
+      d.label = "gen57/91_reveal_glass.json";
+      d.text = std::string("{\n \"_note\": \"the Reveal Glass (Incarnate <-> Therian Forme), made by the game, gen57_pack.cpp\",\n") +
+               " \"add\": {\"items\": {\"Reveal Glass\": {\"copy\": \"#94\", \"price\": 100, \"coupon\": 5000, \"kind\": 5, \"important\": 1, \"field_03\": 0,\n" +
+               "  \"text\": {\"name\": \"" + JsonEscape(Tr("REVEAL GLASS")) + "\", \"doc\": \"" +
+               JsonEscape(Tr("Switches Tornadus,{00}Thundurus, Landorus{00}between Formes.")) + "\"}}}}\n}\n";
+      mine.push_back(std::move(d));
+    }
+  }
+  {
+    std::string formsTxt;
+    bool packHas = false;
+    for (const auto& d : mine) if (d.text.find("\"Rotom Catalog\"") != std::string::npos) packHas = true;
+    if (!packHas && ReadText(pack / L"forms.txt", formsTxt) && formsTxt.find("form Rotom (Heat)|") != std::string::npos) {
+      engine::mods::DataModFile d;
+      d.mod = "gen57";
+      d.builtIn = true;
+      d.modName = "Gen 5-7 Pokemon and moves";
+      d.label = "gen57/92_rotom_catalog.json";
+      d.text = std::string("{\n \"_note\": \"the Rotom Catalog (Rotom's appliance forms), made by the game, gen57_pack.cpp\",\n") +
+               " \"add\": {\"items\": {\"Rotom Catalog\": {\"copy\": \"#94\", \"price\": 100, \"coupon\": 3000, \"kind\": 5, \"important\": 1, \"field_03\": 0,\n" +
+               "  \"text\": {\"name\": \"" + JsonEscape(Tr("ROTOM CATALOG")) + "\", \"doc\": \"" +
+               JsonEscape(Tr("Changes the appliance{00}form of a Rotom.")) + "\"}}}}\n}\n";
+      mine.push_back(std::move(d));
+    }
+  }
   for (auto& d : mine) dataFiles.push_back(std::move(d));
   std::string abilities;
   if (ReadText(pack / L"abilities.txt", abilities)) ParseAbilities(abilities);

@@ -218,7 +218,7 @@ TradeResult Trade(const std::vector<uint8_t>& xdFile, const xd::save::Save& xdIn
   const PlainMon rec = ToGba(sent, rules);
   gba.SetPartyMon(req.gbaSlot, rec);
   if (!rec.IsEgg()) {
-    const uint16_t nat = rules.NationalDex(rec.Species());
+    const uint16_t nat = rules.NationalDex(rules.SpeciesFromGba(rec.Species()));
     if (nat != 0) {
       gba.RegisterInDex(nat, rec.Pid());
     }

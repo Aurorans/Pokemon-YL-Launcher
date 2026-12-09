@@ -103,8 +103,8 @@ void WalkTree(const fs::path& root, Tree& tree, Report& report, const SafetyLimi
 
 void CheckManifest(const Options& o, Report& report, const std::string& text) {
   static const std::vector<std::string> kKnown = {"id", "name", "version", "author", "description", "game", "requires", "conflicts",
-                                                  "after", "before", "works_with", "recommends", "only_with", "needs_assets", "recommends_assets", "links", "author_key", "label_namespace", "priority", "applies", "scripts", "script_api", "format", "updates",
-                                                  "homepage", "license", "tags"};
+                                                  "after", "before", "works_with", "recommends", "only_with", "needs_assets", "recommends_assets", "links", "author_key", "label_namespace", "priority", "needs_port", "applies", "scripts", "script_api", "format", "updates",
+                                                  "homepage", "license", "tags", "choices", "make"};
   const std::string file = "mod.json";
   const size_t before = report.Count(Severity::Problem);
   Value root;
@@ -256,6 +256,21 @@ void CheckManifest(const Options& o, Report& report, const std::string& text) {
   if (const auto it = root.fields.find("scripts"); it != root.fields.end() && it->second.kind != Value::Kind::Null &&
                                                  it->second.kind != Value::Kind::Bool) {
     report.Problem("manifest-type", file, it->second.line, "\"scripts\" must be true or false");
+  }
+  if (const Value* np = text_field("needs_port", false)) {
+    bool shape = !np->text.empty();
+    int dots = 0;
+    for (char c : np->text) {
+      if (c == '.') dots++;
+      else if (c < '0' || c > '9') shape = false;
+    }
+    if (!shape || dots != 2 || np->text.front() == '.' || np->text.back() == '.' || np->text.find("..") != std::string::npos) {
+      report.Problem("manifest-needs-port", file, np->line, Fmt("\"needs_port\" must be a version like \"0.9.0\" (it is \"%s\")", np->text.c_str()));
+    } else if (const std::string why = em::NeedsPortRefusal(np->text, em::PortVersionForMods()); !why.empty()) {
+      report.Problem("needs-newer-port", file, np->line, why + " The game and the launcher refuse to switch it on.");
+    } else {
+      report.Note("needs-port", file, np->line, Fmt("this mod needs Pokemon XD PC %s or newer; older ports refuse it with a plain message", np->text.c_str()));
+    }
   }
   if (const Value* applies = text_field("applies", false)) {
     em::Applies a;
@@ -813,7 +828,8 @@ Report CheckMod(const Options& o) {
   }
 
   DataSummary data;
-  size_t luaCount = 0, luaCompiled = 0;
+  size_t luaCount = 0, luaCompiled = 0, makeScripts = 0;
+  bool sawMakeScript = false;
   std::vector<GameRules::ExtraFolder> extras;
   if (o.rules != nullptr) extras = o.rules->extraFolders;
   uint64_t totalBytes = 0;
@@ -922,6 +938,18 @@ Report CheckMod(const Options& o) {
       luaCompiled += compiles ? 1 : 0;
       break;
     }
+    case Kind::MakeScript: {
+      makeScripts++;
+      used("make");
+      if (bytes.size() > em::kMaxScriptFileBytes) {
+        report.Problem("lua-too-big", f.rel, 0, Fmt("this make script is %zu KB; the port reads make scripts up to %zu KB", bytes.size() >> 10, em::kMaxScriptFileBytes >> 10));
+        break;
+      }
+      bool compiles = true;
+      CheckLuaFile(nullptr, report, f.rel, std::string(bytes.begin(), bytes.end()), compiles);
+      if (report.manifestOk && f.rel == report.manifest.make.script) sawMakeScript = true;
+      break;
+    }
     case Kind::StoryText:
       if (bytes.size() > (4u << 20)) report.Problem("text-too-big", f.rel, 0, "this text file is over 4 MB");
       break;
@@ -950,6 +978,7 @@ Report CheckMod(const Options& o) {
       if (o.rules != nullptr && o.rules->checkEntryFile && !bytes.empty()) o.rules->checkEntryFile(f.rel, bytes, report);
       break;
     case Kind::Unknown:
+      if (top == "made" && report.manifestOk && report.manifest.make.Present()) break;
       report.Warn("unknown-kind", f.rel, 0, "the port does not read this kind of file here; it is ignored");
       break;
     }
@@ -957,6 +986,8 @@ Report CheckMod(const Options& o) {
   if (totalBytes > limits.maxTotalBytes) {
     report.Unsafe(Severity::Problem, "mod-too-big", "", 0, Fmt("the mod is %llu MB; the most the port accepts is %llu MB", static_cast<unsigned long long>(totalBytes >> 20), static_cast<unsigned long long>(limits.maxTotalBytes >> 20)));
   }
+  if (report.manifestOk && !report.manifest.make.script.empty() && !sawMakeScript)
+    report.Problem("make-script-missing", report.manifest.make.script, 0, "mod.json names this make script, and it is not in the mod");
   if (luaCount > em::kMaxScriptFiles) {
     report.Problem("lua-too-many", "scripts", 0, Fmt("the mod has %zu script files; the game reads at most %zu and uses none of them otherwise", luaCount, em::kMaxScriptFiles));
   }
@@ -966,7 +997,7 @@ Report CheckMod(const Options& o) {
     const em::Manifest& m = report.manifest;
     if (hasScriptsFolder && !m.scripts) report.Warn("scripts-not-enabled", "mod.json", 0, "the mod has a \"scripts\" folder but mod.json does not say \"scripts\": true; the scripts are not used");
     if (m.scripts && luaCount == 0) report.Warn("scripts-none", "mod.json", 0, "mod.json says \"scripts\": true but there are no scripts/*.luau");
-    if (fileCount == 0 || (replaced + entries + dataFiles + luaCount + textures + storyFiles + soundFiles == 0)) {
+    if (!m.make.Present() && (fileCount == 0 || (replaced + entries + dataFiles + luaCount + textures + storyFiles + soundFiles == 0))) {
       report.Warn("empty-mod", "", 0, "the mod has no files in \"files\", \"fsys\", \"data\", \"scripts\", \"sounds\" or \"textures\": it changes nothing");
     }
     report.support = em::SupportOf(o.folder, m);
@@ -1063,6 +1094,7 @@ Report CheckMod(const Options& o) {
       return " [only for " + names + "]";
     };
     if (m.scripts && luaCount > 0) report.permissions.push_back({"scripts", "Runs Luau scripts in the game's sandbox (" + std::to_string(luaCount) + " file(s)); scripts can read and change what the game offers them, nothing else" + only({"scripts"})});
+    if (makeScripts > 0) report.permissions.push_back({"make-script", "Builds pieces of the mod from your own game disc with a safe script (it can read the disc and the mod's files and write only into the mod's own folder; it runs when the mod is added)"});
     if (replaced > 0) report.permissions.push_back({"replaces-files", "Replaces whole game files (" + std::to_string(replaced) + ")" + only({"files"})});
     if (entries > 0) report.permissions.push_back({"replaces-files", "Replaces files inside the game's archives (" + std::to_string(entries) + ")" + only({"entries"})});
     if (data.changesTables) report.permissions.push_back({"changes-tables", "Changes numbers in the game's tables (stats, moves, trainers, shops...)" + only({"data"})});
@@ -1133,6 +1165,10 @@ Report CheckMod(const Options& o) {
           if (!n.empty() && msg.text.find(n) != std::string::npos) about_other = true;
         }
         if (!mine && about_other) continue;
+        if (report.manifest.make.Present() && msg.text == em::MakeProblemText(report.manifest)) {
+          report.Add(Severity::Note, "make-at-install", "", 0, "its make step runs on the player's PC when the mod is added (nothing it makes is in the zip)");
+          continue;
+        }
         std::string file;
         int line = 0;
         std::smatch m;

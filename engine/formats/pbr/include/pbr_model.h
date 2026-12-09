@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,8 +22,18 @@ V3 mat_vec(const Mat& m, const V3& p);
 Mat mat_rot(double rx, double ry, double rz);
 extern double (*mat_rot_sin)(double);
 extern double (*mat_rot_cos)(double);
+extern double (*mat_dec_asin)(double);
+extern double (*mat_dec_atan2)(double, double);
 Mat mat_srt(const V3& scale, const V3& rot, const V3& pos);
 void mat_decompose(const Mat& m, V3* scale, V3* rot, V3* pos);
+
+struct Robj {
+  enum Kind { JOINT = 0, IK = 1, LIMIT = 2 };
+  uint32_t flags = 0;
+  int kind = JOINT;
+  int joint = -1;
+  std::array<uint8_t, 8> data{};
+};
 
 struct Joint {
   std::string name;
@@ -32,6 +43,7 @@ struct Joint {
   std::optional<std::vector<double>> inv_bind;
   bool hidden = false;
   int billboard = 0;
+  std::vector<Robj> robj;
 };
 
 using Weights = std::vector<std::pair<int, double>>;
@@ -172,7 +184,9 @@ struct Model {
   std::vector<Animation> animations;
   std::vector<ExtraMotion> extra_motions;
   std::optional<std::vector<int>> bound_head;
+  std::set<int> eye_images;
   std::vector<std::string> image_classes;
+  bool prune_material_trees = false;
   std::vector<Mat> world_static() const;
 };
 

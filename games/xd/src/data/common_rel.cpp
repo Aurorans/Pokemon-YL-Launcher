@@ -37,6 +37,7 @@
 #endif
 
 #include <algorithm>
+#include <map>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -1067,7 +1068,7 @@ bool apply_added_rows(Loaded* l, XDCommonTables* out, const RelPrologStore* stor
     std::fprintf(stderr, "[mods] %s grown: %u -> %u rows\n", name, oldCount, newCount);
     return true;
   };
-  uint32_t sndFileRows = 0, sndDataRows = 0, faceRows = 0, species = 0, moves = 0, itemRows = 0, itemIds = 0, flags = 0, firstFlag = 0xFFFFFFFFu, floors = 0, doorRows = 0, chestRows = 0, eventRows = 0, soundRows = 0, battleRows = 0;
+  uint32_t sndFileRows = 0, sndDataRows = 0, faceRows = 0, species = 0, moves = 0, itemRows = 0, itemIds = 0, flags = 0, firstFlag = 0xFFFFFFFFu, floors = 0, doorRows = 0, chestRows = 0, eventRows = 0, soundRows = 0, battleRows = 0, battleFloorRows = 0;
   for (const AddedRowCopy& r : sAddedRows) {
     if (r.table == "flag_data") {
       flags = std::max(flags, r.row + 1);
@@ -1078,7 +1079,8 @@ bool apply_added_rows(Loaded* l, XDCommonTables* out, const RelPrologStore* stor
     else if (r.table == "floor_event_list") eventRows = std::max(eventRows, r.row + 1);
     else if (r.table == "floorsoundTbl") soundRows = std::max(soundRows, r.row + 1);
     else if (r.table == "fight_encount_data") battleRows = std::max(battleRows, r.row + 1);
-    else if (r.table == "floor_chars" || r.table == "floor_zone" || r.table == "floor_positions_append" || r.table == "floor_positions" || r.table == "floor_camera") continue;
+    else if (r.table == "fight_floor_data") battleFloorRows = std::max(battleFloorRows, r.row + 1);
+    else if (r.table == "floor_chars" || r.table == "floor_zone" || r.table == "floor_positions_append" || r.table == "floor_positions" || r.table == "floor_camera" || r.table == "worldmap_place" || r.table == "mailData") continue;
     else if (r.table == "pokemon_pkx_data" || r.table == "pokemon_nakigoe_data" || r.table == "waza_wzx_data") continue;
     else if (r.table == "snd_file") sndFileRows = std::max(sndFileRows, r.row + 1);
     else if (r.table == "snd_data") sndDataRows = std::max(sndDataRows, r.row + 1);
@@ -1123,6 +1125,7 @@ bool apply_added_rows(Loaded* l, XDCommonTables* out, const RelPrologStore* stor
   if (sndDataRows != 0 && !grow("snd_data", sndDataRows, "snd_data", &AddedRowCopy::row)) return false;
   if (faceRows != 0 && !grow("poke_face", faceRows, "poke_face", &AddedRowCopy::row)) return false;
   if (battleRows != 0 && !grow("fight_encount_data", battleRows, "fight_encount_data", &AddedRowCopy::row)) return false;
+  if (battleFloorRows != 0 && !grow("fight_floor_data", battleFloorRows, "fight_floor_data", &AddedRowCopy::row)) return false;
   if (species != 0 && !grow("pokemon_data", species, "pokemon_data", &AddedRowCopy::row)) return false;
   if (moves != 0 && !grow("waza_data", moves, "waza_data", &AddedRowCopy::row)) return false;
   if (itemRows != 0) {
@@ -1156,6 +1159,8 @@ struct ExtraRowCopy {
   std::vector<uint32_t> sets;
 };
 std::vector<ExtraRowCopy> sExtraRows;
+std::vector<ExtraRowCopy> sLateRows;
+std::map<std::string, uint32_t> sLateSpotShare;
 struct ModernTypeRow {
   bool on = false;
   uint32_t kind = 0, sprite = 0, smallSprite = 0, name = 0;
@@ -1355,6 +1360,24 @@ extern "C" void PortXD_SetExtraRows(const XDExtraRow* rows, size_t count) {
     c.sets.assign(rows[i].sets, rows[i].sets + rows[i].nSets * 3);
     sExtraRows.push_back(std::move(c));
   }
+}
+
+extern "C" void PortXD_SetLateExtraRows(const XDExtraRow* rows, size_t count) {
+  sLateRows.clear();
+  for (size_t i = 0; i < count; i++) {
+    ExtraRowCopy c;
+    c.table = rows[i].table;
+    c.row = rows[i].row;
+    c.count = rows[i].count;
+    c.copyOf = rows[i].copyOf;
+    c.sets.assign(rows[i].sets, rows[i].sets + rows[i].nSets * 3);
+    sLateRows.push_back(std::move(c));
+  }
+}
+
+extern "C" void PortXD_SetLateSpotShare(const char* table, uint32_t percent) {
+  if (percent == 0) sLateSpotShare.erase(table);
+  else sLateSpotShare[table] = percent;
 }
 
 extern "C" void PortXD_SetModernType(bool on, uint32_t kind, uint32_t sprite, uint32_t smallSprite, uint32_t name) {
@@ -1580,6 +1603,7 @@ extern "C" bool PortXD_ConvertCommonRel(const uint8_t* relFile, size_t relSize, 
     c.sets = {0, 1, sModernType.kind, 2, 2, sModernType.sprite, 4, 2, sModernType.smallSprite, 8, 4, sModernType.name};
     sExtraRows.push_back(std::move(c));
   }
+  sExtraRows.insert(sExtraRows.end(), sLateRows.begin(), sLateRows.end());
   if (!sExtraRows.empty() && !sPristine) {
     std::string problem;
     if (!apply_extra_rows(l, out, stores, n, problem)) {
@@ -1589,6 +1613,29 @@ extern "C" bool PortXD_ConvertCommonRel(const uint8_t* relFile, size_t relSize, 
     }
   }
   sExtraRows = extraKept;
+  for (const auto& [spot, percent] : sLateSpotShare) {
+    const std::string& name = spot;
+    const bool late = std::any_of(sLateRows.begin(), sLateRows.end(), [&](const ExtraRowCopy& r) { return r.table == name; });
+    if (!late || percent == 0 || percent >= 100 || sPristine) continue;
+    XDRelGlobalValue* list = global_named(out, spot.c_str());
+    XDRelGlobalValue* number = global_named(out, (spot + "_number").c_str());
+    if (list == nullptr || number == nullptr) continue;
+    const uint32_t count = *static_cast<uint32_t*>(number->value);
+    if (count < 2) continue;
+    EsaEntry* e = static_cast<EsaEntry*>(list->value);
+    uint32_t sum = 0;
+    for (uint32_t i = 0; i + 1 < count; i++) sum += e[i].prob;
+    if (sum == 0) continue;
+    uint32_t kept = 0;
+    for (uint32_t i = 0; i + 1 < count; i++) {
+      const uint32_t p = static_cast<uint32_t>((static_cast<uint64_t>(e[i].prob) * (100 - percent) * 2 + sum) / (2 * static_cast<uint64_t>(sum)));
+      e[i].prob = e[i].prob == 0 ? 0 : std::max<uint32_t>(p, 1);
+      kept += e[i].prob;
+    }
+    e[count - 1].prob = kept < 100 ? 100 - kept : 1;
+    std::fprintf(stderr, "[xg restore] %s: its last row gets %u of 100 (the %u rows before it: %u of 100, was %u)\n", spot.c_str(), e[count - 1].prob,
+                 count - 1, kept, sum);
+  }
   if (!sAddedRows.empty() && !sPristine) {
     std::string problem;
     if (!apply_added_rows(l, out, stores, n, problem)) {

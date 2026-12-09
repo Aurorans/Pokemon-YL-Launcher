@@ -4,6 +4,8 @@
 #include <port_disc.h>
 #include <room_ccd.h>
 #include <room_hsd.h>
+#include <room_shape.h>
+#include <room_particles.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -129,7 +131,7 @@ std::string FloorJson(const Floor& f, bool joints) {
 
 int main(int argc, char** argv) {
   if (argc < 3) {
-    std::printf("usage: xd_room_parts <disc> check [name] | list [--json file] | parts <archive> [--json file]\n");
+    std::printf("usage: xd_room_parts <disc> check [name] | list [--json file] | parts <archive> [--json file] | surfaces <archive> [--json file] | effects [archive]\n");
     return 2;
   }
   char error[256] = "";
@@ -192,6 +194,83 @@ int main(int argc, char** argv) {
       const std::string json = FloorJson(f, true) + "\n";
       if (jsonFile.empty()) std::fputs(json.c_str(), stdout);
       else std::ofstream(jsonFile, std::ios::binary) << json;
+    }
+  } else if (cmd == "surfaces") {
+    const std::string file = xd::rooms::FindArchiveFile(files, only);
+    Floor f;
+    if (file.empty() || !Load(file, f)) {
+      std::printf("no floor archive called \"%s\" on the disc\n", only.c_str());
+      rc = 1;
+    } else {
+      std::vector<er::SurfaceInfo> list;
+      er::ShapeListSurfaces(f.arch, f.scene, list);
+      std::string json = "{ \"format\": \"xd-room-surfaces\", \"version\": 1, \"archive\": \"" + Esc(f.name) + "\", \"surfaces\": [";
+      for (size_t i = 0; i < list.size(); i++) {
+        const er::SurfaceInfo& s = list[i];
+        json += std::string(i ? "," : "") + "\n  { \"model\": " + std::to_string(s.model) + ", \"joint\": " + std::to_string(s.joint) + ", \"mesh\": " + std::to_string(s.mesh);
+        if (!s.usable) {
+          json += ", \"usable\": false, \"why\": \"" + Esc(s.why) + "\" }";
+          continue;
+        }
+        json += ", \"triangles\": " + std::to_string(s.triangles) + ", \"uv\": [" + F(s.uv[0]) + ", " + F(s.uv[1]) + ", " + F(s.uv[2]) + ", " + F(s.uv[3]) + "], \"size\": [" + F(s.size[0]) +
+                ", " + F(s.size[1]) + "], \"color\": [" + F(s.color[0]) + ", " + F(s.color[1]) + ", " + F(s.color[2]) + ", " + F(s.color[3]) + "], \"lit\": " + (s.normals ? "true" : "false") +
+                ", \"painted_light\": " + (s.colors ? "true" : "false") + ", \"texture\": " + (s.texture ? "true" : "false") + ", \"picture\": [" + std::to_string(s.textureWidth) + ", " +
+                std::to_string(s.textureHeight) + "] }";
+      }
+      json += "\n] }\n";
+      if (jsonFile.empty()) std::fputs(json.c_str(), stdout);
+      else std::ofstream(jsonFile, std::ios::binary) << json;
+    }
+  } else if (cmd == "effects") {
+    size_t shown = 0;
+    for (const std::string& file : fsys) {
+      if (!only.empty() && Name(file) != only) continue;
+      std::vector<uint8_t> archive;
+      xd::rooms::FloorArchive fa;
+      if (!ReadDisc(file, archive) || !xd::rooms::ListArchive(archive, fa)) continue;
+      bool any = false;
+      for (const xd::rooms::Entry& e : fa.entries) {
+        if (e.type != uint32_t(xd::rooms::kTypeParticles)) continue;
+        std::vector<uint8_t> b;
+        if (!xd::rooms::ExtractEntry(archive, e.index, b)) continue;
+        if (!any) std::printf("%s\n", Name(file).c_str()), any = true, shown++;
+        std::string name = e.name;
+        if (const size_t dot = name.find('.'); dot != std::string::npos && dot > 0) name.resize(dot);
+        er::ParticleBankInfo info;
+        std::string why;
+        if (!er::ParticleBankRead(b.data(), b.size(), info, why)) {
+          std::printf("  file \"%s\" (%zu bytes): can not be placed: %s\n", name.c_str(), b.size(), why.c_str());
+          continue;
+        }
+        std::printf("  file \"%s\" (%zu bytes): %zu effect(s)\n", name.c_str(), b.size(), info.generators.size());
+        for (const er::ParticleGenerator& g : info.generators) {
+          if (g.genLife == 0) std::printf("    id %d: runs for ever (each particle lives %d frames)\n", g.id, g.life);
+          else std::printf("    id %d: stops after %d frames (\"loop\": false to place it)\n", g.id, g.genLife);
+        }
+      }
+      if (!any) continue;
+      Floor f;
+      if (!Load(file, f) || f.map.empty()) continue;
+      for (size_t m = 0; m < f.scene.models.size(); m++) {
+        const er::ModelInfo& mi = f.scene.models[m];
+        for (const er::JointInfo& ji : mi.joints) {
+          if (!(ji.flags & 0x20)) continue;
+          float at[3] = {ji.trans[0], ji.trans[1], ji.trans[2]};
+          for (int p = ji.parent; p >= 0 && size_t(p) < mi.joints.size(); p = mi.joints[size_t(p)].parent) {
+            for (int k = 0; k < 3; k++) at[k] += mi.joints[size_t(p)].trans[k];
+          }
+          std::string ids;
+          for (uint32_t node = f.arch.U32(ji.offset + 0x10), n = 0; node != 0 && f.arch.InData(node, 8) && n < 16; node = f.arch.U32(node), n++) {
+            ids += (ids.empty() ? "" : ", ") + std::to_string((f.arch.U32(node + 4) >> 6) & 0xFFFFFF);
+          }
+          std::printf("  the map starts id %s at model %zu joint %d, about (%.1f, %.1f, %.1f) (turns of the joints above not counted)\n", ids.c_str(), m, ji.number,
+                      double(at[0]), double(at[1]), double(at[2]));
+        }
+      }
+    }
+    if (shown == 0) {
+      std::printf("no particle files%s%s\n", only.empty() ? " on the disc" : " in ", only.c_str());
+      rc = 1;
     }
   } else {
     std::printf("unknown command %s\n", cmd.c_str());

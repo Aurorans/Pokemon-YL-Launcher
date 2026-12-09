@@ -310,6 +310,32 @@ int main(int argc, char** argv) {
     }
   }
 
+  {
+    ep::Setup s;
+    s.challenges = {"gen4_pokemon", "gen4_rules"};
+    s.split = "on";
+    const er::Choice before = xr::ChoiceOf(s);
+    std::string err;
+    check(xr::ChangeLooks(s, {"usum", "br", "xd"}, {{25, "br"}, {6, "xd"}}, err), "ChangeLooks: a list and pins are taken");
+    const er::Choice after = xr::ChoiceOf(s);
+    check(s.rules.present, "ChangeLooks: an older file gets the rule set keys");
+    check(after.looks.sources == std::vector<std::string>({"usum", "br", "xd"}), "ChangeLooks: the ranked list");
+    check(after.looks.preset == "most_modern", "ChangeLooks: a list that is a style's gets its name");
+    check(after.looks.overrides.size() == 2 && after.looks.overrides.at(25) == "br", "ChangeLooks: the pins");
+    check(after.ruleSet == before.ruleSet && after.gens == before.gens && after.mechanics == before.mechanics, "ChangeLooks: rule set, Pokemon and details untouched");
+    check(s.split == "on", "ChangeLooks: the split stays");
+    ep::Setup back;
+    check(ep::FromJson(ep::ToJson(s), back, err) && xr::ChoiceOf(back).looks == after.looks, "ChangeLooks: written to the setup file and read back");
+    ep::Setup c;
+    check(xr::ChangeLooks(c, {"br", "xd", "usum"}, {}, err) && xr::RankedOf(c) == std::vector<std::string>({"br", "xd"}), "ChangeLooks: nothing ranked under XD's own counts");
+    check(xr::ChangeLooks(c, {"xd", "br"}, {}, err) && xr::RankedOf(c) == std::vector<std::string>({"xd"}), "ChangeLooks: XD first = XD only");
+    check(xr::ChangeLooks(c, {}, {}, err) && xr::RankedOf(c) == std::vector<std::string>({"xd"}), "ChangeLooks: an empty list is XD's own");
+    check(xr::ChangeLooks(c, {"br"}, {}, err) && xr::RankedOf(c) == std::vector<std::string>({"br", "xd"}), "ChangeLooks: XD ends a list that left it out");
+    const ep::Setup keep = c;
+    check(!xr::ChangeLooks(c, {"nope"}, {}, err) && !err.empty() && ep::ToJson(c) == ep::ToJson(keep), "ChangeLooks: an unknown source is refused, the setup untouched");
+    check(!xr::ChangeLooks(c, {"br"}, {{0, "br"}}, err) && !xr::ChangeLooks(c, {"br"}, {{25, "zz"}}, err), "ChangeLooks: a bad pin is refused");
+  }
+
   std::printf(sOk ? "ALL PASSED\n" : "SOME FAILED\n");
   return sOk ? 0 : 1;
 }

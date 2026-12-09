@@ -10,6 +10,8 @@
 namespace engine::memcard::backups {
 
 constexpr size_t kKeep = 10;
+constexpr size_t kKeepAuto = 5;
+inline constexpr const char* kAutoMark = "before_an_auto_save.txt";
 
 inline std::filesystem::path FolderFor(const std::filesystem::path& cardRoot) { return cardRoot / L"save_backups"; }
 
@@ -33,6 +35,7 @@ struct Backup {
   std::vector<File> files;
   std::vector<File> companions;
   uint64_t size = 0;
+  bool autoSave = false;
 };
 
 std::vector<Backup> List(const std::filesystem::path& backupsFolder);
@@ -43,9 +46,9 @@ std::filesystem::path Add(const std::filesystem::path& backupsFolder, const std:
 
 std::filesystem::path AddWith(const std::filesystem::path& backupsFolder, const std::string& card, const std::string& fileName,
                               const std::vector<uint8_t>& bytes, const std::vector<Companion>& companions, std::time_t now,
-                              size_t keep, std::string* error);
+                              size_t keep, std::string* error, bool autoSave = false);
 
-void Prune(const std::filesystem::path& cardBackups, size_t keep);
+void Prune(const std::filesystem::path& cardBackups, size_t keep, size_t keepAuto = kKeepAuto);
 
 bool Restore(const Backup& backup, const std::string& fileName, const std::filesystem::path& cardFolder,
              const std::filesystem::path& backupsFolder, size_t keep, std::string& error,

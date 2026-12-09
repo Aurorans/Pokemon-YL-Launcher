@@ -7,7 +7,7 @@ first battle. It changes two numbers. No programming.
 
 ## Steps
 
-1. **Open the mods folder.** Launcher, **Mods** page, **Open the mods folder**.
+1. **Open the mods folder.** Launcher, **Mods** page, **Open the mods folder**. (To use a mod somebody else made, you do not need this: press **Add a mod (.zip)...** on the same page and choose the mod's zip, or drop the zip on the launcher window. This page is about making your own.)
 
 2. **Make a folder** for your mod inside it. Call it `strong-tackle`. Use only letters, digits, `-`, `_` and `.`.
 

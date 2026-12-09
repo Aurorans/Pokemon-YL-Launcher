@@ -134,7 +134,13 @@ inline constexpr const char* kClauseItem = "item";
 inline constexpr const char* kClauseSleep = "sleep";
 inline constexpr const char* kClauseOhko = "ohko";
 inline constexpr const char* kClauseEvasion = "evasion";
+inline constexpr const char* kClauseFreeze = "freeze";
+inline constexpr const char* kClauseSelfKo = "selfko";
+inline constexpr const char* kClauseDestinyBond = "dbond";
+inline constexpr const char* kClauseSonicBoom = "sonic";
+inline constexpr const char* kClauseSkillSwap = "swap";
 const std::vector<std::string>& KnownClauses();
+bool ClauseInBattle(const std::string& id);
 bool ClauseCheckedAtSubmit(const std::string& id);
 
 struct Format {
@@ -157,6 +163,7 @@ struct Format {
   std::string ToText() const;
 };
 bool ParseFormat(std::string_view text, Format& out, std::string& error);
+std::string Digest(const Format& f);
 
 struct TeamMember {
   int species = 0, level = 0, item = 0, ability = 0;

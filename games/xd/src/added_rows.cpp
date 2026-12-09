@@ -1,4 +1,10 @@
+#include "xd_real_windows.h"
+#include "xd_port_window.h"
+#include "xd_safari.h"
+#include "xd_scripts.h"
+#include "script_ext.h"
 #include "xd_added_rows.h"
+#include "i18n.h"
 #include "xd_spare.h"
 #include "xd_gen4_abilities.h"
 #include "xd_mod_battle.h"
@@ -9,6 +15,7 @@
 #include "xd_trap_message.h"
 #include "xd_modern_types.h"
 #include "xd_pc_trade.h"
+#include "xd_worldmap_places.h"
 
 #include "data/common_rel.h"
 #include "data/xd_data_mods.h"
@@ -74,7 +81,7 @@ void Install(const engine::mods::LoadResult& result) {
   if (firstMove != 0) std::fprintf(stderr, "[mods] Metronome: moves %u and up can be picked, %zu never (metronome: false)\n", firstMove, never.size());
   for (const auto& r : sRows) {
     std::fprintf(stderr, "[mods] added: %s \"%s\" = %s #%u (from the mod %s, copy of #%u)%s%s\n", r.table.c_str(), r.key.c_str(),
-                 r.table == "pokemon_data" ? "species" : r.table == "waza_data" ? "move" : r.table == "poke_face" ? "face row" : r.table == "pokemon_pkx_data" ? "model row" : r.table == "snd_file" ? "cry file row" : r.table == "snd_data" ? "cry sound row" : r.table == "waza_wzx_data" ? "move animation row" : r.table == "pokemon_nakigoe_data" ? "cry waveform row" : r.table == "flag_data" ? "story flag" : r.table == "floordata" ? "room (floor)" : r.table == "floor_door_list" ? "door row" : r.table == "floor_tresure_list" ? "chest row" : r.table == "floor_event_list" ? "event zone row" : r.table == "floorsoundTbl" ? "music row" : r.table == "floor_chars" ? "room people" : r.table == "floor_positions" ? "room entrances" : r.table == "floor_camera" ? "room camera zones" : r.table == "floor_zone" ? "area zone" : "item", r.id, r.mod.c_str(), r.copyOf, r.label.empty() ? "" : " label ", r.label.c_str());
+                 r.table == "pokemon_data" ? "species" : r.table == "waza_data" ? "move" : r.table == "poke_face" ? "face row" : r.table == "pokemon_pkx_data" ? "model row" : r.table == "snd_file" ? "cry file row" : r.table == "snd_data" ? "cry sound row" : r.table == "waza_wzx_data" ? "move animation row" : r.table == "pokemon_nakigoe_data" ? "cry waveform row" : r.table == "flag_data" ? "story flag" : r.table == "floordata" ? "room (floor)" : r.table == "floor_door_list" ? "door row" : r.table == "floor_tresure_list" ? "chest row" : r.table == "floor_event_list" ? "event zone row" : r.table == "floorsoundTbl" ? "music row" : r.table == "floor_chars" ? "room people" : r.table == "floor_positions" ? "room entrances" : r.table == "floor_camera" ? "room camera zones" : r.table == "floor_zone" ? "area zone" : r.table == "worldmap_place" ? "world map place" : "item", r.id, r.mod.c_str(), r.copyOf, r.label.empty() ? "" : " label ", r.label.c_str());
   }
   if (!xd::PlayerFilesReadOnly()) {
     std::ofstream out(xd::SettingsFolder() / L"added_ids.json", std::ios::binary | std::ios::trunc);
@@ -92,6 +99,7 @@ extern "C" void PortXD_Gen4MoveTexts(void (*add)(void* ctx, uint32_t id, const c
 
 extern "C" void* PortXD_LanguageBank(void* bank);
 extern "C" const char* PortXD_GetLanguageCode(void);
+extern "C" int PortXD_FollowerMenuTexts(void);
 extern "C" void* PortXD_MsgOpen(void* bank) {
   void* result = GSmsgOpen(PortXD_LanguageBank(bank));
   std::vector<std::pair<uint32_t, std::string>> extra;
@@ -103,12 +111,26 @@ extern "C" void* PortXD_MsgOpen(void* bank) {
   xd::trap::AppendTexts(extra);
   xd::trap::AppendTexts(extra);
   xd::modern::AppendTexts(extra);
+  xd::worldmap::AppendTexts(extra);
+  if (xd::scripts::UsesSafari()) xd::safari::AppendTexts(extra);
+  xd::realwin::AppendTexts(extra);
+  xd::portwin::AppendTexts(extra);
+  if (xd::scripts::UsesPages()) xd::scriptext::AppendTalkTexts(extra);
   PortXD_Gen4MoveTexts(
       [](void* ctx, uint32_t id, const char* text) {
         static_cast<std::vector<std::pair<uint32_t, std::string>>*>(ctx)->emplace_back((xd::data::kAddedTextGroup << 20) | id, text);
       },
       &extra);
   if (!sBankOpened && PortXD_PcTradeAvailable()) extra.emplace_back((xd::data::kAddedTextGroup << 20) | 0xFFE00u, "Trade with a friend online");
+  if (!sBankOpened && PortXD_FollowerMenuTexts() != 0) {
+    const char* game = PortXD_GetLanguageCode();
+    static const char* const kSame[][2] = {{"us", "en"}, {"ge", "de"}, {"fr", "fr"}, {"it", "it"}, {"sp", "es"}, {"jp", "ja"}};
+    bool same = false;
+    for (const auto& s : kSame) same = same || (game != nullptr && std::strcmp(game, s[0]) == 0 && std::strcmp(engine::i18n::Language(), s[1]) == 0);
+    const auto text = [&](const char* english) { return std::string(same ? engine::i18n::Tr(english) : english); };
+    extra.emplace_back((xd::data::kAddedTextGroup << 20) | 0xFFE01u, text("FOLLOW"));
+    extra.emplace_back((xd::data::kAddedTextGroup << 20) | 0xFFE02u, text("PUT AWAY"));
+  }
   if ((!sTexts.empty() || !extra.empty()) && !sBankOpened) {
     sBankOpened = true;
     std::vector<std::pair<uint32_t, std::string>> texts;

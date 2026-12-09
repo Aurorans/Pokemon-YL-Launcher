@@ -2,6 +2,8 @@
 #include "xd_move_targets.h"
 #include "../../../engine/mods/json.h"
 
+#include <rulesets.h>
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -119,6 +121,73 @@ void SetRoomGen57(RoomRules& r, bool on) {
   if (on && r.ruleSet == "classic") return;
   SetRuleChoice(r, RoomRuleSetId(r), on ? kGens57 : RoomGen4Pokemon(r.ruleSet) ? "3,4" : "3", RoomDetails(r));
 }
+std::vector<int> PoolImplied(const RoomRules& r) {
+  int top = std::max(3, RoomMaxGen(r));
+  if (r.team == "free12") top = 3;
+  if (r.team == "draft" || r.team == "offer") top = r.draft.find("gen:7") != std::string::npos ? 7 : r.draft.find("gen:4") != std::string::npos ? 4 : 3;
+  std::vector<int> v;
+  for (int g = 1; g <= top; g++) v.push_back(g);
+  return v;
+}
+namespace {
+std::vector<int> ParsePool(const std::string& s) {
+  std::set<int> g;
+  for (const std::string& x : Split(s, ',')) {
+    const int n = std::atoi(x.c_str());
+    if (n >= 1 && n <= 7) g.insert(n);
+  }
+  return std::vector<int>(g.begin(), g.end());
+}
+std::string JoinPool(const std::vector<int>& v) {
+  std::string o;
+  for (int g : v) o += (o.empty() ? "" : ",") + std::to_string(g);
+  return o;
+}
+}
+std::vector<int> PoolGens(const RoomRules& r) {
+  const std::vector<int> p = ParsePool(r.pool);
+  return p.empty() ? PoolImplied(r) : p;
+}
+bool PoolAllows(const RoomRules& r, int gen) {
+  if (gen <= 0) return true;
+  const std::vector<int> p = PoolGens(r);
+  return std::find(p.begin(), p.end(), gen) != p.end();
+}
+void SetPool(RoomRules& r, std::vector<int> gens) {
+  gens = ParsePool(JoinPool(gens));
+  if (gens.empty()) gens = {1, 2, 3};
+  const int top = gens.back();
+  const std::string rs = RoomRuleSetId(r);
+  const bool rules4 = rs != "xd";
+  const std::string data = top >= 5 ? kGens57 : (top >= 4 || rules4) ? "3,4" : "3";
+  SetRuleChoice(r, rs, data, RoomDetails(r));
+  if (r.team == "free12" || r.team == "free14") r.team = top <= 3 ? "free12" : "free14";
+  if (r.team == "draft" || r.team == "offer") {
+    const std::string want = top >= 5 ? "gen:7" : top >= 4 ? "gen:4" : "";
+    std::string d;
+    for (const std::string& x : Split(r.draft, ',')) if (!x.empty() && x.compare(0, 4, "gen:") != 0) d += (d.empty() ? "" : ",") + x;
+    if (!want.empty()) d += (d.empty() ? "" : ",") + want;
+    r.draft = d;
+  }
+  r.pool.clear();
+  if (PoolImplied(r) != gens) r.pool = JoinPool(gens);
+}
+int SpeciesGenOf(int national, bool alolaForm) {
+  if (alolaForm) return 7;
+  if (national <= 0) return 0;
+  return national <= 151 ? 1 : national <= 251 ? 2 : national <= 386 ? 3 : national <= 493 ? 4 : national <= 649 ? 5 : national <= 721 ? 6 : national <= 809 ? 7 : 0;
+}
+std::string PoolText(const std::vector<int>& gens) {
+  std::string o;
+  for (size_t i = 0; i < gens.size();) {
+    size_t j = i;
+    while (j + 1 < gens.size() && gens[j + 1] == gens[j] + 1) j++;
+    const std::string part = j == i ? std::to_string(gens[i]) : std::to_string(gens[i]) + "-" + std::to_string(gens[j]);
+    o += o.empty() ? part : (j + 1 >= gens.size() ? " and " : ", ") + part;
+    i = j + 1;
+  }
+  return "Gen " + o;
+}
 void SetRuleChoice(RoomRules& r, const std::string& rs, const std::string& gens, const std::string& details) {
   const bool pack = gens != "3";
   if (rs == "xd" && gens == "3" && details.empty()) r.ruleSet = "classic";
@@ -136,8 +205,105 @@ void SetRuleChoice(RoomRules& r, const std::string& rs, const std::string& gens,
   r.gens.clear();
   r.details.clear();
 }
-bool NeedsNewProtocol(const RoomRules& r) { return !r.rs.empty() || !r.gens.empty() || !r.details.empty() || !r.format.empty() || NeedsExtras(r); }
-bool NeedsExtras(const RoomRules& r) { return r.sleepClause || r.preview || r.bankSeconds > 0; }
+bool NeedsNewProtocol(const RoomRules& r) { return !r.rs.empty() || !r.gens.empty() || !r.details.empty() || !r.format.empty() || NeedsExtras(r) || !r.arena.empty(); }
+bool NeedsExtras(const RoomRules& r) { return r.sleepClause || r.preview || r.bankSeconds > 0 || !r.reg.empty(); }
+
+std::string ResolveArena(const RoomRules& r, uint32_t battleSeed) {
+  if (r.arena == "random") return std::to_string((battleSeed >> 16) % 6u);
+  return r.arena;
+}
+uint32_t ArenaFloor(const RoomRules& r, uint32_t battleSeed) {
+  const std::string a = ResolveArena(r, battleSeed);
+  if (a.size() == 1 && a[0] >= '0' && a[0] <= '5') return kArenaFloors[a[0] - '0'];
+  return kDefaultArenaFloor;
+}
+
+std::vector<std::string> RoomNeedsFeatures(const RoomRules& r) {
+  std::vector<std::string> out;
+  if (!r.arena.empty()) out.push_back("arena");
+  if (r.format == kCustomFormat || !r.reg.empty()) out.push_back("custom");
+  if (r.group > 0) out.push_back("group");
+  if (!r.pool.empty()) out.push_back("pool");
+  return out;
+}
+
+engine::rulesets::Format CustomFormatOf(const RoomRules& r) {
+  engine::rulesets::Format f;
+  std::string why;
+  if (r.format == kCustomFormat && !r.customFormat.empty() && engine::rulesets::ParseFormat(r.customFormat, f, why)) return f;
+  f = engine::rulesets::Format();
+  f.id = kCustomFormat;
+  return f;
+}
+
+bool CustomIsBlank(const engine::rulesets::Format& f) {
+  return f.clauses.empty() && f.bannedSpecies.empty() && f.bannedItems.empty() && f.bannedMoves.empty() && f.bannedAbilities.empty() && f.bannedCategories.empty() &&
+         f.teamMin == 1 && f.teamMax == 6 && !f.teamPreview && f.pick == 0 && f.timerPreview == 0 && f.timerPerBattle == 0;
+}
+
+void FormatExtrasInto(RoomRules& r, const engine::rulesets::Format& f) {
+  r.sleepClause = f.clauses.count(engine::rulesets::kClauseSleep) > 0;
+  r.preview = f.teamPreview;
+  r.pick = f.teamPreview ? std::min(std::max(f.pick, 0), 6) : 0;
+  r.previewSeconds = f.teamPreview ? f.timerPreview : 0;
+  r.bankSeconds = f.timerPerBattle;
+  r.reg.clear();
+  for (const char* c : {engine::rulesets::kClauseDestinyBond, engine::rulesets::kClauseFreeze, engine::rulesets::kClauseSelfKo, engine::rulesets::kClauseSonicBoom,
+                        engine::rulesets::kClauseSkillSwap}) {
+    if (f.clauses.count(c)) r.reg += (r.reg.empty() ? "" : ",") + std::string(c);
+  }
+}
+
+void SetCustom(RoomRules& r, const engine::rulesets::Format& in) {
+  engine::rulesets::Format f = in;
+  f.id = kCustomFormat;
+  f.name.clear();
+  f.info.clear();
+  f.ruleSet.clear();
+  f.gens.clear();
+  f.details.clear();
+  f.level = engine::rulesets::LevelRule();
+  f.style = "single";
+  f.timerPerChoice = 0;
+  if (!f.teamPreview) f.pick = 0, f.timerPreview = 0;
+  if (CustomIsBlank(f)) {
+    if (r.format == kCustomFormat) r.format.clear(), r.formatHash.clear();
+    r.customFormat.clear();
+    FormatExtrasInto(r, f);
+    return;
+  }
+  r.format = kCustomFormat;
+  r.customFormat = f.ToText();
+  r.formatHash = engine::rulesets::Digest(f);
+  FormatExtrasInto(r, f);
+}
+
+namespace {
+const std::pair<char, const char*> kFeatureLetters[] = {{'a', "arena"}, {'c', "custom"}, {'g', "group"}, {'p', "pool"}, {'r', "record"}, {'w', "watch"}};
+std::string FeatureLetters(const std::string& names) {
+  std::string out;
+  for (const auto& f : kFeatureLetters) {
+    for (const std::string& n : Split(names, ',')) if (n == f.second) { out += f.first; break; }
+  }
+  return out;
+}
+std::string FeatureNames(const std::string& letters) {
+  std::string out;
+  for (const auto& f : kFeatureLetters) if (letters.find(f.first) != std::string::npos) out += (out.empty() ? "" : ",") + std::string(f.second);
+  return out;
+}
+}
+
+std::string EscapeFormatText(const std::string& text) {
+  std::string o = text;
+  for (char& c : o) c = c == ';' ? '!' : c == '=' ? '~' : c;
+  return o;
+}
+std::string UnescapeFormatText(const std::string& text) {
+  std::string o = text;
+  for (char& c : o) c = c == '!' ? ';' : c == '~' ? '=' : c;
+  return o;
+}
 std::string ExtrasKeyText(const RoomRules& r) {
   std::ostringstream o;
   if (!r.rs.empty()) o << ";rs=" << WireRuleSet(r.rs);
@@ -147,6 +313,10 @@ std::string ExtrasKeyText(const RoomRules& r) {
   if (r.sleepClause) o << ";sleep_clause=on";
   if (r.preview) o << ";preview=on;pick=" << r.pick << ";preview_timer=" << r.previewSeconds;
   if (r.bankSeconds > 0) o << ";bank=" << r.bankSeconds;
+  if (!r.reg.empty()) o << ";reg=" << r.reg;
+  if (!r.arena.empty()) o << ";arena=" << r.arena;
+  if (!r.pool.empty()) o << ";pool=" << r.pool;
+  if (!r.customFormat.empty()) o << ";fmt_text=" << EscapeFormatText(r.customFormat);
   return o.str();
 }
 
@@ -175,6 +345,13 @@ bool RulesValid(const RoomRules& r, std::string* error) {
   if (r.previewSeconds < 0 || r.previewSeconds > 600) return fail("preview_timer must be 0-600 seconds");
   if (r.bankSeconds < 0 || r.bankSeconds > 3600) return fail("bank must be 0-3600 seconds");
   if (!r.preview && (r.pick != 0 || r.previewSeconds != 0)) return fail("pick and preview_timer need preview=on");
+  for (const std::string& c : Split(r.reg, ',')) {
+    if (!c.empty() && !OneOf(c, {"freeze", "selfko", "dbond", "sonic", "swap"})) return fail("reg: freeze, selfko, dbond, sonic or swap");
+  }
+  if (!r.arena.empty() && !OneOf(r.arena, {"0", "1", "2", "3", "4", "5", "random"})) return fail("arena must be 0-5 or random");
+  if (!r.watch.empty() && !OneOf(r.watch, {"seconds", "1", "2", "none"})) return fail("watch must be seconds, 1, 2 or none");
+  if (!r.customFormat.empty() && r.format != kCustomFormat) return fail("fmt_text needs format=custom");
+  if (r.customFormat.size() > 1500 || r.customFormat.find_first_of("!~\n\r") != std::string::npos) return fail("fmt_text is too long or has a character it can't have");
   return true;
 }
 
@@ -209,6 +386,12 @@ bool ParseRules(const std::string& text, RoomRules& out, std::string* error) {
     else if (k == "pick") r.pick = std::atoi(v.c_str());
     else if (k == "preview_timer") r.previewSeconds = std::atoi(v.c_str());
     else if (k == "bank") r.bankSeconds = std::atoi(v.c_str());
+    else if (k == "reg") r.reg = v;
+    else if (k == "arena") r.arena = v;
+    else if (k == "watch") r.watch = v;
+    else if (k == "pool") r.pool = v;
+    else if (k == "group") { const int g = std::atoi(v.c_str()); r.group = g >= 3 ? std::min(g, 8) : 0; }
+    else if (k == "fmt_text") r.customFormat = UnescapeFormatText(v);
     else {
       if (error) *error = "unknown room setting '" + k + "'";
       return false;
@@ -251,35 +434,50 @@ std::string RulesText(const RoomRules& r, const std::string& edition) {
   if (r.sleepClause) o << "; Sleep clause: on";
   if (r.preview) o << "; team preview: bring up to 6, pick " << (r.pick > 0 ? r.pick : 6);
   if (r.bankSeconds > 0) o << "; battle clock: " << r.bankSeconds << " s each";
+  if (!r.reg.empty()) o << "; GameCube clauses: " << r.reg;
+  if (!r.arena.empty()) o << "; arena: " << r.arena;
   o << "; teams: " << (r.team == "preset" ? "preset teams" : r.team == "save" ? "from a save" : r.team == "free12" ? "free pick, Gen 1-3" : r.team == "draft" ? "snake draft (" + r.draft + ")" : r.team == "offer" ? "random offers (" + r.draft + ")" : RoomGen57Pokemon(r) ? "free pick, Gen 1-7" : "free pick, Gen 1-4");
+  if (!r.pool.empty()) o << "; Pokemon pool: " << PoolText(PoolGens(r));
+  if (r.group > 0) o << "; a room for up to " << r.group << " people";
   return o.str();
 }
 
-std::vector<uint8_t> Encode(const Fingerprint& f) {
-  auto build = [&](size_t maxModNames) {
+std::vector<uint8_t> EncodeChecked(const Fingerprint& f, bool* fits) {
+  bool noLegacy = false;
+  auto build = [&](size_t maxModNames, bool withEx, bool lean = false) {
     std::ostringstream o;
     o << "XDB1\n";
     o << "proto=" << (NeedsExtras(f.rules) ? 3 : NeedsNewProtocol(f.rules) ? 2 : 1) << "\n";
     o << "cap=" << f.caps.protocol << "\n";
-    if (!f.caps.version.empty()) o << "ver=" << f.caps.version << "\n";
+    if (!f.caps.version.empty() && !lean) o << "ver=" << f.caps.version << "\n";
     o << "disc=" << f.caps.disc << "\n";
     o << "edition=" << f.caps.edition << "\n";
     o << "loaded=" << f.caps.ruleSet << "\n";
-    o << "pack=" << (f.caps.packFormat >= 2 ? f.caps.gen4PackLegacy : f.caps.gen4Pack) << "\n";
-    o << "packfmt=" << f.caps.packFormat << "\n";
-    if (f.caps.packFormat >= 2 && !f.caps.gen4Pack.empty()) o << "packd=" << f.caps.gen4Pack << "\n";
+    {
+      const std::string legacy = f.caps.packFormat >= 2 ? f.caps.gen4PackLegacy : f.caps.gen4Pack;
+      if (!legacy.empty() || !f.caps.gen4Pack.empty()) {
+        if (!legacy.empty() && !(noLegacy && f.caps.packFormat >= 2)) o << "pack=" << legacy << "\n";
+        o << "packfmt=" << f.caps.packFormat << "\n";
+        if (f.caps.packFormat >= 2 && !f.caps.gen4Pack.empty()) o << "packd=" << f.caps.gen4Pack << "\n";
+      }
+    }
     if (f.caps.numbers != "3") o << "numbers=" << f.caps.numbers << "\n";
     o << "modsum=" << Hex(Fnv64(f.caps.mods.data(), f.caps.mods.size())) << "\n";
-    o << "mods=" << f.caps.mods.substr(0, maxModNames) << "\n";
-    o << "rando=" << f.caps.randomizer.substr(0, 90) << "\n";
+    if (!f.caps.mods.empty()) o << "mods=" << f.caps.mods.substr(0, maxModNames) << "\n";
+    if (!f.caps.randomizer.empty()) o << "rando=" << f.caps.randomizer.substr(0, 90) << "\n";
     o << "tables=" << Hex(f.caps.tables) << "\n";
     if (!f.caps.formatsDigest.empty()) o << "fmts=" << f.caps.formatsDigest << "\n";
+    if (!f.caps.features.empty()) o << "feat=" << FeatureLetters(f.caps.features) << "\n";
     o << "maxgen=" << f.caps.knownMaxGen << "\n";
     if (f.caps.packFormat >= 2) {
-      if (!f.caps.gen57HereLegacy.empty()) o << "g57here=" << f.caps.gen57HereLegacy << "\n";
+      if (!f.caps.gen57HereLegacy.empty() && !noLegacy) o << "g57here=" << f.caps.gen57HereLegacy << "\n";
       if (!f.caps.gen57Here.empty()) o << "g57hered=" << f.caps.gen57Here << "\n";
     } else if (!f.caps.gen57Here.empty()) o << "g57here=" << f.caps.gen57Here << "\n";
     if (f.caps.cheats) o << "cheats=1\n";
+    if (!f.rules.arena.empty()) o << "r.arena=" << f.rules.arena << "\n";
+    if (f.rules.group > 0) o << "r.group=" << f.rules.group << "\n";
+    if (!f.rules.pool.empty()) o << "r.pool=" << f.rules.pool << "\n";
+    if (!f.rules.watch.empty() && !lean) o << "r.watch=" << f.rules.watch << "\n";
     o << "r.rules=" << f.rules.ruleSet << "\n";
     o << "r.items=" << f.rules.items << "\n";
     o << "r.timer=" << f.rules.timerSeconds << "\n";
@@ -289,24 +487,36 @@ std::vector<uint8_t> Encode(const Fingerprint& f) {
     o << "r.level=" << f.rules.level << "\n";
     o << "r.team=" << f.rules.team << "\n";
     o << "r.split=" << (f.rules.split ? 1 : 0) << "\n";
-    o << "r.draft=" << f.rules.draft << "\n";
+    if (!f.rules.draft.empty()) o << "r.draft=" << f.rules.draft << "\n";
     o << "r.style=" << f.rules.style << "\n";
     if (NeedsNewProtocol(f.rules)) {
-      o << "r.rs=" << WireRuleSet(f.rules.rs) << "\n";
-      o << "r.gens=" << f.rules.gens << "\n";
-      o << "r.det=" << f.rules.details << "\n";
+      if (!f.rules.rs.empty()) o << "r.rs=" << WireRuleSet(f.rules.rs) << "\n";
+      if (!f.rules.gens.empty()) o << "r.gens=" << f.rules.gens << "\n";
+      if (!f.rules.details.empty()) o << "r.det=" << f.rules.details << "\n";
       o << "r.fmt=" << f.rules.format << ":" << f.rules.formatHash << "\n";
-      if (NeedsExtras(f.rules)) {
+      if (NeedsExtras(f.rules) && withEx) {
         o << "r.ex=sleep:" << (f.rules.sleepClause ? 1 : 0) << ",pv:" << (f.rules.preview ? 1 : 0) << ",pick:" << f.rules.pick << ",pvt:" << f.rules.previewSeconds
-          << ",bank:" << f.rules.bankSeconds << "\n";
+          << ",bank:" << f.rules.bankSeconds;
+        if (!f.rules.reg.empty()) { std::string reg = f.rules.reg; for (char& c : reg) if (c == ',') c = '+'; o << ",reg:" << reg; }
+        o << "\n";
       }
     }
     return o.str();
   };
-  std::string text = build(120);
-  for (size_t names = 100; text.size() > 400 && names > 0; names -= 20) text = build(names);
+  std::string text = build(120, true);
+  if (text.size() > 400 && !RoomNeedsFeatures(f.rules).empty()) noLegacy = true, text = build(120, true);
+  for (size_t names = 100; text.size() > 400 && names > 0; names -= 20) text = build(names, true);
+  if (text.size() > 400 && f.rules.format == kCustomFormat) text = build(0, false);
+  if (text.size() > 400) text = build(0, !(f.rules.format == kCustomFormat), true);
+  if (fits) *fits = text.size() <= 400;
   if (text.size() > 400) text.resize(400);
   return std::vector<uint8_t>(text.begin(), text.end());
+}
+std::vector<uint8_t> Encode(const Fingerprint& f) { return EncodeChecked(f, nullptr); }
+bool EncodeFits(const Fingerprint& f) {
+  bool fits = false;
+  EncodeChecked(f, &fits);
+  return fits;
 }
 
 bool Decode(const std::vector<uint8_t>& blob, Fingerprint& out) {
@@ -334,6 +544,7 @@ bool Decode(const std::vector<uint8_t>& blob, Fingerprint& out) {
   f.caps.randomizer = get("rando");
   f.caps.tables = std::strtoull(get("tables").c_str(), nullptr, 16);
   f.caps.formatsDigest = get("fmts");
+  f.caps.features = FeatureNames(get("feat").substr(0, 26));
   f.caps.cheats = get("cheats") == "1";
   f.caps.knownMaxGen = kv.count("maxgen") ? std::atoi(get("maxgen").c_str()) : 4;
   f.caps.gen57Here = get("g57here").substr(0, 16);
@@ -354,6 +565,10 @@ bool Decode(const std::vector<uint8_t>& blob, Fingerprint& out) {
   f.rules.rs = FromWireRuleSet(get("r.rs"), &f.rules.oldAbilities);
   f.rules.gens = get("r.gens");
   f.rules.details = get("r.det");
+  f.rules.arena = get("r.arena").substr(0, 8);
+  f.rules.pool = get("r.pool").substr(0, 16);
+  { const int g = std::atoi(get("r.group").c_str()); f.rules.group = g >= 3 ? std::min(g, 8) : 0; }
+  f.rules.watch = get("r.watch").substr(0, 8);
   if (const std::string fmt = get("r.fmt"); !fmt.empty()) {
     const size_t colon = fmt.find(':');
     f.rules.format = fmt.substr(0, colon);
@@ -370,6 +585,7 @@ bool Decode(const std::vector<uint8_t>& blob, Fingerprint& out) {
       else if (key == "pick") f.rules.pick = value;
       else if (key == "pvt") f.rules.previewSeconds = value;
       else if (key == "bank") f.rules.bankSeconds = value;
+      else if (key == "reg") { std::string reg = part.substr(colon + 1); for (char& c : reg) if (c == '+') c = ','; f.rules.reg = reg.substr(0, 40); }
     }
   }
   const std::string sum = get("modsum");
@@ -481,7 +697,8 @@ Verdict Judge(const Capabilities& room, const RoomRules& rules, const Capabiliti
                                       std::to_string(mine.knownMaxGen) + ". Update the game."
                                 : "Your friend's game does not have the Pokemon of generation " + std::to_string(RoomMaxGen(rules)) + ". Ask them to update.");
     }
-    if (!rules.format.empty() && !joiner && mine.knownFormats.empty()) {
+    if (rules.format == kCustomFormat) {
+    } else if (!rules.format.empty() && !joiner && mine.knownFormats.empty()) {
       if (!room.formatsDigest.empty() && room.formatsDigest != mine.formatsDigest)
         v.refuse.push_back("Your friend's game has another version of the format \"" + rules.format + "\". Both players should use the same game version.");
     } else if (!rules.format.empty()) {
@@ -494,6 +711,18 @@ Verdict Judge(const Capabilities& room, const RoomRules& rules, const Capabiliti
                                   : std::string(joiner ? "The room's format \"" : "Your friend's game does not have the format \"") + rules.format +
                                         (joiner ? "\" is not in this version of the game. Update the game." : "\". Ask them to update."));
       }
+    }
+  }
+  {
+    const std::set<std::string> have = ModSet(mine.features);
+    for (const std::string& need : RoomNeedsFeatures(rules)) {
+      if (have.count(need)) continue;
+      const char* what = need == "custom" ? "the host's own rules" : need == "pool" ? "a Pokemon pool of its own" : need == "group" ? "a room for more than two people" : "an arena of its own";
+      const char* rooms = need == "custom" ? "rooms with your own rules" : need == "pool" ? "rooms with a Pokemon pool" : need == "group" ? "rooms for more than two people" : "room arenas";
+      const char* instead = need == "custom" ? "choose a ready-made format." : need == "pool" ? "let the pool follow the room's rules." : need == "group" ? "make a room for two." : "choose a ready-made format and the usual arena.";
+      v.refuse.push_back(joiner ? (need == "group" ? std::string("This is a room for more than two people, which this version of the game does not have. Update the game.")
+                                                   : std::string("The room uses ") + what + ", which this version of the game does not have. Update the game.")
+                                : std::string("Your friend's game does not know ") + rooms + " (version " + VersionLabel(mine) + "). Ask them to update, or " + instead);
     }
   }
   const bool bothNew = room.packFormat >= 2 && mine.packFormat >= 2;

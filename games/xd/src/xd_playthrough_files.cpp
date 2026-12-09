@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <ctime>
+#include <playthrough.h>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -201,6 +202,95 @@ bool LooksOrSound(const std::string& path, int fsysType) {
   default:
     return false;
   }
+}
+
+std::vector<PlaceInfo> PlacesInActiveSave() {
+  std::vector<PlaceInfo> out;
+  const SaveId id = SaveIdOnCard();
+  if (!id.found) return out;
+  engine::playthrough::Setup setup;
+  std::string error;
+  std::error_code ec;
+  const fs::path file = SetupFileFor(id);
+  if (!fs::exists(file, ec) || !engine::playthrough::ReadFile(file, setup, error)) return out;
+  for (const engine::playthrough::ModUse* p : setup.PlaceMods()) out.push_back({p->id, p->name.empty() ? p->id : p->name, p->version});
+  return out;
+}
+
+bool TakePlacesOut(const std::vector<std::string>& ids, const std::function<std::vector<std::string>(const std::string& id)>& roomsOf, std::string& error) {
+  const SaveId id = SaveIdOnCard();
+  if (!id.found) {
+    error = "there is no save on the card";
+    return false;
+  }
+  const fs::path file = SetupFileFor(id);
+  engine::playthrough::Setup setup;
+  if (!engine::playthrough::ReadFile(file, setup, error)) return false;
+  if (!BackupCardSave(id, error)) {
+    error = "the save could not be backed up first (" + error + "): nothing was changed";
+    return false;
+  }
+  const std::time_t now = std::time(nullptr);
+  char when[32] = {};
+  std::strftime(when, sizeof when, "%Y-%m-%d %H:%M", std::localtime(&now));
+  bool changed = false;
+  for (const std::string& place : ids) {
+    changed |= engine::playthrough::RemovePlace(setup, place, roomsOf ? roomsOf(place) : std::vector<std::string>(), when);
+  }
+  if (changed && !engine::playthrough::WriteFile(file, setup)) {
+    error = "the setup file could not be written";
+    return false;
+  }
+  return true;
+}
+
+bool ActiveSaveHasSetup() {
+  const SaveId id = SaveIdOnCard();
+  if (!id.found) return false;
+  engine::playthrough::Setup setup;
+  std::string error;
+  std::error_code ec;
+  const fs::path file = SetupFileFor(id);
+  return fs::exists(file, ec) && engine::playthrough::ReadFile(file, setup, error);
+}
+
+std::string ChoiceInActiveSave(const std::string& modId, const std::string& choiceId) {
+  const SaveId id = SaveIdOnCard();
+  if (!id.found) return {};
+  engine::playthrough::Setup setup;
+  std::string error;
+  std::error_code ec;
+  const fs::path file = SetupFileFor(id);
+  if (!fs::exists(file, ec) || !engine::playthrough::ReadFile(file, setup, error)) return {};
+  return engine::playthrough::ModChoiceOf(setup, modId, choiceId);
+}
+
+bool ChangeChoiceInSetupFile(const fs::path& file, const engine::playthrough::ModUse& use, const std::string& choiceId, const std::string& value, std::string& error) {
+  engine::playthrough::Setup setup;
+  if (!engine::playthrough::ReadFile(file, setup, error)) return false;
+  if (!engine::playthrough::SetModChoice(setup, use, choiceId, value, engine::playthrough::Now())) return true;
+  std::error_code ec;
+  fs::path backup = file;
+  backup += L".choice.bak";
+  fs::copy_file(file, backup, fs::copy_options::overwrite_existing, ec);
+  if (ec) {
+    error = "the old setup file could not be kept first, so nothing was changed";
+    return false;
+  }
+  if (!engine::playthrough::WriteFile(file, setup)) {
+    error = "the setup file could not be written";
+    return false;
+  }
+  return true;
+}
+
+bool ChangeChoiceInActiveSave(const engine::playthrough::ModUse& use, const std::string& choiceId, const std::string& value, std::string& error) {
+  const SaveId id = SaveIdOnCard();
+  if (!id.found) {
+    error = "there is no save on the card";
+    return false;
+  }
+  return ChangeChoiceInSetupFile(SetupFileFor(id), use, choiceId, value, error);
 }
 
 bool KeepExtensionPaired(const std::vector<uint8_t>& oldFile, const std::vector<uint8_t>& newFile) {

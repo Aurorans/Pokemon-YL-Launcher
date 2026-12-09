@@ -123,6 +123,117 @@ std::vector<const ModUse*> Setup::WorldMods() const {
   return out;
 }
 
+bool AddPlace(Setup& setup, const ModUse& place, const std::vector<AddedRowRef>& rows,
+              const std::vector<std::pair<std::string, std::string>>& rooms, const std::string& when) {
+  bool changed = false;
+  const bool known = std::any_of(setup.mods.begin(), setup.mods.end(), [&](const ModUse& m) { return Lower(m.id) == Lower(place.id); });
+  if (!known) {
+    ModUse use = place;
+    use.applies = mods::Applies::Place;
+    setup.mods.push_back(use);
+    setup.placesChanged.push_back(when + ": added " + (place.name.empty() ? place.id : place.name) + (place.version.empty() ? "" : " " + place.version));
+    changed = true;
+  }
+  for (const AddedRowRef& r : rows) {
+    const bool there = std::any_of(setup.addedRows.begin(), setup.addedRows.end(),
+                                   [&](const AddedRowRef& o) { return o.mod == r.mod && o.table == r.table && o.name == r.name; });
+    if (!there) {
+      setup.addedRows.push_back(r);
+      changed = true;
+    }
+  }
+  for (const auto& room : rooms) {
+    const bool there = std::any_of(setup.roomRecipes.begin(), setup.roomRecipes.end(), [&](const auto& o) { return o.first == room.first; });
+    if (!there) {
+      setup.roomRecipes.push_back(room);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+bool RemovePlace(Setup& setup, const std::string& modId, const std::vector<std::string>& roomNames, const std::string& when) {
+  bool changed = false;
+  for (auto it = setup.mods.begin(); it != setup.mods.end();) {
+    if (Lower(it->id) == Lower(modId) && it->applies == mods::Applies::Place) {
+      setup.placesChanged.push_back(when + ": removed " + (it->name.empty() ? it->id : it->name) + (it->version.empty() ? "" : " " + it->version) +
+                                    " (after the warning; a backup of the save was made first)");
+      it = setup.mods.erase(it);
+      changed = true;
+    } else {
+      ++it;
+    }
+  }
+  if (!changed) return false;
+  setup.addedRows.erase(std::remove_if(setup.addedRows.begin(), setup.addedRows.end(), [&](const AddedRowRef& r) { return Lower(r.mod) == Lower(modId); }),
+                        setup.addedRows.end());
+  setup.roomRecipes.erase(std::remove_if(setup.roomRecipes.begin(), setup.roomRecipes.end(),
+                                         [&](const auto& r) { return std::find(roomNames.begin(), roomNames.end(), r.first) != roomNames.end(); }),
+                          setup.roomRecipes.end());
+  setup.modData.erase(std::remove_if(setup.modData.begin(), setup.modData.end(), [&](const mods::ModValueSet& d) { return Lower(d.mod) == Lower(modId); }),
+                      setup.modData.end());
+  return true;
+}
+
+bool SetModChoice(Setup& setup, const ModUse& use, const std::string& choiceId, const std::string& value, const std::string& when) {
+  ModUse* at = nullptr;
+  for (ModUse& m : setup.mods) {
+    if (Lower(m.id) == Lower(use.id)) at = &m;
+  }
+  if (at == nullptr) {
+    ModUse entry{use.id, use.name, use.version, use.applies, {}};
+    setup.mods.push_back(entry);
+    at = &setup.mods.back();
+  }
+  std::string was;
+  for (auto& [c, v] : at->choices) {
+    if (c == choiceId) {
+      was = v;
+      if (v == value) return false;
+      v = value;
+      setup.setupChanged.push_back(when + ": " + at->id + " " + choiceId + " " + was + " -> " + value);
+      return true;
+    }
+  }
+  at->choices.emplace_back(choiceId, value);
+  setup.setupChanged.push_back(when + ": " + at->id + " " + choiceId + " -> " + value);
+  return true;
+}
+
+std::string ModChoiceOf(const Setup& setup, const std::string& modId, const std::string& choiceId) {
+  for (const ModUse& m : setup.mods) {
+    if (Lower(m.id) != Lower(modId)) continue;
+    for (const auto& [c, v] : m.choices) {
+      if (c == choiceId) return v;
+    }
+  }
+  return {};
+}
+
+std::vector<const ModUse*> PlacesMissing(const Setup& setup, const std::vector<std::string>& loaded) {
+  std::vector<const ModUse*> out;
+  for (const ModUse* p : setup.PlaceMods()) {
+    if (std::none_of(loaded.begin(), loaded.end(), [&](const std::string& id) { return Lower(id) == Lower(p->id); })) out.push_back(p);
+  }
+  return out;
+}
+
+std::vector<const ModUse*> Setup::PlaceMods() const {
+  std::vector<const ModUse*> out;
+  for (const ModUse& m : mods) {
+    if (m.applies == mods::Applies::Place) out.push_back(&m);
+  }
+  return out;
+}
+
+namespace {
+std::vector<const ModUse*> LabelMods(const Setup& setup) {
+  std::vector<const ModUse*> out = setup.WorldMods();
+  for (const ModUse* p : setup.PlaceMods()) out.push_back(p);
+  return out;
+}
+}
+
 static std::vector<std::string> ShownChallenges(const Setup& setup) {
   bool later = false;
   for (const std::string& c : setup.challenges) later = later || c == "gen5_rules" || c == "gen6_rules" || c == "gen7_rules";
@@ -136,7 +247,7 @@ static std::vector<std::string> ShownChallenges(const Setup& setup) {
 
 std::string Label(const Setup& setup) {
   std::string label = EngineName(setup.engine);
-  const std::vector<const ModUse*> world = setup.WorldMods();
+  const std::vector<const ModUse*> world = LabelMods(setup);
   if (!setup.randomizer.empty()) {
     label += kDot + std::string("Randomizer ") +
              (!setup.seed.empty() ? setup.seed
@@ -198,7 +309,7 @@ std::string Label(const Setup& setup) {
 
 std::string DisplayLabel(const Setup& setup) {
   std::string label = TrEngineName(setup.engine);
-  const std::vector<const ModUse*> world = setup.WorldMods();
+  const std::vector<const ModUse*> world = LabelMods(setup);
   if (!setup.randomizer.empty()) {
     label += kDot + Fmt(Tr("Randomizer %s"),
                         (!setup.seed.empty() ? setup.seed
@@ -251,7 +362,13 @@ std::string ToJson(const Setup& s) {
   for (size_t i = 0; i < s.mods.size(); i++) {
     const ModUse& m = s.mods[i];
     out += std::string(i > 0 ? "," : "") + "\n    {\"id\": " + Quote(m.id) + ", \"name\": " + Quote(m.name) +
-           ", \"version\": " + Quote(m.version) + ", \"applies\": " + Quote(mods::AppliesId(m.applies)) + "}";
+           ", \"version\": " + Quote(m.version) + ", \"applies\": " + Quote(mods::AppliesId(m.applies));
+    if (!m.choices.empty()) {
+      out += ", \"choices\": {";
+      for (size_t c = 0; c < m.choices.size(); c++) out += (c > 0 ? ", " : "") + Quote(m.choices[c].first) + ": " + Quote(m.choices[c].second);
+      out += "}";
+    }
+    out += "}";
   }
   out += s.mods.empty() ? "],\n" : "\n  ],\n";
   if (!s.addedRows.empty()) {
@@ -389,6 +506,11 @@ std::string ToJson(const Setup& s) {
     for (size_t i = 0; i < s.randomizerChanged.size(); i++) out += (i > 0 ? ", " : "") + Quote(s.randomizerChanged[i]);
     out += "],\n";
   }
+  if (!s.placesChanged.empty()) {
+    out += "  \"places_changed\": [";
+    for (size_t i = 0; i < s.placesChanged.size(); i++) out += (i > 0 ? ", " : "") + Quote(s.placesChanged[i]);
+    out += "],\n";
+  }
   out += "  \"setup_changed\": [";
   for (size_t i = 0; i < s.setupChanged.size(); i++) {
     out += (i > 0 ? ", " : "") + Quote(s.setupChanged[i]);
@@ -428,6 +550,12 @@ bool FromJson(std::string_view text, Setup& out, std::string& error) {
       m.name = Text(v, "name");
       m.version = Text(v, "version");
       if (!mods::ParseApplies(Text(v, "applies"), m.applies)) m.applies = mods::Applies::NewPlaythrough;
+      if (const auto ch = v.fields.find("choices"); ch != v.fields.end() && ch->second.kind == Value::Kind::Object) {
+        for (const std::string& key : ch->second.order) {
+          const Value& value = ch->second.fields.at(key);
+          if (value.kind == Value::Kind::String) m.choices.emplace_back(key, value.text);
+        }
+      }
       if (!m.id.empty()) out.mods.push_back(std::move(m));
     }
   }
@@ -485,6 +613,7 @@ bool FromJson(std::string_view text, Setup& out, std::string& error) {
   }
   out.setupChanged = Texts(root, "setup_changed");
   out.randomizerChanged = Texts(root, "randomizer_changed");
+  out.placesChanged = Texts(root, "places_changed");
   out.challengeLog = Texts(root, "challenge_log");
   out.challengeState = Texts(root, "challenge_state");
   const auto md = root.fields.find("mod_data");
@@ -646,6 +775,13 @@ Check Compare(const Setup& setup, const std::vector<mods::ModFolder>& found) {
       } else if (mods::CompareVersions(there->manifest.version, m.version) != 0) {
         check.worldProblems.push_back(Fmt(Tr("%s is now version %s"), was.c_str(),
                                           (there->manifest.version.empty() ? std::string(Tr("(none)")) : there->manifest.version).c_str()));
+      }
+    } else if (m.applies == mods::Applies::Place) {
+      if (there == nullptr) {
+        check.worldProblems.push_back(Fmt(Tr("the place %s is not in the mods folder any more"), was.c_str()));
+      } else if (mods::CompareVersions(there->manifest.version, m.version) != 0) {
+        check.notes.push_back(Fmt(Tr("the place %s is now version %s"), was.c_str(),
+                                  (there->manifest.version.empty() ? std::string(Tr("(none)")) : there->manifest.version).c_str()));
       }
     } else if (there == nullptr) {
       check.notes.push_back(Fmt(Tr("%s (%s) is not in the mods folder any more"), was.c_str(), mods::AppliesName(m.applies)));
@@ -814,7 +950,10 @@ std::vector<std::string> EngineSettingNames(const settings::Registry& reg) {
 std::string TablesStamp(const Setup& s) {
   std::string text;
   for (const ModUse& m : s.mods) {
-    if (m.applies == mods::Applies::NewPlaythrough) text += "mod:" + m.id + "@" + m.version + ";";
+    if (m.applies == mods::Applies::NewPlaythrough || m.applies == mods::Applies::Place) {
+      text += "mod:" + m.id + "@" + m.version + ";";
+      for (const auto& [c, v] : m.choices) text += "choice:" + m.id + "/" + c + "=" + v + ";";
+    }
   }
   for (const AddedRowRef& r : s.addedRows) text += "row:" + r.mod + "/" + r.table + "/" + r.name + "/" + r.label + "=" + std::to_string(r.id) + ";";
   text += "rando:" + s.randomizer + "/" + s.randomizerVersion + "/" + s.seed + ";";

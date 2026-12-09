@@ -1,5 +1,6 @@
 #include "xd_test_run.h"
 #include "xd_pokedex.h"
+#include "xd_playthrough.h"
 
 #include "xd_ui.h"
 #include "xd_pc_trade.h"
@@ -210,6 +211,8 @@ struct State {
   int tab = 0;
   int sub = 0;
   int rowCursor = 0;
+  std::string looksNote;
+  int looksNoteFor = -1;
   int showRow = 0;
   uint16_t species = 0;
   int form = 0;
@@ -932,6 +935,7 @@ void DrawView(ImDrawList* dl, const PortMenuInput* in, const ep::Species& s) {
 }
 
 void DrawLooks(ImDrawList* dl, const PortMenuInput* in, const ep::Species& s) {
+  if (S.looksNoteFor != s.national) S.looksNote.clear(), S.looksNoteFor = s.national;
   Backdrop(dl);
   xd::memo::Grid(dl, xd::memo::kGridView, 46, 124, 277, 129);
   xd::memo::Draw(dl, xd::memo::kSideArrow, 14, 243, 30, 16);
@@ -967,7 +971,15 @@ void DrawLooks(ImDrawList* dl, const PortMenuInput* in, const ep::Species& s) {
   if ((in->pressed & PAD_BUTTON_A) && n > 0 && s.national != 0) {
     const std::string& id = srcs[static_cast<size_t>(S.rowCursor)].id;
     SetLookPin(s.national, pinned == id ? std::string() : id);
+    std::string why;
+    if (xd::pt::LooksChangeAvailable(&why)) {
+      if (!xd::pt::ChangeLooks(xd::pt::CurrentLooks().sources, LookPins(), why)) S.looksNote = why;
+    } else {
+      S.looksNote = why;
+    }
   }
+  if (S.looksNote.empty() && xd::pt::LooksNeedRestart()) S.looksNote = Tr("The picture changes the next time the game starts (a soft reset or CONTINUE).");
+  if (!S.looksNote.empty()) ui::TextC(dl, 46, 108, 548, S.looksNote, kYellow, 0.62f, 1);
 }
 
 const char* const kKeys = "ABCDEFGHIJKLMNOPQRSTUVWXYZ-.";

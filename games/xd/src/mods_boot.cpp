@@ -10,7 +10,9 @@
 #include "xd_rulesets.h"
 #include "xd_user_folder.h"
 #include "xd_xg.h"
+#include "xd_xg_restore.h"
 #include "xd_playthrough_files.h"
+#include "xd_script_effects.h"
 #include "xd_randomizer.h"
 #include "xd_extra_shadows.h"
 #include "xd_starter.h"
@@ -22,7 +24,9 @@
 #include "xd_gen4_xg.h"
 #include "xd_modern_types.h"
 #include "xd_languages.h"
+#include "xd_people_rows.h"
 #include "xd_scripts.h"
+#include "mod_automake.h"
 #include "battle_replay.h"
 #include "common_script.h"
 #include "xd_mod_battle.h"
@@ -37,6 +41,7 @@
 #include <dlfcn.h>
 #endif
 #include <port_message.h>
+#include <run_status.h>
 #include <sdk_port.h>
 #include <settings.h>
 
@@ -52,6 +57,7 @@
 #include <string>
 
 void xd_heap_model_set_bigger_files(const std::vector<std::string>& list);
+void xd_heap_model_pools_outside(bool want, void* (*alloc)(size_t size));
 void xd_layers_set_big_models(bool on);
 namespace {
 using engine::i18n::Tr;
@@ -86,6 +92,7 @@ extern uint32_t pokemon_pkx_data_number;
 
 namespace xd::pt {
 bool BootWorldMods(std::vector<std::string>& ids);
+std::map<std::string, std::map<std::string, std::string>> BootModChoices();
 std::string BootRandomizer();
 std::string RandomizerFixFrom();
 void RandomizerFixChecked(bool used, const std::string& what);
@@ -259,7 +266,7 @@ std::string sBattleMods;
 std::string sBattleModsWhy;
 
 bool BlocksReplay(const engine::mods::Manifest& m, const engine::mods::AppliesVerdict& v, std::string* why) {
-  if (m.scripts) {
+  if (m.scripts && v.effective != engine::mods::Applies::AnyTime) {
     if (why) *why = "its scripts run in battles";
     return true;
   }
@@ -547,6 +554,8 @@ extern "C" bool PortXD_LoadMods(void) {
   const bool playerFilesReadOnly = xd::PlayerFilesReadOnly();
   options.listReadOnly = playerFilesReadOnly;
   options.disc = em::OpenDiscView();
+  options.makeStale = xd::MakeStaleMod;
+  options.autoMake = xd::AutoMakeMod;
   options.disc.gameId = em::MakeTarget(options.disc.gameId, xd::xg::Edition());
   {
     char key[2400];
@@ -668,6 +677,10 @@ extern "C" bool PortXD_LoadMods(void) {
   options.catalogForScripts = true;
   options.checkEntry = xd::data::CheckModEntry;
   options.finishRows = xd::data::BuildRooms;
+  xd::people::Reset();
+  options.prepareData = [](const em::DataCatalog& catalog, const em::EntryReader& read, em::DataModFile& file) {
+    if (!file.builtIn && xd::people::UsesModelRows(file.text)) xd::people::ResolveRows(catalog, read, file.text, file.mod + " " + file.label);
+  };
   options.dataCatalog = [](const em::EntryReader& read, em::DataCatalog& out, std::string& error) {
     if (!xd::data::BuildDataCatalog(read, out, error)) return false;
     if (const char* why = xd::xg::Off(xd::xg::Feature::DataAddRows)) {
@@ -677,7 +690,7 @@ extern "C" bool PortXD_LoadMods(void) {
           if (t.name == "pokemon_data") {
             std::vector<std::string> kept;
             for (const std::string& k : t.assetKeys) {
-              if (k == "face" || k == "icon") kept.push_back(k);
+              if (k == "face" || k == "icon" || k == "model") kept.push_back(k);
             }
             t.assetKeys = std::move(kept);
           } else {
@@ -693,7 +706,9 @@ extern "C" bool PortXD_LoadMods(void) {
     return true;
   };
   options.looksOrSound = xd::playthrough::LooksOrSound;
+  xd::scripteffects::Install();
   options.usePlaythroughMods = xd::pt::BootWorldMods(options.playthroughMods);
+  em::SetChoiceValues(xd::pt::BootModChoices());
   {
     xd::modassets::Context assets;
     assets.assets = user / L"extra_assets";
@@ -711,6 +726,7 @@ extern "C" bool PortXD_LoadMods(void) {
   xd::gen4::Prepare(xd::pt::BootGen4(), xd::pt::BootGen4Spots(), options, gen4Files);
   xd::gen57::SetSpotsMaxGen(xd::pt::BootMaxGen());
   xd::gen57::Prepare(xd::pt::BootGen57(), xd::pt::BootGen4Spots(), options, gen4Files);
+  xd::xg::restore::Prepare(options);
   for (em::LoadOptions::ExtraLayer& layer : lookLayers) options.extraLayers.push_back(std::move(layer));
   xd::faces::SetFaceRowsTaken(xd::gen4::ExtraRowCount("poke_face") + xd::gen57::ExtraRowCount("poke_face"));
   xd::data::SetFlagRowsTaken(xd::gen4::ExtraRowCount("flag_data") + xd::gen57::ExtraRowCount("flag_data"));
@@ -721,6 +737,15 @@ extern "C" bool PortXD_LoadMods(void) {
     taken.flags = xd::gen4::ExtraRowCount("flag_data") + xd::gen57::ExtraRowCount("flag_data");
     xd::species::SetTaken(taken);
     xd::sound::SetTaken(taken.sndFiles, taken.sndData);
+    {
+      const char* cacheDir = std::getenv("XD_CACHE_DIR");
+      const std::filesystem::path base = cacheDir != nullptr && cacheDir[0] != 0 ? std::filesystem::path(cacheDir) : xd::UserFolder();
+      xd::sound::SetSongCache(base / L"song_cache");
+      xd::sound::SetBusyHook([](bool busy) {
+        PortRunStatus_SetWaitingForPlayer(busy);
+        PortRunStatus_SetNote(busy ? "converting the mods' songs" : "");
+      });
+    }
   }
   xd::modern::Prepare(xd::pt::BootModernTypes(), xd::gen4::Loaded(), gen4Files);
   xd::rulegen::PrepareNumbers(xd::gen4::Loaded() ? xd::pt::BootRuleGen() : 3, gen4Files);
@@ -732,6 +757,7 @@ extern "C" bool PortXD_LoadMods(void) {
     if (xd::gen4::SpotsLoaded()) layers += " > Gen 4 Poke Spots";
     if (xd::gen57::SpotsLoaded()) layers += " > Gen 5-7 Poke Spots";
     if (xd::gen57::Loaded()) layers += " > Gen 5-7 pack";
+    if (xd::xg::restore::Prepared()) layers += " > " + xd::xg::restore::LayerText();
     for (const std::string& id : modelSources) {
       if (const xd::rulesets::SourceFolder* f = xd::rulesets::SourceLayer(id)) layers += std::string(" > ") + f->name;
     }
@@ -741,7 +767,7 @@ extern "C" bool PortXD_LoadMods(void) {
     std::fprintf(stderr, "[mods] built-in layers: %s (user mods are applied before them; conflicts are reported only for user mods)\n",
                  layers.c_str());
   }
-  if (!randomizerCode.empty() || !gen4Files.empty() || !moreShadowsText.empty() || !editorShadows.empty()) {
+  if (!randomizerCode.empty() || !gen4Files.empty() || !moreShadowsText.empty() || !editorShadows.empty() || xd::xg::restore::Prepared()) {
     options.generateData = [randomizerCode, gen4Files, moreShadowsText, editorShadows](const em::DataCatalog& catalog, const em::EntryReader& read,
                                                        std::vector<em::DataModFile>& out, std::string& error) {
       namespace xr = xd::randomizer;
@@ -754,6 +780,10 @@ extern "C" bool PortXD_LoadMods(void) {
         for (em::DataModFile& f : packFiles) out.push_back(std::move(f));
       } else {
         for (const em::DataModFile& f : gen4Files) out.push_back(f);
+      }
+      if (xd::xg::restore::Prepared()) {
+        std::string why;
+        if (!xd::xg::restore::MakeData(catalog, read, out, why)) std::fprintf(stderr, "[xg restore] not put back: %s\n", why.c_str());
       }
       {
         const int own = xd::rulegen::LearnsetsLoaded(), coded = randomizerCode.empty() ? 0 : xr::CodeLearnsetGen(randomizerCode);
@@ -882,6 +912,7 @@ extern "C" bool PortXD_LoadMods(void) {
   for (const em::LoadResult::AssetBlock& b : result.assetBlocked) xd::modassets::NeededBy()[b.id] = em::AssetNames(b.assets);
   xd_layers_set_big_models(result.biggerAny);
   xd_heap_model_set_bigger_files(result.biggerBuiltIn);
+  xd_heap_model_pools_outside(!result.active.empty() || !result.files.empty(), [](size_t size) { return PortMem_LowAlloc(size, 32); });
   MergeLanguageToc(result);
   RepairDuplicateTocIds(result);
   AddLooksShinyArchives(result);
@@ -977,6 +1008,7 @@ extern "C" bool PortXD_LoadMods(void) {
   std::fprintf(stderr, "[extra assets] %s\n", sExtraText.c_str());
   xd::gen4::AfterLoad(result);
   xd::gen57::AfterLoad(result);
+  xd::xg::restore::AfterLoad(result);
   xd::added::Install(result);
   {
     std::vector<em::Message> ignored;

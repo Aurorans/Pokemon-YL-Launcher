@@ -46,6 +46,8 @@ constexpr size_t kBreakAction = static_cast<size_t>(ec::Action::SpeedrunBreak);
 constexpr size_t kBarAction = static_cast<size_t>(ec::Action::ReplayBar);
 constexpr size_t kCheatAction = static_cast<size_t>(ec::Action::CheatMenu);
 constexpr size_t kStatesAction = static_cast<size_t>(ec::Action::SaveStates);
+constexpr size_t kFollowerAction = static_cast<size_t>(ec::Action::Follower);
+uint32_t sFollowerKeyPresses = 0;
 uint32_t sStatesKeyPresses = 0;
 std::atomic<bool> sCheatModsHeld{false};
 uint32_t sCheatKeyPresses = 0;
@@ -213,6 +215,7 @@ void PortSpeedups_HandleEvent(const void* sdlEvent) {
       if (!e->key.repeat && IsActionKey(code, kBarAction)) sBarKeyPresses++;
       if (!e->key.repeat && IsActionKey(code, kCheatAction)) sCheatKeyPresses++;
       if (!e->key.repeat && IsActionKey(code, kStatesAction)) sStatesKeyPresses++;
+      if (!e->key.repeat && IsActionKey(code, kFollowerAction)) sFollowerKeyPresses++;
     }
   } else if (e->type == SDL_EVENT_KEY_UP) {
     sKeysDown.erase(std::remove(sKeysDown.begin(), sKeysDown.end(), static_cast<uint16_t>(e->key.scancode)),
@@ -254,6 +257,16 @@ uint32_t PortSpeedups_SaveStatesPresses(void) {
   uint32_t n = sStatesKeyPresses;
   sStatesKeyPresses = 0;
   const bool held = PadChordFor(kStatesAction, true);
+  if (held && !padWas) n++;
+  padWas = held;
+  return n;
+}
+
+uint32_t PortSpeedups_FollowerPresses(void) {
+  static bool padWas = false;
+  uint32_t n = sFollowerKeyPresses;
+  sFollowerKeyPresses = 0;
+  const bool held = PadHeldFor(kFollowerAction);
   if (held && !padWas) n++;
   padWas = held;
   return n;

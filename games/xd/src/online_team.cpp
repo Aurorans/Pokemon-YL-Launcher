@@ -4,6 +4,8 @@
 #include <xd_shadow_orders.h>
 
 #include <algorithm>
+#include <map>
+#include <memory>
 #include <cstdlib>
 #include <cstring>
 
@@ -87,6 +89,13 @@ bool IsGen57Row(const xd::legality::Rules& rules, uint16_t species) {
   return s.national > 493;
 }
 
+int SpeciesGenOfRow(const xd::legality::Rules& rules, uint16_t species) {
+  if (species >= rules.species.size()) return 0;
+  const xd::legality::SpeciesRules& s = rules.species[species];
+  if (s.formOf != 0 && s.formOf != species && s.formOf < rules.species.size()) return SpeciesGenOf(rules.species[s.formOf].national, s.formKind == 1);
+  return SpeciesGenOf(s.national != 0 ? s.national : species, false);
+}
+
 std::vector<std::string> CheckTeam(const std::vector<xd::save::Pokemon>& team, const xd::legality::Rules& rules, const RoomRules& room, uint32_t editedMask) {
   std::vector<std::string> out;
   size_t members = 0;
@@ -100,6 +109,8 @@ std::vector<std::string> CheckTeam(const std::vector<xd::save::Pokemon>& team, c
     slot++;
     if (p.IsEmpty()) continue;
     if (!RoomGen57Pokemon(room) && IsGen57Row(rules, p.species)) out.push_back("Pokemon " + std::to_string(slot) + " is a Gen 5-7 Pokemon; this room does not allow them.");
+    else if (const int g = SpeciesGenOfRow(rules, p.species); !PoolAllows(room, g))
+      out.push_back("Pokemon " + std::to_string(slot) + " is a Gen " + std::to_string(g) + " Pokemon; this room's Pokemon pool is " + PoolText(PoolGens(room)) + ".");
     xd::legality::Context context;
     context.shadowStaysInItsSave = true;
     const xd::legality::Result r = xd::legality::Check(p, rules, xd::legality::Level::Safe, context);
@@ -114,11 +125,30 @@ std::vector<std::string> CheckTeam(const std::vector<xd::save::Pokemon>& team, c
   return out;
 }
 
+const engine::rulesets::Format* RoomFormat(const RoomRules& room) {
+  if (room.format != kCustomFormat) return xd::rulesets::FindFormat(room.format);
+  thread_local std::map<std::string, std::unique_ptr<engine::rulesets::Format>> parsed;
+  auto it = parsed.find(room.customFormat);
+  if (it == parsed.end()) {
+    std::unique_ptr<engine::rulesets::Format> f(new engine::rulesets::Format());
+    std::string why;
+    if (room.customFormat.empty() || !engine::rulesets::ParseFormat(room.customFormat, *f, why) || f->id != kCustomFormat) f.reset();
+    if (parsed.size() > 32) parsed.clear();
+    it = parsed.emplace(room.customFormat, std::move(f)).first;
+  }
+  return it->second.get();
+}
+
 bool ApplyFormat(RoomRules& r, std::string* error) {
-  const engine::rulesets::Format* f = xd::rulesets::FindFormat(r.format);
+  const engine::rulesets::Format* f = RoomFormat(r);
   if (f == nullptr) {
-    if (error) *error = "no format \"" + r.format + "\"";
+    if (error) *error = r.format == kCustomFormat ? std::string("the room's own rules are not readable") : "no format \"" + r.format + "\"";
     return false;
+  }
+  if (r.format == kCustomFormat) {
+    r.formatHash = xd::rulesets::FormatDigest(*f);
+    FormatExtrasInto(r, *f);
+    return RulesValid(r, error);
   }
   const std::string rs = f->ruleSet.empty() ? RoomRuleSetId(r) : f->ruleSet;
   std::string gens = RoomGens(r);
@@ -139,15 +169,17 @@ bool ApplyFormat(RoomRules& r, std::string* error) {
   r.timerSeconds = best;
   r.style = f->style;
   r.formatHash = xd::rulesets::FormatDigest(*f);
-  r.sleepClause = f->clauses.count(engine::rulesets::kClauseSleep) > 0;
-  r.preview = f->teamPreview;
-  r.pick = f->teamPreview ? std::min(std::max(f->pick, 0), 6) : 0;
-  r.previewSeconds = f->teamPreview ? f->timerPreview : 0;
-  r.bankSeconds = f->timerPerBattle;
+  FormatExtrasInto(r, *f);
   return RulesValid(r, error);
 }
 
 namespace {
+int AbilityOf(const xd::save::Pokemon& p, const xd::legality::Rules& rules) {
+  if (p.species >= rules.species.size()) return 0;
+  const auto& sp = rules.species[p.species];
+  if (p.HiddenAbility() && sp.hiddenAbility != 0) return sp.hiddenAbility;
+  return sp.abilities[p.SecondAbility() && sp.abilities[1] != 0 ? 1 : 0];
+}
 struct FormatView {
   const engine::rulesets::Format* format = nullptr;
   std::vector<engine::rulesets::TeamMember> members;
@@ -156,7 +188,7 @@ struct FormatView {
 };
 FormatView ViewOf(const std::vector<xd::save::Pokemon>& team, const xd::legality::Rules& rules, const RoomRules& room) {
   FormatView v;
-  v.format = xd::rulesets::FindFormat(room.format);
+  v.format = RoomFormat(room);
   if (v.format == nullptr) return v;
   const auto national = [&](uint16_t species) -> int {
     if (species < rules.species.size() && rules.species[species].national != 0) return rules.species[species].national;
@@ -168,6 +200,7 @@ FormatView ViewOf(const std::vector<xd::save::Pokemon>& team, const xd::legality
     m.species = national(p.species);
     m.level = p.level;
     m.item = p.heldItem;
+    m.ability = AbilityOf(p, rules);
     for (size_t i = 0; i < 4; i++) m.moves[i] = p.moves[i].id;
     v.members.push_back(m);
   }
@@ -196,9 +229,9 @@ std::vector<engine::rulesets::MemberProblem> CheckTeamMembers(const std::vector<
 
 std::vector<std::string> CheckTeamFormat(const std::vector<xd::save::Pokemon>& team, const xd::legality::Rules& rules, const RoomRules& room) {
   std::vector<std::string> out;
-  const engine::rulesets::Format* f = xd::rulesets::FindFormat(room.format);
+  const engine::rulesets::Format* f = RoomFormat(room);
   if (f == nullptr) {
-    out.push_back("This game does not have the format \"" + room.format + "\".");
+    out.push_back(room.format == kCustomFormat ? std::string("The room's own rules have not arrived or are not readable.") : "This game does not have the format \"" + room.format + "\".");
     return out;
   }
   const auto national = [&](uint16_t species) -> int {
@@ -212,6 +245,7 @@ std::vector<std::string> CheckTeamFormat(const std::vector<xd::save::Pokemon>& t
     m.species = national(p.species);
     m.level = p.level;
     m.item = p.heldItem;
+    m.ability = AbilityOf(p, rules);
     for (size_t i = 0; i < 4; i++) m.moves[i] = p.moves[i].id;
     members.push_back(m);
   }

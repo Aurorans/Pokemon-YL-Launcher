@@ -317,7 +317,8 @@ void BuildFaces(em::RowsJob& job) {
     em::AddedRow& row = rows[index];
     const std::string spec = row.assets.at("face");
     const std::string what = "The mod \"" + row.mod + "\", the face of \"" + row.key + "\" (" + row.where + ")";
-    if (EndsWith(spec, ".png")) {
+    const bool rawFace = EndsWith(spec, ".face");
+    if (EndsWith(spec, ".png") || rawFace) {
       const auto folder = job.modFolders.find(row.mod);
       fs::path file;
       if (folder == job.modFolders.end() || !em::ResolveLayoutFile(folder->second, job.gameId, spec, file)) {
@@ -335,12 +336,12 @@ void BuildFaces(em::RowsJob& job) {
         }
         engine::memcard::thumbnail::Picture pic;
         std::string error;
-        if (raw.empty() || !engine::memcard::thumbnail::DecodePng(raw, pic, error, true)) {
+        if (!rawFace && (raw.empty() || !engine::memcard::thumbnail::DecodePng(raw, pic, error, true))) {
           say(em::Message::Level::Problem, what + ": " + spec + " is not a PNG the port reads (" + (error.empty() ? std::string("empty file") : error) +
                                                "); use an 8-bit RGB or RGBA PNG that is not interlaced. The species keeps the face of the one it copies.");
           continue;
         }
-        if (pic.width < 8 || pic.height < 8 || pic.width > 4096 || pic.height > 4096) {
+        if (!rawFace && (pic.width < 8 || pic.height < 8 || pic.width > 4096 || pic.height > 4096)) {
           say(em::Message::Level::Problem, what + ": " + spec + " must be between 8 and 4096 pixels each way; the species keeps the face of the one it copies.");
           continue;
         }
@@ -348,12 +349,17 @@ void BuildFaces(em::RowsJob& job) {
           say(em::Message::Level::Problem, what + ": the game's face archive (poke_face.fsys) could not be read or has an unknown layout; the species keeps the face of the one it copies.");
           return;
         }
+        if (rawFace && raw.size() != templateFile.size()) {
+          say(em::Message::Level::Problem, what + ": " + spec + " is not a face entry of the game (" + std::to_string(raw.size()) + " bytes, the game's are " +
+                                               std::to_string(templateFile.size()) + "); the species keeps the face of the one it copies.");
+          continue;
+        }
         const uint32_t id = maxId + 1 + static_cast<uint32_t>(additions.size());
         if (id > 0xFFFF) {
           say(em::Message::Level::Problem, what + ": no resource number left in poke_face.fsys.");
           return;
         }
-        contents.push_back(MakeTexture(templateFile, Fit(pic)));
+        contents.push_back(rawFace ? raw : MakeTexture(templateFile, Fit(pic)));
         names.push_back("modface" + std::to_string(additions.size() + 1));
         additions.push_back({static_cast<uint16_t>(id), nullptr, nullptr, 0, templateIndex});
         const uint32_t texId = id << 16 | (templateWord0 & 0xFFFF);
@@ -578,8 +584,9 @@ void BuildBoxIcons(em::RowsJob& job) {
     const std::string what = "The mod \"" + row.mod + "\", the icon of \"" + row.key + "\" (" + row.where + ")";
     const auto folder = job.modFolders.find(row.mod);
     fs::path file;
-    if (!EndsWith(spec, ".png") || folder == job.modFolders.end() || !em::ResolveLayoutFile(folder->second, job.gameId, spec, file)) {
-      if (job.builtInMods.count(row.mod) != 0 && EndsWith(spec, ".png")) { packMissing[row.mod]++; continue; }
+    const bool rawAnt = EndsWith(spec, ".ant");
+    if ((!EndsWith(spec, ".png") && !rawAnt) || folder == job.modFolders.end() || !em::ResolveLayoutFile(folder->second, job.gameId, spec, file)) {
+      if (job.builtInMods.count(row.mod) != 0 && (EndsWith(spec, ".png") || rawAnt)) { packMissing[row.mod]++; continue; }
       say(em::Message::Level::Problem, what + ": there is no picture " + spec + " in the mod; the species keeps the icon of the one it copies.");
       continue;
     }
@@ -593,12 +600,22 @@ void BuildBoxIcons(em::RowsJob& job) {
       }
       engine::memcard::thumbnail::Picture pic;
       std::string error;
-      if (raw.empty() || !engine::memcard::thumbnail::DecodePng(raw, pic, error, true)) {
+      std::vector<uint8_t> rawShiny;
+      if (rawAnt) {
+        std::string shinyPath = file.string();
+        shinyPath.insert(shinyPath.size() - 4, "_c");
+        std::ifstream in(fs::path(shinyPath), std::ios::binary);
+        rawShiny.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        if (raw.size() < kAntTex + 0x50 || rawShiny.size() < kAntTex + 0x50) {
+          say(em::Message::Level::Problem, what + ": " + spec + " (and its _c.ant beside it) are not box pictures of the game; the species keeps the icon of the one it copies.");
+          continue;
+        }
+      } else if (raw.empty() || !engine::memcard::thumbnail::DecodePng(raw, pic, error, true)) {
         say(em::Message::Level::Problem, what + ": " + spec + " is not a PNG the port reads (" + (error.empty() ? std::string("empty file") : error) +
                                              "); use an 8-bit RGB or RGBA PNG that is not interlaced. The species keeps the icon of the one it copies.");
         continue;
       }
-      if (pic.width < 8 || pic.height < 8 || pic.width > 4096 || pic.height > 4096) {
+      if (!rawAnt && (pic.width < 8 || pic.height < 8 || pic.width > 4096 || pic.height > 4096)) {
         say(em::Message::Level::Problem, what + ": " + spec + " must be between 8 and 4096 pixels each way; the species keeps the icon of the one it copies.");
         continue;
       }
@@ -612,13 +629,13 @@ void BuildBoxIcons(em::RowsJob& job) {
         std::vector<Rgba> px;
         uint32_t w = 0, h = 0;
         const uint32_t half = two ? pic.height / 2 : pic.height;
-        FitIcon(pic, two ? static_cast<uint32_t>(shiny) * half : 0, half, px, w, h);
+        if (!rawAnt) FitIcon(pic, two ? static_cast<uint32_t>(shiny) * half : 0, half, px, w, h);
         const uint32_t id = maxId + 1 + static_cast<uint32_t>(additions.size());
         if (id > 0xFFFF) {
           say(em::Message::Level::Problem, what + ": no resource number left in poke_dance.fsys.");
           return;
         }
-        contents.push_back(MakeAnt(templateFile, px, w, h));
+        contents.push_back(rawAnt ? (shiny ? rawShiny : raw) : MakeAnt(templateFile, px, w, h));
         names.push_back("modbody" + std::to_string(additions.size() / 2 + 1) + (shiny ? "_c" : ""));
         additions.push_back({static_cast<uint16_t>(id), nullptr, nullptr, 0, templateIndex});
         (shiny ? m.shiny : m.normal) = id << 16 | (templateWord0 & 0xFFFF);

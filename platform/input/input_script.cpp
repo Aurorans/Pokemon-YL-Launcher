@@ -25,12 +25,17 @@ struct Step {
   bool exit;
   std::vector<uint16_t> keys;
   int8_t cx = 0, cy = 0;
+  int8_t sx = 0, sy = 0;
+  uint16_t buttons2 = 0;
+  int8_t cx2 = 0, cy2 = 0, sx2 = 0, sy2 = 0;
 };
 
 std::vector<Step> sSteps;
 uint32_t sNow = 0;
 bool sVirtual = false;
 PADStatus sLastStatus{};
+bool sVirtual2 = false;
+bool sUsesP2 = false;
 std::vector<uint16_t> sKeysDown;
 bool (*sStickFn)(uint32_t field, int8_t* x, int8_t* y) = nullptr;
 
@@ -94,6 +99,32 @@ bool PortInput_LoadScript(const char* script) {
       step.exit = true;
     } else {
       for (const std::string& name : split(parts[1], '+')) {
+        if (name.rfind("p2_", 0) == 0) {
+          sUsesP2 = true;
+          const std::string b = name.substr(3);
+          if (b == "cup" || b == "cdown") {
+            step.cy2 = b == "cup" ? 127 : -128;
+          } else if (b == "cleft" || b == "cright") {
+            step.cx2 = b == "cright" ? 127 : -128;
+          } else if (b == "sup" || b == "sdown") {
+            step.sy2 = b == "sup" ? 127 : -128;
+          } else if (b == "sleft" || b == "sright") {
+            step.sx2 = b == "sright" ? 127 : -128;
+          } else if (b.size() > 3 && b[0] == 's' && b.find_first_of("0123456789") != std::string::npos &&
+                     (b.rfind("sup", 0) == 0 || b.rfind("sdown", 0) == 0 || b.rfind("sleft", 0) == 0 || b.rfind("sright", 0) == 0)) {
+            const size_t digits = b.find_first_of("0123456789");
+            const std::string dir = b.substr(0, digits);
+            const long amount = std::min(127L, std::strtol(b.c_str() + digits, nullptr, 10));
+            if (dir == "sup" || dir == "sdown") {
+              step.sy2 = static_cast<int8_t>(dir == "sup" ? amount : -amount);
+            } else {
+              step.sx2 = static_cast<int8_t>(dir == "sright" ? amount : -amount);
+            }
+          } else {
+            step.buttons2 |= button_named(b);
+          }
+          continue;
+        }
         if (name.rfind("key_", 0) == 0) {
           const auto key = engine::controls::ParseKeyToken(name.substr(4));
           if (key) {
@@ -102,6 +133,20 @@ bool PortInput_LoadScript(const char* script) {
             std::fprintf(stderr, "[input script] unknown key '%s'\n", name.c_str());
           }
           continue;
+        }
+        if (name.size() >= 3 && name[0] == 's' && (name.rfind("sup", 0) == 0 || name.rfind("sdown", 0) == 0 || name.rfind("sleft", 0) == 0 ||
+                                                   name.rfind("sright", 0) == 0)) {
+          const size_t digits = name.find_first_of("0123456789");
+          const std::string dir = name.substr(0, digits);
+          const long amount = digits == std::string::npos ? 127 : std::min(127L, std::strtol(name.c_str() + digits, nullptr, 10));
+          if (dir == "sup" || dir == "sdown") {
+            step.sy = static_cast<int8_t>(dir == "sup" ? amount : -amount);
+            continue;
+          }
+          if (dir == "sleft" || dir == "sright") {
+            step.sx = static_cast<int8_t>(dir == "sright" ? amount : -amount);
+            continue;
+          }
         }
         if (name == "cup" || name == "cdown") {
           step.cy = name == "cup" ? 127 : -128;
@@ -130,6 +175,9 @@ void PortInput_ScriptField(uint32_t field) {
   uint16_t buttons = 0;
   std::vector<uint16_t> keys;
   int8_t cx = 0, cy = 0;
+  uint16_t buttons2 = 0;
+  int8_t cx2 = 0, cy2 = 0, sx2 = 0, sy2 = 0;
+  int8_t ssx = 0, ssy = 0;
   for (const Step& step : sSteps) {
     if (step.exit && field >= step.field) {
       std::fprintf(stderr, "[input script] exit at field %u\n", field);
@@ -144,7 +192,33 @@ void PortInput_ScriptField(uint32_t field) {
       keys.insert(keys.end(), step.keys.begin(), step.keys.end());
       cx = step.cx != 0 ? step.cx : cx;
       cy = step.cy != 0 ? step.cy : cy;
+      ssx = step.sx != 0 ? step.sx : ssx;
+      ssy = step.sy != 0 ? step.sy : ssy;
+      buttons2 |= step.buttons2;
+      cx2 = step.cx2 != 0 ? step.cx2 : cx2;
+      cy2 = step.cy2 != 0 ? step.cy2 : cy2;
+      sx2 = step.sx2 != 0 ? step.sx2 : sx2;
+      sy2 = step.sy2 != 0 ? step.sy2 : sy2;
     }
+  }
+  if (sUsesP2 || buttons2 != 0 || cx2 != 0 || cy2 != 0 || sx2 != 0 || sy2 != 0) {
+    static uint16_t last2 = 0;
+    if (buttons2 != 0 && last2 == 0) {
+      std::fprintf(stderr, "[input script] field %u: controller 2 buttons 0x%04x\n", field, buttons2);
+    }
+    last2 = buttons2;
+    PADStatus s2{};
+    s2.button = buttons2;
+    s2.stickX = sx2;
+    s2.stickY = sy2;
+    s2.substickX = cx2;
+    s2.substickY = cy2;
+    s2.err = PAD_ERR_NONE;
+    PADSetVirtualStatus(1, &s2);
+    sVirtual2 = true;
+  } else if (sVirtual2) {
+    PADClearVirtualStatus(1);
+    sVirtual2 = false;
   }
   for (uint16_t k : keys) {
     if (std::find(sKeysDown.begin(), sKeysDown.end(), k) == sKeysDown.end()) {
@@ -165,7 +239,10 @@ void PortInput_ScriptField(uint32_t field) {
     }
   }
   int8_t sx = 0, sy = 0;
-  const bool stick = sStickFn != nullptr && sStickFn(field, &sx, &sy);
+  bool stick = sStickFn != nullptr && sStickFn(field, &sx, &sy);
+  if (!stick && (ssx != 0 || ssy != 0)) {
+    sx = ssx, sy = ssy, stick = true;
+  }
   if (buttons != 0 || cx != 0 || cy != 0 || stick) {
     if (!sVirtual && !stick) {
       std::fprintf(stderr, "[input script] field %u: buttons 0x%04x c stick %d,%d\n", field, buttons, cx, cy);

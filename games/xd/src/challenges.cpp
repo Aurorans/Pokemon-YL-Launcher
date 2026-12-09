@@ -683,6 +683,14 @@ const std::vector<Rule>& Rules() {
       {"level_cap_spots", [] { return Tr("Level cap: Poke Spot Pokemon too"); },
        [] { return Tr("A wild Pokemon at a Poke Spot is never above the level cap: one that would be higher comes at the cap's level. "
        "Kept with this playthrough."); }},
+      {"xg_move_fixes", [] { return Tr("XG: complete move effects"); },
+       [] { return Tr("Recommended on Pokemon XG. A few of XG's newer moves use an older move's effect and leave out part of what they "
+       "do, and the Battle CD machine in Realgam Tower does nothing. With this the moves work as in the later games (Roost takes away "
+       "the Flying type for the turn, Fire Fang and Ice Fang can make the target flinch, Ice Fang can freeze, Flare Blitz can burn, Bug Bite eats the "
+       "target's Berry, Head Smash takes half the damage as recoil, Draining Kiss heals three quarters, Stomping Tantrum is twice as "
+       "strong after a failed move, Knock Off is stronger against a held item, Hurricane and Thunder are less accurate in sun), the Battle CD "
+       "machine works, and the Battle CD Pokemon XG left unchanged get XG's moves of the same name. Numbers and the rest of XG stay "
+       "as XG made them. Kept with this playthrough."); }},
   };
   return rules;
 }

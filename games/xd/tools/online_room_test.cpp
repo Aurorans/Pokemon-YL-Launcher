@@ -1,6 +1,8 @@
 
 #include "../src/online_room.h"
 
+#include <rulesets.h>
+
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -785,6 +787,131 @@ int main(int argc, char** argv) {
     fresh.gen57Here = "cccc3333dddd4444";
     v = Judge(room, g, fresh, true);
     CHECK(v.Ok() && Has(v.restart, "Gen 4 Pokemon") && Has(v.restart, "Gen 5-7 Pokemon") && NotCuredByRestart(room, g, AfterRoomRestart(fresh, g)).empty());
+  }
+
+  {
+    namespace er = engine::rulesets;
+    RoomRules c;
+    er::Format f = CustomFormatOf(c);
+    CHECK(f.id == kCustomFormat && CustomIsBlank(f));
+    f.clauses = {er::kClauseSpecies, er::kClauseFreeze, er::kClauseSonicBoom, er::kClauseSleep};
+    f.bannedSpecies = {150, 151};
+    f.bannedMoves = {12};
+    SetCustom(c, f);
+    CHECK(c.format == kCustomFormat && !c.customFormat.empty() && c.formatHash == er::Digest(CustomFormatOf(c)) && c.formatHash.size() == 8);
+    CHECK(c.sleepClause && c.reg == "freeze,sonic" && NeedsExtras(c) && NeedsNewProtocol(c));
+    CHECK(CustomFormatOf(c).bannedSpecies.count(150) && CustomFormatOf(c).clauses.count(er::kClauseSpecies));
+
+    RoomRules back;
+    std::string e2;
+    CHECK(ParseRules(RulesKeyText(c), back, &e2) && back.customFormat == c.customFormat && back.reg == c.reg && back.format == kCustomFormat && back.formatHash == c.formatHash);
+    CHECK(EscapeFormatText(c.customFormat).find(';') == std::string::npos && UnescapeFormatText(EscapeFormatText(c.customFormat)) == c.customFormat);
+
+    Fingerprint fp;
+    fp.rules = c;
+    Fingerprint got;
+    CHECK(Decode(Encode(fp), got) && got.rules.format == kCustomFormat && got.rules.formatHash == c.formatHash && got.rules.reg == "freeze,sonic" && got.rules.sleepClause &&
+          got.rules.customFormat.empty() && got.caps.features == kThisVersionFeatures);
+    CHECK(Encode(fp).size() <= 400);
+
+    SetCustom(c, CustomFormatOf(RoomRules()));
+    CHECK(c.format.empty() && c.customFormat.empty() && c.reg.empty() && !c.sleepClause && !NeedsExtras(c));
+
+    SetCustom(c, f);
+    Capabilities host, newGuest, oldGuest;
+    oldGuest.features.clear();
+    oldGuest.version = "0.8.16";
+    CHECK(RoomNeedsFeatures(c) == std::vector<std::string>{"custom"});
+    Verdict v = Judge(host, c, oldGuest, false);
+    CHECK(!v.Ok() && Has(v.refuse, "own rules") && Has(v.refuse, "0.8.16"));
+    CHECK(Judge(host, c, newGuest, false).Ok() && Judge(host, c, newGuest, true).Ok());
+    CHECK(Judge(host, RoomRules(), oldGuest, false).Ok());
+    RoomRules plain;
+    plain.format = "level50_singles";
+    plain.formatHash = "12345678";
+    host.formatsDigest = oldGuest.formatsDigest = "same";
+    CHECK(Judge(host, plain, oldGuest, false).Ok());
+    {
+      Fingerprint o;
+      o.caps.features.clear();
+      Fingerprint r2;
+      const std::vector<uint8_t> blob = Encode(o);
+      CHECK(Decode(blob, r2) && r2.caps.features.empty() && std::string(blob.begin(), blob.end()).find("feat=") == std::string::npos);
+    }
+
+    RoomRules a;
+    CHECK(ArenaFloor(a, 0x12345678) == 0x24 && RoomNeedsFeatures(a).empty() && ResolveArena(a, 7).empty());
+    a.arena = "3";
+    CHECK(ArenaFloor(a, 0) == 0x3C && RoomNeedsFeatures(a) == std::vector<std::string>{"arena"} && NeedsNewProtocol(a));
+    CHECK(!Judge(host, a, oldGuest, false).Ok() && Judge(host, a, newGuest, false).Ok());
+    a.arena = "random";
+    const uint32_t seeds[] = {0x00000000u, 0x00010000u, 0x00050000u, 0xFFFF1234u};
+    for (uint32_t s : seeds) { const std::string pick = ResolveArena(a, s); CHECK(pick.size() == 1 && ArenaFloor(a, s) == kArenaFloors[pick[0] - '0']); }
+    CHECK(ResolveArena(a, 0x00010000u) == "1" && ResolveArena(a, 0x00050000u) == "5");
+    {
+      Fingerprint af;
+      af.rules = a;
+      Fingerprint ag;
+      CHECK(Decode(Encode(af), ag) && ag.rules.arena == "random");
+      RoomRules ar;
+      CHECK(ParseRules(RulesKeyText(a), ar, &e2) && ar.arena == "random");
+    }
+    a.arena = "6";
+    CHECK(!RulesValid(a, &e2));
+    RoomRules bad;
+    CHECK(!ParseRules("reg=freeze,nope", bad, &e2) && !ParseRules("fmt_text=id~x", bad, &e2));
+    CHECK(ParseRules("format=custom;fmthash=00000000;reg=dbond,selfko,swap", bad, &e2) && bad.reg == "dbond,selfko,swap");
+  }
+  {
+    namespace er = engine::rulesets;
+    Fingerprint big;
+    big.caps.version = "0.9.0";
+    big.caps.gen4Pack = "0123456789abcdef+g570123456789abcdef";
+    big.caps.numbers = "7f";
+    big.caps.mods = "abc.some_mod,abc.other_mod";
+    big.caps.tables = 0x0123456789abcdefull;
+    big.caps.formatsDigest = "0123456789abcdef";
+
+    big.caps.mods = "abc.some_mod";
+    big.rules.ruleSet = "gen4mt";
+    SetRuleChoice(big.rules, "gen7", "3,4,5,6,7", "modern_types:on");
+    big.rules.team = "free14";
+
+    big.rules.level = "all:100";
+    big.rules.shadowAllowed = true, big.rules.editedShadows = true, big.rules.shadowObey = "purified", big.rules.split = true, big.rules.style = "double";
+    er::Format f;
+    f.clauses = {er::kClauseSpecies, er::kClauseSleep, er::kClauseFreeze, er::kClauseSelfKo, er::kClauseDestinyBond, er::kClauseSonicBoom, er::kClauseSkillSwap};
+    f.teamPreview = true, f.pick = 4, f.timerPreview = 90, f.timerPerBattle = 1200;
+    SetCustom(big.rules, f);
+    big.rules.arena = "random", big.rules.watch = "seconds";
+    const std::vector<uint8_t> blob = Encode(big);
+    std::printf("  biggest room blob: %d bytes\n", static_cast<int>(blob.size()));
+    Fingerprint back;
+    CHECK(!EncodeFits(big));
+    big.rules.details.clear(), big.caps.mods.clear(), big.rules.editedShadows = false;
+    SetRuleChoice(big.rules, "gen7", "3,4,5,6,7", "");
+    CHECK(EncodeFits(big));
+    const std::vector<uint8_t> blob2 = Encode(big);
+    CHECK(blob2.size() <= 400 && Decode(blob2, back) && back.rules.arena == "random" &&
+          back.rules.formatHash == big.rules.formatHash && back.rules.rs == "gen7" && back.caps.features == kThisVersionFeatures);
+
+    Fingerprint real = big;
+    real.caps.gen4PackLegacy = "fedcba9876543210+g57fedcba9876543210";
+    const bool realFits = EncodeFits(real);
+    const std::vector<uint8_t> blob3 = Encode(real);
+    std::printf("  the same room with both pack digests: %d bytes, fits %d\n", static_cast<int>(blob3.size()), realFits ? 1 : 0);
+    Fingerprint back3;
+
+    CHECK(realFits && blob3.size() <= 400 && Decode(blob3, back3) && back3.caps.packFormat == 2 && back3.caps.gen4Pack == real.caps.gen4Pack &&
+          back3.caps.gen4PackLegacy.empty() && back3.rules.formatHash == real.rules.formatHash && back3.rules.arena == "random");
+
+    Fingerprint plain;
+    plain.caps.version = "0.9.0";
+    plain.caps.gen4Pack = real.caps.gen4Pack, plain.caps.gen4PackLegacy = real.caps.gen4PackLegacy;
+    plain.rules.ruleSet = "gen4";
+    Fingerprint back4;
+    const std::vector<uint8_t> blob4 = Encode(plain);
+    CHECK(RoomNeedsFeatures(plain.rules).empty() && Decode(blob4, back4) && back4.caps.gen4Pack == plain.caps.gen4Pack && back4.caps.gen4PackLegacy == plain.caps.gen4PackLegacy);
   }
   std::printf("online_room_test: %d checks, %d failed\n", sChecks, sFailed);
   return sFailed ? 1 : 0;

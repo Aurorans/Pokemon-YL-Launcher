@@ -3,7 +3,7 @@ namespace ol {
 using xd::online::Peer;
 using xd::online::RoomRules;
 
-enum class Step { Menu, Settings, Details, Typing, Connect, Address, HostView, JoinView, SavePick, Choose, Team, Ready, Preview, FormatList, TeamCheck, Restart, Message };
+enum class Step { Menu, Settings, Details, Typing, Connect, Address, HostView, JoinView, SavePick, Choose, Team, Ready, Preview, FormatList, TeamCheck, Restart, Message, Bans, Setups, Group };
 
 struct Slot {
   std::string name;
@@ -40,6 +40,18 @@ struct State {
   std::vector<int> picked;
   std::vector<uint16_t> species;
   std::vector<uint16_t> chosenSpecies;
+  std::string pickWhy;
+  bool local = false;
+  bool cover = true;
+  int player = 0;
+  std::string p1Save;
+  std::vector<xd::online::Pick> p1Picks;
+  std::vector<uint16_t> p1Species;
+  int p1Count = 0;
+  std::vector<int> p1PvIds;
+  int pvPlayer = 0;
+  bool pvCard = true;
+  std::vector<int> pvOrder1;
   int cursor = 0, listTop = 0;
   float age = 0.f;
   bool started = false;
@@ -58,9 +70,28 @@ struct State {
   std::string friendCardLine;
   ot::AddrEntry addr;
   std::string tried;
+  char banKind = 'p';
+  int setupCursor = 0, setupTop = 0;
+  std::string setupNote, setupCode;
+  std::vector<std::pair<int, std::string>> banChoices;
+  int banCursor = 0, banTop = 0;
 };
 State L;
 bool gClose = false;
+struct GameKeyboard {
+  int phase = 0;
+  bool watch = false;
+  std::string typed;
+};
+GameKeyboard gKeyboard;
+struct PcBox {
+  int phase = 0;
+  std::vector<int> picks;
+};
+PcBox gPcBox;
+bool gPcBoxSkip = false;
+bool (*gPcBoxOffer)(int slot) = nullptr;
+xd::online::Record gRecord;
 
 using ot::kGold; using ot::kGrey; using ot::kGreen; using ot::kRed; using ot::kWhite;
 
@@ -76,6 +107,7 @@ RoomRules LoadLast(const xd::online::PcInfo& pc) {
   }
   RoomRules parsed;
   if (!text.empty() && xd::online::ParseRules(text, parsed, nullptr)) r = parsed;
+  if (r.format == xd::online::kCustomFormat) xd::online::SetCustom(r, xd::online::CustomFormatOf(r));
   return xd::online::Sanitized(r, pc);
 }
 void SaveLast() {
@@ -95,6 +127,17 @@ void Fail(const std::string& why) {
 
 void StartHosting(const std::string& fixedCode);
 void StartJoining();
+bool sPairLink = false;
+bool GroupOn();
+bool GroupInPair();
+void GroupHostStart();
+void GroupJoined();
+bool GroupReset();
+void GroupOpened();
+void GroupReport(xd::online::Outcome o);
+void GroupTick();
+bool StepGroup(ImDrawList* dl, const Screen& sc, const PortMenuInput* in);
+void BeginTeam();
 void UnsetResume() {
 #ifdef _WIN32
   _putenv_s("XD_ONLINE_ROOM_RESUME", "");
@@ -110,6 +153,16 @@ bool ResumeDue(const WinWorkLayout* w) {
 
 void Open(void*) {
   sOnlineKind = 1;
+  if (gPcBox.phase == 2) {
+    gPcBox.phase = 0;
+    if (L.step == Step::Choose && L.rules.team == "save") {
+      L.picked = gPcBox.picks;
+      L.cursor = static_cast<int>(L.entries.size());
+      L.listTop = std::max(0, L.cursor - 9);
+    }
+    Note("back from the PC box screen: " + std::to_string(gPcBox.picks.size()) + " chosen, step " + std::to_string(static_cast<int>(L.step)));
+    return;
+  }
   L = State();
   L.pc = xd::online::LobbyPcInfo();
   L.mine = xd::online::LobbyCapabilities();
@@ -123,7 +176,17 @@ void Open(void*) {
     const size_t a = r.find('|'), b = r.find('|', a + 1);
     const std::string what = r.substr(0, a), code = r.substr(a + 1, b == std::string::npos ? std::string::npos : b - a - 1);
     Note("back from the restart: " + what + " room " + code);
-    if (what == "host") {
+    if (what == "local") {
+      RoomRules rr;
+      if (b != std::string::npos && xd::online::ParseRules(r.substr(b + 1), rr, nullptr)) L.rules = xd::online::Sanitized(rr, L.pc);
+      ot::sHere = true;
+      L.local = true;
+      L.cover = code != "0";
+      L.host = true;
+      L.player = 0;
+      Note("on this PC: back from the restart, the room is set up (" + xd::online::RulesText(L.rules) + "), player 1 chooses a team");
+      BeginTeam();
+    } else if (what == "host") {
       RoomRules rr;
       if (b != std::string::npos && xd::online::ParseRules(r.substr(b + 1), rr, nullptr)) L.rules = xd::online::Sanitized(rr, L.pc);
       L.step = Step::Settings;
@@ -133,26 +196,29 @@ void Open(void*) {
       StartJoining();
     }
   }
+  GroupOpened();
 }
 
 void Close(void*) {
   sOnlineKind = 0;
+  if (gPcBox.phase != 0) return;
+  ot::sHere = false;
   if (!L.started) L.conn.reset();
 }
 
 xdnet::ConnectionConfig MakeConfig(const xd::online::Fingerprint& fp) {
   xdnet::ConnectionConfig cfg = xdnet::Connection::defaultConfig();
   cfg.session.fingerprint = xd::online::Encode(fp);
-  if (const char* d = std::getenv("XD_ONLINE_DIRECT")) {
+  if (const char* d = std::getenv("XD_ONLINE_DIRECT"); d != nullptr && !sPairLink) {
     std::string cur;
     for (const char* c = d; ; c++) {
       if (*c == ';' || *c == '\0') { if (!cur.empty()) cfg.directPeers.push_back(cur); cur.clear(); } else cur += *c;
       if (*c == '\0') break;
     }
   }
-  if (const char* lp = std::getenv("XD_ONLINE_LOCAL_PORT")) cfg.localPort = static_cast<uint16_t>(std::atoi(lp));
+  if (const char* lp = std::getenv("XD_ONLINE_LOCAL_PORT"); lp != nullptr && !sPairLink) cfg.localPort = static_cast<uint16_t>(std::atoi(lp));
   if (std::getenv("XD_ONLINE_NO_GO_BETWEEN")) cfg.useGoBetween = false;
-  if (ot::sLan) ot::UseLan(cfg);
+  if (ot::sLan || (sPairLink && !cfg.useGoBetween)) ot::UseLan(cfg);
   L.addr = ot::AddrEntry();
   L.tried.clear();
   return cfg;
@@ -163,9 +229,13 @@ void StartHosting(const std::string& fixedCode = "") {
   xd::online::Fingerprint fp;
   fp.caps = L.mine;
   fp.rules = L.rules;
-  L.conn = std::make_unique<xdnet::Connection>();
+  if (!xd::online::EncodeFits(fp))
+    return Fail(Tr("This room has too many settings to send to a friend. Switch some of them off (a long draft, edited Shadows, mods) and try again."));
   L.code = !fixedCode.empty() ? fixedCode : std::getenv("XD_ONLINE_CODE") ? xdnet::normalizeRoomCode(std::getenv("XD_ONLINE_CODE")) : xdnet::newRoomCode();
   L.host = true;
+  gRecord = xd::online::Record();
+  if (L.rules.group > 0 && !sPairLink && !L.local) return GroupHostStart();
+  L.conn = std::make_unique<xdnet::Connection>();
   if (!L.conn->start(L.code, MakeConfig(fp))) return Fail(L.conn->status().text);
   L.step = Step::Connect;
   Note("hosting room " + xdnet::formatRoomCode(L.code) + ": " + xd::online::RulesText(L.rules));
@@ -176,9 +246,10 @@ void StartJoining() {
   fp.caps = L.mine;
   L.conn = std::make_unique<xdnet::Connection>();
   std::string typed = L.typed;
-  if (const char* fixed = std::getenv("XD_ONLINE_CODE")) typed = fixed;
+  if (const char* fixed = std::getenv("XD_ONLINE_CODE"); fixed != nullptr && !sPairLink) typed = fixed;
   L.code = xdnet::normalizeRoomCode(typed);
   L.host = false;
+  gRecord = xd::online::Record();
   if (L.code.empty()) return Fail(Tr("That is not a room code. Check it and try again."));
   if (!L.conn->start(L.code, MakeConfig(fp))) return Fail(L.conn->status().text);
   L.step = Step::Connect;
@@ -190,6 +261,7 @@ void Send(const std::string& line) {
 }
 
 void Reset() {
+  if (GroupReset()) return;
   L.conn.reset();
   L.peer = Peer();
   L.judged = L.iAccepted = L.iReady = false;
@@ -226,6 +298,7 @@ void Follow() {
         L.step = Step::Message;
         return;
       }
+      if (L.rules.format == xd::online::kCustomFormat) Send(xd::online::Msg("FMT", xd::online::EscapeFormatText(L.rules.customFormat)));
       L.step = Step::HostView;
     } else {
       L.rules = peer.rules;
@@ -241,6 +314,19 @@ void Follow() {
       const std::string line(m.begin(), m.end());
       if (!xd::online::Apply(L.peer, line) && line.compare(0, 2, "K ") == 0) { L.friendCardLine = line; L.haveFriendCard = true; }
     }
+  }
+  if (!L.host && L.judged && L.rules.format == xd::online::kCustomFormat && L.rules.customFormat.empty() && !L.peer.fmtText.empty()) {
+    engine::rulesets::Format f;
+    std::string why;
+    if (engine::rulesets::ParseFormat(L.peer.fmtText, f, why) && f.id == xd::online::kCustomFormat && engine::rulesets::Digest(f) == L.rules.formatHash) {
+      L.rules.customFormat = L.peer.fmtText;
+      xd::online::FormatExtrasInto(L.rules, f);
+      Note("the host's own rules arrived: " + L.peer.fmtText);
+    } else {
+      L.verdict.refuse.push_back(Tr("The room's own rules arrived damaged. Ask the host to make the room again."));
+      Note("the host's own rules do not match the room's digest: " + L.peer.fmtText + (why.empty() ? "" : " (" + why + ")"));
+    }
+    L.peer.fmtText.clear();
   }
   if (!L.host && L.judged && L.step == Step::JoinView && L.verdict.refuse.empty() && !L.peer.refusals.empty()) {
     L.verdict.refuse = L.peer.refusals;
@@ -261,7 +347,10 @@ void Follow() {
   }
 }
 
-void Title(ImDrawList* dl, const Screen& sc, const char* t) { kit::Header(dl, sc, t, L.code.empty() ? "" : Fmt(Tr("Room %s"), xdnet::formatRoomCode(L.code).c_str())); }
+void Title(ImDrawList* dl, const Screen& sc, const char* t) {
+  if (L.local) { kit::Header(dl, sc, t, L.step == Step::Ready || L.step == Step::Settings ? Tr("On this PC") : Fmt(Tr("Player %d"), (L.step == Step::Preview ? L.pvPlayer : L.player) + 1)); return; }
+  kit::Header(dl, sc, t, L.code.empty() ? "" : Fmt(Tr("Room %s"), xdnet::formatRoomCode(L.code).c_str()));
+}
 void Hint(ImDrawList* dl, const Screen& sc, const char* t) { kit::HintBar(dl, sc, t); }
 void Buttons(ImDrawList* dl, const Screen& sc, float y, const std::vector<std::string>& labels, int cursor, float w = 240.f, float pitch = 44.f) {
   for (size_t i = 0; i < labels.size(); i++) kit::Button(dl, sc, 320.f - w / 2.f, y + pitch * static_cast<float>(i), w, labels[i], static_cast<int>(i) == cursor);
@@ -281,29 +370,57 @@ void Move(const PortMenuInput* in, int& cursor, int n) {
 
 bool StepMenu(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
   const char* items[3] = {"Make a room", "Join a room", "Back"};
-  Move(in, L.menuCursor, 3);
-  ot::ToggleHow(in);
+  const int count = ot::sHere ? 2 : 3;
+  if (L.menuCursor >= count) L.menuCursor = count - 1;
+  Move(in, L.menuCursor, count);
+  if (ot::CycleHow(in) && ot::sHere && L.menuCursor >= 2) L.menuCursor = 1;
   if (Back(in)) return false;
   if (in->pressed & PAD_BUTTON_A) {
     PlayMenuSound(kTitleMenu, kSoundChoose);
-    if (L.menuCursor == 0) L.step = Step::Settings, L.row = L.top = 0;
-    else if (L.menuCursor == 1) L.step = Step::Typing, L.typed.clear(), L.key = 0;
+    const int choice = ot::sHere && L.menuCursor == 1 ? 2 : L.menuCursor;
+    L.local = ot::sHere;
+    if (choice == 0) L.step = Step::Settings, L.row = L.top = 0;
+    else if (choice == 1) L.step = Step::Typing, L.typed.clear(), L.key = 0;
     else return false;
   }
   Title(dl, sc, Tr("BATTLE A FRIEND"));
   kit::Window(dl, sc, 100.f, 82.f, 540.f, 198.f);
-  kit::Text(dl, sc, 124.f, 98.f, Tr("Make a room and tell your friend its code,"), kit::kText, 0.8f, 392.f);
-  kit::Text(dl, sc, 124.f, 124.f, Tr("or join the room your friend made."), kit::kText, 0.8f, 392.f);
+  if (ot::sHere) {
+    kit::Text(dl, sc, 124.f, 98.f, Tr("Make a room for two players,"), kit::kText, 0.8f, 392.f);
+    kit::Text(dl, sc, 124.f, 124.f, Tr("each with a controller, on this PC."), kit::kText, 0.8f, 392.f);
+  } else {
+    kit::Text(dl, sc, 124.f, 98.f, Tr("Make a room and tell your friend its code,"), kit::kText, 0.8f, 392.f);
+    kit::Text(dl, sc, 124.f, 124.f, Tr("or join the room your friend made."), kit::kText, 0.8f, 392.f);
+  }
   ot::HowRow(dl, sc, 158.f);
-  Buttons(dl, sc, 212.f, {Tr(items[0]), Tr(items[1]), Tr(items[2])}, L.menuCursor, 240.f, 42.f);
+  if (ot::sHere) Buttons(dl, sc, 212.f, {Tr(items[0]), Tr(items[2])}, L.menuCursor, 240.f, 42.f);
+  else Buttons(dl, sc, 212.f, {Tr(items[0]), Tr(items[1]), Tr(items[2])}, L.menuCursor, 240.f, 42.f);
   ot::HowNote(dl, sc, ot::IpWarning());
   Hint(dl, sc, Tr("A: choose   Left/Right: how to connect   B: back"));
   return true;
 }
 
 constexpr int kVisibleRows = 9;
+void BeginTeam();
+void OpenBans(char kind);
+std::string SpeciesName(uint16_t id);
 bool StepSettings(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
   std::vector<xd::online::Row> rows = xd::online::SettingRows(L.rules, L.pc);
+  {
+    xd::online::Row setups;
+    setups.id = "setups";
+    setups.title = "Saved setups";
+    setups.options = {{"line", "Save, load or share..."}};
+    rows.push_back(setups);
+  }
+  if (L.local) {
+    xd::online::Row cover;
+    cover.id = "local_cover";
+    cover.title = "Turn cards";
+    cover.options = {{"on", "On"}, {"off", "Off"}};
+    cover.current = L.cover ? 0 : 1;
+    rows.push_back(cover);
+  }
   const int n = static_cast<int>(rows.size()) + 1;
   L.row = std::min(L.row, n - 1);
   Move(in, L.row, n);
@@ -314,9 +431,28 @@ bool StepSettings(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
     if (in->repeat & PAD_BUTTON_LEFT) d = -1;
     if (in->repeat & PAD_BUTTON_RIGHT) d = 1;
     const std::string& rid = rows[static_cast<size_t>(L.row)].id;
+    if (rid == "local_cover") {
+      if (d != 0 || (in->pressed & PAD_BUTTON_A)) { L.cover = !L.cover; PlayMenuSound(kTitleMenu, kSoundMove); }
+      d = 0;
+    }
     if ((in->pressed & PAD_BUTTON_A) && (rid == "clauses" || rid == "bans")) {
       PlayMenuSound(kTitleMenu, kSoundChoose);
       L.step = Step::Details;
+      return true;
+    }
+    if (rid == "setups") {
+      d = 0;
+      if (in->pressed & PAD_BUTTON_A) {
+        PlayMenuSound(kTitleMenu, kSoundChoose);
+        L.setupCursor = L.setupTop = 0;
+        L.setupNote.clear(), L.setupCode.clear();
+        L.step = Step::Setups;
+        return true;
+      }
+    }
+    if ((in->pressed & PAD_BUTTON_A) && (rid == "c_bsp" || rid == "c_bmv" || rid == "c_bit" || rid == "c_bab")) {
+      PlayMenuSound(kTitleMenu, kSoundChoose);
+      OpenBans(rid == "c_bsp" ? 'p' : rid == "c_bmv" ? 'm' : rid == "c_bit" ? 'i' : 'a');
       return true;
     }
     if ((in->pressed & PAD_BUTTON_A) && rid == "format") {
@@ -327,7 +463,7 @@ bool StepSettings(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
       L.step = Step::FormatList;
       return true;
     }
-    if ((in->pressed & PAD_BUTTON_A) && !rows[static_cast<size_t>(L.row)].number && rid != "preview" && rid != "timers") d = 1;
+    if ((in->pressed & PAD_BUTTON_A) && !rows[static_cast<size_t>(L.row)].number && rid != "preview" && rid != "timers" && rid.compare(0, 3, "c_b") != 0) d = 1;
     if (d != 0) {
       if (xd::online::Cycle(L.rules, rows[static_cast<size_t>(L.row)].id, d, L.pc)) PlayMenuSound(kTitleMenu, kSoundMove);
       else PlayMenuSound(kTitleMenu, kSoundBack);
@@ -343,6 +479,11 @@ bool StepSettings(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
       L.verdict = own;
       L.host = true;
       L.step = Step::Restart;
+    } else if (L.local) {
+      L.host = true;
+      L.player = 0;
+      Note("on this PC: the room is set up (" + xd::online::RulesText(L.rules) + "), player 1 chooses a team");
+      BeginTeam();
     } else {
       StartHosting();
     }
@@ -365,13 +506,24 @@ bool StepSettings(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
     const xd::online::Row& row = rows[static_cast<size_t>(i)];
     kit::Text(dl, sc, 76.f, y + 6.f, Tr(row.title), sel ? kit::kText : kit::kSoft, 0.78f, 236.f, 1);
     kit::Value(dl, sc, 322.f, y + 3.f, 262.f, Tr(row.Current().label), sel, sel ? kit::kText : kit::kGold);
-    if (row.id == "format" || row.id == "clauses" || row.id == "bans") kit::Text(dl, sc, 572.f, y + 8.f, "...", kit::kDim, 0.7f);
+    if (row.id == "format" || row.id == "clauses" || row.id == "bans" || row.id.compare(0, 3, "c_b") == 0) kit::Text(dl, sc, 572.f, y + 8.f, "...", kit::kDim, 0.7f);
   }
   if (L.top > 0) kit::Arrow(dl, sc, 320.f, 78.f, true);
   if (L.top + kVisibleRows < n) kit::Arrow(dl, sc, 320.f, 384.f, false);
   if (!onButton && rows[static_cast<size_t>(L.row)].id == "format" && !L.rules.format.empty()) {
     kit::Window(dl, sc, 40.f, 394.f, 600.f, 440.f);
     kit::Para(dl, sc, 64.f, 403.f, 512.f, xd::rulesets::text::FormatInfo(L.rules.format), kit::kText, 0.62f, 14.f, 3);
+  }
+  if (!onButton && rows[static_cast<size_t>(L.row)].id == "local_cover") {
+    kit::Window(dl, sc, 40.f, 394.f, 600.f, 440.f);
+    kit::Para(dl, sc, 64.f, 403.f, 512.f, Tr("On: before each player's choice a card hides the battle until that player presses A on his controller."), kit::kText, 0.66f, 15.f, 2);
+  }
+  if (!onButton) {
+    const std::string info = xd::online::RowInfo(rows[static_cast<size_t>(L.row)].id);
+    if (!info.empty()) {
+      kit::Window(dl, sc, 40.f, 394.f, 600.f, 440.f);
+      kit::Para(dl, sc, 64.f, 403.f, 512.f, Tr(info.c_str()), kit::kText, 0.62f, 14.f, 3);
+    }
   }
   if (!onButton && rows[static_cast<size_t>(L.row)].id == "edited") {
     kit::Window(dl, sc, 40.f, 394.f, 600.f, 440.f);
@@ -404,10 +556,158 @@ bool StepSettings(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
   return true;
 }
 
+extern "C" {
+void* pokemonTokuseiDataBiosGetPtr(u16 id);
+u32 pokemonTokuseiDataBiosGetName(void* data);
+}
+bool EnsureRules();
+std::string BanName(char kind, int id) {
+  if (!L.rulesData) return std::string();
+  const xd::save::GameNames* n = L.rulesData->names.get();
+  switch (kind) {
+  case 'p': {
+    const xd::legality::Rules& r = L.rulesData->rules;
+    for (size_t i = 1; i < r.species.size(); i++) if (r.species[i].exists && r.species[i].national == id && (r.species[i].formOf == 0 || r.species[i].formOf == i)) return SpeciesName(static_cast<uint16_t>(i));
+    return std::string();
+  }
+  case 'm': return n ? n->Move(static_cast<uint16_t>(id)) : std::string();
+  case 'i': return n ? n->Item(static_cast<uint16_t>(id)) : std::string();
+  case 'a': {
+    void* t = pokemonTokuseiDataBiosGetPtr(static_cast<u16>(id));
+    if (t == nullptr) return std::string();
+    const u32 msg = pokemonTokuseiDataBiosGetName(t);
+    return msg ? xd::pokedex::Utf8(GSmsgGetGSchar(msg)) : std::string();
+  }
+  }
+  return std::string();
+}
+void OpenBans(char kind) {
+  L.banKind = kind;
+  L.banChoices.clear();
+  L.banCursor = L.banTop = 0;
+  if (!EnsureRules()) { L.step = Step::Message; return; }
+  std::set<int> seen;
+  const int top = kind == 'p' ? 1000 : kind == 'm' ? 1000 : kind == 'i' ? 1000 : 400;
+  int empties = 0;
+  for (int id = 1; id < top && empties < 120; id++) {
+    const std::string name = BanName(kind, id);
+    if (name.empty() || name[0] == '#' || name == "-" || name == "----") { empties++; continue; }
+    empties = 0;
+    if (seen.insert(id).second) L.banChoices.push_back({id, name});
+  }
+  std::stable_sort(L.banChoices.begin(), L.banChoices.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+  Note(Fmt("ban list %c: %d to choose from", kind, static_cast<int>(L.banChoices.size())));
+  L.step = Step::Bans;
+}
+bool StepBans(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
+  const int n = static_cast<int>(L.banChoices.size());
+  if (Back(in)) { L.step = Step::Settings; return true; }
+  if (n > 0) {
+    Move(in, L.banCursor, n);
+    if (in->repeat & PAD_BUTTON_RIGHT) L.banCursor = std::min(n - 1, L.banCursor + 10), PlayMenuSound(kTitleMenu, kSoundMove);
+    if (in->repeat & PAD_BUTTON_LEFT) L.banCursor = std::max(0, L.banCursor - 10), PlayMenuSound(kTitleMenu, kSoundMove);
+    if (in->pressed & PAD_BUTTON_A) {
+      if (xd::online::ToggleBan(L.rules, L.banKind, L.banChoices[static_cast<size_t>(L.banCursor)].first)) PlayMenuSound(kTitleMenu, kSoundChoose);
+      else PlayMenuSound(kTitleMenu, kSoundBack);
+    }
+  }
+  constexpr int kShown = 9;
+  if (L.banCursor < L.banTop) L.banTop = L.banCursor;
+  if (L.banCursor >= L.banTop + kShown) L.banTop = L.banCursor - kShown + 1;
+  const std::vector<int> banned = xd::online::Bans(L.rules, L.banKind);
+  const char* titles[] = {"BANNED POKEMON", "BANNED MOVES", "BANNED ITEMS", "BANNED ABILITIES"};
+  Title(dl, sc, Tr(titles[L.banKind == 'p' ? 0 : L.banKind == 'm' ? 1 : L.banKind == 'i' ? 2 : 3]));
+  kit::Window(dl, sc, 40.f, 72.f, 600.f, 388.f);
+  for (int k = 0; k < kShown; k++) {
+    const int i = L.banTop + k;
+    if (i >= n) break;
+    const float y = 82.f + 33.f * static_cast<float>(k);
+    const bool sel = i == L.banCursor;
+    const bool on = std::find(banned.begin(), banned.end(), L.banChoices[static_cast<size_t>(i)].first) != banned.end();
+    if (sel) kit::RowSel(dl, sc, 48.f, 592.f, y, 30.f);
+    kit::Text(dl, sc, 76.f, y + 6.f, L.banChoices[static_cast<size_t>(i)].second, on ? kit::kBad : sel ? kit::kText : kit::kSoft, 0.78f, 330.f, 1);
+    kit::Value(dl, sc, 420.f, y + 3.f, 160.f, on ? Tr("Banned") : Tr("Allowed"), sel, on ? kit::kBad : kit::kDim);
+  }
+  if (L.banTop > 0) kit::Arrow(dl, sc, 320.f, 78.f, true);
+  if (L.banTop + kShown < n) kit::Arrow(dl, sc, 320.f, 384.f, false);
+  std::string list;
+  for (int id : banned) { const std::string nm = BanName(L.banKind, id); list += (list.empty() ? "" : ", ") + (nm.empty() ? "#" + std::to_string(id) : nm); }
+  kit::Window(dl, sc, 40.f, 394.f, 600.f, 440.f);
+  kit::Para(dl, sc, 64.f, 403.f, 512.f, banned.empty() ? std::string(Tr("Nothing is banned on this list yet.")) : Fmt(Tr("Banned (%d): %s"), static_cast<int>(banned.size()), list.c_str()), kit::kText, 0.62f, 14.f, 3);
+  Hint(dl, sc, Tr("Up / down: choose   Left / right: 10 at a time   A: ban / allow   B: back"));
+  return true;
+}
+
+bool StepSetups(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
+  const std::filesystem::path folder = xd::SettingsFolder();
+  const std::vector<xd::online::SavedSetup> saved = xd::online::ListSetups(folder);
+  std::vector<std::string> items = {Tr("Save these settings"), Tr("Show the share code"), Tr("Paste a share code")};
+  for (const xd::online::SavedSetup& s : saved) items.push_back(Fmt(Tr("Load \"%s\""), s.name.c_str()));
+  const int n = static_cast<int>(items.size());
+  if (Back(in)) { L.step = Step::Settings; return true; }
+  Move(in, L.setupCursor, n);
+  L.setupCursor = std::min(L.setupCursor, n - 1);
+  const int sel = L.setupCursor;
+  if (in->pressed & PAD_BUTTON_A) {
+    PlayMenuSound(kTitleMenu, kSoundChoose);
+    L.setupCode.clear();
+    if (sel == 0) {
+      std::string err;
+      const std::string name = xd::online::NextSetupName(folder);
+      if (xd::PlayerFilesReadOnly()) L.setupNote = Tr("This is a test run: setups are not saved.");
+      else if (xd::online::SaveSetup(folder, name, L.rules, &err)) L.setupNote = Fmt(Tr("Saved as \"%s\"."), name.c_str()), Note("setup saved as " + name);
+      else L.setupNote = err;
+    } else if (sel == 1) {
+      L.setupCode = xd::online::ShareCode(L.rules);
+      if (!xd::TestRun()) SDL_SetClipboardText(L.setupCode.c_str());
+      L.setupNote = Tr("The code is copied: paste it to your friend. They choose \"Paste a share code\" here.");
+      Note("share code " + L.setupCode);
+    } else if (sel == 2) {
+      char* clip = xd::TestRun() ? nullptr : SDL_GetClipboardText();
+      const std::string text = clip ? clip : xd::TestRun() && std::getenv("XD_ONLINE_PASTE") ? std::getenv("XD_ONLINE_PASTE") : "";
+      if (clip) SDL_free(clip);
+      RoomRules r;
+      std::string err;
+      if (text.empty()) L.setupNote = Tr("Copy a share code first (it starts with XD9), then choose this again.");
+      else if (!xd::online::ParseShareCode(text, r, &err)) L.setupNote = Tr(err.c_str());
+      else { L.rules = xd::online::Sanitized(r, L.pc); L.setupNote = Tr("The settings from the code are in. Check them, then make the room."); Note("share code read: " + xd::online::RulesText(L.rules)); }
+    } else {
+      L.rules = xd::online::Sanitized(saved[static_cast<size_t>(sel - 3)].rules, L.pc);
+      L.setupNote = Fmt(Tr("\"%s\" is loaded."), saved[static_cast<size_t>(sel - 3)].name.c_str());
+    }
+  }
+  if ((in->pressed & PAD_BUTTON_X) && sel >= 3 && !xd::PlayerFilesReadOnly()) {
+    PlayMenuSound(kTitleMenu, kSoundBack);
+    xd::online::DeleteSetup(folder, saved[static_cast<size_t>(sel - 3)].name);
+    L.setupNote = Fmt(Tr("\"%s\" is deleted."), saved[static_cast<size_t>(sel - 3)].name.c_str());
+  }
+  constexpr int kShown = 7;
+  if (L.setupCursor < L.setupTop) L.setupTop = L.setupCursor;
+  if (L.setupCursor >= L.setupTop + kShown) L.setupTop = L.setupCursor - kShown + 1;
+  Title(dl, sc, Tr("SAVED SETUPS"));
+  kit::Window(dl, sc, 40.f, 72.f, 600.f, 322.f);
+  for (int k = 0; k < kShown; k++) {
+    const int i = L.setupTop + k;
+    if (i >= n) break;
+    const float y = 82.f + 33.f * static_cast<float>(k);
+    if (i == sel) kit::RowSel(dl, sc, 48.f, 592.f, y, 30.f);
+    kit::Text(dl, sc, 76.f, y + 6.f, items[static_cast<size_t>(i)], i == sel ? kit::kText : i < 3 ? kit::kGold : kit::kSoft, 0.78f, 500.f, 1);
+  }
+  if (L.setupTop > 0) kit::Arrow(dl, sc, 320.f, 78.f, true);
+  if (L.setupTop + kShown < n) kit::Arrow(dl, sc, 320.f, 318.f, false);
+  kit::Window(dl, sc, 40.f, 328.f, 600.f, 440.f);
+  float y = 336.f;
+  if (!L.setupCode.empty()) y += 24.f * static_cast<float>(kit::Para(dl, sc, 64.f, y, 512.f, L.setupCode, kit::kGold, 0.78f, 24.f, 3));
+  if (!L.setupNote.empty()) kit::Para(dl, sc, 64.f, y + 2.f, 512.f, L.setupNote, kit::kText, 0.62f, 14.f, 3);
+  else if (sel >= 3) kit::Para(dl, sc, 64.f, y + 2.f, 512.f, xd::online::RulesText(saved[static_cast<size_t>(sel - 3)].rules), kit::kSoft, 0.55f, 13.f, 6);
+  Hint(dl, sc, sel >= 3 ? Tr("A: load   X: delete   B: back") : Tr("A: choose   B: back"));
+  return true;
+}
+
 bool StepDetails(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
   if (Back(in)) { L.step = Step::Settings; return true; }
   namespace tx = xd::rulesets::text;
-  const engine::rulesets::Format* f = xd::rulesets::FindFormat(L.rules.format);
+  const engine::rulesets::Format* f = xd::online::RoomFormat(L.rules);
   Title(dl, sc, Tr("CLAUSES AND BANS"));
   kit::Window(dl, sc, 20.f, 76.f, 620.f, 270.f);
   kit::Text(dl, sc, 45.f, 82.f, Tr("Clauses"), kit::kGold, 0.8f, 200.f, 1);
@@ -532,11 +832,19 @@ std::vector<std::string> RoomLinesTr(const RoomRules& r) {
   l.push_back(Fmt(Tr("Battle: %s, physical/special split %s"), r.style == "double" ? Tr("double") : Tr("single"), r.split ? Tr("on") : Tr("off")));
   l.push_back(Fmt(Tr("Teams: %s"), r.team == "preset"   ? Tr("preset teams")
                                    : r.team == "save"   ? Tr("you bring a team from one of your saves")
-                                   : r.team == "free12" ? Tr("free pick from Gen 1-3 Pokemon")
-                                   : r.team == "free14" ? (xd::online::RoomGen57Pokemon(r) ? Tr("free pick from Gen 1-7 Pokemon") : Tr("free pick from Gen 1-4 Pokemon"))
+                                   : r.team == "free12" || r.team == "free14" ? Tr("free pick")
                                    : r.team == "draft"  ? Tr("snake draft")
                                                         : Tr("random offers")));
-  if (xd::online::RoomGen57Pokemon(r)) l.push_back(Tr("Pokemon: Gen 1-7 (both players need the same Gen 5-7 pack)"));
+  if (r.team != "preset") {
+    const std::vector<int> pool = xd::online::PoolGens(r);
+    std::string t = xd::online::PoolText(pool);
+    if (t.compare(0, 4, "Gen ") == 0) t = Fmt(Tr("Gen %s"), t.substr(4).c_str());
+    {
+      const std::string word = std::string(" ") + Tr("and") + " ";
+      for (std::string::size_type at = t.find(" and "); at != std::string::npos; at = t.find(" and ", at + word.size())) t.replace(at, 5, word);
+    }
+    l.push_back(Fmt(Tr("Pokemon: %s"), t.c_str()) + (xd::online::RoomGen57Pokemon(r) ? std::string(" ") + Tr("(both players need the same Gen 5-7 pack)") : std::string()));
+  } else if (xd::online::RoomGen57Pokemon(r)) l.push_back(Tr("Pokemon: Gen 1-7 (both players need the same Gen 5-7 pack)"));
   if (r.team == "draft" || r.team == "offer") {
     xd::online::draft::Settings ds;
     xd::online::draft::ParseSettings(r.team == "offer" ? "offer" : "snake", r.draft, ds, nullptr);
@@ -595,6 +903,14 @@ std::string TrVerdictLine(const std::string& s) {
   return s;
 }
 
+std::string TrRecord(const xd::online::Record& r) {
+  if (r.Battles() == 0) return Tr("no battles yet");
+  std::string t = Fmt(r.wins == 1 ? Tr("%d win") : Tr("%d wins"), r.wins) + ", " + Fmt(r.losses == 1 ? Tr("%d loss") : Tr("%d losses"), r.losses);
+  if (r.draws > 0) t += ", " + Fmt(r.draws == 1 ? Tr("%d draw") : Tr("%d draws"), r.draws);
+  if (r.unfinished > 0) t += ", " + Fmt(Tr("%d unfinished"), r.unfinished);
+  return t;
+}
+
 std::string TrOutcomeText(xd::online::Outcome o) {
   switch (o) {
   case xd::online::Outcome::Won: return Tr("You won the battle!");
@@ -606,6 +922,16 @@ std::string TrOutcomeText(xd::online::Outcome o) {
   case xd::online::Outcome::Draw: return Tr("The battle ended in a draw.");
   }
   return "";
+}
+
+std::string TrLocalOutcomeText(xd::online::Outcome o) {
+  switch (o) {
+  case xd::online::Outcome::Won: return Tr("Player 1 wins the battle!");
+  case xd::online::Outcome::Lost: return Tr("Player 2 wins the battle!");
+  case xd::online::Outcome::YouQuit: return Tr("Player 1 gave in. Player 2 wins!");
+  case xd::online::Outcome::FriendQuit: return Tr("Player 2 gave in. Player 1 wins!");
+  default: return TrOutcomeText(o);
+  }
 }
 
 float DrawRoom(ImDrawList* dl, const Screen& sc, float y) {
@@ -675,8 +1001,10 @@ bool StepHostView(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
 bool StepJoinView(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
   const bool ok = L.verdict.Ok();
   const bool restart = ok && L.verdict.NeedsRestart();
+  const bool waiting = L.rules.format == xd::online::kCustomFormat && L.rules.customFormat.empty();
   std::vector<std::string> items;
-  if (ok && !restart) items = {"Accept", "Leave"};
+  if (waiting && ok) items = {"Leave"};
+  else if (ok && !restart) items = {"Accept", "Leave"};
   else if (restart) items = {"Restart into the room", "Leave"};
   else items = {"Leave"};
   Move(in, L.cursor, static_cast<int>(items.size()));
@@ -685,6 +1013,7 @@ bool StepJoinView(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
     PlayMenuSound(kTitleMenu, kSoundChoose);
     const std::string& it = items[static_cast<size_t>(L.cursor)];
     if (it == "Accept") {
+      if (L.rules.group > 0) { GroupJoined(); return true; }
       L.iAccepted = true;
       Send(xd::online::Msg("ACCEPT"));
       L.step = Step::Team;
@@ -729,7 +1058,9 @@ bool StepRestart(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
     PlayMenuSound(kTitleMenu, kSoundChoose);
     if (cures && L.cursor == 0) {
       std::string resume;
-      if (L.host) {
+      if (L.local) {
+        resume = std::string("local|") + (L.cover ? "1" : "0") + "|" + xd::online::RulesToText(L.rules);
+      } else if (L.host) {
         L.code = L.code.empty() ? (std::getenv("XD_ONLINE_CODE") ? xdnet::normalizeRoomCode(std::getenv("XD_ONLINE_CODE")) : xdnet::newRoomCode()) : L.code;
         resume = "host|" + L.code + "|" + xd::online::RulesToText(L.rules);
       } else {
@@ -760,6 +1091,7 @@ bool StepRestart(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
     }
     return true;
   }
+  if (dl == nullptr) return true;
   Title(dl, sc, Tr("A RESTART IS NEEDED"));
   kit::Window(dl, sc, 40.f, 78.f, 600.f, 336.f, true);
   float y = 94.f;
@@ -877,13 +1209,20 @@ void BeginTeam() {
   }
   L.species.clear();
   const xd::legality::Rules& r = L.rulesData->rules;
-  const size_t limit = t == "free12" ? std::min<size_t>(r.vanillaSpecies, r.species.size()) : r.species.size();
+  const size_t limit = r.species.size();
   const bool with57 = xd::online::RoomGen57Pokemon(L.rules);
   for (size_t i = 1; i < limit; i++) {
     if (!r.species[i].exists || RowName(static_cast<uint16_t>(i)).empty()) continue;
     const xd::legality::SpeciesRules& sp = r.species[i];
     if (sp.formOf != 0 && sp.formOf != i && (sp.formKind != 1 || !with57)) continue;
     if (!with57 && xd::online::IsGen57Row(r, static_cast<uint16_t>(i))) continue;
+    if (!xd::online::PoolAllows(L.rules, xd::online::SpeciesGenOfRow(r, static_cast<uint16_t>(i)))) continue;
+    if (const engine::rulesets::Format* f = xd::online::RoomFormat(L.rules)) {
+      const int nat = sp.national != 0 ? sp.national : static_cast<int>(i);
+      if (f->bannedSpecies.count(nat) || (f->bannedCategories.count("legendary") && xd::rulesets::IsLegendary(nat)) ||
+          (f->bannedCategories.count("mythical") && xd::rulesets::IsMythical(nat)))
+        continue;
+    }
     L.species.push_back(static_cast<uint16_t>(i));
   }
   L.step = Step::Choose;
@@ -906,6 +1245,7 @@ void OpenSlot(int i) {
   }
   L.step = Step::Choose;
   L.cursor = L.listTop = 0;
+  if (gPcBoxOffer != nullptr && gPcBoxOffer(i)) return;
 }
 
 bool StepSavePick(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
@@ -938,6 +1278,19 @@ int MaxTeam() { return 6; }
 
 bool CheckPickedTeam();
 bool CheckPickedTeamEarly() { return CheckPickedTeam(); }
+std::string ProblemText(const engine::rulesets::MemberProblem& p);
+std::string FreePickWhy(uint16_t id) {
+  const engine::rulesets::Format* f = xd::online::RoomFormat(L.rules);
+  if (f == nullptr || !L.rulesData || (f->bannedMoves.empty() && f->bannedAbilities.empty() && f->clauses.empty())) return std::string();
+  std::vector<xd::save::Pokemon> team;
+  std::string why;
+  if (!xd::online::BuildTeamFromSpecies(L.rules, {id}, team, why)) return std::string();
+  const std::vector<engine::rulesets::MemberProblem> problems = xd::online::CheckTeamMembers(team, L.rulesData->rules, L.rules);
+  for (const auto& pr : problems) {
+    if (pr.member == 0) return SpeciesName(id) + ": " + ProblemText(pr);
+  }
+  return std::string();
+}
 bool StepChoose(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
   const bool fromSave = L.rules.team == "save";
   const int n = fromSave ? static_cast<int>(L.entries.size()) : static_cast<int>(L.species.size());
@@ -948,6 +1301,7 @@ bool StepChoose(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
   if (Back(in)) {
     L.picked.clear();
     L.chosenSpecies.clear();
+    gPcBoxSkip = true;
     if (fromSave && L.slots.size() > 1) L.step = Step::SavePick;
     else L.step = Step::Team, L.cursor = 0;
     return true;
@@ -978,11 +1332,13 @@ bool StepChoose(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
       auto it = std::find(L.chosenSpecies.begin(), L.chosenSpecies.end(), id);
       if (it != L.chosenSpecies.end()) { L.chosenSpecies.erase(it); PlayMenuSound(kTitleMenu, kSoundBack); }
       else if (static_cast<int>(L.chosenSpecies.size()) >= MaxTeam()) PlayMenuSound(kTitleMenu, kSoundBack);
-      else { L.chosenSpecies.push_back(id); PlayMenuSound(kTitleMenu, kSoundChoose); }
+      else if (const std::string why = FreePickWhy(id); !why.empty()) { L.pickWhy = why; PlayMenuSound(kTitleMenu, kSoundBack); Note("free pick refused: " + why); }
+      else { L.chosenSpecies.push_back(id); L.pickWhy.clear(); PlayMenuSound(kTitleMenu, kSoundChoose); }
     }
   }
   if (L.cursor < L.listTop) L.listTop = L.cursor;
   if (L.cursor >= L.listTop + 10) L.listTop = L.cursor - 9;
+  if (dl == nullptr) return true;
   Title(dl, sc, fromSave ? Tr("CHOOSE YOUR TEAM FROM YOUR SAVE") : Tr("PICK YOUR TEAM"));
   kit::Window(dl, sc, 40.f, 72.f, 430.f, 436.f);
   for (int r = 0; r < 10; r++) {
@@ -1031,6 +1387,7 @@ bool StepChoose(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
   } else if (L.cursor < n) {
     kit::Para(dl, sc, 461.f, 270.f, 120.f, Tr("The room sets its level and moves; the game gives it the moves a wild one of that level knows."), kit::kSoft, 0.6f, 16.f, 9);
   }
+  if (!L.pickWhy.empty()) kit::Para(dl, sc, 448.f, 380.f, 150.f, L.pickWhy, kit::kBad, 0.55f, 13.f, 4);
   Hint(dl, sc, Tr("A: pick / un-pick   Left / right: page   B: back"));
   return true;
 }
@@ -1158,6 +1515,7 @@ bool StepPreview(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
     L.step = Step::Ready;
     return true;
   }
+  if (dl == nullptr) return true;
   Title(dl, sc, Tr("TEAM PREVIEW"));
   kit::TitledWindow(dl, sc, 40.f, 72.f, 330.f, 380.f, Tr("Your team"));
   for (int k = 0; k < mineN; k++) {
@@ -1259,6 +1617,7 @@ bool CheckPickedTeam() {
 bool StepTeamCheck(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
   if (Back(in)) { Send(xd::online::Msg("LEAVE")); Reset(); return true; }
   if (in->pressed & PAD_BUTTON_A) { PlayMenuSound(kTitleMenu, kSoundChoose); L.picked.clear(); BeginTeam(); return true; }
+  if (dl == nullptr) return true;
   kit::Header(dl, sc, Tr("YOUR TEAM"), FormatTitle(L.rules));
   const int count = static_cast<int>(L.picked.size());
   kit::TitledWindow(dl, sc, 30.f, 66.f, 610.f, 66.f + 54.f + 56.f * static_cast<float>(std::min(count, 6)) - 8.f, Tr("Checked against the room's rules"));
@@ -1289,6 +1648,188 @@ bool StepTeamCheck(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
 
 void StartDrive(bool rematch);
 
+int LocalCountNow() {
+  if (L.rules.team == "save") return static_cast<int>(L.picked.size());
+  if (L.rules.team == "free12" || L.rules.team == "free14") return static_cast<int>(L.chosenSpecies.size());
+  if (L.rules.team == "draft" || L.rules.team == "offer") {
+    xd::online::draft::Settings ds;
+    xd::online::draft::ParseSettings(L.rules.team == "offer" ? "offer" : "snake", L.rules.draft, ds, nullptr);
+    return ds.teamSize;
+  }
+  return 3;
+}
+void LocalNextPlayer() {
+  L.p1Save.clear();
+  L.p1Picks.clear();
+  L.p1Species.clear();
+  if (L.rules.team == "save") {
+    L.p1Save = L.card.file.string();
+    for (int i : L.picked) { xd::online::Pick p; p.box = L.entries[static_cast<size_t>(i)].box; p.slot = L.entries[static_cast<size_t>(i)].slot; L.p1Picks.push_back(p); }
+  } else if (L.rules.team == "free12" || L.rules.team == "free14") {
+    L.p1Species = L.chosenSpecies;
+  }
+  L.p1Count = LocalCountNow();
+  L.p1PvIds = MyPreviewTeam();
+  L.player = 1;
+  Note("on this PC: player 1's team is chosen (" + std::to_string(L.p1Count) + " Pokemon), player 2 chooses");
+  BeginTeam();
+}
+void GoLocal() {
+  xd::online::LobbyHandOver h;
+  h.host = true;
+  h.local = true;
+  h.cover = L.cover;
+  h.rules = L.rules;
+  h.code.clear();
+  if (L.rules.team == "save") {
+    h.saveFile = L.p1Save;
+    h.picks = L.p1Picks;
+    h.friendSaveFile = L.card.file.string();
+    for (int i : L.picked) { xd::online::Pick p; p.box = L.entries[static_cast<size_t>(i)].box; p.slot = L.entries[static_cast<size_t>(i)].slot; h.friendPicks.push_back(p); }
+  } else if (L.rules.team == "free12" || L.rules.team == "free14") {
+    h.freeSpecies = L.p1Species;
+    h.friendSpecies = L.chosenSpecies;
+  } else if (L.rules.team == "preset") {
+    h.freeSpecies = {3, 6, 9};
+    h.friendSpecies = {135, 134, 136};
+  }
+  h.mineCount = std::max(1, L.p1Count);
+  h.friendCount = std::max(1, LocalCountNow());
+  if (L.pvDone) {
+    if (L.rules.team == "preset") {
+      h.freeSpecies.clear();
+      h.friendSpecies.clear();
+      for (int pos : L.pvOrder1) h.freeSpecies.push_back(static_cast<uint16_t>(L.p1PvIds[static_cast<size_t>(pos)]));
+      for (int pos : L.pvOrder) h.friendSpecies.push_back(static_cast<uint16_t>(L.pvMine[static_cast<size_t>(pos)]));
+    }
+    h.mineCount = static_cast<int>(L.pvOrder1.size());
+    h.friendCount = static_cast<int>(L.pvOrder.size());
+  }
+  xd::online::SetVsNonce(xd::online::NewNonce());
+  Note("on this PC: both players are ready: the battle starts (" + xd::online::RulesText(h.rules) + ")");
+  xd::online::SetLobbyRoom(h);
+  L.started = true;
+  StartDrive(false);
+  gClose = true;
+}
+std::vector<int> LocalPreviewTeam(int player) {
+  if (L.rules.team == "preset") return player == 0 ? std::vector<int>{3, 6, 9} : std::vector<int>{135, 134, 136};
+  return player == 0 ? L.p1PvIds : MyPreviewTeam();
+}
+void LocalPreviewApply() {
+  const std::string& t = L.rules.team;
+  std::vector<xd::online::Pick> p1;
+  std::vector<uint16_t> s1;
+  for (int pos : L.pvOrder1) {
+    if (t == "save" && pos < static_cast<int>(L.p1Picks.size())) p1.push_back(L.p1Picks[static_cast<size_t>(pos)]);
+    if ((t == "free12" || t == "free14") && pos < static_cast<int>(L.p1Species.size())) s1.push_back(L.p1Species[static_cast<size_t>(pos)]);
+  }
+  if (t == "save") L.p1Picks = p1;
+  if (t == "free12" || t == "free14") L.p1Species = s1;
+  L.p1Count = static_cast<int>(L.pvOrder1.size());
+  L.pvMine = LocalPreviewTeam(1);
+  if (t == "save") { std::vector<int> np; for (int pos : L.pvOrder) np.push_back(L.picked[static_cast<size_t>(pos)]); L.picked = np; }
+  else if (t == "free12" || t == "free14") { std::vector<uint16_t> ns; for (int pos : L.pvOrder) ns.push_back(L.chosenSpecies[static_cast<size_t>(pos)]); L.chosenSpecies = ns; }
+  L.pvDone = true;
+  Note("on this PC: team preview done, player 1 " + xd::online::JoinInts(L.pvOrder1) + " of " + std::to_string(L.p1PvIds.size()) + ", player 2 " + xd::online::JoinInts(L.pvOrder) + " of " +
+       std::to_string(L.pvMine.size()));
+}
+bool StepLocalPreview(ImDrawList* dl, const Screen& sc, const PortMenuInput* in0) {
+  if (!EnsureRules()) { L.step = Step::Message; return true; }
+  PortMenuInput none{};
+  const PortMenuInput* in = xd::online::LocalPadHolds(L.pvPlayer) ? in0 : &none;
+  if (Back(in)) { L.step = Step::Ready; L.cursor = 0; return true; }
+  const std::vector<int> team = LocalPreviewTeam(L.pvPlayer), other = LocalPreviewTeam(1 - L.pvPlayer);
+  const int n = static_cast<int>(team.size());
+  const int want = PreviewWant(n);
+  if (L.pvCard) {
+    if (in->pressed & PAD_BUTTON_A) { PlayMenuSound(kTitleMenu, kSoundChoose); L.pvCard = false; L.cursor = 0; L.pvChosen.clear(); return true; }
+    if (dl == nullptr) return true;
+    Title(dl, sc, Fmt(Tr("PLAYER %d'S TURN"), L.pvPlayer + 1).c_str());
+    kit::Window(dl, sc, 90.f, 170.f, 550.f, 300.f, true);
+    kit::Para(dl, sc, 116.f, 190.f, 410.f, Fmt(Tr("Team preview: player %d picks the Pokemon he battles with. Player %d, look away."), L.pvPlayer + 1, 2 - L.pvPlayer), kit::kText, 0.8f, 22.f, 4);
+    Hint(dl, sc, Fmt(Tr("Press A on controller %d."), L.pvPlayer + 1).c_str());
+    return true;
+  }
+  bool lock = false;
+  if (const char* tp = std::getenv("XD_ONLINE_TEST_PREVIEW")) {
+    std::vector<int> order = xd::online::SplitInts(tp);
+    if (!xd::online::PickValid(order, n, want)) order = xd::online::TimeoutPick(order, n, want);
+    L.pvChosen = order;
+    lock = true;
+  }
+  Move(in, L.cursor, n + 1);
+  if (!lock && (in->pressed & PAD_BUTTON_A)) {
+    if (L.cursor == n) {
+      if (static_cast<int>(L.pvChosen.size()) == want) lock = true;
+      else PlayMenuSound(kTitleMenu, kSoundBack);
+    } else {
+      auto it = std::find(L.pvChosen.begin(), L.pvChosen.end(), L.cursor);
+      if (it != L.pvChosen.end()) { L.pvChosen.erase(it); PlayMenuSound(kTitleMenu, kSoundBack); }
+      else if (static_cast<int>(L.pvChosen.size()) >= want) PlayMenuSound(kTitleMenu, kSoundBack);
+      else { L.pvChosen.push_back(L.cursor); PlayMenuSound(kTitleMenu, kSoundChoose); }
+    }
+  }
+  if (lock) {
+    PlayMenuSound(kTitleMenu, kSoundChoose);
+    Note("on this PC: team preview, player " + std::to_string(L.pvPlayer + 1) + " picked " + xd::online::JoinInts(L.pvChosen));
+    if (L.pvPlayer == 0) { L.pvOrder1 = L.pvChosen; L.pvPlayer = 1; L.pvCard = L.cover; L.pvChosen.clear(); L.cursor = 0; return true; }
+    L.pvOrder = L.pvChosen;
+    LocalPreviewApply();
+    L.step = Step::Ready;
+    L.cursor = 0;
+    return true;
+  }
+  if (dl == nullptr) return true;
+  Title(dl, sc, Tr("TEAM PREVIEW"));
+  kit::TitledWindow(dl, sc, 40.f, 72.f, 330.f, 380.f, Fmt(Tr("Player %d's team"), L.pvPlayer + 1));
+  for (int k = 0; k < n; k++) {
+    const float y = 108.f + 36.f * static_cast<float>(k);
+    const bool sel = L.cursor == k;
+    if (sel) kit::RowSel(dl, sc, 46.f, 324.f, y, 31.f);
+    const auto at = std::find(L.pvChosen.begin(), L.pvChosen.end(), k);
+    const bool on = at != L.pvChosen.end();
+    if (on) kit::Chip(dl, sc, 282.f, y + 6.f, std::to_string(static_cast<int>(at - L.pvChosen.begin()) + 1), true);
+    kit::Text(dl, sc, 62.f, y + 6.f, PreviewName(team[static_cast<size_t>(k)]), on ? kit::kGood : sel ? kit::kText : kit::kSoft, 0.78f, 210.f, 1);
+  }
+  kit::TitledWindow(dl, sc, 340.f, 72.f, 610.f, 380.f, Fmt(Tr("Player %d's team"), 2 - L.pvPlayer));
+  for (int k = 0; k < static_cast<int>(other.size()); k++) kit::Text(dl, sc, 356.f, 108.f + 36.f * static_cast<float>(k) + 6.f, PreviewName(other[static_cast<size_t>(k)]), kit::kText, 0.78f, 240.f, 1);
+  kit::Text(dl, sc, 46.f, 386.f, Fmt(Tr("Pick %d of your %d, the one you lead with first."), want, n), kit::kGold, 0.7f, 560.f);
+  kit::Button(dl, sc, 214.f, 404.f, 212.f, static_cast<int>(L.pvChosen.size()) == want ? Tr("Lock in") : Fmt(Tr("Pick %d more"), want - static_cast<int>(L.pvChosen.size())), L.cursor == n, static_cast<int>(L.pvChosen.size()) == want);
+  Hint(dl, sc, Tr("A: pick / un-pick   B: back"));
+  return true;
+}
+
+bool StepLocalReady(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
+  Move(in, L.cursor, 2);
+  if (Back(in)) { Reset(); return true; }
+  if (in->pressed & PAD_BUTTON_A) {
+    PlayMenuSound(kTitleMenu, kSoundChoose);
+    if (L.cursor == 0) {
+      if (PreviewWanted() && !L.pvDone) { L.step = Step::Preview; L.pvPlayer = 0; L.pvCard = L.cover; L.pvChosen.clear(); L.pvOrder1.clear(); L.pvMine.clear(); L.cursor = 0; return true; }
+      GoLocal();
+      return false;
+    }
+    L.pvDone = false;
+    L.player = 0;
+    BeginTeam();
+    return true;
+  }
+  if (dl == nullptr) return true;
+  Title(dl, sc, Tr("READY TO BATTLE?"));
+  float y = DrawRoom(dl, sc, 72.f) + 6.f;
+  const bool noPad2 = !xd::online::SecondControllerPresent();
+  kit::Window(dl, sc, 40.f, y, 600.f, y + (noPad2 ? 106.f : 70.f));
+  kit::Text(dl, sc, 64.f, y + 9.f, Fmt(Tr("Player 1's team: %d Pokemon."), L.p1Count), kit::kText, 0.72f, 512.f);
+  kit::Text(dl, sc, 64.f, y + 28.f, Fmt(Tr("Player 2's team: %d Pokemon."), LocalCountNow()), kit::kText, 0.72f, 512.f);
+  kit::Text(dl, sc, 64.f, y + 47.f, L.cover ? Tr("Turn cards: on. Each player chooses while the other looks away.") : Tr("Turn cards: off."), kit::kSoft, 0.72f, 512.f);
+  if (noPad2) kit::Para(dl, sc, 64.f, y + 68.f, 512.f, Tr("No second controller is connected. Player 2 needs one: the keyboard and the first controller are player 1."), kit::kBad, 0.62f, 15.f, 2);
+  const float by = std::max(358.f, y + (noPad2 ? 112.f : 76.f));
+  Buttons(dl, sc, by, {Tr("Start the battle"), Tr("Choose the teams again")}, L.cursor, 330.f);
+  Hint(dl, sc, Tr("A: choose   B: leave the room"));
+  return true;
+}
+
 void Go() {
   xd::online::LobbyHandOver h;
   h.host = L.host;
@@ -1311,6 +1852,11 @@ void Go() {
     h.friendCount = std::max(1, L.peer.teamCount);
   } else if (L.rules.team == "preset") {
     h.freeSpecies = L.host ? std::vector<uint16_t>{3, 6, 9} : std::vector<uint16_t>{135, 134, 136};
+    if (const char* t = std::getenv("XD_ONLINE_TEST_PRESET_TEAM")) {
+      std::vector<uint16_t> ids;
+      for (const char* c = t; *c;) { ids.push_back(static_cast<uint16_t>(std::strtoul(c, nullptr, 10))); while (*c && *c != ',') c++; if (*c == ',') c++; }
+      if (ids.size() == 3) h.freeSpecies = ids;
+    }
     h.mineCount = h.friendCount = 3;
   } else {
     xd::online::draft::Settings ds;
@@ -1329,6 +1875,7 @@ void Go() {
 }
 
 bool StepReady(ImDrawList* dl, const Screen& sc, const PortMenuInput* in) {
+  if (L.local) return StepLocalReady(dl, sc, in);
   if (!L.iReady) Move(in, L.cursor, 2);
   if (Back(in)) {
     if (L.iReady) { L.iReady = false; Send(xd::online::Msg("UNREADY")); }
@@ -1400,10 +1947,14 @@ bool Frame(void*, const PortMenuInput* in) {
     return true;
   }
   Follow();
+  GroupTick();
+  if (L.local && L.step == Step::Ready && L.player == 0) LocalNextPlayer();
   switch (L.step) {
   case Step::Menu: return StepMenu(dl, sc, in);
   case Step::Settings: return StepSettings(dl, sc, in);
   case Step::Details: return StepDetails(dl, sc, in);
+  case Step::Bans: return StepBans(dl, sc, in);
+  case Step::Setups: return StepSetups(dl, sc, in);
   case Step::Typing: return StepTyping(dl, sc, in);
   case Step::Connect: return StepConnect(dl, sc, in);
   case Step::Address: return StepAddress(dl, sc, in);
@@ -1413,11 +1964,12 @@ bool Frame(void*, const PortMenuInput* in) {
   case Step::Choose: return StepChoose(dl, sc, in);
   case Step::Team: return StepTeam(dl, sc, in);
   case Step::Ready: return StepReady(dl, sc, in);
-  case Step::Preview: return StepPreview(dl, sc, in);
+  case Step::Preview: return L.local ? StepLocalPreview(dl, sc, in) : StepPreview(dl, sc, in);
   case Step::FormatList: return StepFormatList(dl, sc, in);
   case Step::TeamCheck: return StepTeamCheck(dl, sc, in);
   case Step::Restart: return StepRestart(dl, sc, in);
   case Step::Message: return StepMessage(dl, sc, in);
+  case Step::Group: return StepGroup(dl, sc, in);
   }
   return false;
 }
@@ -1433,27 +1985,44 @@ struct ResultState {
   std::string outcome, rules;
   std::string ended;
   int shots = 0;
+  bool local = false;
 };
 ResultState R;
+
+std::string RecordLine() {
+  if (gRecord.Battles() == 0) return Tr("Your record in this room: no battles yet");
+  if (R.local || L.local) return Fmt(Tr("Player 1: %s.  Player 2: %s."), TrRecord(gRecord).c_str(), TrRecord(xd::online::FriendView(gRecord)).c_str());
+  return Fmt(Tr("Your record in this room: %s"), TrRecord(gRecord).c_str());
+}
 
 void OpenResult(void*) {
   R = ResultState();
   const xd::online::BattleSummary b = xd::online::LobbySummary();
-  const xd::online::Outcome oc = xd::online::OutcomeOf(b.result, b.host, b.desync);
+  xd::online::Outcome oc = xd::online::OutcomeOf(b.result, b.host, b.desync);
+  if (b.dead && b.result != 1 && !b.desync) oc = xd::online::Outcome::ConnectionLost;
+  xd::online::Tally(gRecord, oc);
+  GroupReport(oc);
+  Note("record in this room: " + xd::online::RecordText(gRecord));
+  if (!b.local) {
+    if (xd::online::BattleTransport* link = xd::online::LobbyLink(); link != nullptr) {
+      const std::string m = xd::online::RecordMsg(gRecord);
+      link->Send(reinterpret_cast<const uint8_t*>(m.data()), m.size());
+    }
+  }
   R.host = b.host;
-  R.outcome = TrOutcomeText(oc);
+  R.local = b.local;
+  R.outcome = b.local ? TrLocalOutcomeText(oc) : TrOutcomeText(oc);
   R.rules = b.rulesText;
   Note("result screen: " + xd::online::OutcomeText(oc));
   if (b.dead && b.result != 1 && !b.desync) R.outcome = TrOutcomeText(xd::online::Outcome::ConnectionLost);
 }
 
-bool ResultFrame(void*, const PortMenuInput* in) {
-  TestPace();
-  const Screen sc = ScreenNow();
-  ImDrawList* dl = port_imgui::Foreground();
-  kit::Backdrop(dl, sc);
+void StartDrive(bool rematch);
+void ResultPoll() {
   xd::online::BattleTransport* link = xd::online::LobbyLink();
-  if (link != nullptr && R.ended.empty()) {
+  if (R.local) {
+    if (link == nullptr) R.ended = Tr("The room is closed.");
+  } else if (link != nullptr && R.ended.empty()) {
     uint8_t buf[512];
     for (int guard = 0; guard < 64; guard++) {
       const int n = link->Receive(buf, sizeof buf - 1);
@@ -1462,10 +2031,47 @@ bool ResultFrame(void*, const PortMenuInput* in) {
       xd::online::Apply(R.peer, std::string(reinterpret_cast<char*>(buf), static_cast<size_t>(n)));
     }
     if (R.peer.left) R.ended = Tr("Your friend left the room.");
+    static bool told = false;
+    if (R.peer.haveRecord && !told) {
+      told = true;
+      Note(std::string("the friend's count of this room: ") + xd::online::RecordText(R.peer.record) + (xd::online::RecordsAgree(gRecord, R.peer.record) ? " (the same battles)" : " (DIFFERS from this side's)"));
+    }
+    if (!R.peer.haveRecord) told = false;
   } else if (link == nullptr) {
     R.ended = Tr("The room is closed.");
   }
-  const bool canRematch = R.ended.empty() && !xd::online::LobbySummary().dead;
+}
+bool ResultCanRematch() { return R.ended.empty() && !xd::online::LobbySummary().dead; }
+void ResultAskRematch() {
+  xd::online::BattleTransport* link = xd::online::LobbyLink();
+  if (R.local) {
+    R.iRematch = true;
+    R.peer.rematch = true;
+    R.myNonce = xd::online::NewNonce();
+  } else if (!R.iRematch && link != nullptr) {
+    R.iRematch = true;
+    if (R.host) R.myNonce = xd::online::NewNonce();
+    char nb[16];
+    std::snprintf(nb, sizeof nb, "%x", static_cast<unsigned>(R.host ? R.myNonce : 0u));
+    const std::string m = xd::online::Msg("REMATCH", R.host ? std::string(nb) : std::string());
+    link->Send(reinterpret_cast<const uint8_t*>(m.data()), m.size());
+  }
+}
+bool ResultRematchDue() {
+  if (!(ResultCanRematch() && R.iRematch && R.peer.rematch)) return false;
+  xd::online::SetVsNonce(R.host ? R.myNonce : R.peer.nonce);
+  xd::online::LobbyRematchReset();
+  StartDrive(true);
+  return true;
+}
+
+bool ResultFrame(void*, const PortMenuInput* in) {
+  TestPace();
+  const Screen sc = ScreenNow();
+  ImDrawList* dl = port_imgui::Foreground();
+  kit::Backdrop(dl, sc);
+  ResultPoll();
+  const bool canRematch = ResultCanRematch();
   const int n = canRematch ? 2 : 1;
   Move(in, R.cursor, n);
   if (R.cursor >= n) R.cursor = n - 1;
@@ -1474,21 +2080,9 @@ bool ResultFrame(void*, const PortMenuInput* in) {
   if (in->pressed & PAD_BUTTON_A) {
     PlayMenuSound(kTitleMenu, kSoundChoose);
     if (leave) { xd::online::LobbyLeave(); return false; }
-    if (!R.iRematch) {
-      R.iRematch = true;
-      if (R.host) R.myNonce = xd::online::NewNonce();
-      char nb[16];
-      std::snprintf(nb, sizeof nb, "%x", static_cast<unsigned>(R.host ? R.myNonce : 0u));
-      const std::string m = xd::online::Msg("REMATCH", R.host ? std::string(nb) : std::string());
-      link->Send(reinterpret_cast<const uint8_t*>(m.data()), m.size());
-    }
+    ResultAskRematch();
   }
-  if (canRematch && R.iRematch && R.peer.rematch) {
-    xd::online::SetVsNonce(R.host ? R.myNonce : R.peer.nonce);
-    xd::online::LobbyRematchReset();
-    StartDrive(true);
-    return false;
-  }
+  if (ResultRematchDue()) return false;
   kit::Header(dl, sc, Tr("BATTLE OVER"));
   kit::Window(dl, sc, 60.f, 96.f, 580.f, 262.f, true);
   kit::Para(dl, sc, 86.f, 120.f, 468.f, R.outcome, kit::kText, 0.95f, 28.f, 3, 1);
@@ -1496,11 +2090,12 @@ bool ResultFrame(void*, const PortMenuInput* in) {
   else if (R.iRematch) {
     kit::Ring(dl, sc, 100.f, 220.f, 12.f);
     kit::Text(dl, sc, 122.f, 210.f, R.peer.rematch ? Tr("Starting the rematch...") : Tr("Waiting for your friend to answer..."), kit::kSoft, 0.8f, 430.f);
-  } else if (R.peer.rematch) kit::Text(dl, sc, 86.f, 210.f, Tr("Your friend would like a rematch."), kit::kGood, 0.8f, 468.f);
+  } else if (R.peer.rematch && !R.local) kit::Text(dl, sc, 86.f, 210.f, Tr("Your friend would like a rematch."), kit::kGood, 0.8f, 468.f);
   const char* items[2] = {"Rematch", "Leave"};
   std::vector<std::string> labels;
   for (int i = 0; i < n; i++) labels.push_back(Tr(canRematch ? items[i] : items[1]));
   Buttons(dl, sc, 290.f, labels, R.cursor, 240.f);
+  kit::Text(dl, sc, 64.f, 380.f, RecordLine(), kit::kGold, 0.7f, 512.f);
   kit::Text(dl, sc, 64.f, 402.f, Tr("Rematch: the same room and settings again."), kit::kSoft, 0.7f, 512.f);
   kit::HintBar(dl, sc, Tr("A: choose   B: back"));
   return true;
@@ -1549,6 +2144,79 @@ bool DriveDirect(PADStatus* status, const WinWorkLayout* w) {
   Note(D.rematch ? "starting the rematch battle" : "starting the battle");
   if (!xd::online::LobbyStartBattleThread()) Note("the battle could not be started");
   return false;
+}
+
+void DrawLocalCover() {
+  bool switching = false;
+  const int player = xd::online::LocalCoverPlayer(&switching);
+  if (player == 0) return;
+  const Screen sc = ScreenNow();
+  ImDrawList* dl = port_imgui::Foreground();
+  kit::Backdrop(dl, sc);
+  kit::Header(dl, sc, Fmt(Tr("PLAYER %d'S TURN"), player));
+  kit::Window(dl, sc, 70.f, 150.f, 570.f, 330.f, true);
+  kit::TextC(dl, sc, 70.f, 172.f, 500.f, Fmt(Tr("Player %d, look away."), player == 1 ? 2 : 1), kit::kSoft, 0.9f);
+  kit::TextC(dl, sc, 70.f, 216.f, 500.f, switching ? Fmt(Tr("Player %d chooses a Pokemon to send out."), player) : Fmt(Tr("Player %d chooses."), player), kit::kText, 1.f, 1);
+  kit::TextC(dl, sc, 70.f, 270.f, 500.f, Fmt(Tr("Press A on controller %d."), player), kit::kGood, 0.9f);
+  kit::HintBar(dl, sc, Fmt(Tr("A on controller %d: continue"), player));
+}
+
+bool sLocalTestDone = false;
+std::vector<uint16_t> SpeciesList(const char* t, std::vector<uint16_t> fallback) {
+  if (t == nullptr || *t == 0) return fallback;
+  std::vector<uint16_t> out;
+  for (const char* p = t; *p;) {
+    out.push_back(static_cast<uint16_t>(std::atoi(p)));
+    while (*p && *p != ',') p++;
+    if (*p == ',') p++;
+  }
+  return out;
+}
+std::vector<xd::online::Pick> PickList(const char* t) {
+  std::vector<xd::online::Pick> out;
+  for (const char* p = t ? t : ""; *p;) {
+    xd::online::Pick k;
+    k.box = std::atoi(p);
+    while (*p && *p != ':' && *p != ',') p++;
+    if (*p == ':') { p++; k.slot = std::atoi(p); }
+    while (*p && *p != ',') p++;
+    if (*p == ',') p++;
+    out.push_back(k);
+  }
+  return out;
+}
+void StartDrive(bool rematch);
+bool LocalTestDue(const WinWorkLayout* w) {
+  if (sLocalTestDone) return false;
+  if (w == nullptr || !IsTitleMenu(w) || w->state != 2 || w->pad_a4 != 0 || PortMenu_Active() || PortMenu_Pending()) return false;
+  const char* test = std::getenv("XD_LOCAL_BATTLE_TEST");
+  sLocalTestDone = true;
+  if (test == nullptr || *test == 0) return false;
+  RoomRules rules;
+  std::string why;
+  const std::string text = std::string(test) == "1" ? std::string() : std::string(test);
+  if (!xd::online::ParseRules(text, rules, &why)) { Note("local test: the rules are not valid: " + why); return false; }
+  if (!rules.format.empty() && rules.formatHash.empty() && !xd::online::ApplyFormat(rules, &why)) { Note("local test: the format is not valid: " + why); return false; }
+  L = State();
+  L.pc = xd::online::LobbyPcInfo();
+  L.rules = rules;
+  L.host = true;
+  xd::online::LobbyHandOver h;
+  h.host = true;
+  h.local = true;
+  h.cover = std::getenv("XD_LOCAL_TEST_NO_COVER") == nullptr;
+  h.rules = rules;
+  if (const char* s1 = std::getenv("XD_LOCAL_TEST_P1_SAVE")) { h.saveFile = s1; h.picks = PickList(std::getenv("XD_LOCAL_TEST_P1_PICKS")); h.mineCount = static_cast<int>(h.picks.size()); }
+  else { h.freeSpecies = SpeciesList(std::getenv("XD_LOCAL_TEST_P1"), {3, 6, 9}); h.mineCount = static_cast<int>(h.freeSpecies.size()); }
+  if (const char* s2 = std::getenv("XD_LOCAL_TEST_P2_SAVE")) { h.friendSaveFile = s2; h.friendPicks = PickList(std::getenv("XD_LOCAL_TEST_P2_PICKS")); h.friendCount = static_cast<int>(h.friendPicks.size()); }
+  else { h.friendSpecies = SpeciesList(std::getenv("XD_LOCAL_TEST_P2"), {135, 134, 136}); h.friendCount = static_cast<int>(h.friendSpecies.size()); }
+  if (rules.team == "draft" || rules.team == "offer") { h.freeSpecies.clear(); h.friendSpecies.clear(); h.mineCount = h.friendCount = LocalCountNow(); }
+  xd::online::SetVsNonce(xd::online::NewNonce());
+  Note("local test: a battle on this PC (" + xd::online::RulesText(h.rules) + ")");
+  xd::online::SetLobbyRoom(h);
+  L.started = true;
+  StartDrive(false);
+  return true;
 }
 
 bool DriveTimed(PADStatus* status, const WinWorkLayout* w);

@@ -3,6 +3,7 @@
 
 #include <rulesets.h>
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -49,6 +50,9 @@ struct SourceFolder {
 const SourceFolder* SourceLayer(const std::string& id);
 std::vector<std::string> LayerOrderOf(const engine::rulesets::Looks& looks, bool settingOn);
 std::string RankedText(const engine::rulesets::Looks& looks, bool settingOn);
+
+bool ChangeLooks(engine::playthrough::Setup& setup, const std::vector<std::string>& order, const std::map<int, std::string>& pins, std::string& error);
+std::vector<std::string> RankedOf(const engine::playthrough::Setup& setup);
 
 int GenerationOfNational(int national);
 bool IsLegendary(int national);

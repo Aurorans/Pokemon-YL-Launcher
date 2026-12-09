@@ -15,6 +15,7 @@ void PortXD_RealSetPokedoru(void* hero, int32_t value);
 int32_t heroBiosGetPokedoru(void* hero);
 int16_t heroCatchPokemon(void* hero, void* pokemon, uint32_t floorId, uint32_t ball, uint8_t allowPCBox);
 int32_t menuFieldMain(uint8_t p0);
+void PortXD_AutoSaveCaught(void);
 
 namespace {
 bool sInFlag = false, sInMoney = false;
@@ -54,6 +55,7 @@ void heroBiosSetPokedoru(void* hero, int32_t value) {
 
 int16_t PortXD_HeroCatchHook(void* hero, void* pokemon, uint32_t floorId, uint32_t ball, uint8_t allowPCBox) {
   const int16_t slot = heroCatchPokemon(hero, pokemon, floorId, ball, allowPCBox);
+  if (slot >= -1) PortXD_AutoSaveCaught();
   if (PortXD_ScriptOnCaught != nullptr && slot >= -1) PortXD_ScriptOnCaught(pokemon, slot);
   return slot;
 }

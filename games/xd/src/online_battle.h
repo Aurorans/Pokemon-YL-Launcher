@@ -35,6 +35,11 @@ struct LobbyHandOver {
   std::vector<uint16_t> freeSpecies;
   std::vector<uint16_t> friendPreview;
   int mineCount = 3, friendCount = 3;
+  bool local = false;
+  bool cover = true;
+  std::string friendSaveFile;
+  std::vector<Pick> friendPicks;
+  std::vector<uint16_t> friendSpecies;
 };
 void SetLobbyRoom(LobbyHandOver& h);
 uint32_t NewNonce();
@@ -50,10 +55,16 @@ struct BattleSummary {
   bool over = false;
   unsigned result = 0;
   bool desync = false, dead = false;
+  bool local = false;
   std::string notice;
   std::string rulesText;
 };
 BattleSummary LobbySummary();
+bool LocalRoom();
+void LocalPadPoll(void* padStatus4);
+bool LocalPadHolds(int player);
+bool SecondControllerPresent();
+int LocalCoverPlayer(bool* switching);
 Capabilities LobbyCapabilities();
 PcInfo LobbyPcInfo();
 bool InFight();

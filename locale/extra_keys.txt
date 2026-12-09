@@ -18,6 +18,7 @@ Pool size
 Bans each
 First pick
 Offers per pick
+Turn cards
 Pool
 Evolution
 Legendary Pokemon
@@ -145,3 +146,64 @@ Make them on the launcher's Extra assets page (it needs your own Ultra Sun or Ul
 Make it on the launcher's Extra assets page (it needs your own Pokemon Battle Revolution disc or Ultra Sun / Ultra Moon dump), and pick the Gen 4 Pokemon choice in the New Game setup.
 Make it on the launcher's Extra assets page (it needs your own Ultra Sun or Ultra Moon dump), and pick the Gen 5-7 Pokemon choice in the New Game setup.
 That .cia is still encrypted: its contents are locked with the game's own key. The converter only reads decrypted copies and does not decrypt anything itself. With your own dumping tool, export it again as a decrypted .cia (in GodMode9: the CIA's decrypt option, or build a standard, decrypted .cia from the installed game), or dump the cartridge as .3ds or .cci.
+# launcher/launcher_browse.cpp (the Mods page's Browse tab): the kinds (engine/modbrowse KindName), the filter and order lists, and why a
+# file isn't offered (engine/modbrowse ClassifyContents / Judge), drawn with Tr(...)
+Data mod
+Script mod
+Models
+Maps
+Mod
+All kinds
+Texture packs
+Data mods
+Script mods
+Newest
+Recently updated
+Most downloaded
+Most liked
+Name
+GameBanana found a program in it.
+GameBanana's file analysis did not pass it.
+GameBanana's virus scan did not pass it.
+It has a mod.json but also files outside the mod's folder.
+It holds a disc image or a game program.
+It holds a program.
+It holds another packed archive (the launcher unpacks only one zip).
+It is a Riivolution patch for an emulator.
+It is a list of cheat codes for an emulator.
+It is a memory card save, not a mod.
+It is a patch for a disc image.
+It is neither a port mod (no mod.json) nor a texture pack (no Dolphin-named pictures).
+It replaces the disc's files the emulator way (no mod.json).
+It was uploaded before the PC port was released.
+On the port's safety block list.
+The launcher installs .zip files only. Get it from its page on GameBanana.
+It holds a memory card save.
+It holds a patch file.
+# engine/controls/controls.cpp kActions: the follower action (drawn with Tr(ActionName))
+Follower out / back
+# games/xd/src/added_rows.cpp: the party menu's follower row (follower_menu.cpp)
+FOLLOW
+PUT AWAY
+Rule set
+Free pick
+Gen 1 Pokemon
+Gen 2 Pokemon
+Gen 3 Pokemon
+Gen 4 Pokemon
+Gen 5 Pokemon
+Gen 6 Pokemon
+Gen 7 Pokemon
+Out
+In
+Gen 4 rules
+Gen 4 rules + modern types
+At least one generation stays in the pool.
+This PC has no Gen 4 pack yet (the launcher makes it from your Pokemon Battle Revolution disc or from Ultra Sun / Ultra Moon).
+The battle's rules: how moves, abilities, items and types work (Classic, Gen 4, Gen 5, 6, 7). Which Pokemon may come is the Pokemon pool on TEAMS.
+The Pokemon pool: which generations' Pokemon may come (free pick, the draft, the offers, a save's team). Switch each one in or out; at least one stays in.
+Gen 4 Pokemon (Turtwig to Arceus) need the Gen 4 pack on both PCs, made from Battle Revolution or from Ultra Sun / Ultra Moon.
+Gen 5 Pokemon need the Gen 5-7 pack (from Ultra Sun / Ultra Moon) on both PCs, the same version.
+Gen 6 Pokemon need the Gen 5-7 pack (from Ultra Sun / Ultra Moon) on both PCs, the same version.
+Gen 7 Pokemon, Alola forms included, need the Gen 5-7 pack (from Ultra Sun / Ultra Moon) on both PCs, the same version.
+Where the teams come from: preset teams, a team from one of your saves, a free pick, a snake draft or random offers. The Pokemon pool below says which generations may come.

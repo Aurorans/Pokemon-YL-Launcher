@@ -768,6 +768,15 @@ bool HsdAddMeshModel(HsdArchive& into, const MeshModel& m, float scale, float tu
   return true;
 }
 
+bool HsdMakeModelArchive(const MeshModel& m, float scale, std::vector<uint8_t>& out, std::string& problem) {
+  HsdArchive a;
+  a.data.assign(0x40, 0);
+  a.publics.emplace_back("scene_data", 0x20u);
+  if (!HsdAddMeshModel(a, m, scale, 0.f, 0.f, 0.f, 0.f, problem)) return false;
+  out = HsdWrite(a);
+  return true;
+}
+
 MeshCollisionCount CcdAddMeshTriangles(CcdRecord& rec, const std::vector<std::array<float, 9>>& tris, float floorLimit) {
   MeshCollisionCount count;
   struct T { std::array<float, 9> v; float n[3]; bool ok; };

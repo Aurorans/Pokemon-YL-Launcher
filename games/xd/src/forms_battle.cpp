@@ -461,6 +461,7 @@ void AppendTexts(std::vector<std::pair<uint32_t, std::string>>& texts) {
   texts.emplace_back((0x7D0u << 20) | 0xBF1D, engine::i18n::Tr("This Pokemon has no hidden ability."));
   texts.emplace_back((0x7D0u << 20) | 0xBF1E, engine::i18n::Tr("This Pokemon already has its hidden ability."));
   texts.emplace_back((0x7D0u << 20) | 0xBF1F, engine::i18n::Tr("A Shadow Pokemon cannot use this yet."));
+  texts.emplace_back((0x7D0u << 20) | 0xBF21, std::string("{07 00}") + engine::i18n::Tr("{32} changed Forme!") + "{02}");
 }
 
 }

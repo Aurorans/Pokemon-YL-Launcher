@@ -363,6 +363,12 @@ std::vector<Definition> StandardSettings() {
               true, true)
           .Preference()
           .Implemented(),
+      D::Bool("system.settings_page_drawn", C::System, "Old SETTINGS page",
+              "Shows the in-game SETTINGS page as the port drew it before 0.9.0 instead of the page built from the game's own "
+              "windows. Only meant as a way back if the new page gives trouble; it goes away in a later version.",
+              false, false)
+          .Preference()
+          .Implemented(),
       D::Bool("system.newgame_setup", C::System, "New Game setup screen",
               "After NEW GAME on the title screen, a screen to choose how the new playthrough plays: Faithful (exactly "
               "the GameCube game) or Enhanced (speed-ups allowed), and which mods it uses. The choice is kept with the "

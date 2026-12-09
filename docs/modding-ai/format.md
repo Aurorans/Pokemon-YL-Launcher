@@ -78,7 +78,11 @@ Texture packs may also sit in `<data folder>\textures\GXXE01\<pack>\` and appear
 | `id` | yes | Letters, digits, `-`, `_`, `.` |
 | `game` | yes | `"GXXE01"` or a list. A mod for another game ID is not used |
 | `name`, `version`, `author`, `description` | no | Shown in the mod list. Versions compare number by number (1.10 > 1.9) |
-| `applies` | no | `any_time` (looks and sound only), `restart` (read at start, not kept in saves, e.g. text), `new_playthrough` (default; anything that changes rules, data or what is saved). The port raises a wrong `any_time` to `new_playthrough` if the mod has `data/` or replaces non-picture/sound/font/movie files |
+| `applies` | no | `any_time` (looks and sound only), `restart` (read at start, not kept in saves, e.g. text), `place` (a mod that ONLY adds a place: new rooms with their own people, flags, mails, battles and scripts; may be added to a playthrough already going, taken out after a warning), `new_playthrough` (default; anything that changes rules, data or what is saved). The port checks every claim but `new_playthrough` against the mod's files and scripts and uses what the mod really does |
+| `needs_port` | no | The oldest port version the mod works with (`"0.9.0"`). An older port refuses the mod with a plain sentence |
+| `choices` | no | Rows the mod adds to the New Game setup screen: `[{"id", "label", "help", "default", "options": [{"value", "label", "help"}], "change_later"}]`. A value's files are the folder `choices/<id>/<value>/` (laid out like the mod's top); scripts read the value with `mod_choice("id")`. See [hero-looks.md](../modding/hero-looks.md) |
+| `make` | no | A make step: a make script (`"script": "make/make.luau"`, `"make_api"`) the port's `mod_make_script` runs on the player's PC to build pieces from the player's own disc into `made/`. Programs in mods are refused. See [building-from-the-disc.md](../modding/building-from-the-disc.md) |
+| `homepage`, `license`, `tags` | no | Text shown to players (`tags` a list) |
 | `scripts` | for Lua | `true` to run `scripts/*.luau` |
 | `script_api` | no | `1` is the only value |
 | `requires` | no | Mod ids that must be on, with optional condition: `"x >= 1.0"` (also `>`, `<=`, `<`, `=`) |
