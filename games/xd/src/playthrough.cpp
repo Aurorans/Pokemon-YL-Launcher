@@ -8,6 +8,7 @@
 #include "discord_presence.h"
 #include "stream_overlay.h"
 #include "xd_challenges.h"
+#include "xd_mod_mail.h"
 #include "xd_shiny.h"
 #include "xd_exp_share.h"
 #include "xd_starter.h"
@@ -20,18 +21,22 @@
 
 #include "xd_playthrough_files.h"
 #include "xd_speedrun.h"
+#include "xd_auto_save.h"
 #include "script_ext.h"
 #include "xd_randomizer.h"
 #include "xd_save_picker.h"
 #include "xd_save_ext.h"
 #include "xd_memo_overflow.h"
 #include "xd_extra_shadows.h"
+#include "xd_rental_box.h"
 #include "xd_pc_boxes.h"
 #include "xd_user_folder.h"
 #include "xd_xg.h"
+#include "xd_xg_restore.h"
 #include "tables_file.h"
 
 #include <mods.h>
+#include <mod_layout.h>
 #include <playthrough.h>
 #include <settings.h>
 
@@ -61,6 +66,7 @@ static void SetEnvironmentVariableW(const wchar_t* name, const char* value) {
 
 #include <algorithm>
 #include <cstdarg>
+#include <map>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -208,6 +214,7 @@ ep::Setup sPendingSetup;
 std::string sKeyAtNewGame;
 
 std::vector<std::string> sContinueProblems, sContinueNotes;
+std::vector<std::string> sChoiceNotes;
 bool sContinueAccepted = false;
 
 std::vector<ep::AddedRowRef> CurrentAddedRows() {
@@ -222,6 +229,7 @@ bool sEngineAnswered = false;
 bool sNewGameTaken = false;
 bool sNewGameHeld = false;
 bool sNewGamePassOn = false;
+bool sContinueNoteShown = false;
 int sInjectA = 0;
 uint32_t sInjectFrom = 0;
 bool sScreen = false;
@@ -480,6 +488,58 @@ namespace xd::pt {
 std::string RandomizerOf(const ep::Setup& s);
 std::string MoreShadowsOf(const ep::Setup& s);
 
+static std::map<std::string, std::map<std::string, std::string>> sBootChoices;
+
+std::map<std::string, std::map<std::string, std::string>> BootModChoices() {
+  sBootChoices.clear();
+  const ep::Setup* s = sRestarted ? &sRestartSetup : sCardState == CardState::Setup ? &sCardSetup : nullptr;
+  if (s != nullptr) {
+    for (const ep::ModUse& m : s->mods) {
+      for (const auto& [c, v] : m.choices) sBootChoices[Lower(m.id)][c] = v;
+    }
+  }
+  for (const auto& [mod, choices] : sBootChoices) {
+    for (const auto& [c, v] : choices) std::fprintf(stderr, "[mods] %s: choice %s = %s\n", mod.c_str(), c.c_str(), v.c_str());
+  }
+  return sBootChoices;
+}
+
+static std::vector<std::pair<std::string, std::string>> ChoicesOf(const em::Manifest& m,
+                                                                  const std::map<std::string, std::map<std::string, std::string>>& values) {
+  std::vector<std::pair<std::string, std::string>> out;
+  const auto mod = values.find(Lower(m.id));
+  for (const em::ChoiceDef& c : m.choices) {
+    std::string v = c.defaultValue;
+    if (mod != values.end()) {
+      const auto it = mod->second.find(c.id);
+      if (it != mod->second.end() && c.Find(it->second) != nullptr) v = it->second;
+    }
+    out.emplace_back(c.id, v);
+  }
+  return out;
+}
+
+static std::string ChoicesKey(const std::vector<ep::ModUse>& mods) {
+  std::vector<std::string> parts;
+  for (const ep::ModUse& m : mods) {
+    const em::ModFolder* f = FoundMod(m.id);
+    for (const auto& [c, v] : m.choices) {
+      const em::ChoiceDef* def = nullptr;
+      if (f != nullptr) {
+        for (const em::ChoiceDef& d : f->manifest.choices) {
+          if (d.id == c) def = &d;
+        }
+      }
+      if (def != nullptr && def->defaultValue == v) continue;
+      parts.push_back(Lower(m.id) + "/" + c + "=" + v);
+    }
+  }
+  std::sort(parts.begin(), parts.end());
+  std::string out;
+  for (const std::string& p : parts) out += p + ";";
+  return out;
+}
+
 bool BootWorldMods(std::vector<std::string>& ids) {
   if (sRestarted) {
     ids = ep::WorldModIds(sRestartSetup);
@@ -508,7 +568,20 @@ void AfterModsLoaded(const em::LoadResult& result, const fs::path& modsFolder, c
   }
   for (size_t i = 0; i < result.active.size(); i++) {
     const em::Manifest& m = result.active[i];
-    ep::ModUse u{m.id, m.name, m.version, i < result.activeApplies.size() ? result.activeApplies[i].effective : em::Applies::NewPlaythrough};
+    ep::ModUse u{m.id, m.name, m.version, i < result.activeApplies.size() ? result.activeApplies[i].effective : em::Applies::NewPlaythrough, {}};
+    u.choices = ChoicesOf(m, sBootChoices);
+    for (const em::ChoiceDef& c : m.choices) {
+      const std::string v = em::ChoiceValue(m, c);
+      const em::ModFolder* f = FoundMod(m.id);
+      if (v == c.defaultValue || f == nullptr || !em::ChoiceFolder(f->folder, c.id, v).empty()) continue;
+      const em::ChoiceOption* want = c.Find(v);
+      const em::ChoiceOption* def = c.Find(c.defaultValue);
+      std::fprintf(stderr, "[mods] %s: choice %s = %s: its files are not on this PC (not made yet?): %s is used\n", m.id.c_str(), c.id.c_str(),
+                   v.c_str(), c.defaultValue.c_str());
+      sChoiceNotes.push_back(Fmt(Tr("%s: %s is not made on this PC, so %s is shown (make it on the launcher's Extra assets page)."),
+                                   m.name.c_str(), want != nullptr ? want->label.c_str() : v.c_str(),
+                                   def != nullptr ? def->label.c_str() : c.defaultValue.c_str()));
+    }
     sLoaded.push_back(u);
   }
   if (sCardState == CardState::Setup) {
@@ -518,6 +591,9 @@ void AfterModsLoaded(const em::LoadResult& result, const fs::path& modsFolder, c
     for (const ep::ModUse* w : sCardSetup.WorldMods()) {
       const bool loaded = std::any_of(sLoaded.begin(), sLoaded.end(), [&](const ep::ModUse& l) { return Lower(l.id) == Lower(w->id); });
       if (!loaded && FoundMod(w->id) != nullptr) sContinueProblems.push_back(Fmt(Tr("%s could not be used (see the mods message)"), (w->name.empty() ? w->id : w->name).c_str()));
+    }
+    for (const ep::ModUse* p : ep::PlacesMissing(sCardSetup, LoadedModIds())) {
+      if (FoundMod(p->id) != nullptr) sContinueProblems.push_back(Fmt(Tr("the place %s is switched off in the mod list"), (p->name.empty() ? p->id : p->name).c_str()));
     }
     for (const std::string& p : sContinueProblems) std::fprintf(stderr, "[playthrough] the save's setup: %s\n", p.c_str());
     for (const std::string& n : sContinueNotes) std::fprintf(stderr, "[playthrough] the save's setup (note): %s\n", n.c_str());
@@ -630,6 +706,7 @@ Defaults NewGameDefaults() {
   if (sRestarted) d.randomizer = RandomizerOf(sRestartSetup);
   if (sRestarted) d.moreShadows = MoreShadowsOf(sRestartSetup);
   if (sRestarted) d.challenges = sRestartSetup.challenges;
+  else if (xd::xg::On() && xd::xg::kMoveFixesDefaultOn) d.challenges.push_back(xd::xg::kMoveFixesRule);
   d.options = sRestarted ? sRestartSetup.options : TestOptions();
   d.rules = sRestarted ? xd::rulesets::ChoiceOf(sRestartSetup) : xd::rulesets::LauncherDefaults(xd::gen4::PackPresent());
   std::vector<std::string> ids = sLibraryOn;
@@ -652,6 +729,23 @@ Defaults NewGameDefaults() {
     if (const em::AppliesVerdict* v = VerdictOf(id)) {
       c.applies = v->effective;
       c.reason = v->reason;
+    }
+    for (const em::ChoiceDef& def : f->manifest.choices) {
+      ChoiceState cs;
+      cs.def = def;
+      for (const em::ChoiceOption& o : def.options) cs.offered.push_back(em::ChoiceOffered(f->folder, def, o));
+      cs.value = def.defaultValue;
+      if (sRestarted) {
+        for (const ep::ModUse& m : sRestartSetup.mods) {
+          if (Lower(m.id) != Lower(id)) continue;
+          for (const auto& [cid, v] : m.choices) {
+            for (size_t k = 0; k < def.options.size(); k++) {
+              if (cid == def.id && def.options[k].value == v && cs.offered[k]) cs.value = v;
+            }
+          }
+        }
+      }
+      c.choices.push_back(std::move(cs));
     }
     if (sRestarted) {
       c.on = std::any_of(sRestartSetup.mods.begin(), sRestartSetup.mods.end(), [&](const ep::ModUse& m) { return Lower(m.id) == Lower(id); });
@@ -678,7 +772,10 @@ ep::Setup SetupOf(ep::Engine engine, const std::vector<ModChoice>& mods, const s
   s.challenges = challenges;
   s.options = options;
   for (const ModChoice& m : mods) {
-    if (m.on) s.mods.push_back({m.id, m.name, m.version, m.applies});
+    if (!m.on) continue;
+    ep::ModUse u{m.id, m.name, m.version, m.applies, {}};
+    for (const ChoiceState& c : m.choices) u.choices.emplace_back(c.def.id, c.value);
+    s.mods.push_back(std::move(u));
   }
   SetRandomizer(s, randomizer);
   s.speedrun = xd::speedrun::NewGameDefault();
@@ -1010,7 +1107,119 @@ bool NeedsRestart(const ep::Setup& setup) {
   for (const ep::ModUse& m : sLoaded) have.push_back(Lower(m.id));
   std::sort(want.begin(), want.end());
   std::sort(have.begin(), have.end());
-  return want != have;
+  if (want != have) return true;
+  return ChoicesKey(setup.mods) != ChoicesKey(sLoaded);
+}
+
+static ep::Setup* RunningSetup() {
+  if (sPending) return &sPendingSetup;
+  if (sCardState == CardState::Setup) return &sCardSetup;
+  return nullptr;
+}
+
+bool LooksChangeAvailable(std::string* why) {
+  if (EnvIs("XD_REQUIRE_ORIGINAL", "1")) {
+    if (why) *why = Tr("A comparison run always shows the game's own models.");
+    return false;
+  }
+  if (RunningSetup() == nullptr) {
+    if (why) *why = Tr("This save has no setup file yet. Save the game once, then the looks can be changed here.");
+    return false;
+  }
+  return true;
+}
+
+engine::rulesets::Looks CurrentLooks() {
+  if (const ep::Setup* s = RunningSetup()) {
+    engine::rulesets::Looks l = xd::rulesets::ChoiceOf(*s).looks;
+    if (!l.Says()) {
+      const es::BoolSetting b = es::Global().Bool(xd::battle_models::kSetting);
+      l.sources = xd::rulesets::LayerOrderOf(l, b.Valid() && b.Get());
+      std::reverse(l.sources.begin(), l.sources.end());
+      l.sources.push_back("xd");
+    }
+    return l;
+  }
+  return {};
+}
+
+engine::rulesets::Choice CurrentChoice() {
+  engine::rulesets::Choice c;
+  if (const ep::Setup* s = RunningSetup()) c = xd::rulesets::ChoiceOf(*s);
+  c.looks = CurrentLooks();
+  c.present = true;
+  return c;
+}
+
+bool LooksNeedRestart() {
+  if (sLoadedLooks == "?" || EnvIs("XD_MODS", "0")) return false;
+  const ep::Setup* s = RunningSetup();
+  if (s == nullptr) return false;
+  engine::rulesets::Looks want = xd::rulesets::ChoiceOf(*s).looks;
+  const xd::rulesets::TestChoice t = xd::rulesets::Test();
+  if (t.hasLooks) want = t.choice.looks;
+  return LooksKey(want) != sLoadedLooks;
+}
+
+bool ChangeLooks(const std::vector<std::string>& order, const std::map<int, std::string>& pins, std::string& error) {
+  ep::Setup* s = RunningSetup();
+  if (s == nullptr) {
+    LooksChangeAvailable(&error);
+    return false;
+  }
+  ep::Setup next = *s;
+  if (!xd::rulesets::ChangeLooks(next, order, pins, error)) return false;
+  const std::string was = xd::rulesets::RankedText(xd::rulesets::ChoiceOf(*s).looks, false);
+  const std::string now = xd::rulesets::RankedText(xd::rulesets::ChoiceOf(next).looks, false);
+  const bool same = xd::rulesets::ChoiceOf(*s).looks == xd::rulesets::ChoiceOf(next).looks;
+  if (same) return true;
+  next.setupChanged.push_back(ep::Now() + ": looks " + was + " -> " + now + " (" + std::to_string(pins.size()) + " pinned)");
+  *s = next;
+  if (sRestarted) {
+    sRestartSetup.rules = next.rules;
+    sRestartSetup.challenges = next.challenges;
+  }
+  if (sChosen != Chosen::None && !sCurrentUnknown) {
+    sCurrent.rules = next.rules;
+    sCurrent.challenges = next.challenges;
+  }
+  xd::pokedex::SetLookPins(xd::rulesets::ChoiceOf(next).looks.overrides);
+  std::fprintf(stderr, "[looks] this playthrough now: %s%s%s\n", now.c_str(), pins.empty() ? "" : " with pins for some species",
+               sPending ? " (kept with its first save)" : "");
+  Note("looks changed: " + now + (pins.empty() ? "" : " with pins"));
+  if (!sPending && !WriteSetup(xp::SetupFileFor(sCardId), sCardSetup)) {
+    error = Tr("The setup file could not be written.");
+    std::fprintf(stderr, "[playthrough] could not write %ls\n", xp::SetupFileFor(sCardId).wstring().c_str());
+    return false;
+  }
+  return true;
+}
+
+bool ModChoiceChangeAvailable() {
+  if (EnvIs("XD_REQUIRE_ORIGINAL", "1")) return false;
+  return RunningSetup() != nullptr || xp::ActiveSaveHasSetup();
+}
+
+std::string ModChoiceNow(const std::string& modId, const std::string& choiceId) {
+  if (const ep::Setup* s = RunningSetup()) return ep::ModChoiceOf(*s, modId, choiceId);
+  return xp::ChoiceInActiveSave(modId, choiceId);
+}
+
+bool ChangeModChoice(const ep::ModUse& use, const std::string& choiceId, const std::string& value, std::string& error) {
+  ep::Setup* s = RunningSetup();
+  if (s == nullptr) return xp::ChangeChoiceInActiveSave(use, choiceId, value, error);
+  const std::string when = ep::Now();
+  if (!ep::SetModChoice(*s, use, choiceId, value, when)) return true;
+  if (sRestarted) ep::SetModChoice(sRestartSetup, use, choiceId, value, when);
+  if (sChosen != Chosen::None && !sCurrentUnknown) ep::SetModChoice(sCurrent, use, choiceId, value, when);
+  std::fprintf(stderr, "[mods] %s: choice %s now %s in this playthrough%s (the game in memory keeps the old one: it shows at the next start)\n", use.id.c_str(),
+               choiceId.c_str(), value.c_str(), sPending ? " (kept with its first save)" : "");
+  Note("mod choice changed: " + use.id + " " + choiceId + " = " + value);
+  if (!sPending && !WriteSetup(xp::SetupFileFor(sCardId), sCardSetup)) {
+    error = Tr("The setup file could not be written.");
+    return false;
+  }
+  return true;
 }
 
 static bool RestartAlreadyDone(const ep::Setup& setup) {
@@ -1037,6 +1246,9 @@ void Begin(const ep::Setup& setup, const std::string& settingsChanged) {
       Note("new game setup needs other mods: starting again (" + ep::Label(setup) + ")");
       SetEnvironmentVariableW(L"XD_NEWGAME_SETUP", file.c_str());
       std::fprintf(stderr, "[playthrough] starting the game again with the mods of this setup: %s\n", ep::Label(setup).c_str());
+      for (const ep::ModUse& m : setup.mods) {
+        for (const auto& [c, v] : m.choices) std::fprintf(stderr, "[playthrough] New Game: %s choice %s = %s\n", m.id.c_str(), c.c_str(), v.c_str());
+      }
       std::fflush(stderr);
       sRestartNow = true;
       sNewGameHeld = false;
@@ -1095,6 +1307,7 @@ void BeginPending(const ep::Setup& setup, const std::string& settingsChanged) {
     sCurrent.pcBoxes = xd::pcboxes::Clamp(std::atoi(e));
     sPendingSetup.pcBoxes = sCurrent.pcBoxes;
   }
+  xd::rentalbox::Drop();
   xd::pcboxes::Forget();
   xd::pcboxes::Configure(sCurrent.pcBoxes);
   xd::battles::Set({}, true, "new game");
@@ -1116,11 +1329,46 @@ void NewGameBack() {
   Note("new game setup: back to the title menu (nothing chosen)");
 }
 
+static void SyncPlaces() {
+  static bool done = false;
+  if (done || sCardState != CardState::Setup) return;
+  done = true;
+  const std::vector<ep::AddedRowRef> rowsNow = CurrentAddedRows();
+  const std::vector<std::pair<std::string, std::string>> roomsNow = CurrentRoomRecipes();
+  std::string added;
+  for (const ep::ModUse& l : sLoaded) {
+    if (l.applies != em::Applies::Place) continue;
+    if (std::any_of(sCardSetup.mods.begin(), sCardSetup.mods.end(), [&](const ep::ModUse& m) { return Lower(m.id) == Lower(l.id); })) continue;
+    std::vector<ep::AddedRowRef> rows;
+    for (const ep::AddedRowRef& r : rowsNow) if (Lower(r.mod) == Lower(l.id)) rows.push_back(r);
+    std::vector<std::pair<std::string, std::string>> rooms;
+    if (const em::ModFolder* f = FoundMod(l.id)) {
+      const std::vector<std::string> names = em::AddedRooms(*f);
+      for (const auto& rr : roomsNow) if (std::find(names.begin(), names.end(), rr.first) != names.end()) rooms.push_back(rr);
+    }
+    if (ep::AddPlace(sCardSetup, l, rows, rooms, ep::Now())) added += (added.empty() ? "" : ", ") + l.id;
+  }
+  if (added.empty()) return;
+  if (!WriteSetup(xp::SetupFileFor(sCardId), sCardSetup)) {
+    std::fprintf(stderr, "[playthrough] could not write %ls\n", xp::SetupFileFor(sCardId).wstring().c_str());
+  }
+  if (sChosen == Chosen::Continue) {
+    sCurrent.mods = sCardSetup.mods;
+    sCurrent.addedRows = sCardSetup.addedRows;
+    sCurrent.roomRecipes = sCardSetup.roomRecipes;
+    sCurrent.placesChanged = sCardSetup.placesChanged;
+  }
+  std::fprintf(stderr, "[playthrough] place(s) added to this playthrough: %s\n", added.c_str());
+  Note("places added to this playthrough: " + added);
+}
+
 void ContinueSetUp(const ep::Setup* setup, const char* why) {
+  SyncPlaces();
   AdoptSplit();
   AdoptCheats(setup);
   ApplySplitOf(setup, why);
   xd::challenges::SetActive(setup != nullptr ? setup->challenges : std::vector<std::string>(), why);
+  xd::rentalbox::Drop();
   if (setup != nullptr) xd::pcboxes::Configure(setup->pcBoxes);
   xd::shiny::SetActive(!xd::shiny::TestSwitch().empty() ? xd::shiny::TestSwitch()
                        : setup != nullptr ? setup->options : std::vector<std::string>(), why);
@@ -1206,11 +1454,33 @@ void ContinueAnswer(bool carryOn) {
   sContinueAccepted = true;
   std::string what;
   for (const std::string& p : sContinueProblems) what += (what.empty() ? "" : "; ") + p;
+  if (sCardState == CardState::Setup) {
+    const std::vector<const ep::ModUse*> gone = ep::PlacesMissing(sCardSetup, LoadedModIds());
+    if (!gone.empty()) {
+      std::string error;
+      if (xp::BackupCardSave(sCardId, error)) {
+        std::vector<std::string> ids;
+        for (const ep::ModUse* p : gone) ids.push_back(p->id);
+        for (const std::string& id : ids) {
+          std::vector<std::string> rooms;
+          if (const em::ModFolder* f = FoundMod(id)) rooms = em::AddedRooms(*f);
+          ep::RemovePlace(sCardSetup, id, rooms, ep::Now());
+        }
+      } else {
+        std::fprintf(stderr, "[playthrough] the places stay recorded: no backup of the save could be made (%s)\n", error.c_str());
+      }
+    }
+  }
   RecordSetupChanged(what);
   sInjectA = 4;
   sInjectFrom = PortVI_GetFlipCount();
   Note("continue anyway (setup changed: " + what + ")");
   RandomizerFixAtContinue();
+}
+
+void ContinueGoOn() {
+  sInjectA = 4;
+  sInjectFrom = PortVI_GetFlipCount();
 }
 
 void EngineAnswer(int answer) {
@@ -1414,19 +1684,42 @@ bool TitleInputImpl(PADStatus* status, int select, u16 newButtons) {
       if (PortXD_OpenEngineQuestion()) return true;
       return false;
     }
-    if (!sContinueNotes.empty() && sScreen) {
+    if (!again) sContinueNoteShown = false;
+    std::string noteText;
+    if (!sContinueNotes.empty() && sScreen && !sContinueNoteShown) {
       std::string list;
       for (size_t i = 0; i < sContinueNotes.size(); i++) list += (i > 0 ? "; " : "") + sContinueNotes[i];
-      PortXD_ShowNote(Fmt(Tr("This save's setup had: %s. The game carries on without it."), list.c_str()), 6.f);
+      noteText = Fmt(Tr("This save's setup had: %s. The game carries on without it."), list.c_str());
+    }
+    std::string looksText;
+    if (!sChoiceNotes.empty() && !again) {
+      std::string list;
+      for (size_t i = 0; i < sChoiceNotes.size(); i++) list += (i > 0 ? " " : "") + sChoiceNotes[i];
+      looksText = list;
+      std::fprintf(stderr, "[mods] note shown: %s\n", list.c_str());
+      sChoiceNotes.clear();
     }
     if (!sLooksMissing.empty() && sScreen && !again) {
-      PortXD_ShowNote(Fmt(Tr("%s not found: the next source in this playthrough's list shows instead."), sLooksMissing.c_str()), 5.f);
+      looksText += std::string(looksText.empty() ? "" : "\f") + Fmt(Tr("%s not found: the next source in this playthrough's list shows instead."), sLooksMissing.c_str());
       sLooksMissing.clear();
     }
     if (!again) {
       xd::speedrun::Continue(sCardState == CardState::Setup ? sCardSetup : ep::Setup{}, sCardId.key, sCardState == CardState::Setup);
       Note(std::string("continue: ") + (sCurrentUnknown ? ep::UnknownLabel() : ep::Label(sCurrent)));
       RandomizerFixAtContinue();
+    }
+    if (!noteText.empty() || !looksText.empty()) {
+      sContinueNoteShown = true;
+      const std::string both = noteText.empty() ? looksText : looksText.empty() ? noteText : noteText + "\f" + looksText;
+      if (PortXD_ContinueNoteReal(both)) {
+        for (int i = 0; i < PAD_MAX_CONTROLLERS; i++) {
+          if (status[i].err == PAD_ERR_NONE) status[i].button &= static_cast<u16>(~PAD_BUTTON_A);
+        }
+        PortInput_LatchHeld();
+        return true;
+      }
+      if (!noteText.empty()) PortXD_ShowNote(noteText, 6.f);
+      if (!looksText.empty()) PortXD_ShowNote(looksText, 5.f);
     }
   }
   return false;
@@ -1513,9 +1806,23 @@ int PortXD_SaveBoundToOtherRows(char* text, size_t size) {
   } else {
     return 0;
   }
-  const std::string out = Fmt(Tr("The save on the memory card holds Pokemon, moves or items that mods added, and their numbers would "
-                                 "mean other things without the same mods: %s. Nothing on the card is read or changed."),
-                              list.c_str());
+  std::string out;
+  if (check.plan.Refused() && xd::xg::On() && !xd::xg::restore::Prepared()) {
+    ep::Setup others = sCardSetup;
+    others.addedRows.erase(std::remove_if(others.addedRows.begin(), others.addedRows.end(), [](const ep::AddedRowRef& r) { return r.mod == "xg_restore"; }),
+                           others.addedRows.end());
+    if (others.addedRows.size() != sCardSetup.addedRows.size()) {
+      out = Tr("This XG save has Venonat, Hypno, Furret or Hoppip. Choose your plain Pokemon XD disc on the launcher's Disc page so the game can load them.");
+      const ep::BoundCheck rest = ep::CheckBound(others, now);
+      list.clear();
+      for (size_t i = 0; rest.plan.Refused() && i < rest.plan.problems.size() && i < 3; i++) list += (i > 0 ? "; " : "") + rest.plan.problems[i];
+    }
+  }
+  if (out.empty() || !list.empty()) {
+    out += (out.empty() ? "" : " ") + Fmt(Tr("The save on the memory card holds Pokemon, moves or items that mods added, and their numbers would "
+                                             "mean other things without the same mods: %s. Nothing on the card is read or changed."),
+                                          list.c_str());
+  }
   std::snprintf(text, size, "%s", out.c_str());
   return 1;
 }
@@ -1706,6 +2013,7 @@ void PortXD_PlaythroughSaveWritten(const uint8_t* file, size_t size) {
   const xp::SaveId id = xp::SaveIdOf(std::vector<uint8_t>(file, file + size));
   if (!id.found) return;
   xd::speedrun::SaveWritten();
+  xd::autosave::SaveWritten();
   if (sPending && id.key != sKeyAtNewGame) {
     sPendingSetup.trainer = id.trainer;
     sPendingSetup.trainerId = id.trainerId;
@@ -1900,6 +2208,7 @@ void PortXD_PlaythroughFrame(void) {
   xd::discord::Frame();
   xd::stream::Frame();
   xd::battles::Frame();
+  xd::autosave::Frame();
   xd::pt::LateContinueNet();
   xd::pokedex::CheckAgainstSave();
   if (!xd::speedrun::PlaythroughChosen() && xd::speedrun::MapStarted()) {
@@ -1918,6 +2227,7 @@ void PortXD_PlaythroughFrame(void) {
   }
   xd::speedrun::Frame();
   xd::challenges::Frame();
+  xd::mail::Frame();
   xd::forms::PlateFrame();
   xd::forms::MoveFrame();
   if (sRestartNow) {

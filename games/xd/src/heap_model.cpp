@@ -369,6 +369,7 @@ struct Note {
 thread_local Note tNote;
 thread_local int tInHsd = 0;
 thread_local bool tSysdolInit = false;
+thread_local bool tPoolOutside = false;
 struct SysdolAsk {
   void* pool = nullptr;
   uint32_t gc = 0;
@@ -492,6 +493,21 @@ extern "C" void gc_pconly_note(void) {
   tNote.pc = tNote.gc = 0;
 }
 
+static void* (*sPoolBlockAlloc)(size_t size) = nullptr;
+static uint32_t sPoolsOutsidePc = 0, sPoolsOutsideGc = 0;
+void xd_heap_model_pools_outside(bool want, void* (*alloc)(size_t size)) {
+  const char* e = std::getenv("XD_POOLS_OUTSIDE");
+  if (e != nullptr && e[0] == '0') want = false;
+  if (e != nullptr && e[0] == '1') want = true;
+  sPoolBlockAlloc = want ? alloc : nullptr;
+}
+static void pools_outside_report() {
+  if (sPoolsOutsidePc != 0) {
+    std::fprintf(stderr, "[heap model] the small-object pools live outside the game's heap: %u bytes on PC (the model keeps"
+                 " the GameCube's %u in its heap)\n", sPoolsOutsidePc, sPoolsOutsideGc);
+  }
+}
+
 extern "C" void* PortHeapReal_GSmemCreatePool(uint32_t num, uint32_t size);
 extern "C" void* GSmemCreatePool(uint32_t num, uint32_t size) {
   const Note note = tNote;
@@ -505,7 +521,9 @@ extern "C" void* GSmemCreatePool(uint32_t num, uint32_t size) {
   } else if (note.set) {
     tNote = note;
   }
+  tPoolOutside = tSysdolInit && sPoolBlockAlloc != nullptr;
   void* pool = PortHeapReal_GSmemCreatePool(num, size);
+  tPoolOutside = false;
   tNote = Note{};
   if (tSysdolInit) {
     std::lock_guard<std::mutex> g(sLock);
@@ -581,6 +599,7 @@ extern "C" void GSmemInitSysdolAllocator(void) {
   tSysdolInit = true;
   PortHeapReal_GSmemInitSysdolAllocator();
   tSysdolInit = false;
+  pools_outside_report();
 }
 
 extern "C" void* HSD_Alloc(uint32_t size) {
@@ -860,7 +879,15 @@ extern "C" void* OSAllocFromHeap(int heap, uint32_t size) {
   tNote = Note{};
   void* frames[12];
   const int n = sLog != nullptr ? RtlCaptureStackBackTrace(1, 12, frames, nullptr) : 0;
-  void* p = PortHeapReal_OSAllocFromHeap(heap, size);
+  void* p;
+  if (tPoolOutside && note.set && !note.pcOnly && note.pc == size) {
+    tPoolOutside = false;
+    p = sPoolBlockAlloc(size);
+    sPoolsOutsidePc += size;
+    sPoolsOutsideGc += static_cast<uint32_t>(note.gc);
+  } else {
+    p = PortHeapReal_OSAllocFromHeap(heap, size);
+  }
   if (PortXD_NotedAlloc != nullptr && note.set && !note.pcOnly && note.pc == size) PortXD_NotedAlloc(note.pc, static_cast<uint32_t>(note.gc), p);
   std::lock_guard<std::mutex> g(sLock);
   Heap* h = heap_at(heap);
@@ -1134,6 +1161,25 @@ extern "C++" bool PortXD_HeapModelToBytes(const std::any& state, portstate::Out&
   for (const auto& [p, i] : s->poolCell) { out.pod(p); out.u64(i); }
   out.u64(s->objSizes.size());
   for (const auto& [p, o] : s->objSizes) { out.pod(p); out.pod(o); }
+  return true;
+}
+
+extern "C++" bool PortXD_HeapModelCanonicalBytes(portstate::Out& out) {
+  std::any a = PortXD_HeapModelSave();
+  auto* s = std::any_cast<ModelSaved>(&a);
+  if (s == nullptr) return false;
+  for (HeapRec& r : s->heaps) std::sort(r.byPtr.begin(), r.byPtr.end());
+  std::sort(s->poolCell.begin(), s->poolCell.end());
+  std::vector<std::pair<uintptr_t, std::pair<uint32_t, uint32_t>>> sizes;
+  for (const auto& [p, o] : s->objSizes) sizes.push_back({p, {o.pc, o.gc}});
+  std::sort(sizes.begin(), sizes.end());
+  s->objSizes.clear();
+  if (!PortXD_HeapModelToBytes(a, out)) return false;
+  for (const auto& e : sizes) {
+    out.pod(e.first);
+    out.pod(e.second.first);
+    out.pod(e.second.second);
+  }
   return true;
 }
 

@@ -4,9 +4,10 @@ The randomizer makes a new game out of your own disc: other Pokemon in the Poke 
 other Shadow Pokemon to snag, other items in the boxes on the ground, and more. This guide says what every option
 does, with examples, and answers the questions players ask most.
 
-You find the options on the New Game screen (choose NEW GAME, the setup screen comes first). The Randomizer row is
-there; under it you see one row per option. Select a row and the box at the bottom explains it. It also explains the
-choice you have picked right now.
+You find the options on the New Game pages (choose NEW GAME, the setup pages come first): open POKEMON, then
+Randomizer >. That page has the Style, the Code, "Use a friend's code", and then the options in eight groups. Select a
+row and the box at the bottom explains it, and also the choice you have picked right now. A long explanation has
+pages: R and L turn them.
 
 Randomizer needs the Enhanced preset. In Original it is not available.
 
@@ -46,7 +47,7 @@ chose. Two things follow:
   but everything is rolled again.
 
 To share a code: on the launcher's Save page, choose "Copy code". Your friend copies it on their PC, then on the New Game
-screen chooses "Use a friend's code" (press A). The code replaces every option above it with yours.
+page chooses "Use a friend's code" (press A, then type it on the key grid or choose PASTE). The code replaces every option above it with yours.
 
 A save keeps its code for good. When you press CONTINUE the same world is made again from the code that is
 kept next to the save. You cannot change a running save's options (the world was made when you started it).
@@ -89,7 +90,9 @@ A team always keeps its size.
   it was made with.)
 - **No repeats**: On means a team never gets the same Pokemon twice.
 - **Trainers' levels** (example: +30% turns a level 40 Pokemon into level 52): Kept; +10%, +20%, +30%, +50% higher; or *To strength*: a new Pokemon that is stronger than the
-  old one gets a lower level and a weaker one a higher level, so the fight stays about as hard. Shadow Pokemon keep their levels.
+  old one gets a lower level and a weaker one a higher level, so the fight stays about as hard. The Shadow Pokemon in
+  the teams are raised the same way, and once snagged they keep the game's own gap: a Shadow Pokemon the disc gives you
+  3 levels below its battle level is still 3 below.
 - **Trainers' held items**: Kept, Random (each Pokemon holds an item trainers' Pokemon hold in the game) or None.
 - **Trainers' natures**: Kept, or Random (any of the 25 natures).
 
@@ -97,8 +100,12 @@ A team always keeps its size.
 
 - **Shadow Pokemon**: On changes which species are the Shadow Pokemon. Each species is a Shadow Pokemon only once. The
   place and the moment where you meet each one stay. The P*DA's Shadow list follows the change. A purified Shadow
-  Pokemon knows the moves its new species learns.
+  Pokemon knows the moves its new species learns. A new Shadow Pokemon always gets moves of its own under its Shadow
+  moves, so healing at a Pokemon Center never leaves a Shadow move without PP.
 - **Similar strength**: On picks a replacement about as strong as the old one.
+- **One per evolution line**: On means no two Shadow Pokemon come from the same evolution line (not Bulbasaur and
+  Ivysaur). A line that splits, like Eevee's, counts each branch on its own. Off means only that no species is a Shadow
+  Pokemon twice.
 - **Keep Shadow Lugia**: On (recommended) keeps Shadow Lugia as Lugia, because the story, the scenes and the final
   battles show Lugia.
 
@@ -133,9 +140,12 @@ percentages. It is not part of the randomizer code, so the code alone does not c
 
 - **TM moves**: each TM teaches another move, all different. The bag and the shops show the new move and its
   description. *Random, no one-hit-KO* leaves out Fissure, Guillotine, Horn Drill and Sheer Cold. The names (TM01...) stay.
+  With the Gen 4 Pokemon included (and the Gen 5-7 ones), the new moves can also be Gen 4-7 moves, and only Pokemon that
+  learn that move in Sun / Moon / Ultra Sun / Ultra Moon can learn it.
 - **TM learners**: which Pokemon can learn each TM changes. Each TM stays about as common as on the disc.
 - **Tutor moves**: the moves the move tutor teaches. All different, none that a TM teaches. The Pokemon that could
-  learn the old move can learn the new one.
+  learn the old move can learn the new one. With the Gen 4 Pokemon included, the same rule as TM moves: Gen 4-7 moves
+  too, learnt by the Pokemon that learn them in Sun / Moon / Ultra Sun / Ultra Moon.
 - **Abilities**: Pokemon get other abilities, so a Pokemon can surprise you in battle. Wonder Guard and Forecast are
   never handed out.
 - **Same in a family**: a Pokemon keeps its ability when it evolves.

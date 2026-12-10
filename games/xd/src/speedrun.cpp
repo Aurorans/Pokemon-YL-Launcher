@@ -627,7 +627,7 @@ bool TitleWatchNeeded(bool) { return true; }
 bool MapStarted() {
   if (SafeFloorState() != 5) return false;
   const int floor = SafeFloor();
-  return floor >= 0 && floor != 0x384 && floor != 0x399 && floor != 0x39A;
+  return floor >= 0 && floor != 0x384 && floor != 0x399 && floor != 0x39A && floor != 0x391;
 }
 
 bool FieldMapUp() { return MapStarted() && SafeFloor() != 0x390; }

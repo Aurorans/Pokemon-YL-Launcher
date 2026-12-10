@@ -110,6 +110,22 @@ Image Decode(const uint8_t* t, size_t size) {
 
 std::vector<uint8_t> DiscFile(const char* name) { return ReadDiscFile(name); }
 
+bool RawTexture(uint32_t resId, std::vector<uint8_t>& out) {
+  Index();
+  for (auto& a : sArchives) {
+    const auto f = a->textures.find(resId);
+    if (f == a->textures.end()) continue;
+    uint32_t size = 0;
+    if (uint8_t* data = Fsys_Extract(&a->fsys, f->second, &size)) {
+      out.assign(data, data + size);
+      std::free(data);
+      return true;
+    }
+    break;
+  }
+  return false;
+}
+
 bool DecodeTexture(const uint8_t* texture, size_t size, std::vector<uint8_t>& rgba, int& w, int& h) { return DecodeToRgba(texture, size, rgba, w, h); }
 
 const Image& Texture(uint32_t resId) {

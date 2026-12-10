@@ -16,7 +16,7 @@ struct FullArgs {
 
 const int kUsumGen4Recipe = 5;
 const int GEN57_MAKE_VERSION = 16;
-const char* kConverterVersion = "0.2.16";
+const char* kConverterVersion = "0.2.17";
 
 int run_process(const std::string& exe, const std::vector<std::string>& args, const std::map<std::string, std::string>* env, const std::string& logfile,
                 const std::function<void(const std::string&)>& on_line = nullptr) {

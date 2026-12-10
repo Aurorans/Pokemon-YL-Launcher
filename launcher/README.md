@@ -669,6 +669,107 @@ own, else a `data_location.json` next to the program, in the folder above it (Wi
 system's per-user folder. A run whose data is not in the per-user folder also keeps the shader cache in `<data>\cache`
 (`XD_CACHE_DIR`, set there unless already set).
 
+## Places on the Mods page (2026-12-04)
+
+Each mod row says "Applies: ..." (Any time / On restart / New playthrough only / Add a place any time; the game's checks decide, with the reason
+when a mod says more than it is). A mod of kind **place** (Safari Zone, Battle Tower) can be ticked on for a game that is already going. Un-ticking
+a place the active save was played with opens a box, "Take this place out of your game?": it says plainly that this can break the save and that
+a copy of the save is made first (**Keep the place** / **Take it out**). `Game::placesInSave` and `Game::takePlacesOut` (launcher.h) carry it;
+XD's are in games/xd/launcher/xd_launcher.cpp (xd_playthrough_files.cpp `PlacesInActiveSave`, `TakePlacesOut`). docs/PLAY_SETUP.md "Places".
+
+## Browse mods (Mods page, 0.9.0)
+
+**Installing a mod that has to make its pieces (2026-12-02, maintainer).** "Add a mod (.zip)..." (or a .zip dropped on the window) takes a mod's
+DOWNLOAD as well as a plain mod zip: a download holds `Mods/<id>/` (the mod, through the usual checks), `game/` (its maker program, of which only
+the one the mod's make step names is copied, next to the game, and only after the mod passed) and a Read me. A mod with a make step is then made
+AS PART OF THE INSTALL: the Mods page shows an "Installing <mod>" card (the make step's row: progress bar; if the step reads another disc and none
+is set up, the card asks for it there with Choose disc; a disc already set up on the Extra assets page is used), and ends with "Installed <mod>.
+Tick it in the list to use it." (the mod is made while still switched off). The same on a mod update (the new folder has no made/ yet). A launcher
+script: `modzip:<file>` then `wait:install` (`wait:extra` for a mod waiting for a disc). Test run (scratch APPDATA): buildgent_integ090e\inst.ps1.
+The game also makes a switched-on mod by itself at start when its pieces are missing or were made by an older maker (`LoadOptions::makeStale`).
+
+The Mods page has two tabs: **Installed** (the list above, plus "Add a mod (.zip)..." on every system now, not only on a phone) and
+**Browse**: the mods of the port's own section on GameBanana (gamebanana.com), a site the port's makers don't run. Decided by the maintainer
+(2026-11-30): GameBanana first, ONLY the "Pokemon XD PC Port" section, mods with content ratings shown after a warning, a safety-only
+block list in the signed update file, Discord links to GameBanana only.
+
+- **Nothing online before the yes**: the tab first shows what it reads (the section's list, pictures, the files the player installs;
+  the port's own update information for the block list) and what the sites see (the PC's internet address, the launcher asking; no
+  account, name, mod list or saves). "Show the mods" (this time) / "Show them, and don't ask again" (`<data folder>\mod_browser\browse.ini`).
+  Never online from the Installed tab or at start.
+- **Which section**: `games/xd/launcher/xd_launcher.cpp` `kModBrowserSection` (0 until the section exists on the site) or, without a new
+  launcher, the signed update file: `"mod_browser": {"gamebanana_game": N}` (`tools/publish/sign_update.py pack ... --mod-browser
+  <json>`). None: the tab says the section isn't open yet and asks the site nothing.
+- **What is offered** (`engine/modbrowse`, `Judge`): per file, from GameBanana's own list of the names inside the archive (read before any
+  download, `File/<id>/RawFileList`): a **port mod** (a mod.json at the top or one folder down; kinds from its folders: data/, scripts/,
+  rooms/ = maps, models / pkx_ / glTF, textures/) or a **texture pack** (Dolphin-named `tex1_` pictures, no mod.json). Left out: memory
+  card saves, disc images and programs, patch files, Riivolution patches, cheat lists, emulator-style replaced disc files, archives
+  inside archives, anything with a program; files GameBanana's virus scan or file analysis didn't pass ("contains_exe" too); files
+  uploaded before the port was public (2026-11-11); .7z / .rar (the details say "get it from its page"); withheld, private, trashed or
+  obsolete mods; anything on the block list. A mod is listed when one of its files is offered.
+- **List**: picture, name, author, version, updated, one-line text, kinds, downloads, likes, "Installed" / "Update available". Search
+  (all words, name / author / text / kinds), kind (texture packs, data mods, script mods, models, maps), order (newest, recently updated,
+  most downloaded, most liked, name), "Look again", "Open GameBanana".
+- **Content ratings**: such a mod's row says so in place of its text and its picture box says "Rated"; choosing it opens a warning
+  ("Show it" / "Go back"); its pictures are not fetched before "Show it" (remembered for this launcher session only).
+- **Details**: pictures (arrows), facts, the files (each with what it is, or why it isn't offered) with **Install** / **Update**, the
+  description as plain text (no web page inside the launcher), credits, the author's licence checklist, "Open on GameBanana".
+- **Install** (downloads only when pressed): GameBanana's address only (https; redirects only to https), at most 512 MB for a mod /
+  6 GB for a pack, free space checked, size and GameBanana's MD5 compared, the system's virus scanner (Windows, as mod updates), then a
+  mod: the full safety scan and checker (`CheckAndExtractArchive`, as "Add a mod (.zip)"), a signing key kept for that mod must match,
+  installed through `engine/modupdate Install` (the version it replaces kept for "Roll back"), added **off**; a texture pack: the pack
+  installer (`engine/hdtex/pack_install.h`: pictures only), added **on**. An update that changes what saves depend on asks first ("Install
+  it anyway" / "Keep the version I have"). Where each came from: `<data folder>\mod_browser\installed.json`.
+- **Installed tab notes** (never online: the last list seen, from the cache): "From GameBanana (file, date)", "Newer on GameBanana: ...",
+  "No longer on GameBanana", and in red "On the port's safety block list: <reason>. Switch it off and remove it." Nothing is deleted
+  by itself.
+- **Polite to the site**: lists at most two requests a second, pictures four, a list kept 15 minutes, a mod's details 6 hours, file
+  lists for good (they never change), pictures in `<data folder>\mod_browser\cache\pic` (the newest 400), a User-Agent
+  `PokemonXDPC/<version> (launcher mod browser)`. Without internet: the cached list, greyed line, installing needs the internet.
+- **Pictures**: JPEG (what GameBanana serves) and PNG through SDL's own decoders, the same on every system (`DecodePicture`); WebP is not
+  decoded (the box stays plain).
+- **Controller**: LT / RT switch the two tabs, rows are buttons (D-pad, A opens), B goes back from the details, the search field takes
+  the on-screen keyboard, the windows' B is their safe answer.
+- **Block list** (maintainer: safety only, never taste): `"mod_browser": {"blocked": [{"file": N, "reason": "..."}, {"mod": N, "reason": "..."}]}`
+  in the signed update.json, read with the same signature check as updates; the last genuine copy is kept
+  (`mod_browser\update_info.json`) and checked again when read.
+- Testing: `XD_MODBROWSE_API=http://127.0.0.1:<port>/apiv11` (a site on this PC only), `XD_MODBROWSE_SECTION=<n>`, `XD_MODBROWSE_ANY_DATE=1` (files from before the port listed too: a look at an older section, e.g. 8519); script steps
+  `browse:open|yes|always|refresh|search=<w>|kind=<k>|sort=<s>|mod=<n>|back|show|hide|install=<file>|cancel|replace|keep|done|picture=<n>`,
+  `modstab:installed|browse`, `modzip:<file>`, `drop:<file>` (a real SDL drop event, the player's drop path), `wait:browse`.
+- Code: `launcher/launcher_browse.cpp` (+ `include/launcher_browse.h`), `engine/modbrowse` (GameBanana's answers, the rules, block list,
+  where installed mods came from, MD5). Tests: `modbrowse_test.exe`, `launcher_browse_test.exe` (pictures), `python tools/test_mod_browser.py
+  --build <bin>` (a fake GameBanana on 127.0.0.1: consent, filter, rated, install, update, blocked, offline, nosection, pad, addzip).
+  Not built yet: GameBanana's 1-Click button (needs GameBanana's staff), reading a mod's mod.json before download.
+
+### Thunderstore source (0.9.0, thunder090; maintainer: Thunderstore first, GameBanana later / maybe)
+
+The same tab, a second source (`engine/modbrowse` `thunderstore::`, `launcher_browse.cpp` `thunderstore_`). Everything above holds (nothing online
+before the yes, rated mods after a warning, the signed block list, install through `CheckAndExtractArchive`, added off, Installed-tab notes).
+
+- **Which community**: `kModBrowserThunderstoreCommunity` in `games/xd/launcher/xd_launcher.cpp` (`pokemon-xd-gale-of-darkness-pc-port`, live since
+  2026-12-08; empty = "not open yet") or, without a new
+  launcher, the signed update.json: `"mod_browser": {"thunderstore_community": "<slug>"}` (the slug in `thunderstore.io/c/<slug>/`; `sign_update.py
+  pack --mod-browser <json>` checks it). The signed one wins. Neither named: "The PC port's community isn't open on Thunderstore yet", nothing asked
+  of the site. Which source shows first: Thunderstore, unless only GameBanana is named; when BOTH are named a "Source" choice shows above the search.
+- **What is read** (Thunderstore's public community interface, no account): `GET https://thunderstore.io/c/<slug>/api/v1/package/` = ONE JSON
+  array (no pages) of packages: owner, name, full_name, package_url, date_created / date_updated, rating_score (shown as likes),
+  is_deprecated (left out), has_nsfw_content (shown after the warning, like GameBanana's ratings), categories, versions[] newest first
+  (version_number, full_name, description, icon, download_url, downloads, date_created, file_size, is_active). The newest version is the
+  file offered (Install / Update); older ones are "archived" (an installed older one gets "Update available"). Downloads go to
+  `https://thunderstore.io/package/download/<owner>/<name>/<version>/` (a redirect to its CDN; the launcher may follow it, only https). Only
+  thunderstore.io and its subdomains (icons: gcdn.thunderstore.io) are ever used for this source (`SiteUrlAllowed(url, local, Site::Thunderstore)`).
+- **Differences from GameBanana**: Thunderstore gives no file list before a download and no checksum, so a package is offered as a port mod by
+  being in the port's community and what is inside is judged AT INSTALL (a zip without mod.json, with a program, or of another size than listed is
+  refused, nothing left behind). No date rule, no views, one "page". A package's numbers are made from its name (`StableId`); `installed.json` keeps
+  `"source": "thunderstore"` and `"key": "Owner-Name"`. The block list may name `{"package": "Owner-Name"}` or `{"version": "Owner-Name-1.0.0"}`.
+- **The zip** (tools/mods/make_store_files.py `--build-packages <xd_mod_pack> --team <name>`): manifest.json, icon.png (256), README.md, CHANGELOG.md
+  at the root and the mod's own files beside them (mod.json at the root; the installer also takes it one folder down). The mod's own mod.json
+  version is what the Mods page shows; the manifest's version_number is made equal to it (a difference is logged).
+- Testing: `XD_MODBROWSE_THUNDERSTORE_API=http://127.0.0.1:<port>` (a site on this PC only), `XD_MODBROWSE_THUNDERSTORE_COMMUNITY=<slug>` (`-` = none: the "not open yet" page); script steps
+  as above plus `browse:source=thunderstore|gamebanana`, `browse:mod=<Owner-Name>`, `browse:install=<Owner-Name-1.0.0>`. `python tools/test_thunderstore_browser.py
+  --build <bin with xd_launcher + xd_mod_pack>` (a fake Thunderstore on 127.0.0.1 serving the five real mod zips: consent, filter, rated, install,
+  update, blocked, offline, nosection, pad). Handoff: build\handoff	hunder090.md.
+
 ## Updates
 
 Plain-language guide, signing and publishing: `docs/UPDATER.md`. In short: completely opt-in, and even when on it
@@ -921,3 +1022,9 @@ Stream overlay (Settings > System): under the switches `system.stream_overlay`, 
 `Stream overlay guide.txt` from the program's folder; `docs/STREAM_OVERLAY_GUIDE.md` made into text by `tools/stream_overlay/make_guide.py`,
 packed by package_release.py / package_linux.py / package_mac.sh). Script steps `overlay:folder|guide` (a script run opens nothing, it logs the path);
 test: `python tools/test_launcher_pad.py --build <bin> --only overlay`.
+
+## Mods made for a newer port (mod.json "needs_port", 0.9.0)
+
+A mod may say `"needs_port": "0.9.0"` (docs/MODDING.md). Adding such a zip to an older launcher (Installed tab, Add a mod; the Browse tab installs through the same path) is refused with
+"This mod needs Pokemon XD PC 0.9.0 or newer; you have X. It was not added."; a folder put into the mods folder by hand is listed by the game as not usable with the same sentence. The Thunderstore
+details show the warning before the install when the description starts with "Needs Pokemon XD PC <version> or newer." and this launcher is older. Tests: `XD_PORT_VERSION_FOR_MODS=<version>`.

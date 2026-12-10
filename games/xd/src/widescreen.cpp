@@ -8,6 +8,7 @@ enum GSgfxLayerType {};
 struct GSgfxLayer : public GSgfxLayerData {};
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -68,8 +69,9 @@ bool in_wide_view(GSbound* b, float wide) {
   return wide_screen_test(screen, 320.0f - half, 320.0f + half) != 0;
 }
 
+extern "C" float PortXD_OrbitCullWide(void);
 bool wide_on(float* wide) {
-  *wide = PortVideo_WideScale();
+  *wide = std::max(PortVideo_WideScale(), PortXD_OrbitCullWide());
   return *wide > 1.001f;
 }
 
@@ -187,8 +189,15 @@ struct Box {
   bool Has(int x, int y) const { return x >= x0 - kTouch && x <= x1 + kTouch && y >= y0 - kTouch && y <= y1 + kTouch; }
 };
 
+struct Stretch {
+  const void* sprite;
+  float a, b;
+  int extend = 0;
+};
+
 struct WindowPlan {
   const WinWorkLayout* w = nullptr;
+  std::vector<Stretch> stretch;
   int shift = 0;
   bool pieces = false;
   int left = 0, right = 0;
@@ -205,6 +214,12 @@ struct FramePlan {
 
 const WindowPlan* sWindow = nullptr;
 int sShift = 0;
+const Stretch* sStretch = nullptr;
+struct StretchedLayer {
+  GSgfxLayer* l = nullptr;
+  float p0 = 0.f, p1 = 0.f;
+} sStretched;
+const WinWorkLayout* sCurWin = nullptr;
 int sMirDx = 0, sMirDy = 0;
 int sBar = 0;
 
@@ -354,13 +369,62 @@ int sprite_shift(const WindowPlan& p, const SpriteWorkLayout* sp, bool cursor) {
   return cursor ? piece_shift_at(p, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2) : piece_shift_at(p, b.x0, b.y0);
 }
 
+constexpr int kBeyond = 64;
+constexpr int kBandMin = 64;
+
+int edges_of(const Box& b, bool screen) {
+  const int tol = screen ? kBeyond : 2;
+  if (!screen && b.x1 - b.x0 < kBandMin) return 0;
+  return (b.x0 <= 0 && b.x0 >= -tol && b.x1 > 4 ? 1 : 0) | (b.x1 >= 640 && b.x1 <= 640 + tol && b.x0 < 636 ? 2 : 0);
+}
+
+bool stretch_of(const Box& b, bool screen, Stretch* s) {
+  const int e = edges_of(b, screen);
+  const bool left = (e & 1) != 0, right = (e & 2) != 0;
+  const float bar = static_cast<float>(sBar);
+  if (left && right) {
+    s->a = (640.f + 2.f * bar) / 640.f;
+    s->b = -bar;
+  } else if (left) {
+    if (b.x1 < 4) return false;
+    const float in = static_cast<float>(b.x1);
+    s->a = (in + bar) / in;
+    s->b = in * (1.f - s->a);
+  } else if (right) {
+    if (b.x0 > 636) return false;
+    const float in = static_cast<float>(b.x0);
+    s->a = (640.f + bar - in) / (640.f - in);
+    s->b = in * (1.f - s->a);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+bool plain_texture(const SpriteWorkLayout* sp) { return (sp->flags & 0x1F) == 1 && sp->msg == 0; }
+
+void plan_stretch(WindowPlan& p, bool screen) {
+  for_each_sprite(p.w->itemSprites, [&](const SpriteWorkLayout* sp) {
+    if (!picture(sp)) return;
+    if (sprite_shift(p, sp, false) != 0) return;
+    Stretch s{sp, 1.f, 0.f};
+    const Box b = box_of(p.w, sp);
+    if (plain_texture(sp)) {
+      s.extend = edges_of(b, screen);
+      if (s.extend != 0) p.stretch.push_back(s);
+    } else if (screen && stretch_of(b, screen, &s)) {
+      p.stretch.push_back(s);
+    }
+  });
+}
+
 void log_plan() {
   struct Seen {
     const void* w;
     int32_t menuID;
     s16 x, y;
     int left, right, shift;
-    size_t pieces;
+    size_t pieces, stretched;
   };
   static std::vector<Seen> seen;
   static bool screen = false;
@@ -372,13 +436,13 @@ void log_plan() {
     const WinWorkLayout* w = p.w;
     size_t moved = 0;
     for (const auto& ps : p.pieceShift) moved += ps.second != 0 ? 1 : 0;
-    const Seen now{w, w->menuID, w->offX, w->offY, p.left, p.right, p.shift, moved};
+    const Seen now{w, w->menuID, w->offX, w->offY, p.left, p.right, p.shift, moved, p.stretch.size()};
     bool fresh = true;
     for (Seen& s : seen) {
       if (s.w != w) continue;
       fresh = false;
       if (s.menuID == now.menuID && s.x == now.x && s.y == now.y && s.left == now.left && s.right == now.right &&
-          s.shift == now.shift && s.pieces == now.pieces) {
+          s.shift == now.shift && s.pieces == now.pieces && s.stretched == now.stretched) {
         goto next;
       }
       s = now;
@@ -392,6 +456,9 @@ void log_plan() {
                  static_cast<unsigned>(w->menuID), w->offX, w->offY, p.left, p.right, p.shift, fresh ? " (new)" : "");
     for (const auto& [b, s] : p.pieceShift) {
       if (s != 0) std::fprintf(stderr, " | piece %d..%d,%d..%d shift %d", b.x0, b.x1, b.y0, b.y1, s);
+    }
+    for (const Stretch& st : p.stretch) {
+      std::fprintf(stderr, " | stretch sprite %d x*%.3f%+.1f", static_cast<const SpriteWorkLayout*>(st.sprite)->id, st.a, st.b);
     }
     std::fprintf(stderr, "\n");
     if (sMenuLog >= 2) {
@@ -456,6 +523,24 @@ bool on_backdrop(int32_t menuID) {
   }
 }
 
+bool command_top(int32_t id) { return id == 0x3A || id == 0x8E; }
+bool command_follower(int32_t id) { return id == 0x39 || id == 0x90; }
+int sCommandSide = 0;
+
+void follow_command_menu() {
+  for (const WindowPlan& p : sPlan.windows) {
+    if (command_top(p.w->menuID) && !p.pieces) sCommandSide = p.shift < 0 ? -1 : p.shift > 0 ? 1 : 0;
+  }
+  for (WindowPlan& p : sPlan.windows) {
+    if (!command_follower(p.w->menuID) || p.left > p.right) continue;
+    const int side = (sCommandSide < 0 && p.left <= kEdge) || (sCommandSide > 0 && p.right >= 640 - kEdge) ? sCommandSide : 0;
+    p.shift = side * sBar;
+    p.pieces = false;
+    p.pieceShift.clear();
+    p.spriteShift.clear();
+  }
+}
+
 std::vector<std::pair<const void*, int32_t>> sScreenWindows;
 
 void plan_frame(const WinWorkLayout* any, uint32_t flip) {
@@ -500,6 +585,8 @@ void plan_frame(const WinWorkLayout* any, uint32_t flip) {
   for (WindowPlan& p : sPlan.windows) {
     if (!sPlan.screen) plan_window(p);
   }
+  if (!sPlan.screen) follow_command_menu();
+  for (WindowPlan& p : sPlan.windows) plan_stretch(p, sPlan.screen);
   if (sMenuLog != 0) log_plan();
 }
 
@@ -532,7 +619,85 @@ bool edge_menus_on() {
 }
 
 extern "C" int OnlineMirror_WindowShift(const void* window, const void* sprite, int* dx, int* dy);
+namespace {
+void restore_layer() {
+  if (sStretched.l == nullptr) return;
+  GSgfxLayer* l = sStretched.l;
+  sStretched.l = nullptr;
+  l->hw.proj[0] = sStretched.p0;
+  l->hw.proj[1] = sStretched.p1;
+  for (auto& d : l->dirty) {
+    d.geom |= 0x20;
+    d.groups |= 1;
+  }
+}
+void unstretch() {
+  sStretch = nullptr;
+  restore_layer();
+}
+}
+
+extern "C" void winSpriteDraw(void* window, void* sprite);
+extern "C" s32 winSpriteGetLayerID(void* window, void* sprite);
+namespace {
+const Stretch* sExtend = nullptr;
+
+constexpr int kMirrorMinH = 128;
+
+void extend_sprite(void* window, const SpriteWorkLayout* sp, int mask) {
+  const auto* w = static_cast<const WinWorkLayout*>(window);
+  GSgfxLayer* l = GSgfxLayerFindByID(winSpriteGetLayerID(window, const_cast<SpriteWorkLayout*>(sp)));
+  if (l == nullptr || sBar <= 0) return;
+  u16 keep[4];
+  std::memcpy(keep, l->hw.scissor, sizeof keep);
+  if (keep[0] != 0 || keep[1] != 0 || keep[2] < 640 || keep[3] < 480) return;
+  const Box b = box_of(w, sp);
+  const float bar = static_cast<float>(sBar);
+  auto set_clip = [&](int x, int width) {
+    l->hw.scissor[0] = static_cast<u16>(static_cast<s16>(x));
+    l->hw.scissor[1] = 0;
+    l->hw.scissor[2] = static_cast<u16>(width);
+    l->hw.scissor[3] = keep[3];
+    for (auto& d : l->dirty) {
+      d.raster |= 1;
+      d.groups |= 2;
+    }
+  };
+  for (int side = 1; side <= 2; ++side) {
+    if ((mask & side) == 0) continue;
+    Stretch st{sp, 1.f, 0.f};
+    const int inner = side == 1 ? b.x1 - std::max(b.x0, 0) : std::min(b.x1, 640) - b.x0;
+    if (b.y1 - b.y0 >= kMirrorMinH && inner >= sBar) {
+      st.a = -1.f;
+      st.b = side == 1 ? 0.f : 1280.f;
+      set_clip(side == 1 ? -sBar : 640, sBar);
+    } else if (side == 1) {
+      const float s0 = static_cast<float>(std::max(b.x0, 0) + 1);
+      st.a = bar / 2.f;
+      st.b = -bar - st.a * s0;
+      set_clip(-sBar, sBar);
+    } else {
+      const float e0 = static_cast<float>(std::min(b.x1, 640) - 3);
+      st.a = bar / 2.f;
+      st.b = 640.f - st.a * e0;
+      set_clip(640, sBar);
+    }
+    sStretch = &st;
+    winSpriteDraw(window, const_cast<SpriteWorkLayout*>(sp));
+    unstretch();
+  }
+  std::memcpy(l->hw.scissor, keep, sizeof keep);
+  for (auto& d : l->dirty) {
+    d.raster |= 1;
+    d.groups |= 2;
+  }
+}
+}
+
 extern "C" void PortXD_WideMenuSprite(const void* window, const void* sprite) {
+  unstretch();
+  sExtend = nullptr;
+  sCurWin = static_cast<const WinWorkLayout*>(window);
   sWindow = nullptr;
   sShift = 0;
   sMirDx = sMirDy = 0;
@@ -543,14 +708,29 @@ extern "C" void PortXD_WideMenuSprite(const void* window, const void* sprite) {
   bool cursor = true;
   for_each_sprite(sWindow->w->itemSprites, [&](const SpriteWorkLayout* sp) { cursor = cursor && sp != sprite; });
   sShift = sprite_shift(*sWindow, static_cast<const SpriteWorkLayout*>(sprite), cursor);
+  for (const Stretch& st : sWindow->stretch) {
+    if (st.sprite != sprite || sShift != 0 || sMirDx != 0 || sMirDy != 0) continue;
+    if (st.extend != 0) sExtend = &st;
+    else sStretch = &st;
+  }
   if (mirrored) sShift = -sShift;
 }
 
 extern "C" int PortXD_WideMenuShiftNow(void) { return sShift; }
 
-extern "C" void PortXD_WideMenuSpriteDone(void) { sShift = sWindow != nullptr && !sWindow->pieces ? sWindow->shift : 0; }
+extern "C" void PortXD_WideMenuSpriteDone(void) {
+  unstretch();
+  if (sExtend != nullptr && sCurWin != nullptr) {
+    const Stretch* e = sExtend;
+    sExtend = nullptr;
+    extend_sprite(const_cast<WinWorkLayout*>(sCurWin), static_cast<const SpriteWorkLayout*>(e->sprite), e->extend);
+  }
+  sShift = sWindow != nullptr && !sWindow->pieces ? sWindow->shift : 0;
+}
 
 extern "C" void PortXD_MenuSpriteSetOffset(s32 layer, s16 x, s16 y) {
+  unstretch();
+  sCurWin = nullptr;
   sWindow = nullptr;
   sShift = 0;
   sMirDx = sMirDy = 0;
@@ -573,6 +753,19 @@ extern "C" void spriteSetScissor(s32 layer, s32 x, s32 y, s32 w, s32 h) {
 }
 
 extern "C" void spriteSetEnv(s32 layer) {
+  if (sStretch != nullptr) {
+    PortXD_RealSpriteSetEnv(layer);
+    GSgfxLayer* l = GSgfxLayerFindByID(layer);
+    if (l == nullptr) return;
+    if (sStretched.l != l) restore_layer();
+    sStretched.l = l;
+    sStretched.p0 = l->hw.proj[0];
+    sStretched.p1 = l->hw.proj[1];
+    const float a = sStretch->a, b = sStretch->b;
+    l->hw.proj[0] = sStretched.p0 * a;
+    l->hw.proj[1] = a * sStretched.p1 - (320.f * (a - 1.f) + b) / 320.f;
+    return;
+  }
   if (sShift == 0 && sMirDx == 0 && sMirDy == 0) {
     PortXD_RealSpriteSetEnv(layer);
     return;
@@ -582,4 +775,85 @@ extern "C" void spriteSetEnv(s32 layer) {
   spriteSetOffset(layer, static_cast<s16>(x + sShift + sMirDx), static_cast<s16>(y + sMirDy));
   PortXD_RealSpriteSetEnv(layer);
   spriteSetOffset(layer, x, y);
+}
+
+extern "C" {
+struct FlashVec2 {
+  float x, y;
+};
+struct FlashCol4 {
+  uint8_t c[4];
+};
+void GSprimDraw2DTexQuad4V(FlashVec2* pos, FlashVec2* uv, void* tex, FlashCol4 col);
+void GSprimDraw2DTexQuad4VCA(FlashVec2* pos, FlashVec2* uv, void* tex, FlashCol4 col, void* add);
+}
+
+namespace {
+FlashVec2* flash_quad(FlashVec2* pos, FlashVec2* copy) {
+  if (sCurWin == nullptr || sShift != 0 || !edge_menus_on()) return pos;
+  const float ox = static_cast<float>(sCurWin->offX);
+  float x0 = pos[0].x, x1 = pos[0].x;
+  for (int i = 1; i < 4; ++i) {
+    x0 = std::min(x0, pos[i].x);
+    x1 = std::max(x1, pos[i].x);
+  }
+  const Box b{static_cast<int>(std::floor(ox + x0 + 0.5f)), 0, static_cast<int>(std::floor(ox + x1 + 0.5f)), 0};
+  Stretch s{nullptr, 1.f, 0.f};
+  if (!stretch_of(b, false, &s)) return pos;
+  for (int i = 0; i < 4; ++i) {
+    copy[i] = {s.a * (ox + pos[i].x) + s.b - ox, pos[i].y};
+  }
+  if (sMenuLog >= 3) {
+    std::fprintf(stderr, "[widescreen] frame %u flash quad x %d..%d stretched x*%.3f%+.1f\n", PortVI_GetFlipCount(), b.x0,
+                 b.x1, s.a, s.b);
+  }
+  return copy;
+}
+}
+
+extern "C" void PortXD_FlashQuad4V(FlashVec2* pos, FlashVec2* uv, void* tex, FlashCol4 col) {
+  FlashVec2 copy[4];
+  GSprimDraw2DTexQuad4V(flash_quad(pos, copy), uv, tex, col);
+}
+
+extern "C" void PortXD_FlashQuad4VCA(FlashVec2* pos, FlashVec2* uv, void* tex, FlashCol4 col, void* add) {
+  FlashVec2 copy[4];
+  GSprimDraw2DTexQuad4VCA(flash_quad(pos, copy), uv, tex, col, add);
+}
+
+extern "C" void winSpriteDraw(void* window, void* sprite);
+constexpr int kPtBandMaxH = 48;
+extern "C" void PortXD_PtWinSpriteDraw(void* window, void* sprite) {
+  unstretch();
+  Stretch s{sprite, 1.f, 0.f};
+  const auto* w = static_cast<const WinWorkLayout*>(window);
+  const auto* sp = static_cast<const SpriteWorkLayout*>(sprite);
+  const Box b = w != nullptr && sp != nullptr ? box_of(w, sp) : Box{};
+  const bool band = (b.x0 <= 0 && b.x1 >= 640) || b.y1 - b.y0 <= kPtBandMaxH;
+  const bool live = w != nullptr && sp != nullptr && sShift == 0 && edge_menus_on() && picture(sp);
+  if (sMenuLog >= 3 && w != nullptr && sp != nullptr && PortVI_GetFlipCount() % 120 == 0) {
+    std::fprintf(stderr, "[widescreen] own-drawn menu 0x%X sprite %d kind %02X flags %02X box %d..%d,%d..%d\n",
+                 static_cast<unsigned>(w->menuID), sp->id, static_cast<unsigned>(sp->kind) & 0xFF, sp->flags, b.x0, b.x1,
+                 b.y0, b.y1);
+  }
+  if (live && plain_texture(sp)) {
+    winSpriteDraw(window, sprite);
+    if (const int e = edges_of(b, true)) extend_sprite(window, sp, e);
+    return;
+  }
+  const bool on = live && band && stretch_of(b, true, &s);
+  if (on) {
+    sStretch = &s;
+    if (sMenuLog >= 2) {
+      static uint32_t lastFlip = 0;
+      const uint32_t flip = PortVI_GetFlipCount();
+      if (flip - lastFlip > 30 || flip == lastFlip) {
+        lastFlip = flip;
+        std::fprintf(stderr, "[widescreen] frame %u own-drawn menu 0x%X sprite %d x %d w %d h %d stretched x*%.3f%+.1f\n", flip,
+                     static_cast<unsigned>(w->menuID), sp->id, w->offX + sp->x, sp->w, sp->h, s.a, s.b);
+      }
+    }
+  }
+  winSpriteDraw(window, sprite);
+  if (on) unstretch();
 }

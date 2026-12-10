@@ -197,6 +197,51 @@ Saves, settings, mods, logs and bug reports live in one data folder: {p['data']}
 """
 
 
+NEW_090 = """New in 0.9.0
+------------
+- Online rooms for more people: a room can be for two (as before), up to 4 or up to 8 people. Rooms can have their own
+  rules, including five clauses from the GameCube games, keep records, and a room setup can be saved and shared as a
+  code. The online pages and team pages are drawn as the game's own windows, and a team from your save is picked in
+  the game's own PC box screen.
+- Battles on this PC: two players at one game with two controllers. In the battle page's Connect row choose "On this
+  PC". The same rooms, rules, teams, draft, team preview, result screen and rematch as online; a card hides each
+  player's choice from the other.
+- Auto save (an option, off by default; never in Original or a Faithful playthrough, with a speedrun timer or online):
+  the game saves by itself at a quiet moment, when you reach a new place, after a catch or every few minutes. A small
+  badge shows when it saves.
+- Change looks while you play: the order of the model sources (Ultra Sun / Ultra Moon, Battle Revolution, the game's
+  own) and the pick per Pokemon can now be changed in the middle of a playthrough, in the game and in the launcher.
+- New key items with the Gen 5-7 Pokemon: the Reveal Glass (Tornadus, Thundurus and Landorus change between their
+  Incarnate and Therian Formes) and the Rotom Catalog (a party Rotom takes any of its six forms).
+- The port's own screens look like the game's: SETTINGS and similar pages are made as the game's own windows and
+  pages, text is sharper, and letters the game's fonts lack are made from the fonts' own letters.
+- Mods: every mod says when it may be switched (any time, at a restart, a mod that only adds a place, or only at New
+  Game). A mod that only adds a place can be added to a playthrough that is already going; the Continue question and
+  the Save page's "Places" line say what is missing. Mods can offer their own choices on the New Game screen, name the
+  extra assets of your own they need, name the oldest version of the port they work with, and build pieces from your
+  own disc with a make script (mods can never contain programs). The Mods page has a Browse tab that lists the port's
+  community on Thunderstore (it asks before it goes online).
+- Optional mods (separate downloads): More Player Models (play as Wes, Brendan, Rui or May; needs your own Colosseum
+  disc), Pokemon Follow (a Pokemon from your party follows you), Co-op: Player 2 (a second player with controller 2,
+  also beside you in battle), Battle Tower and Safari Zone (new places, built from your own disc when you add them).
+  The Battle Tower has Singles and Doubles, with your own Pokemon or rentals from the Tower's PC (with the Gen 4-7
+  packs also boxes and trainers from those generations). The Safari Zone has a pond whose water Pokemon swim up to the
+  shore. Pokemon Follow's talk shows in the game's own message window.
+- Fix: the first start after an update no longer stutters for a minute or two: the shaders the launcher prepares are
+  now really used (this happened after every update since 0.2.2).
+- Fix: a freeze or crash when the game was paused in the background (or a port screen was open) just while a battle
+  was loading.
+- Fix: more memory for mods and model packs: big double battles with many Gen 4-7 Pokemon could run out of memory and
+  crash.
+- Fix: mod scripts no longer stop working after long play. Text that mods show is split into the game's own message
+  windows by whole sentences, like the game's own talk.
+- HD texture maker: it now also makes the interface pictures (battle portraits and faces, HP boxes, type labels,
+  buttons, icons; flat art is left as it is), and only pictures that are new or changed are made again.
+- Widescreen: the battle's move menu stays at the screen's edge with the command menu (no sideways jump).
+- Pokemon XG fixes, a faster sound chip (about 10 %), SETTINGS rows for the controls of players 2 to 4.
+"""
+
+
 NEW_0817 = """New in 0.8.17
 -------------
 - Online: the Gen 5-7 Pokemon can be used in online rooms ("Free pick, Gen 1-7", draft and offers from Gen 1-7, teams
@@ -1074,7 +1119,7 @@ The full history is on the GitHub releases page: """ + RELEASES_URL + """
 
 
 def new_in():
-    return NEW_0817 + chr(10) + NEW_0816 + chr(10) + NEW_0815 + chr(10) + NEW_0814 + chr(10) + NEW_0813 + chr(10) + NEW_0812 + chr(10) + NEW_0811 + chr(10) + NEW_0810 + chr(10) + NEW_089 + chr(10) + NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
+    return NEW_090 + chr(10) + NEW_0817 + chr(10) + NEW_0816 + chr(10) + NEW_0815 + chr(10) + NEW_0814 + chr(10) + NEW_0813 + chr(10) + NEW_0812 + chr(10) + NEW_0811 + chr(10) + NEW_0810 + chr(10) + NEW_089 + chr(10) + NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
 
 
 def known_issues(system):

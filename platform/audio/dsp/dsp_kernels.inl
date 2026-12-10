@@ -366,7 +366,198 @@ bool kernel_noise_step(GcDsp* d, int iters) {
   return true;
 }
 
-std::atomic<uint64_t> gKernelUses[8]; // loops run by each kernel (tests: the kernel was really used)
+// ── Kernels with reads from the accelerator's sample register ($ar1 = 0xFFDD, the decoded sample) ─────────────────
+// The reads are the chip's own (acc_read_sample, unchanged); only the instructions around them are saved. A kernel
+// runs only when no read of the whole run can reach the accelerator's end address (the reads' side effects: the
+// loop-address reset, the "stopped" flag and its interrupt), because the interpreter would stop in the middle of an
+// iteration there; each read moves the accelerator address on by 3 at most.
+DSP_INLINE bool k_acc_safe(const GcDsp* d, uint32_t reads) {
+  if (d->rf.ar[1] != 0xFFDD) return false;
+  if (d->accStopped) return true; // every read gives 0 and changes nothing
+  const uint32_t a = d->acca, e = d->acea;
+  if (a >= 0xF0000000u || e >= 0xF0000000u) return false;
+  if (e >= a) return e - a > 3u * reads + 8u;
+  return a > e + 8u;
+}
+
+// The accelerator's sample reads for a kernel: ADPCM with 4-bit samples (format 0, what MusyX plays) with the accelerator's
+// state in locals and written back at the end; any other format calls the chip's own read. Only used when k_acc_safe
+// said that no read reaches the end address, so the rule for "stopped" and the loop-address reset never applies here.
+struct AccReader {
+  GcDsp* d;
+  bool fast;
+  uint32_t acca;
+  int32_t c1, c2, yn1, yn2;
+  int scale;
+  uint16_t pred; // hw[0xDA]
+  explicit AccReader(GcDsp* dsp) : d(dsp), fast(!dsp->accStopped && (dsp->hw[0xD1] & 0xF) == 0) {
+    acca = d->acca;
+    pred = d->hw[0xDA];
+    yn1 = s16(d->hw[0xDB]);
+    yn2 = s16(d->hw[0xDC]);
+    coefs();
+  }
+  DSP_INLINE void coefs() {
+    const int idx = (pred >> 4) & 7;
+    c1 = s16(d->hw[0xA0 + 2 * idx]);
+    c2 = s16(d->hw[0xA1 + 2 * idx]);
+    scale = pred & 0xF;
+  }
+  DSP_INLINE uint16_t read() {
+    if (!fast) return acc_read_sample(d);
+    const uint8_t b = aram_byte(d, (acca & 0x3FFFFFFF) >> 1);
+    int n = (acca & 1) ? (b & 0xF) : (b >> 4);
+    if (n >= 8) n -= 16;
+    const int32_t p = static_cast<int32_t>(0x400 + static_cast<int64_t>(c1) * yn1 + static_cast<int64_t>(c2) * yn2) >> 11;
+    int64_t v = static_cast<int64_t>(n) * (1 << scale) + p;
+    if (v > 32767) v = 32767;
+    if (v < -32768) v = -32768;
+    yn2 = yn1;
+    yn1 = static_cast<int16_t>(v);
+    acca++;
+    if ((acca & 0xF) == 0) { // the next frame's header
+      pred = aram_byte(d, ((acca & 0x3FFFFFFF) & ~0xFu) >> 1);
+      acca += 2;
+      coefs();
+    }
+    acca &= 0xBFFFFFFF;
+    return static_cast<uint16_t>(v);
+  }
+  void finish() {
+    if (!fast) return;
+    d->acca = acca;
+    d->hw[0xDA] = pred;
+    d->hw[0xDB] = static_cast<uint16_t>(yn1);
+    d->hw[0xDC] = static_cast<uint16_t>(yn2);
+  }
+};
+
+// The noise generator's step with four reads from the accelerator an iteration (16 instructions): the same
+// accumulator work as kernel_noise_step; the four reads go out through $ar0, the two accumulator words through $ar3.
+bool kernel_noise_reads(GcDsp* d, int iters) {
+  const uint32_t n = static_cast<uint32_t>(iters);
+  if (!k_range(d, 0, 4 * n) || !k_range(d, 3, 2 * n) || !k_acc_safe(d, 4 * n)) return false;
+  uint16_t* const m = d->dram;
+  const bool sxm = (d->rf.sr & SR_SXM) != 0;
+  uint32_t a0 = d->rf.ar[0], a3 = d->rf.ar[3];
+  const int64_t ax1 = k_ax(d->rf.axh[1], d->rf.axl[1]);
+  const uint16_t axh0 = d->rf.axh[0];
+  const int64_t axl0Part = s16(d->rf.axl[0]) << 16;
+  int64_t c0 = d->ac[0], c1 = d->ac[1];
+  uint16_t v = d->rf.ix[3];
+  AccReader rd(d);
+  KFlags fl;
+  for (int i = 0; i < iters; i++) {
+    v = rd.read();
+    m[a0++] = v;
+    c0 = k_add(c0, ax1, fl); // ADDAX
+    { // MRR $ac1.m, $ac0.l
+      const uint16_t w = static_cast<uint16_t>(c0);
+      c1 = (c1 & ~0xFFFF0000ll) | (static_cast<int64_t>(w) << 16);
+      if (sxm) c1 = s16(w) << 16;
+    }
+    v = rd.read();
+    m[a0++] = v;
+    { // LSR ac1, 7
+      c1 = w40(static_cast<int64_t>((static_cast<uint64_t>(c1) & kMask40) >> 7));
+      fl.set(c1, false, false);
+    }
+    { // ANDR $ac1.m, $ax0.h (its flags are the next flag-setting instruction's to overwrite)
+      const uint16_t w = static_cast<uint16_t>(static_cast<uint16_t>(c1 >> 16) & axh0);
+      c1 = (c1 & ~0xFFFF0000ll) | (static_cast<int64_t>(w) << 16);
+    }
+    v = rd.read();
+    m[a0++] = v;
+    c1 = k_add(c1, axl0Part, fl); // ADDR $ac1, $ax0.l
+    m[a3++] = k_acc_m(c0, sxm);
+    v = rd.read();
+    m[a0++] = v;
+    m[a3++] = k_acc_m(c1, sxm);
+  }
+  d->rf.ar[0] = static_cast<uint16_t>(a0);
+  d->rf.ar[3] = static_cast<uint16_t>(a3);
+  rd.finish();
+  d->rf.ix[3] = v;
+  d->ac[0] = c0;
+  d->ac[1] = c1;
+  k_finish_flags(d, fl);
+  return true;
+}
+
+// Four reads from the accelerator and an addition of ax1 to ac0 an iteration, two of its words stored through $ar3
+// (16 instructions, half of them NOPs).
+bool kernel_add_reads(GcDsp* d, int iters) {
+  const uint32_t n = static_cast<uint32_t>(iters);
+  if (!k_range(d, 0, 4 * n) || !k_range(d, 3, 2 * n) || !k_acc_safe(d, 4 * n)) return false;
+  uint16_t* const m = d->dram;
+  const bool sxm = (d->rf.sr & SR_SXM) != 0;
+  uint32_t a0 = d->rf.ar[0], a3 = d->rf.ar[3];
+  const int64_t ax1 = k_ax(d->rf.axh[1], d->rf.axl[1]);
+  int64_t c0 = d->ac[0];
+  uint16_t v = d->rf.ix[3];
+  AccReader rd(d);
+  KFlags fl;
+  for (int i = 0; i < iters; i++) {
+    v = rd.read();
+    m[a0++] = v;
+    c0 = k_add(c0, ax1, fl); // ADDAX
+    m[a3++] = k_acc_m(c0, sxm);
+    v = rd.read();
+    m[a0++] = v;
+    m[a3++] = static_cast<uint16_t>(c0);
+    v = rd.read();
+    m[a0++] = v;
+    v = rd.read();
+    m[a0++] = v;
+  }
+  d->rf.ar[0] = static_cast<uint16_t>(a0);
+  d->rf.ar[3] = static_cast<uint16_t>(a3);
+  rd.finish();
+  d->rf.ix[3] = v;
+  d->ac[0] = c0;
+  k_finish_flags(d, fl);
+  return true;
+}
+
+// A read from the accelerator and its store through $ar0 (4 instructions, two NOPs), through $ix0.
+bool kernel_read_copy(GcDsp* d, int iters) {
+  const uint32_t n = static_cast<uint32_t>(iters);
+  if (!k_range(d, 0, n) || !k_acc_safe(d, n)) return false;
+  uint16_t* const m = d->dram;
+  uint32_t a0 = d->rf.ar[0];
+  uint16_t v = d->rf.ix[0];
+  AccReader rd(d);
+  for (int i = 0; i < iters; i++) {
+    v = rd.read();
+    m[a0++] = v;
+  }
+  d->rf.ar[0] = static_cast<uint16_t>(a0);
+  rd.finish();
+  d->rf.ix[0] = v;
+  return true;
+}
+
+// ac0 += ax1, then its m and l words stored through $ar3 (3 instructions)
+bool kernel_add_store(GcDsp* d, int iters) {
+  if (!k_range(d, 3, 2u * static_cast<uint32_t>(iters))) return false;
+  uint16_t* const m = d->dram;
+  const bool sxm = (d->rf.sr & SR_SXM) != 0;
+  uint32_t a3 = d->rf.ar[3];
+  const int64_t ax1 = k_ax(d->rf.axh[1], d->rf.axl[1]);
+  int64_t c0 = d->ac[0];
+  KFlags fl;
+  for (int i = 0; i < iters; i++) {
+    c0 = k_add(c0, ax1, fl);
+    m[a3++] = k_acc_m(c0, sxm);
+    m[a3++] = static_cast<uint16_t>(c0);
+  }
+  d->rf.ar[3] = static_cast<uint16_t>(a3);
+  d->ac[0] = c0;
+  k_finish_flags(d, fl);
+  return true;
+}
+
+std::atomic<uint64_t> gKernelUses[16]; // loops run by each kernel (tests: the kernel was really used)
 
 struct KernelInfo {
   uint64_t hash;    // of the loop's words (loop_hash)
@@ -380,6 +571,10 @@ const KernelInfo kKernels[] = {
     {0x512F828E6267B127ull, 7, "filter multiply-accumulate rounds", kernel_mac_rounds},
     {0x4EF3B4EB3D1F3FB4ull, 11, "filter interpolation rounds", kernel_interpolate},
     {0x2F1227B4411F0092ull, 5, "noise generator step", kernel_noise_step},
+    {0xC775C18A4359C121ull, 16, "noise generator step with sample reads", kernel_noise_reads},
+    {0x315674B02C047823ull, 16, "sum with sample reads", kernel_add_reads},
+    {0xAAB8F9D9736E7F3Dull, 4, "sample read copy", kernel_read_copy},
+    {0x4EC7BB6FF51FAA1Dull, 3, "sum stored twice", kernel_add_store},
 };
 
 // Called where run_body is: at the first instruction of a loop's body, nothing pending. Runs whole iterations (as many as

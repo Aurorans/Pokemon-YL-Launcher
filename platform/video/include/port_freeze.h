@@ -27,6 +27,9 @@ void PortFreeze_End(void);
 
 double PortFreeze_FrozenSeconds(void);
 
+void PortFreeze_DrawPictureWith(const void* const* skip, size_t skipCount, const uint8_t* extra, size_t extraSize);
+size_t PortFreeze_PictureSources(const void** sources, size_t* bytes, size_t max);
+
 bool PortFreeze_Active(void);
 
 uint32_t PortFreeze_PictureCount(size_t* partial);

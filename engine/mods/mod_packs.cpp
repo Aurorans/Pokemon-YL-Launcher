@@ -1,6 +1,7 @@
 #include "mods.h"
 
 #include <hd_textures.h>
+#include <sharp_text.h>
 
 #include <algorithm>
 #include <cctype>
@@ -43,6 +44,12 @@ bool HasPicturesDirectly(const fs::path& folder) {
     if ((ext == ".png" || ext == ".dds") && hdtex::ParseName(Utf8(it->path().stem()))) return true;
   }
   return false;
+}
+
+bool HasPackContent(const fs::path& folder) {
+  if (hdtex::ScanPack(folder).textures != 0) return true;
+  std::error_code ec;
+  return fs::is_regular_file(folder / hdtex::kSharpTextFile, ec);
 }
 
 std::string Describe(const hdtex::PackInfo& info, bool loose) {
@@ -94,7 +101,7 @@ std::vector<ModFolder> FindTexturePacks() {
     const std::string name = Utf8(folder.filename());
     const bool main = folder.parent_path() == root && (name == gameId || name == id3);
     if (!main) {
-      if (hdtex::ScanPack(folder).textures != 0) add(folder, name, false);
+      if (HasPackContent(folder)) add(folder, name, false);
       continue;
     }
     if (HasPicturesDirectly(folder)) add(folder, name, true);
@@ -106,7 +113,7 @@ std::vector<ModFolder> FindTexturePacks() {
     }
     std::sort(subs.begin(), subs.end());
     for (const fs::path& sub : subs) {
-      if (hdtex::ScanPack(sub).textures != 0) add(sub, Utf8(sub.filename()), false);
+      if (HasPackContent(sub)) add(sub, Utf8(sub.filename()), false);
     }
   }
   return packs;

@@ -3,6 +3,7 @@
 #include "xd_sound_banks.h"
 #include "xd_toc.h"
 
+#include <audio_cache.h>
 #include <audio_sfx.h>
 #include <audio_stream.h>
 #include <gs_formats.h>
@@ -31,10 +32,13 @@ namespace {
 
 constexpr uint32_t kDiscSndFile = 516, kDiscSndData = 1507;
 constexpr uint32_t kSongTemplateRow = 1267;
-constexpr uint32_t kMaxSongs = 64;
+constexpr uint32_t kMaxSongs = 128;
 constexpr uint32_t kSpareRows = 1024;
 
 uint32_t sTakenFiles = 0, sTakenData = 0;
+fs::path sCacheFolder;
+void (*sBusyHook)(bool) = nullptr;
+constexpr uint64_t kCacheLimitBytes = 1024ull * 1024 * 1024;
 std::map<std::string, long> sSongs;
 
 std::string Lower(std::string s) {
@@ -461,6 +465,8 @@ void BuildSongs(Ctx& c, const std::vector<std::string>& mods) {
   std::vector<std::pair<uint32_t, std::string>> newGroups;
   std::vector<em::AddedRow> added;
   std::set<std::string> names;
+  bool busy = false;
+  size_t cacheHits = 0, cacheStored = 0;
   for (const Song& s : songs) {
     const std::string where = "The mod \"" + s.mod + "\", sounds/songs.json line " + std::to_string(s.line) + ": ";
     const auto problem = [&](const std::string& text) { Say(c, em::Message::Level::Problem, where + "the song \"" + s.name + "\": " + text + " It is not added."); };
@@ -473,25 +479,46 @@ void BuildSongs(Ctx& c, const std::vector<std::string>& mods) {
       continue;
     }
     std::vector<uint8_t> raw;
-    ea::Pcm pcm;
-    ea::LoopPoints fileLoop;
     std::string error;
-    if (!ReadFileBytes(s.file, raw) || !ea::ReadSoundFile(raw, pcm, fileLoop, error)) {
-      problem("the file can't be used (" + (error.empty() ? std::string("unreadable") : error) + ").");
+    if (!ReadFileBytes(s.file, raw)) {
+      problem("the file can't be used (unreadable).");
       continue;
     }
-    ea::BuildOptions options;
-    bool bad = false;
-    const js::Value* loopV = Field(*s.spec, "loop");
-    options.loop = loopV != nullptr ? (loopV->kind == js::Value::Kind::Bool && loopV->boolean) : fileLoop.found;
-    options.loopStart = static_cast<uint64_t>(std::max(0.0, NumberOr(*s.spec, "loop_start", fileLoop.found ? static_cast<double>(fileLoop.start) : 0, bad)));
-    options.loopEnd = static_cast<uint64_t>(std::max(0.0, NumberOr(*s.spec, "loop_end", fileLoop.found ? static_cast<double>(fileLoop.end) : 0, bad)));
-    const js::Value* trim = Field(*s.spec, "trim_intro");
-    options.trimIntro = trim != nullptr && trim->kind == js::Value::Kind::Bool && trim->boolean;
+    std::string params = "song";
+    for (const char* field : {"loop", "loop_start", "loop_end", "trim_intro"}) {
+      const js::Value* v = Field(*s.spec, field);
+      params += std::string("|") + field + "=";
+      if (v == nullptr) params += "-";
+      else if (v->kind == js::Value::Kind::Bool) params += v->boolean ? "true" : "false";
+      else if (v->kind == js::Value::Kind::Number) params += std::to_string(v->number);
+      else params += "other";
+    }
+    const std::string cacheKey = sCacheFolder.empty() ? std::string() : ea::StreamCacheKey(raw, params);
     ea::BuildResult built;
-    if (!ea::BuildStream(pcm, options, built, error)) {
-      problem(error + ".");
-      continue;
+    if (!cacheKey.empty() && ea::LoadCachedStream(sCacheFolder, cacheKey, built)) {
+      cacheHits++;
+    } else {
+      if (!busy && sBusyHook != nullptr) sBusyHook(true), busy = true;
+      std::fprintf(stderr, "[mods] song \"%s\" (%s): converting (not in the cache yet)...\n", s.name.c_str(), s.mod.c_str());
+      ea::Pcm pcm;
+      ea::LoopPoints fileLoop;
+      if (!ea::ReadSoundFile(raw, pcm, fileLoop, error)) {
+        problem("the file can't be used (" + (error.empty() ? std::string("unreadable") : error) + ").");
+        continue;
+      }
+      ea::BuildOptions options;
+      bool bad = false;
+      const js::Value* loopV = Field(*s.spec, "loop");
+      options.loop = loopV != nullptr ? (loopV->kind == js::Value::Kind::Bool && loopV->boolean) : fileLoop.found;
+      options.loopStart = static_cast<uint64_t>(std::max(0.0, NumberOr(*s.spec, "loop_start", fileLoop.found ? static_cast<double>(fileLoop.start) : 0, bad)));
+      options.loopEnd = static_cast<uint64_t>(std::max(0.0, NumberOr(*s.spec, "loop_end", fileLoop.found ? static_cast<double>(fileLoop.end) : 0, bad)));
+      const js::Value* trim = Field(*s.spec, "trim_intro");
+      options.trimIntro = trim != nullptr && trim->kind == js::Value::Kind::Bool && trim->boolean;
+      if (!ea::BuildStream(pcm, options, built, error)) {
+        problem(error + ".");
+        continue;
+      }
+      if (!cacheKey.empty() && ea::StoreCachedStream(sCacheFolder, cacheKey, built)) cacheStored++;
     }
     const uint32_t group = ++nextGroup;
     const std::string archiveName = "stm_modsong" + std::to_string(group);
@@ -523,11 +550,19 @@ void BuildSongs(Ctx& c, const std::vector<std::string>& mods) {
     added.push_back(std::move(d));
     nextFile++, nextData++;
   }
+  if (busy && sBusyHook != nullptr) sBusyHook(false);
+  if (!sCacheFolder.empty()) {
+    const size_t pruned = ea::PruneStreamCache(sCacheFolder, kCacheLimitBytes);
+    std::fprintf(stderr, "[mods] songs: %zu from the cache, %zu converted now and kept%s\n", cacheHits, cacheStored, pruned > 0 ? " (old cache files removed)" : "");
+  }
   if (!newGroups.empty()) WriteOut(c, tocPath, xd::toc::Add(toc, newGroups), "");
   for (em::AddedRow& r : added) c.job.rows->push_back(std::move(r));
 }
 
 }
+
+void SetSongCache(const std::filesystem::path& folder) { sCacheFolder = folder; }
+void SetBusyHook(void (*hook)(bool)) { sBusyHook = hook; }
 
 void SetTaken(uint32_t sndFiles, uint32_t sndData) { sTakenFiles = sndFiles, sTakenData = sndData; }
 

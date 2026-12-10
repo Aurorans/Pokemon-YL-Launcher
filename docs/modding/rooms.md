@@ -5,7 +5,7 @@
 out, furniture you hide or move, pieces borrowed from other rooms of the game, new entrances and your own camera. The room is described in one
 small text file (a **recipe**). The mod holds no part of the game: the game builds the room from the player's own disc when it starts.
 
-Rooms belong to Pokémon XD, not XG. A mod with rooms is chosen when a New Game starts (it adds rows the save has to agree with).
+Rooms belong to PokÃ©mon XD, not XG. A mod with rooms is chosen when a New Game starts (it adds rows the save has to agree with).
 
 ## The idea
 
@@ -13,12 +13,46 @@ A new room starts as a **copy of a room of the game** (its "base": the walls, fl
 The recipe lists the changes:
 
 - **hide** a piece of the room's model (a bed, a shelf) and **move** one (with its collision, if you say so);
-- **add a piece** from another room of the game (a counter from a Pokémon Center), with a box round it so the hero can not walk through it;
+- **add a piece** from another room of the game (a counter from a PokÃ©mon Center), with a box round it so the hero can not walk through it;
 - **add walls** and boxes (invisible: collision only) or **remove** a wall;
-- give the room its own **entrances** (where the hero arrives) and **camera**.
+- give the room its own **entrances** (where the hero arrives) and **camera**;
+- or give it **a shape of its own** (below): your own floor plan, with walls and floors that look like the game's.
 
 People, chests, music, zones and doors are added as for any room, in `objects/<room>.json` ([story-objects.md](story-objects.md)).
 The room's script is written as for any new room ([story-scripts.md](story-scripts.md) "New rooms").
+
+## A room of its own shape
+
+A room does not have to keep the shape of its base. With a `shape` block in the recipe you draw the room's **floor plan** yourself: a list of
+corners, in order round the room (an L, a T, a room with a bay, an angled corner). The game then builds:
+
+- a **floor** inside the outline, a little darker along the walls as in the game's own rooms;
+- **walls** along every side, with a top edge and an outer face, and **openings** where you put doors;
+- the **collision** to match: the hero walks on the floor and stops at the walls, and walks out through the door.
+
+What it looks like comes from the game itself. You name a few **surfaces**: each one is "look like this mesh of that room" (the floor of an
+Agate house, the plaster wall of another, the wooden edge on top of the walls). The game copies that mesh's material and picture from the
+player's disc and lays it on your floor and walls, repeated at the same size as in its own room, with the same painted-in light. So the
+new room looks like it was always in that town. Then you furnish it as before: bookcases, tables and plants are `pieces` of other rooms.
+
+The base room still matters: it gives the light, the camera, the room's text and script, and its **exit**. A door with `"exit": 0` takes the
+base room's exit and puts it in your door opening, so walking out of your door leaves the room the way the base room's door does.
+
+To find surfaces, list a room's meshes: `xd_room_parts <your disc> surfaces M3_houseD_1F`. Each line tells which part of the room's picture a
+mesh uses, how many units it covers, its colour, and whether it is lit by the room's lights. The full list of fields is in
+[room-format.md](room-format.md) "A room of its own shape".
+
+**The worked example** is the Reading Room of Agate Village (`tools/story/examples/reading_room.py`): a hall with a reading alcove behind it
+(a T-shaped plan no Agate house has), with the floor of one Agate house, the walls of another, their bookcases, sofa, reading table, a
+plant, windows with light falling in, and a librarian at her desk. You walk in through a door on a house in Agate Village.
+
+**A second example** is the Battle Tower (`tools/story/examples/battle_tower.py`): a lobby, a waiting room, a battle hall and a battle stage,
+each with a plan of its own, built from Mt. Battle's and Realgam Tower's pieces mixed together. Its battle hall shows **inlays**: a court
+of Mt. Battle's sandstone with a gold edge laid into Realgam's marble floor. Its place on the world map appears after the story is beaten
+(a flag of the mod, `"flag": "@tower_open"`), and a P*DA mail invites the player (story-scripts.md "P*DA mail").
+
+**A third example** is the Safari Zone (`tools/story/examples/safari_zone.py`, [safari-zone.md](safari-zone.md)): an outdoor plaza, a lobby, and a
+big outdoor area with six parts made of pieces from nine rooms of the disc, patches of grass and trees, and its own world map marker.
 
 ## Steps
 
@@ -53,9 +87,10 @@ any other way is refused the same way: it never reaches the game's loading code.
   so a tall wall on the south side hides the hero (the game's own walls there are low).
 - **Collision and picture are separate.** Hiding a piece does not remove its collision, and moving one moves it only if you say `collision`.
 - **A piece takes the room's light.** Its colours come from the room it comes from, lit by the new room's lights.
-- **Size.** A room may not be bigger than the largest room of the game; a piece brings its pictures with it (a Pokémon Center's hall is nearly 1 MB).
+- **Size.** A room may not be bigger than the largest room of the game; a piece brings its pictures with it (a PokÃ©mon Center's hall is nearly 1 MB).
 - **At most 64 collision records.** The game keeps its state for 64 per room.
-- The room's exits are the base room's exits (they take the hero to the neighbours of the base room). To lead somewhere else, use a zone whose script moves the hero.
+- The room's exits are the base room's exits (they take the hero to the neighbours of the base room). With a `shape`, a door with `"exit"` moves the base's exit into your opening, and `"to"` sends it where you like: another room of your mod, a room of the game, or the world map (room-format.md). Without a shape, use a zone whose script moves the hero.
+- A room can be a **new place on the world map** (`"world_map"` in its recipe, room-format.md "A place on the world map"): the player travels there like to any town.
 - A recipe's hashes (`base_hash`, a piece's `hash`) make a different disc version refuse the room instead of building something odd.
 
 ## Limits (so far)
@@ -63,16 +98,17 @@ any other way is refused the same way: it never reaches the game's loading code.
 - Your own models (`"gltf"` pieces, a `.glb` from Blender) are drawn with vertex colours and one picture per material, **not lit** by the room's lights, **opaque** (no see-through),
   PNG pictures only (docs/modding/room-format.md "Your own models"). Collision from the model's mesh (`"collide": "mesh"`) works for your own models only, not for a piece of the game.
 - Animated pieces (doors, flickering lights) are not copied as animated.
+- A `shape` builds flat floors with straight walls of one height (lower on the camera's side if you like); no stairs or second floors yet (a ramp of your own glTF model can be walked up). All walls of a room share one set of bands.
 
 ## Changing a room of the game
-A folder `rooms/<archive name>/room.json` named like a room of the disc (for example `rooms/M3_out/room.json` for Phenac) is a recipe for THAT room:
+A folder `rooms/<archive name>/room.json` named like a room of the disc (for example `rooms/M3_out/room.json` for Agate Village) is a recipe for THAT room:
 `pieces`, `hide`, `move` and `walls` work as for a new room; the game builds the room from the player's disc at start-up and uses it in place of
 the disc's file. `camera` is not used (the room keeps its own). `entrances` are ADDED after the room's own ones (the room's doors keep working); they
 are numbered from 32 up (the room's own list is padded to 32 first, so the numbers are known when the mod is built). An entrance with
 `"exit_of": "<a room the mod adds>"` is where that room's exit comes out: the exit rows that lead to this room are changed to it. Example: the Reading
-Room's door is a door piece borrowed from another house (`M3_houseD_1F`, model 2, joint 1) placed on the front wall of a Phenac house at
+Room's door is a door piece borrowed from another house (`M3_houseD_1F`, model 2, joint 1) placed on the front wall of an Agate Village house at
 `[-217.5, 40, 17.8]` (the hero's ground level there is 40), with a zone of `objects/M3_out.json` in front of it that sends the hero into the new room,
-and the entrance `{ "x": -217.5, "y": 40, "z": 29, "angle": 0, "exit_of": "reading_room" }` where the room's exit brings the hero back out, in front of
+and the entrance `{ "x": -217.5, "y": 40, "z": 30, "angle": 0, "exit_of": "reading_room" }` where the room's exit brings the hero back out, in front of
 that door (without it the exit is that of the room it copies: the house door next to it). Two mods may not change the same room; the second is refused.
 
 ## Saves and changed rooms

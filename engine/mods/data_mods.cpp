@@ -229,7 +229,7 @@ public:
         continue;
       }
       if (!(t->addable || (t->addableBuiltIn && file.builtIn)) || !Usable(*t)) {
-        Problem(file, tv.line, "adds rows to " + Quote(t->name) + ", which can't get new rows (new rows work for the Pokemon, move, item, flag, room, battle and trainer-deck tables)");
+        Problem(file, tv.line, "adds rows to " + Quote(t->name) + ", which can't get new rows (new rows work for the Pokemon, move, item, flag, room, battle, battle floor and trainer-deck tables)");
         continue;
       }
       if (tv.kind != Value::Kind::Object) {
@@ -665,12 +665,13 @@ private:
     AddedRow& r = d.row;
     mModNames[file.mod] = file.modName;
     const size_t size = t.entrySize;
+    bool startOnly = false;
     if (!t.addStart.empty()) {
       r.bytes = t.addStart;
       r.bytes.resize(size, 0);
       r.copyOf = 0;
       for (const std::string& k : rv.order) {
-        if (k.empty() || k[0] == '_') {
+        if (k.empty() || k[0] == '_' || (k == "text" && !t.textFields.empty())) {
           continue;
         }
         const auto key = std::find_if(t.addKeys.begin(), t.addKeys.end(), [&](const DataTable::AddKey& a) { return Lower(a.name) == Lower(k); });
@@ -686,8 +687,10 @@ private:
           b = static_cast<uint8_t>((b & ~(key->mask << key->shift)) | ((static_cast<uint32_t>(v.number) & key->mask) << key->shift));
         }
       }
-      return;
+      if (t.textFields.empty()) return;
+      startOnly = true;
     }
+    if (!startOnly) {
     uint32_t source = 0;
     bool haveSource = false;
     const auto cp = rv.fields.find("copy");
@@ -750,6 +753,7 @@ private:
         continue;
       }
       Field(file, t, r.row, k, rv.fields.at(k));
+    }
     }
     std::map<std::string, std::string> texts;
     std::map<std::string, std::map<std::string, std::string>> langTexts;
@@ -837,7 +841,7 @@ private:
     if (it != mUsable.end()) {
       return it->second;
     }
-    bool ok = !t.places.empty() && t.entrySize != 0;
+    bool ok = (!t.places.empty() || t.addOnly) && t.entrySize != 0;
     for (const DataPlace& p : t.places) {
       const Work& w = WorkFor(p);
       ok = ok && w.ok && static_cast<uint64_t>(p.offset) + static_cast<uint64_t>(t.count) * t.entrySize <= w.before.size();
@@ -862,6 +866,7 @@ private:
       for (const Decl& d : mDecl) {
         if (d.table->idList == listName) m.emplace(d.row.id, d.row.key);
         if (d.table->entryNames == listName) m.emplace(d.row.row, d.row.key);
+        if (!d.table->keyNames.empty() && d.table->keyNames == listName) m.emplace(d.row.id, d.row.key);
       }
       it = mReverse.emplace(listName, std::move(m)).first;
     }
@@ -906,6 +911,7 @@ private:
       if (NameKey(d.row.key) != NameKey(bare) || key.empty()) continue;
       if (d.table->idList == listName) found.insert(d.row.id);
       if (d.table->entryNames == listName) found.insert(d.row.row);
+      if (!d.table->keyNames.empty() && d.table->keyNames == listName) found.insert(d.row.id);
     }
     if (found.size() == 1) {
       out = *found.begin();

@@ -31,6 +31,9 @@ extern "C" void PortCrash_DescribeAddress(const void* address, char* out, size_t
 #endif
 
 extern "C" {
+bool PortXD_PortWinSandbox(void);
+uint32_t PortXD_WinButtons(int32_t pad);
+uint32_t PortXD_WinChanged(int32_t pad);
 struct PortAnchorEvent {
   uint32_t kind, id;
 };
@@ -222,6 +225,7 @@ void PrintTally() {
   }
 }
 void NoteRead(void* caller) {
+  if (PortXD_PortWinSandbox()) return;
   PortInput_NoteRead();
   static const bool tally = [] {
     const char* e = std::getenv("XD_TICK_READERS");
@@ -382,19 +386,22 @@ s32 PortTick_menuFightOpenTop(void* trainer, u8* work, s32* cursor, s32 d) {
 }
 
 u32 PortTick_msgctrlKeyWait(void* ctrl) {
-  sMessageWaiting = true;
+  if (!PortXD_PortWinSandbox()) sMessageWaiting = true;
   return msgctrlKeyWait(ctrl);
 }
 
 u32 PortTick_GSinputButtonsPressed(s32 pad) {
+  if (PortXD_PortWinSandbox()) return PortXD_WinButtons(pad);
   NoteRead(_ReturnAddress());
   return GSinputButtonsPressed(pad);
 }
 u32 PortTick_GSinputButtonsChanged(s32 pad) {
+  if (PortXD_PortWinSandbox()) return PortXD_WinChanged(pad);
   NoteRead(_ReturnAddress());
   return GSinputButtonsChanged(pad);
 }
 u32 PortTick_GSinputButtonsRepeat(s32 pad) {
+  if (PortXD_PortWinSandbox()) return PortXD_WinChanged(pad) & PortXD_WinButtons(pad);
   NoteRead(_ReturnAddress());
   return GSinputButtonsRepeat(pad);
 }

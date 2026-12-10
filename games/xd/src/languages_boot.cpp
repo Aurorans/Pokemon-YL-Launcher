@@ -1,5 +1,6 @@
 #include "xd_xg.h"
 #include "xd_languages.h"
+#include "xd_font_extra.h"
 #include "xd_user_folder.h"
 
 #include <sdk_port.h>
@@ -145,7 +146,19 @@ extern "C" void* PortXD_LanguageBank(void* bank) {
   return bank;
 }
 
+static void* FontOpenFor(void* font);
+static int sFontCalls = 0;
+static void* OpenFont(void* table) {
+  if (sFontCalls <= 2) PortXD_FontExtraNote(table);
+  return GSmsgFontOpen(table);
+}
 extern "C" void* PortXD_FontOpen(void* font) {
+  sFontCalls++;
+  void* opened = FontOpenFor(font);
+  if (sFontCalls == 2) PortXD_FontExtraOpen();
+  return opened;
+}
+static void* FontOpenFor(void* font) {
   const xd::languages::Language* l = xd::languages::Active();
   static bool first = true;
   if (first) {
@@ -154,16 +167,16 @@ extern "C" void* PortXD_FontOpen(void* font) {
   }
   if (std::strcmp(l->id, "jp") == 0) {
     if (font == LoadTable("common_fnt_jp")) {
-      GSmsgFontOpen(font);
-      return GSmsgFontOpen(LoadTable("common_fnt2_jp"));
+      OpenFont(font);
+      return OpenFont(LoadTable("common_fnt2_jp"));
     }
-    return GSmsgFontOpen(font);
+    return OpenFont(font);
   }
   if (std::strcmp(l->id, "us") != 0) {
     if (font == PortXD_GetDolTable("resident_fnt")) font = LoadTable("resident_fnt");
     else if (font == PortXD_GetDolTable("common_fnt")) font = LoadTable("common_fnt");
   }
-  return GSmsgFontOpen(font);
+  return OpenFont(font);
 }
 
 extern "C" int32_t PortXD_GetLanguage(void) { return xd::languages::Active()->number; }

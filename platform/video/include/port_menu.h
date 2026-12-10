@@ -20,11 +20,13 @@ typedef struct PortMenuPage {
   bool (*frame)(void* ctx, const PortMenuInput* input);
   void (*close)(void* ctx);
   void* ctx;
+  void (*draw_picture)(void* ctx);
 } PortMenuPage;
 
 void PortMenu_Init(const char* appFolder, uint32_t (*progress)(void));
 
 bool PortMenu_Open(const PortMenuPage* page);
+bool PortMenu_OpenAfter(const PortMenuPage* page);
 
 void PortMenu_SetScriptPage(const PortMenuPage* page);
 

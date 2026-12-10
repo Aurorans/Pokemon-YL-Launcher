@@ -422,8 +422,13 @@ bool LevelRule::Parse(std::string_view text, LevelRule& out) {
 }
 
 const std::vector<std::string>& KnownClauses() {
-  static const std::vector<std::string> k = {kClauseSpecies, kClauseItem, kClauseSleep, kClauseOhko, kClauseEvasion};
+  static const std::vector<std::string> k = {kClauseSpecies, kClauseItem, kClauseSleep, kClauseOhko, kClauseEvasion,
+                                             kClauseFreeze, kClauseSelfKo, kClauseDestinyBond, kClauseSonicBoom, kClauseSkillSwap};
   return k;
+}
+
+bool ClauseInBattle(const std::string& id) {
+  return id == kClauseSleep || id == kClauseFreeze || id == kClauseSelfKo || id == kClauseDestinyBond || id == kClauseSonicBoom || id == kClauseSkillSwap;
 }
 
 bool ClauseCheckedAtSubmit(const std::string& id) { return id == kClauseSpecies || id == kClauseItem || id == kClauseOhko || id == kClauseEvasion; }
@@ -458,6 +463,15 @@ std::string Format::ToText() const {
   t += ";team=" + std::to_string(teamMin) + "-" + std::to_string(teamMax) + ";preview=" + (teamPreview ? "1" : "0") + ";pick=" + std::to_string(pick) +
        ";tp=" + std::to_string(timerPreview) + ";tc=" + std::to_string(timerPerChoice) + ";tb=" + std::to_string(timerPerBattle);
   return t;
+}
+
+std::string Digest(const Format& f) {
+  const std::string t = f.ToText() + "|" + f.ruleSet;
+  uint64_t h = 1469598103934665603ull;
+  for (unsigned char c : t) { h ^= c; h *= 1099511628211ull; }
+  char b[16];
+  std::snprintf(b, sizeof b, "%08x", static_cast<unsigned>(h ^ (h >> 32)));
+  return b;
 }
 
 bool ParseFormat(std::string_view text, Format& out, std::string& error) {

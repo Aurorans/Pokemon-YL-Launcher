@@ -335,6 +335,16 @@ class Writer {
   Blob* mesh_blobs(const Mesh& me);
   Blob* aobj_blob(const AnimObj* a, double (*tol)(int));
   std::vector<Blob*> tree(const std::function<Blob*(int)>& make);
+  struct Share {
+    std::vector<std::pair<int, Blob*>> nodes;
+    std::set<int> linked;
+    std::set<Blob*> shared;
+    Blob* find(int i) const {
+      for (auto& p : nodes) if (p.first == i) return p.second;
+      return nullptr;
+    }
+  };
+  std::vector<Blob*> tree_shared(const std::function<Blob*(int)>& make, const std::function<bool(int)>& empty, Share& share);
 };
 
 Blob* Writer::material_blob(int i) {
@@ -651,6 +661,72 @@ std::vector<Blob*> Writer::tree(const std::function<Blob*(int)>& make) {
   return nodes;
 }
 
+std::vector<Blob*> Writer::tree_shared(const std::function<Blob*(int)>& make, const std::function<bool(int)>& empty, Share& share) {
+  const Model& m = m_;
+  int n = (int)m.joints.size();
+  std::map<int, std::vector<int>> kids;
+  for (int i = 0; i < n; i++) kids[m.joints[i].parent].push_back(i);
+  auto later_sib = [&](int i) {
+    const auto& sib = kids[m.joints[i].parent];
+    auto it = std::find(sib.begin(), sib.end(), i);
+    return (it + 1 != sib.end()) ? *(it + 1) : -1;
+  };
+  std::vector<char> tail(n, 0);
+  for (int i = n - 1; i >= 0; i--) {
+    bool t = empty(i);
+    if (t) {
+      auto k = kids.find(i);
+      if (k != kids.end())
+        for (int c : k->second) t = t && tail[c];
+    }
+    int later = later_sib(i);
+    tail[i] = t && (later < 0 || tail[later]);
+  }
+  std::vector<Blob*> nodes(n, nullptr);
+  for (int i = 0; i < n; i++) {
+    if (tail[i]) {
+      Blob* b = share.find(i);
+      if (!b) {
+        b = make(i);
+        share.nodes.emplace_back(i, b);
+        share.shared.insert(b);
+      }
+      nodes[i] = b;
+    } else {
+      nodes[i] = make(i);
+    }
+  }
+  auto is_shared = [&](Blob* b) { return share.shared.count(b) != 0; };
+  std::map<int, int> last_child;
+  for (int i = 0; i < n; i++) {
+    int p = m.joints[i].parent;
+    if (p >= 0) {
+      auto it = last_child.find(p);
+      if (it != last_child.end()) {
+        if (!is_shared(nodes[it->second])) nodes[it->second]->ptr(next_off_, nodes[i]);
+      } else if (!is_shared(nodes[p])) {
+        nodes[p]->ptr(child_off_, nodes[i]);
+      }
+      last_child[p] = i;
+    }
+  }
+  std::vector<int> roots;
+  for (int i = 0; i < n; i++)
+    if (m.joints[i].parent < 0) roots.push_back(i);
+  for (size_t k = 0; k + 1 < roots.size(); k++)
+    if (!is_shared(nodes[roots[k]])) nodes[roots[k]]->ptr(next_off_, nodes[roots[k + 1]]);
+  for (size_t q = 0; q < share.nodes.size(); q++) {
+    int i = share.nodes[q].first;
+    if (share.linked.count(i)) continue;
+    share.linked.insert(i);
+    auto k = kids.find(i);
+    if (k != kids.end() && !k->second.empty()) share.nodes[q].second->ptr(child_off_, share.find(k->second[0]));
+    int later = later_sib(i);
+    if (later >= 0) share.nodes[q].second->ptr(next_off_, share.find(later));
+  }
+  return nodes;
+}
+
 double tol_joint(int kind) { return (1 <= kind && kind <= 3) ? 0.0005 : 0.002; }
 double tol_mat(int) { return 0.002; }
 double tol_tex(int) { return 0.0005; }
@@ -678,6 +754,23 @@ std::vector<uint8_t> Writer::write() {
     double v9[9] = {j.rot[0], j.rot[1], j.rot[2], j.scale[0], j.scale[1], j.scale[2], j.pos[0], j.pos[1], j.pos[2]};
     for (int k = 0; k < 9; k++) putf(o->b, 0x14 + 4 * k, v9[k]);
     if (j.inv_bind && !j.inv_bind->empty()) o->ptr(0x38, floats(*j.inv_bind));
+    std::vector<Blob*> rdescs;
+    for (const Robj& r : j.robj) {
+      Blob* rd = b_.make(0x0C);
+      put32(rd->b, 4, r.flags);
+      if (r.kind == Robj::JOINT) {
+        rd->ptr(8, blobs.at(r.joint));
+      } else if (r.kind == Robj::IK) {
+        std::vector<uint8_t> v(r.data.begin(), r.data.end());
+        v.resize(16, 0);
+        rd->ptr(8, b_.add(std::move(v)));
+      } else {
+        for (int k = 0; k < 4; k++) rd->b[8 + k] = r.data[k];
+      }
+      rdescs.push_back(rd);
+    }
+    for (size_t k = 0; k + 1 < rdescs.size(); k++) rdescs[k]->ptr(0, rdescs[k + 1]);
+    if (!rdescs.empty()) o->ptr(0x3C, rdescs[0]);
     std::vector<Blob*> dobjs;
     auto bj = by_joint.find((int)i);
     if (bj != by_joint.end())
@@ -692,15 +785,27 @@ std::vector<uint8_t> Writer::write() {
   }
   std::vector<Blob*> anim_roots, mat_roots;
   child_off_ = 0; next_off_ = 4;
-  for (const Animation& an : m.animations) {
-    auto aj = tree([&](int i) {
+  long long last_mat = (long long)m.animations.size();
+  if (m.prune_material_trees) {
+    last_mat = -1;
+    for (size_t k = 0; k < m.animations.size(); k++)
+      if (m.animations[k].has_material_tree || !m.animations[k].materials.empty()) last_mat = (long long)k;
+  }
+  Share share_aj;
+  for (size_t k_an = 0; k_an < m.animations.size(); k_an++) {
+    const Animation& an = m.animations[k_an];
+    auto make_aj = [&](int i) {
       Blob* o = b_.make(0x14);
       o->ptr(8, aobj_blob(an.joint(i), tol_joint));
       put32(o->b, 16, an.jflags(i));
       return o;
-    });
+    };
+    auto aj = m.prune_material_trees
+                  ? tree_shared(make_aj, [&](int i) { return an.joint(i) == nullptr && !an.jflags(i); }, share_aj)
+                  : tree(make_aj);
     if (aj.empty()) fail("list index out of range");
     anim_roots.push_back(aj[0]);
+    if ((long long)k_an > last_mat) continue;
     auto mj = tree([&](int i) {
       Blob* o = b_.make(0x0C);
       bool present;

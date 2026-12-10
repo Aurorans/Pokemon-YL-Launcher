@@ -45,6 +45,8 @@ std::vector<std::array<float, 9>> MeshWorldTriangles(const MeshModel& m, float s
 bool HsdAddMeshModel(HsdArchive& into, const MeshModel& m, float scale, float turnDegrees, float x, float y, float z, std::string& problem, uint32_t* newRoot = nullptr,
                      uint32_t* bytesAdded = nullptr);
 
+bool HsdMakeModelArchive(const MeshModel& m, float scale, std::vector<uint8_t>& out, std::string& problem);
+
 struct MeshCollisionCount { size_t walls = 0, floor = 0, skipped = 0; };
 MeshCollisionCount CcdAddMeshTriangles(CcdRecord& rec, const std::vector<std::array<float, 9>>& tris, float floorLimit = 0.5f);
 

@@ -1,5 +1,6 @@
 #include "xd_battles_won.h"
 #include "xd_speedrun.h"
+#include "xd_auto_save.h"
 
 #include <algorithm>
 #include <any>
@@ -111,6 +112,7 @@ void Frame() {
   const bool added = won && sWon.insert(sBattle).second;
   if (won) sSinceStart.insert(sBattle);
   if (sBattle != 0) xd::speedrun::BattleEnded(won, sDecided ? sResult : 0, sBattle);
+  xd::autosave::BattleEnded(sBattle);
   if (added) sChanges++;
   if (Log()) {
     std::fprintf(stderr, "[battles won] battle %u over: %s (result %u%s); %zu won in this playthrough\n", sBattle,

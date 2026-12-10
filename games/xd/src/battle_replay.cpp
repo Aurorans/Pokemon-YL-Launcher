@@ -604,7 +604,12 @@ bool Prepare() {
     P.online = true;
     P.path = "(live room)";
     sFeed = xd::online::SpectatorFeed();
-    if (!xd::online::SpectatorJoin(&sFeed, std::getenv("XD_SPECTATE"), &why)) {
+    const std::string code = std::getenv("XD_SPECTATE");
+    if (EnvSet("XD_SPECTATE_FROM_LOBBY")) {
+      SetEnvVar("XD_SPECTATE", "");
+      SetEnvVar("XD_SPECTATE_FROM_LOBBY", "");
+    }
+    if (!xd::online::SpectatorJoin(&sFeed, code.c_str(), &why)) {
       Refuse(why);
       return false;
     }

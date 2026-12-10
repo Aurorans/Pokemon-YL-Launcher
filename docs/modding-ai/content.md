@@ -14,7 +14,7 @@ never shared), `preview <hdr.bin> <body.bin> -o x.wav` (a mod's two files back t
   a species' cry = `pokemon_data.voice` -> `snd_data.file` -> `snd_file` row `{archive group, header id << 16, sound id << 16}`).
 - Loops: the game jumps back to the start of a 0x10000-nibble block (57 344 samples); the tool lands the loop start on a block (silence in front, or
   `--trim-intro`) and makes the loop a whole number of blocks by resampling it and setting the header's rate. Cries are cut at 2 blocks.
-- Sound streams count as game files: `"applies"` stays `new_playthrough` (a cry's or jingle's length changes how long a scene waits).
+- A mod that only brings sound streams, sound files, pictures or fonts may say `"applies": "any_time"` (switched at any time). Any table row, room person or rule script in the same mod makes it `new_playthrough`, whatever it says (see [music-and-sound.md](../modding/music-and-sound.md)).
 - **Single sound effects** (`sounds/effects.json`): `{"effects": [{"fx": 1, "file": "sounds/blip.wav", "volume": 0.8, "loop": "keep"}, {"sample": 24, "bank": "battle", "file": "..."}]}`.
   The game's effect = an `fx` number (0-200 menu bank, 201+ battle bank) -> a MusyX macro -> a sample id; samples live in `sound/snd_se.samp`
   (bank `menu`), `sound/snd_se_battle.samp` (`battle`), `sound/snd_music_atmos.samp` (`atmos`) with a 32-byte-per-sample directory (`*_sdir` entries of

@@ -1,0 +1,41 @@
+diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
+index 0e8cb97..f768a51 100644
+--- a/lib/webgpu/gpu.cpp
++++ b/lib/webgpu/gpu.cpp
+@@ -996,9 +996,15 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+     Log.info("Enabling features: {}", featureList);
+ #ifndef TRACY_ENABLE
+     // Patch 0028: timestamp queries also for aurora_set_gpu_timing (not only Tracy).
+-    if (gpu_prof::requested() && g_adapter.HasFeature(wgpu::FeatureName::TimestampQuery)) {
++    // (patch 0079) Asked for whenever the adapter has it, timing or not: Dawn's shader cache keys include the device's
++    // features, so a run without it (the launcher's shader preparation, test runs) filled the cache with entries a
++    // player's run (timing on) never finds: every pipeline was compiled again at its first start. Only gpu_prof uses
++    // it, and only when timing was asked for (gpu_prof::initialize).
++    if (g_adapter.HasFeature(wgpu::FeatureName::TimestampQuery)) {
+       requiredFeatures.push_back(wgpu::FeatureName::TimestampQuery);
+-      Log.info("GPU timing: timestamp queries on");
++      if (gpu_prof::requested()) {
++        Log.info("GPU timing: timestamp queries on");
++      }
+     }
+ #endif
+ #ifdef WEBGPU_DAWN
+diff --git a/lib/webgpu/gpu_prof.cpp b/lib/webgpu/gpu_prof.cpp
+index 48b7d0e..e8c96c5 100644
+--- a/lib/webgpu/gpu_prof.cpp
++++ b/lib/webgpu/gpu_prof.cpp
+@@ -429,9 +429,12 @@ uint32_t alloc_zone() {
+ } // namespace
+ 
+ void initialize() {
+-  g_enabled = g_device.HasFeature(wgpu::FeatureName::TimestampQuery);
++  // (patch 0079) The device has the feature whenever the adapter does; the profiler runs only when asked for.
++  g_enabled = requested() && g_device.HasFeature(wgpu::FeatureName::TimestampQuery);
+   if (!g_enabled) {
+-    Log.info("Timestamp queries unsupported; GPU profiling disabled");
++    if (requested()) {
++      Log.info("Timestamp queries unsupported; GPU profiling disabled");
++    }
+     return;
+   }
+   g_timestampsEnabled = true; // TODO: check if allow_unsafe_apis enabled?

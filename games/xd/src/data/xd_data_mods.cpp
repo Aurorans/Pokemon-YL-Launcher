@@ -56,6 +56,7 @@ const Alias kAliases[] = {
     {"pokemon_data", "pokemon"},     {"waza_data", "moves"},    {"item_data_prime", "items"},
     {"zokusei_data", "types"},       {"pokemon_seikaku_data", "natures"},
     {"flag_data", "flags"},          {"floordata", "floors"},  {"fight_encount_data", "battles"},  {"story_trainers", "trainers"},  {"story_pokemon", "trainer_pokemon"}, {"darkpokemon_shadow", "shadow_pokemon"},
+    {"mailData", "mails"},
 };
 struct Values {
   const char* table;
@@ -1117,15 +1118,47 @@ bool BuildDataCatalog(const em::EntryReader& read, em::DataCatalog& out, std::st
         if (nameAt < tocSize) groups[be32(toc + go + i * 16)] = reinterpret_cast<const char*>(toc + nameAt);
       }
       em::NameList floors{"floor", {}};
+      em::NameList rooms{"room", {}};
       for (uint32_t i = 0; i < ft->count; i++) {
-        const size_t at = ft->places[0].offset + static_cast<size_t>(i) * ft->entrySize + 0x2C;
+        const size_t row = ft->places[0].offset + static_cast<size_t>(i) * ft->entrySize;
+        const size_t at = row + 0x2C;
         if (at + 4 > c.file.size()) break;
         const auto g = groups.find(be32(c.file.data() + at));
-        if (g != groups.end() && !g->second.empty()) floors.names.emplace_back(g->second, i);
+        if (g != groups.end() && !g->second.empty()) {
+          floors.names.emplace_back(g->second, i);
+          rooms.names.emplace_back(g->second, static_cast<uint32_t>(c.file[row + 2]) << 8 | c.file[row + 3]);
+        }
       }
       out.lists.push_back(std::move(floors));
+      out.lists.push_back(std::move(rooms));
     }
     if (toc != nullptr) PortDisc_Free(toc);
+  }
+
+  if (table_named(out, "fight_floor_data") != nullptr) out.lists.push_back(em::NameList{"battle_floor", {}});
+
+  {
+    em::DataTable t;
+    t.name = "mailData";
+    t.entrySize = 0x14;
+    t.count = 0x100;
+    static const char* const kMailFields[] = {"senderName", "subject", "contents", "attachFileGroup", "openFlag"};
+    for (uint32_t i = 0; i < 5; i++) {
+      em::DataField f;
+      f.name = kMailFields[i];
+      f.size = 4;
+      f.offset = 4 * i;
+      f.editable = i < 3;
+      t.fields.push_back(f);
+    }
+    t.addable = true;
+    t.addOnly = true;
+    t.addMax = 32;
+    t.addFirstId = 0x100;
+    t.addStart.assign(0x14, 0);
+    t.entryNames = "mail";
+    t.textFields = {"senderName", "subject", "contents"};
+    out.tables.push_back(std::move(t));
   }
 
   for (em::DataTable& t : out.tables) {
@@ -1157,10 +1190,27 @@ bool BuildDataCatalog(const em::EntryReader& read, em::DataCatalog& out, std::st
       t.addKeyOffset = 2;
       t.addKeySize = 2;
       t.entryNames = "floor";
+      t.keyNames = "room";
+    } else if (t.name == "fight_floor_data") {
+      t.addable = true;
+      t.addMax = 32;
+      t.entryNames = "battle_floor";
+      for (em::DataField& f : t.fields) {
+        if (f.name == "floorDataId") {
+          f.values = "room";
+          f.note = "the room shown behind the battle: its floor number, or the name of a room (\"D4_tower_1F_1_bf\", or a room your mod adds)";
+        }
+      }
     } else if (t.name == "fight_encount_data") {
       t.addable = true;
       t.addMax = 256;
       t.entryNames = "battle";
+      for (em::DataField& f : t.fields) {
+        if (f.name == "fightFloorDataId") {
+          f.values = "battle_floor";
+          f.note = "the battle floor row (fight_floor_data) the battle is fought on: a number, or the name of a battle floor your mod adds";
+        }
+      }
       em::DataField deck;
       deck.name = "deckGroup";
       deck.size = 2;

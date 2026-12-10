@@ -40,8 +40,12 @@ float Prompt(ImDrawList* dl, float x, float cy, std::initializer_list<const char
 
 int NpcPages(const std::string& title, const std::string& text);
 bool NpcMessage(ImDrawList* dl, const std::string& title, const std::string& text, int page);
+void NpcMessageNote(ImDrawList* dl, const std::string& text);
+bool HasGlyph(uint32_t cp);
 int ChoiceRowsFit();
 void ChoiceBox(ImDrawList* dl, const std::vector<std::string>& rows, int cursor, int top);
+
+void ShowPlaceName(const std::string& title, const std::string& sub, int style, float seconds, float delay);
 
 }
 

@@ -1,7 +1,7 @@
 # Sharing your mod
 
-**What this page covers:** checking a mod, packing it as a zip that other players can drop into their mods folder, signing and updating it, and
-what must never be in a mod.
+**What this page covers:** checking a mod, packing it as a zip that other players can add on their Mods page, signing and updating it,
+publishing it on Thunderstore (the launcher's Browse tab), and what must never be in a mod.
 
 ## The one rule
 
@@ -48,6 +48,10 @@ Do include: `mod.json`, your `data/*.json`, your `scripts/*.luau`, your own new 
      "version": "1.0.0",
      "author": "Your name",
      "description": "One sentence: what the mod does.",
+     "homepage": "https://example.com/my-mod",
+     "license": "MIT",
+     "tags": ["battle"],
+     "needs_port": "0.9.0",
      "game": "GXXE01",
      "applies": "new_playthrough",
      "requires": ["other-mod >= 1.0"],
@@ -58,17 +62,24 @@ Do include: `mod.json`, your `data/*.json`, your `scripts/*.luau`, your own new 
    }
    ```
 
-   Only `id` and `game` are required. `requires`, `conflicts`, `after`, `priority` and `updates` are optional. Remove
-   the lines you do not need.
+   Only `id` and `game` are required. Everything else is optional: remove the lines you do not need.
 
-   - Choose `applies` honestly: `any_time` (only looks and sound), `restart`, or `new_playthrough` (anything that goes
-     in a save or changes the rules). If you leave it out, it is `new_playthrough`.
+   - `needs_port`: the oldest version of the port your mod works with. An older port refuses the mod with a plain sentence ("This
+     mod needs Pokemon XD PC 0.9.0 or newer"). Use it when you use something new (a make script, New Game choices, a new hook).
+   - `homepage`, `license`, `tags`: shown to players; the checker only checks they are text.
+
+   - Choose `applies` honestly: `any_time` (only looks and sound), `restart`, `place` (a mod that ONLY adds a place: new rooms with their
+     own people, flags, mails, battles and scripts; it can be added to a game that is going and taken out after a warning), or
+     `new_playthrough` (anything that goes in a save or changes the rules). If you leave it out, it is `new_playthrough`. The port
+     looks at what the mod really contains and uses the strictest kind it finds, so a wrong claim only costs you the reason on the mod
+     list (docs/PLAY_SETUP.md, "Mods: when they can apply").
    - Raise `version` each time you change the mod. Versions compare number by number: 1.10 is newer than 1.9.
 
 3. Test on a clean setup: only your mod on, a New Game. See the test steps on the page for what you used.
 4. **Check it, then pack it** with the two tools below. `xd_mod_check` lists everything wrong. `xd_mod_pack` makes the
-   zip: it holds the folder, so the zip has `my-mod/mod.json`. Players unpack it into the mods folder. (The launcher
-   will do the unpacking and checking itself; see "Updates".)
+   zip: it holds the folder, so the zip has `my-mod/mod.json`. Players add it with the launcher's **Mods** page, **Add a mod (.zip)...**
+   (or by dropping the zip on the launcher window): the launcher checks it, copies it into the mods folder and, when the mod has a make step, makes its part
+   from the player's own disc as part of the install. Unpacking it into the mods folder by hand works too.
 5. Write what the player must do: which mods to switch on, whether to start a New Game, and the order if it matters.
 
 ## Check and pack your mod
@@ -196,7 +207,7 @@ Players should get a new version of your mod without hunting for it. These optio
 
 The launcher only installs an update that is **signed with your key** and is the same key the mod was first installed with.
 Without that, anyone who got hold of your download address (or your web hosting) could push a changed mod to everyone who
-has it. The key is an Ed25519 key, the same kind the port's own updater uses ([../UPDATER.md](../UPDATER.md)).
+has it. The key is an Ed25519 key, the same kind the port's own updater uses.
 
 ```
 xd_mod_pack --make-key my-mod-author.key             # once: a key file. KEEP IT SECRET and make a backup copy
@@ -452,8 +463,102 @@ mods change what a battle computes, and the game refuses to play it when those d
 
 The game never downloads a mod for a replay: it refuses and names the mod.
 
+## Publishing on Thunderstore (the launcher's Browse tab)
+
+The launcher's **Mods** page has a **Browse** tab (Windows, Linux, Mac; not on Android). It lists the mods of the port's community on
+Thunderstore: [thunderstore.io/c/pokemon-xd-gale-of-darkness-pc-port](https://thunderstore.io/c/pokemon-xd-gale-of-darkness-pc-port/),
+a site the port's makers don't run. Players install from there with one button; nothing goes online until they open the tab and say
+yes. Thunderstore needs an account (a "team") to upload; players need none.
+
+### What the zip must hold
+
+Thunderstore wants four files **at the root of the zip** (not inside a folder). Put your mod's own files at the root beside them, so
+`mod.json` is at the root too:
+
+```
+My_mod-1.0.0.zip
+  manifest.json      Thunderstore's name card (below)
+  icon.png           exactly 256 x 256 pixels, your own picture (never one from the game)
+  README.md          the page text on Thunderstore: what the mod does, what it needs, how to use it
+  CHANGELOG.md       optional: what changed in each version
+  mod.json           your mod's own name card (as in every mod)
+  data/ scripts/ ... the rest of your mod
+```
+
+`manifest.json`:
+
+```json
+{
+  "name": "My_mod",
+  "version_number": "1.0.0",
+  "website_url": "",
+  "description": "One sentence: what the mod does.",
+  "dependencies": []
+}
+```
+
+Thunderstore's rules: `name` only letters, digits and `_` (at most 128; the site shows `_` as spaces); `version_number` three numbers
+`x.y.z`; `description` at most 250 letters; `website_url` must be there (it may be empty); `dependencies` is a list (it may be empty).
+The port's rules on top:
+
+- **Make `version_number` the same as `"version"` in `mod.json`** (`1.0` becomes `1.0.0`). The Mods page shows `mod.json`'s version and
+  compares it for updates.
+- The port does not read Thunderstore's `dependencies`. Name the mods yours needs in `mod.json` (`"requires"`), as for any mod.
+- The installer finds `mod.json` at the root of the zip or one folder down; with Thunderstore's files at the root, keep it at the root.
+- The checks are the same as for "Add a mod (.zip)...": no programs, nothing copied from the game, the safety scan and the checker
+  (`icon.png`, `manifest.json` and the `.md` files at the root are fine).
+
+How to make it: press **Pack for sharing...** under your mod on the Mods page (or run `xd_mod_pack`), unzip what it made, take the
+files out of the `<id>` folder, add the four files above and zip it all again with the files at the root. Then test it on your own PC
+with **Add a mod (.zip)...** before you upload.
+
+### Your first upload
+
+1. **Make a Thunderstore account and a team.** Sign in on [thunderstore.io](https://thunderstore.io), then make a **team** in your
+   account's settings. Every package is uploaded under a team, and the team's name is the first part of every package name
+   (`Team-My_mod-1.0.0`). **A team's name can't be changed later**, so choose it with care.
+2. **Check your files before you upload.**
+   - `manifest.json`: paste it into Thunderstore's
+     [manifest validator](https://thunderstore.io/tools/manifest-v1-validator/).
+   - `README.md`: look at it in Thunderstore's [markdown preview](https://thunderstore.io/tools/markdown-preview/). Save it as
+     **UTF-8 without a BOM** (in Windows Notepad: "UTF-8", not "UTF-8 with BOM").
+   - Pictures in the README must be **links to pictures hosted online** (`![title](https://...)`); pictures inside the zip are not
+     shown. Only your own art: never pictures of the game.
+   - `icon.png` is exactly 256 x 256 pixels, your own picture.
+3. **Upload.** On Thunderstore choose **Upload**, pick your team and your zip, and choose the community
+   **Pokemon XD Gale of Darkness PC Port**. Pick the categories that fit your mod.
+4. **The NSFW flag.** Thunderstore asks on **every** upload whether the package has adult content. Answer honestly each time (see
+   below: the launcher warns players before it shows such a mod).
+5. **Version numbers are for good.** A version, once uploaded, can't be changed or uploaded again with the same number. To fix
+   something, raise the number (`1.0.1`) in both `manifest.json` and `mod.json` and upload again. The package page's README and
+   CHANGELOG can be edited later without a new version.
+
+### What players see
+
+- Thunderstore gives no list of the files inside a package before a download, so a package is offered because it is in the port's
+  community, and what is inside is checked **at install**: a zip without `mod.json`, with a program in it, or of another size than
+  listed is refused and nothing is left behind.
+- **Kinds** players can filter by come from your folders: `data/` (data mod), `scripts/` (script mod), `rooms/` (maps), models,
+  `textures/` (texture pack). A mod can be several.
+- Mark your package honestly when it has adult content (Thunderstore's NSFW flag): the launcher shows such a mod only after a warning,
+  and fetches its pictures only after the player chose to see it. Deprecated packages are not listed.
+- **Updates**: upload the new version to the same package. Players who installed it from the tab see "Update available"; the update
+  goes through the same checks, and the version it replaces is kept for **Roll back**. If your `mod.json` has an `author_key`, keep
+  signing with it: a mod whose key differs from the one the launcher kept for it is not installed.
+- The rule above still holds: nothing copied from the game, ever. Thunderstore's own rules apply to everything there, and Thunderstore
+  handles reports and copyright notices.
+- The port keeps a **safety-only** block list (packages found to harm a PC after they were uploaded): those are never offered, and
+  players who have one are told. It is never used for taste.
+
+### GameBanana
+
+The Browse tab can also read a section on GameBanana, but the port has **no GameBanana section yet**, so the tab shows Thunderstore
+only. If one opens later, it works the same way: upload a **.zip** (not .7z or .rar) holding `mod.json` at the top or in one folder at
+the top; zips that hold saves, disc images, patch files, cheat lists, zips inside the zip or programs are left out.
+
 ## See also
 
 - [troubleshooting.md](troubleshooting.md): what the checker's messages mean
 - [two-games.md](two-games.md): one mod for more than one game
 - [labels.md](labels.md): stable labels
+- [building-from-the-disc.md](building-from-the-disc.md): a make step that builds pieces from the player's disc

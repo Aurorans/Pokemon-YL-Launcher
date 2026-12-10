@@ -46,6 +46,7 @@ Frozen pass (2026-11-12, docs/PBR_CONVERTER_FROZEN.md):
   command buffer overflowing in the icon renderer's three draws in one frame, not the graphics layer (docs/SHINE_FAULT.md).
 """
 import math
+import numpy as np
 import os
 import sys
 
@@ -571,6 +572,7 @@ def convert(sdr, xd_pkx, xd_model, step=0.1, log=print, compensate='joint8_under
     ref_names = set(sdr.materials[i]['name'] for i in reflect if i is not None)
     reflect |= set(i for i, pm in enumerate(sdr.materials) if pm['name'] in ref_names and pm['texture'] is not None)
     layer_tex = {}
+    eye_imgs = set()
     dimmed = {}
     mattes = {}
     for mi, pm in enumerate(sdr.materials):
@@ -778,6 +780,8 @@ def convert(sdr, xd_pkx, xd_model, step=0.1, log=print, compensate='joint8_under
                 tx = ma.textures[q]
                 tx.tex_id = q
                 layer_tex[(mi, k)] = q
+                if sdr.materials[mi].get('anim') and k in (sdr.materials[mi].get('anims') or {0: 1}):
+                    eye_imgs.add(tx.image)
                 if l['kind'] == 'uv' and not (q == 0 and mi in reflect):
                     tx.src = 4 + min(l['uvset'], 2)
                     _layer_placement(tx, l, animated.get(k, set()))
@@ -1274,10 +1278,12 @@ def convert(sdr, xd_pkx, xd_model, step=0.1, log=print, compensate='joint8_under
     if xd_full is not None:
         graft_xd_pieces(m, xd_full, xd_full.graft, idle_slot, alpha, log, step)
     m.image_classes = alpha
+    m.eye_images = {i for i in eye_imgs if i is not None}
     log('slots: ' + ' '.join('%d=%s%s' % (i, sdr.actions[a][0] if a is not None else '-', '' if how.get(i) != 'role' else '(role)') for i, a in enumerate(pick)))
     return m, pkx
 
 
+EYE_SIDE = 512
 MAX_SIDE = 256
 FILE_CAP = 600 * 1024
 MAX_POBJ = 80
@@ -1302,6 +1308,32 @@ def _reencode(im, rgba, w, h, cls):
     im.width, im.height = w, h
 
 
+EYE_LOSS_PIXELS = 30
+
+def eye_halving_loss(im, cls):
+    """How much of an eye sheet's detail the halving to MAX_SIDE would destroy: the sheet decoded, shrunk to
+    MAX_SIDE, encoded the way fit_textures does it and decoded again; the number of pixels (per 10000) whose
+    colour or opacity then differs from the plain shrink by more than 40. A thin ring (Jigglypuff's eyes) turns
+    to 4x4-block dots: thousands. Sheets of soft shapes: nearly none. Whole numbers only (the C++ copy equals it)."""
+    import gx_tex
+    w, h = im.width, im.height
+    nw, nh = w, h
+    if not (w * h <= MAX_SIDE * MAX_SIDE and max(w, h) <= 1024):
+        nw, nh = min(nw, MAX_SIDE), min(nh, MAX_SIDE)
+    bw, bh = gx_tex.TILE.get(im.format, (4, 4))
+    if nw % bw or nh % bh:
+        nw, nh = min(_po2(nw), MAX_SIDE), min(_po2(nh), MAX_SIDE)
+    if (nw, nh) == (w, h):
+        return 0
+    small = gx_tex.resize(gx_tex.decode(im.format, w, h, im.data), nw, nh)
+    t = type('T', (), {})()
+    t.format, t.data = im.format, im.data
+    _reencode(t, small, nw, nh, cls)
+    back = gx_tex.decode(t.format, nw, nh, t.data)
+    d = np.abs(small.astype(np.int32) - back.astype(np.int32)).max(axis=-1)
+    return int((d > 40).sum() * 10000 // (nw * nh))
+
+
 def used_images(m):
     """The pictures a material or an animation uses: only those are written (a shine's mask and the picture a
     darkened shine copy replaces are not), so only those count for the file's size."""
@@ -1323,9 +1355,17 @@ def fit_textures(m, classes, log, budget=None):
     used = used_images(m)
     size = lambda: sum(len(m.images[k].data) for k in used)
     before = size()
+    eye = getattr(m, 'eye_images', ())
     for i, im in enumerate(m.images):
         if i not in used:
             continue
+        side = MAX_SIDE
+        if i in eye and max(im.width, im.height) > MAX_SIDE:
+            loss = eye_halving_loss(im, classes[i])
+            if os.environ.get('XD_EYE_LOSS_LOG'):
+                log('EYELOSS %d %dx%d %d' % (i, im.width, im.height, loss))
+            if loss >= EYE_LOSS_PIXELS:
+                side = EYE_SIDE
         bw, bh = gx_tex.TILE.get(im.format, (4, 4))
         w, h = im.width, im.height
         nw, nh = w, h
@@ -1335,12 +1375,12 @@ def fit_textures(m, classes, log, budget=None):
 
 
 
-        if w * h <= MAX_SIDE * MAX_SIDE and max(w, h) <= 1024:
+        if w * h <= side * side and max(w, h) <= 1024:
             pass
         else:
-            nw, nh = min(nw, MAX_SIDE), min(nh, MAX_SIDE)
+            nw, nh = min(nw, side), min(nh, side)
         if nw % bw or nh % bh:
-            nw, nh = min(_po2(nw), MAX_SIDE), min(_po2(nh), MAX_SIDE)
+            nw, nh = min(_po2(nw), side), min(_po2(nh), side)
         if (nw, nh) != (w, h):
             rgba = gx_tex.decode(im.format, w, h, im.data)
             _reencode(im, gx_tex.resize(rgba, nw, nh), nw, nh, classes[i])

@@ -4,6 +4,7 @@
 #include <mods.h>
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -82,7 +83,14 @@ private:
   std::string XdAbilityName(uint32_t id) const;
 };
 
+const char* XdMoveName(uint32_t number);
+uint16_t XdMachineMove(size_t slot);
+uint16_t XdTutorMoveByMark(size_t mark);
+
 bool BuildTables(const engine::mods::DataCatalog& catalog, const engine::mods::EntryReader& read, Tables& out, std::string& error);
+std::string MoveKey(const std::string& name);
+int XgMoveForXdNumber(uint32_t xdNumber, const std::function<int(const std::string&)>& find, const std::set<int>& used);
+const char* XdMoveNameOf(uint32_t xdNumber);
 
 const char* BuiltInAbilitiesJson();
 

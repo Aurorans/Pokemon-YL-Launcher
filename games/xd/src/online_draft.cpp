@@ -132,6 +132,7 @@ std::vector<uint16_t> Candidates(const Settings& s, const std::vector<Species>& 
   for (const Species& sp : table) {
     if (!sp.valid || sp.id == 0) continue;
     if (sp.gen > (s.gen7 ? 7 : s.gen4 ? 4 : 3)) continue;
+    if (!s.pool.empty() && std::find(s.pool.begin(), s.pool.end(), sp.gen) == s.pool.end()) continue;
     if (s.fullyEvolved && !sp.fullyEvolved) continue;
     if (s.finalStage && !sp.hasPreEvo) continue;
     if (s.noLegend && sp.legend) continue;

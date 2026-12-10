@@ -155,7 +155,8 @@ def read_fobj_keys(data, frac_value, frac_slope):
 
 
 class Reader:
-    def __init__(self, archive_bytes):
+    def __init__(self, archive_bytes, constraints=False):
+        self.constraints = constraints
         self.arc = Archive(archive_bytes)
         self.d = self.arc.d
         self.model = Model()
@@ -197,7 +198,8 @@ class Reader:
             m = self.u32(o + 0x38)
             if m:
                 j.inv_bind = list(struct.unpack_from('>12f', d, m))
-            if self.u32(o + 0x3C):
+            j.robj_off = self.u32(o + 0x3C) if self.constraints else 0
+            if self.u32(o + 0x3C) and not self.constraints:
                 self.warnings.append('joint %d has a constraint (robj): not carried over' % idx)
             self.read_joints(self.u32(o + 8), idx)
             o = self.u32(o + 0xC)
@@ -390,6 +392,9 @@ class Reader:
                         mtx = d[p] // 3
                         p += 1
                         continue
+                    if self.constraints and 1 <= attr <= 8 and t == 1:
+                        p += 1
+                        continue
                     if t == 2:
                         i = d[p]
                         p += 1
@@ -553,6 +558,23 @@ class Reader:
         root, aj, maj, saj = struct.unpack_from('>4I', d, ms)
         self.read_joints(root, -1)
         m = self.model
+        if self.constraints:
+            for j in m.joints:
+                j.robj = []
+                o = j.robj_off
+                while o:
+                    fl = self.u32(o + 4)
+                    t = fl & 0x70000000
+                    u = self.u32(o + 8)
+                    if t == 0x10000000:
+                        j.robj.append((fl, 'joint', self.joint_at[u]))
+                    elif t == 0x40000000:
+                        j.robj.append((fl, 'ik', bytes(d[u:u + 8])))
+                    elif t == 0x20000000:
+                        j.robj.append((fl, 'limit', bytes(d[o + 8:o + 12])))
+                    else:
+                        raise ValueError('constraint type %08X not handled' % fl)
+                    o = self.u32(o)
         self.next_sibling = {}
         last = {}
         for i, j in enumerate(m.joints):

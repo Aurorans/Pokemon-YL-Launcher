@@ -40,6 +40,10 @@ bool sLoaded = false;
 uint32_t sPatch = 0;
 std::vector<uint32_t> sMemories;
 uint32_t sCharm = 0;
+uint32_t sCatalog = 0;
+uint32_t sRotom[6] = {0, 0, 0, 0, 0, 0};
+uint32_t sGlass = 0;
+std::map<uint32_t, uint32_t> sGlassPair;
 struct Look { uint32_t row, weight; };
 std::map<uint32_t, std::vector<Look>> sLooks;
 std::map<uint32_t, uint32_t> sFemaleOf;
@@ -80,6 +84,8 @@ void Load(const engine::mods::LoadResult& result) {
   sBase.clear();
   sCharm = 0;
   sPatch = 0;
+  sGlass = 0;
+  sGlassPair.clear();
   sMemories.clear();
   sLooks.clear();
   sFemaleOf.clear();
@@ -177,6 +183,28 @@ void Load(const engine::mods::LoadResult& result) {
     if (v.empty()) v.push_back({base, bw->second});
     v.push_back(l.second);
   }
+  if (const auto g = items.find("Reveal Glass"); g != items.end()) sGlass = g->second;
+  for (const Form& f : sForms) {
+    const std::string tail = " (Therian)";
+    if (f.key.size() <= tail.size() || f.key.compare(f.key.size() - tail.size(), tail.size(), tail) != 0) continue;
+    sGlassPair[f.base] = f.row;
+    sGlassPair[f.row] = f.base;
+  }
+  sCatalog = 0;
+  for (uint32_t& r : sRotom) r = 0;
+  if (const auto c = items.find("Rotom Catalog"); c != items.end()) sCatalog = c->second;
+  for (const Form& f : sForms) {
+    static const char* const kNames[5] = {"Rotom (Heat)", "Rotom (Wash)", "Rotom (Frost)", "Rotom (Fan)", "Rotom (Mow)"};
+    for (int i = 0; i < 5; i++) if (f.key == kNames[i]) { sRotom[0] = f.base; sRotom[i + 1] = f.row; }
+  }
+  if (sCatalog != 0 || sRotom[0] != 0) std::fprintf(stderr, "[forms] Rotom Catalog: item %u, Rotom rows %u %u %u %u %u %u\n", sCatalog, sRotom[0], sRotom[1], sRotom[2], sRotom[3], sRotom[4], sRotom[5]);
+  if (sGlass != 0 || !sGlassPair.empty()) {
+    std::string pairs;
+    for (const auto& [from, to] : sGlassPair) {
+      if (sBase.find(from) == sBase.end()) pairs += " " + std::to_string(from) + "<->" + std::to_string(to);
+    }
+    std::fprintf(stderr, "[forms] Reveal Glass: item %u, %zu species with a Therian Forme:%s\n", sGlass, sGlassPair.size() / 2, pairs.c_str());
+  }
   sLoaded = !sForms.empty();
   size_t megas = 0, alola = 0;
   for (const Form& f : sForms) { megas += f.kind == Kind::Mega; alola += f.kind == Kind::Alola; }
@@ -241,6 +269,22 @@ uint32_t SpeciesBaseOf(uint32_t row) {
   return v != 0 ? v : row;
 }
 uint32_t CharmItem() { return sCharm; }
+uint32_t GlassItem() { return sLoaded && !sGlassPair.empty() ? sGlass : 0; }
+uint32_t GlassTarget(uint32_t row) {
+  const auto it = sGlassPair.find(row);
+  return it == sGlassPair.end() ? 0 : it->second;
+}
+bool GlassBase(uint32_t row) { return sGlassPair.find(row) != sGlassPair.end() && !IsForm(row); }
+uint32_t CatalogItem() {
+  for (uint32_t r : sRotom) if (r == 0) return 0;
+  return sLoaded ? sCatalog : 0;
+}
+int RotomIndex(uint32_t row) {
+  if (row == 0) return -1;
+  for (int i = 0; i < 6; i++) if (sRotom[i] == row) return i;
+  return -1;
+}
+uint32_t RotomRow(int index) { return index >= 0 && index < 6 ? sRotom[index] : 0; }
 uint32_t PatchItem() { return sPatch; }
 const std::vector<uint32_t>& MemoryItems() { return sMemories; }
 bool IsForm(uint32_t row) { return sBase.find(row) != sBase.end(); }

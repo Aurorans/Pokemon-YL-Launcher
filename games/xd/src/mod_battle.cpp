@@ -2295,7 +2295,9 @@ uint8_t PortXD_ModIsType(void* fop, uint32_t type) {
   const uint8_t r = fightOutPokemonIsZokuseiDataId(fop, static_cast<uint16_t>(type));
   return r != 0 && xd::modbattle::TypeHiddenFrom(fop, static_cast<uint16_t>(type)) ? 0 : r;
 }
+void PortXD_XgFixWazaEnd(void);
 void PortXD_ModWazaEnd(void) {
+  PortXD_XgFixWazaEnd();
   if (xd::modbattle::WazaEndHook()) return;
   WS_WAZAEND();
 }

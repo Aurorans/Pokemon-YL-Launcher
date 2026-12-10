@@ -75,7 +75,7 @@ extern "C" void PortVideo_Notice(const char* text, double seconds) {
   sNoticeUntil = SDL_GetPerformanceCounter() + static_cast<uint64_t>(seconds * static_cast<double>(SDL_GetPerformanceFrequency()));
 }
 
-namespace { void (*sFrameDrawers[4])() = {}; }
+namespace { void (*sFrameDrawers[8])() = {}; }
 extern "C" void PortVideo_SetFrameDrawer(void (*draw)()) { for (auto& d : sFrameDrawers) { if (d == draw) return; if (d == nullptr) { d = draw; return; } } }
 
 extern "C" void PortVideo_SetNoticeDrawer(bool (*draw)(const char* text)) {

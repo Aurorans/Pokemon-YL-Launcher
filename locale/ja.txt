@@ -527,8 +527,8 @@
 = made for a newer script interface than this port has (script_api %d)
 > このポートより新しいスクリプトインターフェース用です(script_api %d)
 
-= "applies" must be "any_time", "restart" or "new_playthrough" (it is "%s")
-> "applies" は "any_time"、"restart"、"new_playthrough" のどれかにしてください(今は "%s")
+= "applies" must be "any_time", "restart", "new_playthrough" or "place" (it is "%s")
+> "applies" は "any_time"、"restart"、"new_playthrough"、"place" のどれかにしてください(今は "%s")
 
 = made for a newer version of the port (mod.json format %d)
 > より新しいバージョンのポート用です(mod.json format %d)
@@ -3035,8 +3035,14 @@
 = Make HD textures
 > HDテクスチャを作る
 
-= Makes a sharper copy of the game's 3D pictures (ground, walls, buildings, Pokemon) from your own disc, with an upscaler program that runs on your graphics card. Menus, text, fades and people's faces and hair are left alone. It takes a while; you can stop it and continue later. The result is a texture pack in your data folder (on the Mods page) that the HD textures setting switches on and off at any moment, also in the middle of the game.
-> お手持ちのディスクから、ゲームの3D画像（地面、壁、建物、ポケモン）の、より鮮明なコピーを作ります。グラフィックスカードで動くアップスケーラーを使います。メニュー、文字、フェード、人の顔や髪はそのままです。時間がかかりますが、途中で止めて後で続けられます。結果はデータフォルダ内のテクスチャパック（モードのページ）で、HDテクスチャの設定でいつでも、ゲームの途中でもオン・オフできます。
+= Makes a sharper copy of the game's pictures (ground, walls, buildings, Pokemon, battle portraits, icons and the boxes of the menus) from your own disc, with an upscaler program that runs on your graphics card. Text, fades, flat menu panels and people's faces and hair are left alone. It takes a while; you can stop it and continue later, and a later Make only makes the pictures that are new or changed. The result is a texture pack in your data folder (on the Mods page) that the HD textures setting switches on and off at any moment, also in the middle of the game.
+> お手持ちのディスクから、ゲームの画像（地面、壁、建物、ポケモン、バトルの顔アイコン、アイコン、メニューの枠）をよりくっきりさせたコピーを、グラフィックカードで動く拡大プログラムで作ります。文字、フェード、単色のメニューパネル、人物の顔と髪はそのままです。時間がかかります。途中で止めて後で続けられ、次回からは新しい画像や変わった画像だけを作ります。結果はデータフォルダーのテクスチャパック（Modページ）になり、HDテクスチャの設定でいつでも、ゲームの途中でもオン・オフできます。
+
+= This pack is out of date: %llu new pictures to make (the maker has learned to make more of the game's pictures, or a setting changed). Press Make HD textures: only those are made, the %llu pictures already made are kept.
+> このパックは古くなっています：作る新しい画像が %llu 枚あります（メーカーがゲームの画像をもっと作れるようになったか、設定が変わりました）。「HDテクスチャを作る」を押すと、それだけが作られ、作成済みの %llu 枚はそのまま残ります。
+
+= This pack is up to date (%llu pictures).
+> このパックは最新です（%llu 枚）。
 
 = Pack name
 > パック名
@@ -3406,6 +3412,24 @@
 
 = This zip is not a mod the launcher can use, so it was not added.
 > このzipはランチャーで使えるMODではないため、追加されませんでした。
+
+= mods can't contain programs; mods build their pieces with safe scripts (make.script)
+> MODにプログラムを含めることはできません。MODは安全なスクリプト(make.script)で必要な部分を作ります
+
+= "make_api" must be a whole number, 1 or more
+> "make_api"は1以上の整数にしてください
+
+= "make" has a "script": it can't also name a "program" (mods can't contain programs)
+> "make"に"script"がある場合、"program"は指定できません(MODにプログラムは含められません)
+
+= "script" must be the path of a .luau file inside the mod, like make/make.luau
+> "script"はMOD内の.luauファイルのパス(例: make/make.luau)にしてください
+
+= "make_api" is for a make "script"
+> "make_api"はmakeの"script"用です
+
+= This zip contains a program. Mods can't contain programs: mods build their pieces with safe scripts. It was not added.
+> このzipにはプログラムが含まれています。MODにプログラムを含めることはできません。MODは安全なスクリプトで必要な部分を作ります。追加しませんでした。
 
 = (It has no usable mod.json.)
 > (使えるmod.jsonがありません。)
@@ -6686,6 +6710,9 @@
 = A Shadow Pokemon cannot use this yet.
 > ダークポケモンには まだ つかえない。
 
+= {32} changed Forme!
+> {32}の すがたが かわった！
+
 = ALOLAN
 > アローラ
 
@@ -6733,6 +6760,12 @@
 
 = Held by Feebas, it{00}evolves when it{00}levels up.
 > ヒンバスが　もたせると{00}レベルアップで{00}しんかする。
+
+= REVEAL GLASS
+> うつしかがみ
+
+= Switches Tornadus,{00}Thundurus, Landorus{00}between Formes.
+> トルネロス ボルトロス{00}ランドロスの すがたを{00}かえる かがみ。
 
 = Its effect isn't in the game yet.
 > このとくせいの　こうかは　まだ　ありません。
@@ -7426,6 +7459,7 @@
 
 = WHICH SAVE IS YOUR TEAM FROM?
 > チームはどのセーブからにしますか?
+
 
 = CHOOSE YOUR TEAM FROM YOUR SAVE
 > セーブからチームを選ぶ
@@ -9371,47 +9405,11 @@
 = Switch to Enhanced
 > 強化に切りかえる
 
-= This playthrough is marked Faithful: it plays exactly like the GameCube game.
-> このプレイは忠実とされています: ゲームキューブのゲームとまったく同じに遊べます。
-
-= For a Faithful playthrough some settings stay as on the GameCube, whatever you have set.
-> 忠実なプレイでは、何を設定していても、一部の設定はゲームキューブと同じままです。
-
-= They are: %s.
-> それは: %s。
-
-= Your settings are Enhanced now. You can keep this playthrough Faithful, or switch it to Enhanced so that those settings work in it.
-> 今のせっていは強化です。このプレイを忠実のままにするか、それらのせっていが働くよう強化に切りかえられます。
-
-= Warning: you can switch back later, but a playthrough that was Enhanced for a while no longer counts as Faithful from the start.
-> 注意: あとで戻せますが、しばらく強化だったプレイは、もう最初から忠実とは数えられません。
-
-= Its label will always show that it was switched. Picture, sound and controls settings are yours either way.
-> ラベルには、切りかえたことが常に表示されます。絵、音、操作のせっていは、どちらでもあなたのものです。
-
-= Keep this playthrough Faithful, or switch it to Enhanced?
-> このプレイを忠実のままにしますか? 強化に切りかえますか?
-
 = Keep Enhanced
 > 強化のまま
 
 = Switch to Faithful
 > 忠実に切りかえる
-
-= This playthrough is marked Enhanced: it plays with your own gameplay settings.
-> このプレイは強化とされています: あなた自身のゲームプレイのせっていで遊びます。
-
-= Your settings are the Original ones now, so it plays like the GameCube game anyway. But it stays marked Enhanced.
-> 今のせっていはオリジナルなので、どちらにしてもゲームキューブのゲームと同じに遊べます。でも強化とされたままです。
-
-= You can keep it Enhanced, or switch it to Faithful. Faithful holds those settings as on the GameCube, whatever you set later.
-> 強化のままにするか、忠実に切りかえられます。忠実は、あとで何を設定しても、それらのせっていをゲームキューブと同じに保ちます。
-
-= Its label will always show that it was Enhanced for a while: it does not count as Faithful from the start. You can switch again later.
-> ラベルには、しばらく強化だったことが常に表示されます: 最初から忠実とは数えられません。あとでまた切りかえられます。
-
-= Keep this playthrough Enhanced, or switch it to Faithful?
-> このプレイを強化のままにしますか? 忠実に切りかえますか?
 
 = Your partner Pokemon is not Eevee this time. Choose one of these three to start with.
 > 今回のパートナーポケモンはイーブイではありません。この3びきから1ぴき選んで始めてください。
@@ -9685,6 +9683,9 @@
 
 = DONE
 > おわり
+
+= CHOOSE
+> 選ぶ
 
 = Up/Down: row   A: change   B: done
 > 上/下: 行   A: 変える   B: おわり
@@ -10577,7 +10578,7 @@
 = Your game has mods that this room does not use: %s. A restart keeps your mods: switch them off on the MODS page (EXTRAS), then come back.
 > このルームが使わないMODが入っています: %s。再起動してもMODはそのままです。MODページ(EXTRAS)でオフにしてから、戻ってきてください。
 
-= It was made by an older version of the converter. Made again, the models also keep their walking and running animations, for followers. It still works as it is; press Make to make it again.
+= It was made by an older version of the converter. Made again, the models also keep their walking and running animations, for followers, and the eyes are sharper (Jigglypuff's eye ring was dotted). It still works as it is; press Make to make it again.
 > 古いバージョンの変換ツールで作られています。作り直すと、モデルが歩く・走るアニメーションも持つようになります(ついてくるポケモン用)。このままでも使えます。作り直すには「作成」を押してください。
 
 = It was made by an older version of the converter. Made again, the Gen 4 rule set also takes its level-up moves from your Battle Revolution disc. It still works as it is; press Make to make it again.
@@ -10849,12 +10850,1258 @@
 = Remove this pack...
 > このパックを削除...
 
-= It was made by an older version of the converter. Made again, Ho-Oh and Articuno stay at their places in battle (not high up in the sky), shiny Gen 4 Pokemon such as Gible, Shinx and Lucario wear their real shiny colours (their own shiny models), Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
+= It was made by an older version of the converter. Made again, Ho-Oh and Articuno stay at their places in battle (not high up in the sky), shiny Gen 4 Pokemon such as Gible, Shinx and Lucario wear their real shiny colours (their own shiny models), Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, Cutiefly's face picture shows its head and not only its wings, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.
 > 古いバージョンの変換ツールで作られています。作り直すと、ホウオウとフリーザーがバトルで空高くに表示されなくなり、フカマル、コリンク、ルカリオなど第4世代の色違いポケモンが本来の色違いの色になり（専用のモデル）、カイオーガ、ジガルデ、ゴビット / ゴルーグが正しく表示され（暗い帯や白い斑点がなくなり、ゲンシカイオーガは本来の色に）、メタグロスに目が戻り、第5～7世代のポケモンがウルトラサン / ウルトラムーンで覚えられるわざマシンと教え技を覚えられるようになります（ポケモンXGでも）。このままでも使えます。作り直すには「作成」を押してください。
 
+= Old SETTINGS page
+> 旧せっていページ
+
+= Shows the in-game SETTINGS page as the port drew it before 0.9.0 instead of the page built from the game's own windows. Only meant as a way back if the new page gives trouble; it goes away in a later version.
+> ゲーム内のせっていページを、ゲーム自身のウインドウで作ったページではなく、0.9.0より前の移植版が描いていた形で表示します。新しいページに問題があるときに戻るためだけのもので、のちのバージョンでなくなります。
+
+= Keyboard keys
+> キーボードのキー
+
+= Controller buttons
+> コントローラのボタン
+
+= The key that presses this. A: press a new key. A key used for another control asks to swap them.
+> これを押すキー。A: 新しいキーを押します。ほかの操作に使われているキーなら、入れかえるか聞きます。
+
+= The controller button that presses this. A: press a new one. One used for another control asks to swap them.
+> これを押すコントローラのボタン。A: 新しいボタンを押します。ほかの操作に使われているボタンなら、入れかえるか聞きます。
+
+= The keyboard's keys for each GameCube button and stick. A opens the list.
+> ゲームキューブの各ボタンとスティックに使うキーボードのキー。Aでリストを開きます。
+
+= Controller 1's buttons for each GameCube button and stick. A opens the list.
+> ゲームキューブの各ボタンとスティックに使うコントローラ1のボタン。Aでリストを開きます。
+
+= KEYBOARD KEYS
+> キーボードのキー
+
+= CONTROLLER
+> コントローラ
+
+= %s already presses %s. Swap them?
+> %sはすでに%sに使われています。入れかえますか?
+
+= Press the new key for %s. Esc keeps the old one.
+> %sの新しいキーを押してください。Escで元のままです。
+
+= Press the new button for %s. Waiting keeps the old one.
+> %sの新しいボタンを押してください。待つと元のままです。
+
+= ORIGINAL
+> オリジナル
+
+= ENHANCED
+> エンハンスド
+
+= CUSTOM
+> カスタム
+
+= DEFAULT
+> 初期値
+
+= Off in the Original preset: the game plays as on the GameCube.
+> オリジナルのプリセットではオフ: ゲームキューブと同じに遊べます。
+= Copies taken before an auto save are marked "Auto save" and counted apart: the newest %d of them are kept besides the others, so auto saves never push out the copies of your own saves.
+> オートセーブの前のコピーには「オートセーブ」と印がつき、別に数えます：その新しい %d 個がほかのコピーとは別に残るので、オートセーブがあなた自身のセーブのコピーを押し出すことはありません。
+
+= Before
+> いつの前
+
+= Auto save
+> オートセーブ
+
+= Taken just before an auto save.
+> オートセーブの直前に取ったコピーです。
+
+= Taken just before one of your own saves.
+> あなた自身のセーブの直前に取ったコピーです。
+
+= Saving
+> セーブ中
+
+= the memory card needs your answer (save from the menu)
+> メモリーカードがあなたの答えを待っています（メニューからセーブしてください）
+
+= memory card error
+> メモリーカードのエラー
+
+= Not saved: %s
+> セーブしていません：%s
+
+= Auto save rests until the game is started again.
+> 次にゲームを起動するまでオートセーブは休みます。
+
+= Save at a new place
+> 新しい場所でセーブ
+
+= Save every
+> セーブの間隔
+
+= Save after a catch
+> つかまえた後にセーブ
+
+= Save after battles
+> バトルの後にセーブ
+
+= The game saves by itself into your save at a quiet moment while you walk around (never in a battle, a scene, a talk or a menu): when you reach a new place, every few minutes of play and after you catch a Pokemon (each can be switched below). It is the game's own save, done at once without its windows; a small sign in the corner says Saving and Saved. The first save of a new game is always yours. Before each save a backup of the save is kept (the launcher's Save page can put one back). Never in Original, while a speedrun timer runs or online.
+> 歩きまわっている静かな時に、ゲームが自分であなたのセーブにセーブします（バトル、イベント、会話、メニューの中では決してしません）：新しい場所に着いた時、プレイ時間の数分ごと、ポケモンをつかまえた後（それぞれ下で切り替えられます）。ゲーム自身のセーブを、ウインドウなしですぐに行います。隅の小さな印が「セーブ中」「セーブしました」と知らせます。新しいゲームの最初のセーブはいつもあなたが行います。セーブの前には毎回セーブのバックアップを残します（ランチャーのセーブのページで戻せます）。オリジナル、スピードランのタイマー中、オンラインでは使えません。
+
+= Auto save: new place
+> オートセーブ：新しい場所
+
+= With auto save on: a save when you reach another place (at most once every 2 minutes of play, so walking through the doors of a town doesn't save at every door).
+> オートセーブがオンの時：別の場所に着いた時にセーブします（プレイ時間で2分に1回まで。町の扉を通るたびにセーブしないように）。
+
+= Auto save: every
+> オートセーブ：間隔
+
+= With auto save on: a save after this many minutes of play since the last save (counted on the game's own play-time clock).
+> オートセーブがオンの時：前のセーブからこの分数のプレイ時間がたつとセーブします（ゲーム自身のプレイ時間の時計で数えます）。
+
+= Auto save: after a catch
+> オートセーブ：つかまえた後
+
+= With auto save on: a save at the first quiet moment after a battle in which you caught or snagged a Pokemon.
+> オートセーブがオンの時：ポケモンをつかまえるかスナッチしたバトルの後、最初の静かな時にセーブします。
+
+= Auto save: after battles
+> オートセーブ：バトルの後
+
+= With auto save on: a save at the first quiet moment after a battle (trainer battles, or every battle). Off by default: with it on a lost battle is saved at once, and trying again from your last save is no longer possible.
+> オートセーブがオンの時：バトルの後、最初の静かな時にセーブします（トレーナーとのバトル、またはすべてのバトル）。初めはオフ：オンにすると負けたバトルもすぐにセーブされ、最後のセーブからやり直すことはできなくなります。
+
+= Trainer battles
+> トレーナーとのバトル
+
+= 5 minutes
+> 5分
+
+= 10 minutes
+> 10分
+
+= 15 minutes
+> 15分
+
+= 20 minutes
+> 20分
+
+= 25 minutes
+> 25分
+
+= 30 minutes
+> 30分
+= XG: complete move effects
+> XG：わざの効果を完全に
+
+= Recommended on Pokemon XG. A few of XG's newer moves use an older move's effect and leave out part of what they do, and the Battle CD machine in Realgam Tower does nothing. With this the moves work as in the later games (Roost takes away the Flying type for the turn, Fire Fang and Ice Fang can make the target flinch, Ice Fang can freeze, Flare Blitz can burn, Bug Bite eats the target's Berry, Head Smash takes half the damage as recoil, Draining Kiss heals three quarters, Stomping Tantrum is twice as strong after a failed move, Knock Off is stronger against a held item, Hurricane and Thunder are less accurate in sun), the Battle CD machine works, and the Battle CD Pokemon XG left unchanged get XG's moves of the same name. Numbers and the rest of XG stay as XG made them. Kept with this playthrough.
+> ポケモンXGにおすすめ。XGの新しいわざのいくつかは古いわざの効果を使っていて、効果の一部が抜けています。またレアルタワーのバトルCDの機械が動きません。これをオンにすると、わざが後の作品と同じように働き（はねやすめはそのターンひこうタイプがなくなる、ほのおのキバとこおりのキバはひるませることがある、こおりのキバはこおらせることがある、フレアドライブはやけどさせることがある、むしくいは相手のきのみを食べる、もろはのずつきの反動はダメージの半分、ドレインキッスは4分の3回復、じだんだは失敗の後で2倍、はたきおとすは持ち物を持つ相手に強い、ぼうふうとかみなりは晴れで当たりにくい）、バトルCDの機械が動き、XGが変えなかったバトルCDのポケモンはXGの同じ名前のわざを使います。数値やXGのほかの部分はXGのままです。この冒険といっしょに保存されます。
+
+= This XG save has Venonat, Hypno, Furret or Hoppip. Choose your plain Pokemon XD disc on the launcher's Disc page so the game can load them.
+> このXGのセーブには コンパン、スリーパー、オオタチ、ハネッコが います。ゲームが よみこめるように、ランチャーの「ディスク」ページで ふつうの ポケモンXDの ディスクを えらんでください。
+
+= "choices": the default of "%s" is not one of its options
+> "choices": "%s" の既定値がその選択肢にありません
+
+= "choices": "%s" is there twice
+> "choices": "%s" が二回あります
+
+= %s: %s is not made on this PC, so %s is shown (make it on the launcher's Extra assets page).
+> %s: %s はこのPCで作成されていないため、%s が表示されます (ランチャーの追加アセットページで作成してください)。
+
+= Installed
+> インストール済み
+
+= Browse
+> 探す
+
+= Find mods on the Browse tab, or press "Add a mod (.zip)..." and choose a mod's zip file.
+> 「探す」タブでMODを探すか、「MODを追加(.zip)...」を押してMODのzipファイルを選んでください。
+
+= just now
+> たった今
+
+= %d minutes ago
+> %d分前
+
+= an hour ago
+> 1時間前
+
+= %d hours ago
+> %d時間前
+
+= yesterday
+> 昨日
+
+= %d days ago
+> %d日前
+
+= %d months ago
+> %dか月前
+
+= %d years ago
+> %d年前
+
+= Update available
+> アップデートあり
+
+= From %s (file %s, installed %s).
+> %s から (ファイル %s、%s にインストール)。
+
+= On the port's safety block list: %s. Switch it off and remove it.
+> ポートの安全ブロックリストに載っています: %s。オフにして削除してください。
+
+= No longer on %s.
+> %s にはもうありません。
+
+= No longer offered on %s.
+> %s ではもう提供されていません。
+
+= Newer on %s: %s (%s).
+> %s に新しい版があります: %s (%s)。
+
+= This is a test run on your own files: nothing is installed.
+> これはあなた自身のファイルでのテスト実行です: 何もインストールされません。
+
+= Not installed: it is on the port's safety block list (%s).
+> インストールしませんでした: ポートの安全ブロックリストに載っています (%s)。
+
+= Not installed: the download address is not GameBanana's.
+> インストールしませんでした: ダウンロード先がGameBananaのアドレスではありません。
+
+= Not installed: this game has no place for texture packs.
+> インストールしませんでした: このゲームにはテクスチャパックの置き場所がありません。
+
+= Not installed: it is %s, more than the launcher downloads (%s).
+> インストールしませんでした: %s あり、ランチャーがダウンロードする上限 (%s) を超えています。
+
+= Not installed: there isn't enough free space on the disk (it needs about %s).
+> インストールしませんでした: ディスクの空き容量が足りません (約 %s 必要です)。
+
+= Cancelled. Nothing was installed.
+> キャンセルしました。何もインストールされていません。
+
+= The download failed: %s
+> ダウンロードに失敗しました: %s
+
+= Not installed: the download is %s but GameBanana lists %s.
+> インストールしませんでした: ダウンロードは %s ですが、GameBananaには %s とあります。
+
+= Not installed: the download's checksum doesn't match the one GameBanana lists, so it is not the file the author uploaded.
+> インストールしませんでした: ダウンロードのチェックサムがGameBananaのものと一致しないため、作者がアップロードしたファイルではありません。
+
+= Not installed: the system's virus scanner refused it (%s).
+> インストールしませんでした: システムのウイルス対策が拒否しました (%s)。
+
+= Not installed: %s
+> インストールしませんでした: %s
+
+= Added the texture pack "%s" (%llu pictures). It is in your mods, switched on.
+> テクスチャパック「%s」を追加しました (%llu 枚)。MODの中にあり、オンになっています。
+
+= Not installed: the download couldn't be read back.
+> インストールしませんでした: ダウンロードを読み直せませんでした。
+
+= Not installed: it has no usable mod.json.
+> インストールしませんでした: 使える mod.json がありません。
+
+= Not installed: the safety scan or the checker found problems in it.
+> インストールしませんでした: 安全スキャンかチェッカーが問題を見つけました。
+
+= Not installed: the mod's signing key is not the one kept for it, so it may not be from the same author.
+> インストールしませんでした: MODの署名キーが記録されているものと違うため、同じ作者のものではないかもしれません。
+
+= Updated %s to version %s. The old version is kept: "Roll back" in your mods puts it back.
+> %s をバージョン %s にアップデートしました。古いバージョンは残してあります: MODの「戻す」で元に戻せます。
+
+= Added %s %s. It is switched off: tick it in your mods to use it.
+> %s %s を追加しました。オフになっています: 使うにはMODの一覧でチェックを入れてください。
+
+= Mods on this page are made and uploaded by other players to %s (gamebanana.com), a website the port's makers don't run. We don't make, check, host or approve them; GameBanana's rules apply, and it handles reports and copyright notices (the "Report" link on the mod's page there). The launcher checks every download for programs and for files the port can't use, but no check can prove a mod is harmless: install mods from people you trust. Mods never include the game: you always need your own disc.
+> このページのMODは、ほかのプレイヤーが %s (gamebanana.com) に作って上げたもので、ポートの作者が運営するサイトではありません。私たちはMODを作らず、チェックせず、置かず、承認もしません。GameBananaのルールが適用され、通報や著作権の申し立てはGameBananaが扱います (そのMODのページの「Report」リンク)。ランチャーはダウンロードごとにプログラムやポートが使えないファイルがないか調べますが、どんなチェックでもMODが無害だとは証明できません: 信頼できる人のMODだけをインストールしてください。MODにゲーム本体が入ることはありません: いつも自分のディスクが必要です。
+
+= Mods for the PC port, from %s
+> PCポート用のMOD (%s より)
+
+= This page reads %s: the list of mods in the Pokemon XD PC Port section, their pictures, and the files you choose to install. It also reads the port's own update information (on GitHub) for a short safety list.
+> このページは %s を読みます: Pokemon XD PC Port セクションのMODの一覧、その画像、そしてあなたがインストールを選んだファイルです。短い安全リストのために、ポート自身のアップデート情報 (GitHub上) も読みます。
+
+= Those sites see your computer's internet address and that this launcher is asking. Nothing else is sent: no account, no name, no list of your mods or your saves. Nothing goes online until you press one of the buttons below.
+> これらのサイトには、あなたのコンピューターのインターネットアドレスと、このランチャーが問い合わせていることが見えます。それ以外は何も送られません: アカウントも、名前も、MODやセーブの一覧も送りません。下のボタンのどれかを押すまで、何もオンラインになりません。
+
+= Show the mods
+> MODを表示する
+
+= Show them, and don't ask again
+> 表示して、次から聞かない
+
+= Rated
+> レーティングあり
+
+= No picture
+> 画像なし
+
+= Search
+> 検索
+
+= Open %s
+> %s を開く
+
+= Reading the list from %s...
+> %s から一覧を読んでいます...
+
+= Can't reach %s (%s). This is the list from %s; installing needs the internet.
+> %s に接続できません (%s)。これは %s の一覧です。インストールにはインターネットが必要です。
+
+= %d mods for the PC port. List from %s.
+> PCポート用のMODが %d 個。一覧は %s のものです。
+
+= Checking %d more...
+> あと %d 個を確認中...
+
+= version %s
+> バージョン %s
+
+= updated %s
+> %s に更新
+
+= Content rating on GameBanana. Shown after a warning: choose it to see it.
+> GameBananaのコンテンツレーティングあり。警告のあとに表示されます: 見るには選んでください。
+
+= Content rating: %s. Shown after a warning: choose it to see it.
+> コンテンツレーティング: %s。警告のあとに表示されます: 見るには選んでください。
+
+= %s downloads
+> ダウンロード %s
+
+= %s likes
+> いいね %s
+
+= Looking at the mods...
+> MODを調べています...
+
+= No mods for the PC port on %s yet.
+> %s にはまだPCポート用のMODがありません。
+
+= No mod matches the search and the kind chosen.
+> 検索と選んだ種類に合うMODはありません。
+
+= Files
+> ファイル
+
+= added %s
+> %s に追加
+
+= Texture pack
+> テクスチャパック
+
+= Port mod: %s
+> ポート用MOD: %s
+
+= %s pictures
+> 画像 %s 枚
+
+= Install this file
+> このファイルをインストール
+
+= Added switched on, like texture packs you add yourself.
+> 自分で追加するテクスチャパックと同じく、オンで追加されます。
+
+= Checked like "Add a mod (.zip)", then added switched off.
+> 「MODを追加(.zip)」と同じようにチェックされ、オフで追加されます。
+
+= Not checked yet.
+> まだ確認していません。
+
+= Not offered:
+> 提供されません:
+
+= This mod has no files.
+> このMODにはファイルがありません。
+
+= < Back to the list
+> < 一覧に戻る
+
+= Open on %s
+> %s で開く
+
+= Added %s, updated %s
+> %s に追加、%s に更新
+
+= %s views
+> 閲覧 %s
+
+= Category: %s
+> カテゴリ: %s
+
+= Content rating: %s
+> コンテンツレーティング: %s
+
+= Still being checked...
+> まだ確認中です...
+
+= About this mod
+> このMODについて
+
+= What the author allows
+> 作者が許可していること
+
+= Yes:
+> はい:
+
+= Ask first:
+> 先に聞く:
+
+= No:
+> いいえ:
+
+= The PC port's section isn't open yet
+> PCポートのセクションはまだ開いていません
+
+= The list on this page comes from the Pokemon XD PC Port section on %s. It isn't there yet: when it is, this page shows its mods (a launcher update or the port's update information tells it where). Until then, mods can be added with "Add a mod (.zip)..." on the Installed tab.
+> このページの一覧は %s の Pokemon XD PC Port セクションから来ます。まだありません: できたら、このページにそのMODが表示されます (ランチャーのアップデートかポートのアップデート情報が場所を教えます)。それまでは「インストール済み」タブの「MODを追加(.zip)...」でMODを追加できます。
+
+= Can't reach %s: %s.
+> %s に接続できません: %s。
+
+= This mod has a content rating
+> このMODにはコンテンツレーティングがあります
+
+= "%s" is rated on %s: %s.
+> 「%s」は %s でレーティングされています: %s。
+
+= not suitable for everyone
+> すべての人向けではありません
+
+= Its pictures and description may show things that are not meant for children. They are not fetched until you choose to see them.
+> 画像や説明に子ども向けでないものが含まれるかもしれません。見ることを選ぶまで、取得されません。
+
+= Show it
+> 表示する
+
+= Installing %s
+> %s をインストール中
+
+= Downloading...
+> ダウンロード中...
+
+= Checking the download...
+> ダウンロードを確認中...
+
+= Installing...
+> インストール中...
+
+= Version %s of %s changes things your saves depend on.
+> %s のバージョン %s は、セーブが頼っているものを変えます。
+
+= These playthroughs were started with the version you have:
+> これらのプレイは、今のバージョンで始められました:
+
+= With the update they may not continue as they were. The old version is kept either way ("Roll back").
+> アップデートすると、今までどおりに続けられないかもしれません。古いバージョンはどちらにしても残ります (「戻す」)。
+
+= Install it anyway
+> それでもインストールする
+
+= Keep the version I have
+> 今のバージョンのままにする
+
+= Kept the version you have. Version %s was not installed.
+> 今のバージョンのままにしました。バージョン %s はインストールしていません。
+
+= See it in your mods
+> MODの一覧で見る
+
+= Data mod
+> データMOD
+
+= Script mod
+> スクリプトMOD
+
+= Models
+> モデル
+
+= Maps
+> マップ
+
+= All kinds
+> すべての種類
+
+= Texture packs
+> テクスチャパック
+
+= Data mods
+> データMOD
+
+= Script mods
+> スクリプトMOD
+
+= Newest
+> 新しい順
+
+= Recently updated
+> 最近の更新順
+
+= Most downloaded
+> ダウンロード数順
+
+= Most liked
+> いいね順
+
+= GameBanana found a program in it.
+> GameBananaがその中にプログラムを見つけました。
+
+= GameBanana's file analysis did not pass it.
+> GameBananaのファイル分析に通りませんでした。
+
+= GameBanana's virus scan did not pass it.
+> GameBananaのウイルススキャンに通りませんでした。
+
+= It has a mod.json but also files outside the mod's folder.
+> mod.json はありますが、MODのフォルダの外にもファイルがあります。
+
+= It holds a disc image or a game program.
+> ディスクイメージかゲームのプログラムが入っています。
+
+= It holds a program.
+> プログラムが入っています。
+
+= It holds another packed archive (the launcher unpacks only one zip).
+> 別の圧縮ファイルが入っています (ランチャーは zip を1つしか展開しません)。
+
+= It is a Riivolution patch for an emulator.
+> エミュレーター用のRiivolutionパッチです。
+
+= It is a list of cheat codes for an emulator.
+> エミュレーター用のチートコードの一覧です。
+
+= It is a memory card save, not a mod.
+> メモリーカードのセーブで、MODではありません。
+
+= It is a patch for a disc image.
+> ディスクイメージ用のパッチです。
+
+= It is neither a port mod (no mod.json) nor a texture pack (no Dolphin-named pictures).
+> ポート用MOD (mod.json なし) でもテクスチャパック (Dolphin形式の名前の画像なし) でもありません。
+
+= It replaces the disc's files the emulator way (no mod.json).
+> エミュレーターのやり方でディスクのファイルを置き換えます (mod.json なし)。
+
+= It was uploaded before the PC port was released.
+> PCポートの公開より前にアップロードされました。
+
+= On the port's safety block list.
+> ポートの安全ブロックリストに載っています。
+
+= The launcher installs .zip files only. Get it from its page on GameBanana.
+> ランチャーがインストールするのは .zip ファイルだけです。GameBananaのページから入手してください。
+
+= It holds a memory card save.
+> メモリーカードのセーブが入っています。
+
+= It holds a patch file.
+> パッチファイルが入っています。
+
+= %d of %d mods for the PC port shown. List from %s.
+> %d 個を表示中 (PCポート用のMOD %d 個のうち)。一覧は %s のものです。
+
+= Follower out / back
+> つれあるき: だす / もどす
+
+= Stay out
+> そとに いる
+
+= Come back
+> もどって
+
+= FOLLOW
+> つれあるく
+
+= PUT AWAY
+> もどす
+= The mod "%s" is made on your PC from your own disc, and that is not done yet: switch it on, then press "%s" on the launcher's Extra assets page (tab Other). It is not used until then.
+> MOD「%s」はあなた自身のディスクからPC上で作られますが、まだ作られていません。MODをオンにしてから、ランチャーの追加アセットページ（その他タブ）で「%s」を押してください。それまでは使用されません。
+
+= Needs Enhanced: choose it in "How it plays" (RULES).
+> 強化が必要です:「遊び方」(ルール)で選んでください。
+= Turn "%s" on first.
+> 先に「%s」をオンにしてください。
+= Classic GameCube
+> ゲームキューブそのまま
+= Modern rules
+> 最新ルール
+= Randomizer run
+> ランダマイザーで遊ぶ
+= Nuzlocke run
+> ナズロックで遊ぶ
+= Randomizer Nuzlocke
+> ランダマイザー+ナズロック
+= As last time
+> 前回と同じ
+= My own
+> 自分で設定
+= Classic GameCube: the game exactly as on the GameCube (Faithful, no mods).
+> ゲームキューブそのまま:ゲームキューブとまったく同じゲーム(忠実、MODなし)。
+= Modern rules: Enhanced with the newest battle rules this PC can have (Gen 7 with both packs, Gen 4 with the Gen 4 pack, else XD rules with the physical/special split and the Fairy type).
+> 最新ルール:このPCで使える最も新しいバトルルールで強化(両方のパックがあれば第7世代、第4世代パックがあれば第4世代、なければ物理/特殊の分離とフェアリータイプ付きのXDルール)。
+= Randomizer run: the randomizer on Classic with a new code: other Pokemon, trainers' teams, items and moves.
+> ランダマイザーで遊ぶ:新しいコードのクラシックのランダマイザー。別のポケモン、トレーナーのチーム、どうぐ、わざ。
+= Nuzlocke run: a fainted Pokemon is lost, one catch per area, and level caps.
+> ナズロックで遊ぶ:ひんしのポケモンは失われ、1エリア1匹、レベル上限あり。
+= Randomizer Nuzlocke: the randomizer on Classic and the Nuzlocke rules with level caps.
+> ランダマイザー+ナズロック:クラシックのランダマイザーとレベル上限付きナズロックルール。
+= As last time: the setup this screen opened with.
+> 前回と同じ:この画面を開いたときの設定。
+= My own: what you set on the pages.
+> 自分で設定:各ページで選んだ内容。
+= %s (changed)
+> %s(変更あり)
+= randomizer's starter
+> ランダマイザーの最初のポケモン
+= Choose two
+> 2匹えらぶ
+= Choose one
+> 1匹えらぶ
+= Fainted is lost
+> ひんしで失う
+= One catch per area
+> 1エリア1匹
+= No items
+> どうぐ禁止
+= XG move effects
+> XGのわざ効果
+= No timer
+> タイマーなし
+= no mods
+> MODなし
+= %d mods - %d on
+> MOD %d個 - %d個オン
+= Trainers
+> トレーナー
+= Items and shops
+> どうぐとショップ
+= Moves and abilities
+> わざととくせい
+= Other battles
+> その他のバトル
+= Which Pokemon
+> どのポケモン
+= The wild Pokemon at the three Poke Spots: which ones, how strong, their types and levels. A: open.
+> 3つのポケスポットの野生ポケモン:どれが出るか、強さ、タイプ、レベル。A:開く。
+= The story trainers' teams: which Pokemon, their moves, levels, held items and natures. A: open.
+> ストーリーのトレーナーのチーム:どのポケモン、わざ、レベル、もちもの、せいかく。A:開く。
+= Which Pokemon are the Shadow Pokemon you snag. A: open.
+> スナッチするダークポケモンがどのポケモンになるか。A:開く。
+= The items on the ground and what the Poke Marts sell. A: open.
+> 落ちているどうぐと、フレンドリィショップで売るもの。A:開く。
+= TM moves, who learns them, the tutor's moves and abilities. A: open.
+> わざマシンのわざ、覚えるポケモン、教えわざ、とくせい。A:開く。
+= Your starter instead of Eevee. A: open.
+> イーブイのかわりの最初のポケモン。A:開く。
+= The teams of Mt. Battle and the Orre Colosseum. A: open.
+> バトル山とオーレコロシアムのチーム。A:開く。
+= Which Pokemon the randomizer may hand out: legendaries and generations. A: open.
+> ランダマイザーが出してよいポケモン:伝説と世代。A:開く。
+= Not used for "Eevee family".
+> 「イーブイの仲間」では使いません。
+= Turn "Include Gen 4 Pokemon" on first.
+> 先に「第4世代ポケモンを含める」をオンにしてください。
+= Turn "Include Gen 5-7 Pokemon" on first.
+> 先に「第5~7世代ポケモンを含める」をオンにしてください。
+= Turn "Mt. Battle teams" or "Orre Colosseum teams" on first.
+> 先に「バトル山のチーム」か「オーレコロシアムのチーム」をオンにしてください。
+= Any strength
+> 強さ問わず
+= Similar
+> 近い強さ
+= by level
+> レベルどおり
+= moves kept
+> わざはそのまま
+= Lugia kept
+> ルギアはそのまま
+= Lugia too
+> ルギアも
+= shops
+> ショップ
+= %d of 4 on
+> 4つ中%d個オン
+= Both
+> 両方
+= Mt. Battle
+> バトル山
+= Colosseum
+> コロシアム
+= Start from
+> はじめの設定
+= A: pick a ready-made setup. It fills in every page; you can still change any of them.
+> A:用意された設定をえらぶ。すべてのページに入りますが、あとで変えられます。
+= How the game plays (Faithful or Enhanced), the battle rules, speed-ups, Exp. Share and PC boxes. A: open.
+> 遊び方(忠実か強化)、バトルルール、高速化、がくしゅうそうち、PCボックス。A:開く。
+= Which Pokemon exist, your starter, more Shadow Pokemon, shiny odds and the randomizer. A: open.
+> 登場するポケモン、最初のポケモン、ダークポケモン追加、色違いの確率、ランダマイザー。A:開く。
+= Challenges
+> チャレンジ
+= Nuzlocke rules, level caps and no items in battle. A: open.
+> ナズロックルール、レベル上限、戦闘中どうぐ禁止。A:開く。
+= How the Pokemon look: the game's own models or the ones you made. Looks only, never a battle. A: open.
+> ポケモンの見た目:ゲームのモデルか自分で作ったもの。見た目だけで、バトルは変わりません。A:開く。
+= Extras
+> おまけ
+= The speedrun timer and the mods kept with this playthrough. A: open.
+> スピードランタイマーと、このプレイに残すMOD。A:開く。
+= A: see your playthrough, then begin.
+> A:プレイ内容を見てから始める。
+= How it plays
+> 遊び方
+= Battle rules
+> バトルルール
+= Not available yet.
+> まだ使えません。
+= Only XD original here: %s
+> ここではXDオリジナルのみ:%s
+= Part of the Gen 4 and later battle rules.
+> 第4世代以降のバトルルールに含まれます。
+= The Fairy type and the later games' type chart.
+> フェアリータイプと後の作品のタイプ相性。
+= Part of the Gen 6 and Gen 7 battle rules.
+> 第6・第7世代のバトルルールに含まれます。
+= Speed-ups
+> 高速化
+= Needs Enhanced
+> 強化が必要
+= Text speed, fast-forward and fast battle animations for this playthrough. A: open.
+> このプレイの文字の速さ、早送り、バトルアニメの高速化。A:開く。
+= The newer Pokemon also show up at the three Poke Spots.
+> 新しいポケモンも3つのポケスポットに出ます。
+= Needs Gen 4 Pokemon or more: choose them in "Which Pokemon".
+> 第4世代以降のポケモンが必要です:「どのポケモン」で選んでください。
+= Comes with the Gen 6 and Gen 7 battle rules and the Gen 5-7 Pokemon.
+> 第6・第7世代のバトルルールと第5~7世代のポケモンで使えます。
+= Mega Evolution in battle, with the Mega Stones.
+> バトルでのメガシンカ(メガストーンで)。
+= The randomizer's
+> ランダマイザーの
+= How often a Pokemon is shiny, and which Pokemon may be shiny at all. A: open.
+> 色違いの出やすさと、色違いになれるポケモン。A:開く。
+= Other Pokemon, trainers' teams, items and moves, from a code you can share. A: its own page.
+> 共有できるコードから、別のポケモン、トレーナーのチーム、どうぐ、わざ。A:専用ページ。
+= Makes a new game from your own disc. It is made when you start and can't be changed in a running game.
+> 自分のディスクから新しいゲームを作ります。始めるときに作られ、プレイ中は変えられません。
+= The code holds the seed and every switch, so a friend who uses the same code gets exactly your game: same Pokemon, same teams, same items. Share it from the launcher's Save page. Left / right or A: a new random seed, which makes a different game. A save keeps its code for good.
+> コードにはシードとすべてのスイッチが入っているので、同じコードを使う友だちはまったく同じゲームになります(同じポケモン、同じチーム、同じどうぐ)。ランチャーのセーブページから共有できます。左右かA:新しいランダムなシード(別のゲームになります)。セーブはそのコードをずっと持ちます。
+= Choose a style first.
+> 先にスタイルを選んでください。
+= Code
+> コード
+= Type or paste
+> 入力か貼り付け
+= Type a friend's code (or a seed number), or paste one you copied on the PC. It replaces all the switches with your friend's.
+> 友だちのコード(またはシード番号)を入力するか、PCでコピーしたものを貼り付けます。すべてのスイッチが友だちのものになります。
+= Both rules
+> 両方のルール
+= A fainted Pokemon is lost, and one catch per area. A: the two rules.
+> ひんしのポケモンは失われ、1エリア1匹。A:2つのルール。
+= On - Poke Spots too
+> オン - ポケスポットも
+= Your Pokemon can't grow past the next story boss's strongest Pokemon. A: more (Poke Spot Pokemon too).
+> あなたのポケモンは次のストーリーボスの一番強いポケモンより強くなれません。A:詳しく(ポケスポットのポケモンも)。
+= Pokemon models
+> ポケモンのモデル
+= Only pictures change, never a battle.
+> 変わるのは見た目だけで、バトルは変わりません。
+= Model order
+> モデルの順番
+= Which made models come first, for "Custom": each Pokemon uses the first source in the list that has it. A: open.
+> 「カスタム」で先に使うモデル:各ポケモンはリストで最初にそのポケモンがある元を使います。A:開く。
+= Choose "Custom" in Pokemon models first.
+> 先に「ポケモンのモデル」で「カスタム」を選んでください。
+= Per Pokemon
+> ポケモンごと
+= None pinned
+> 固定なし
+= Pin one Pokemon to a source of models. A pin only changes how that one Pokemon looks, never how it battles. A: open.
+> 1匹のポケモンをモデルの元に固定します。見た目だけが変わり、バトルは変わりません。A:開く。
+= A: on / off. X: move up, Y: move down. The game uses the first source in the list that has a Pokemon, so there are never gaps.
+> A:オン/オフ。X:上へ、Y:下へ。ゲームはリストで最初にそのポケモンがある元を使うので、抜けはありません。
+= Your style
+> スタイルどおり
+= Left / right: the source (only those on this PC). A pin only changes looks, never a battle.
+> 左右:モデルの元(このPCにあるものだけ)。固定は見た目だけで、バトルは変わりません。
+= A timer over the picture, kept with this save. Only drawn: the game plays exactly the same with it. A: open.
+> 画面に出るタイマー(このセーブに残ります)。表示だけで、ゲームはまったく同じです。A:開く。
+= Mods that are chosen at New Game and kept with this save. A: one row per mod you have on.
+> ニューゲームで選び、このセーブに残すMOD。A:オンのMODごとに1行。
+= No mods for new playthroughs are installed and switched on in the launcher.
+> ランチャーに、新しいプレイ用のMODが入っていないかオンになっていません。
+= Timer
+> タイマー
+= Category
+> カテゴリー
+= Starts at
+> 開始
+= Ends at
+> 終了
+= HOME
+> ホーム
+= RULES
+> ルール
+= CHALLENGES
+> チャレンジ
+= SPEED-UPS
+> 高速化
+= RANDOMIZER
+> ランダマイザー
+= NUZLOCKE
+> ナズロック
+= LEVEL CAPS
+> レベル上限
+= MODEL ORDER
+> モデルの順番
+= PER POKEMON
+> ポケモンごと
+= SPEEDRUN TIMER
+> スピードランタイマー
+= YOUR PLAYTHROUGH
+> あなたのプレイ
+= A FRIEND'S CODE
+> 友だちのコード
+= speed-ups
+> 高速化
+= %d%% more Shadow Pokemon
+> ダークポケモン%d%%追加
+= CHANGE
+> かえる
+= Choosing your starter marks this playthrough "cheats used".
+> 最初のポケモンを選ぶと、このプレイは「チート使用」になります。
+= The game starts again once for this setup: then choose NEW GAME again.
+> この設定のためにゲームが一度再起動します。そのあともう一度ニューゲームを選んでください。
+= PASTE
+> はりつけ
+= CLEAR
+> ぜんぶけす
+= Type the code your friend sent you (letters, digits and dashes) or a seed number. B rubs out, START or OK takes it. PASTE takes a code you copied on the PC.
+> 友だちから届いたコード(英字、数字、ハイフン)かシード番号を入力します。Bで消す、STARTかOKで決定。はりつけでPCでコピーしたコードを使います。
+= Type a code first.
+> 先にコードを入力してください。
+= mods: %d on
+> MOD:%d個オン
+= Text
+> 文字
+= fast-forward
+> 早送り
+= Poke Spot Pokemon too
+> ポケスポットのポケモンも
+= Lone bosses let go
+> 1匹だけのボスは除外
+= Player 2
+> プレイヤー2
+
+= Player 3
+> プレイヤー3
+
+= Player 4
+> プレイヤー4
+
+= PLAYER %d
+> プレイヤー%d
+
+= PLAYER %d KEYS
+> プレイヤー%d キー
+
+= PLAYER %d PAD
+> プレイヤー%d コントローラ
+
+= The keys and buttons of this player. A opens the two lists.
+> このプレイヤーのキーとボタン。Aで2つのリストを開きます。
+
+= This player's keyboard keys for each GameCube button and stick. A opens the list.
+> ゲームキューブの各ボタンとスティックに使う、このプレイヤーのキーボードのキー。Aでリストを開きます。
+
+= This player's controller buttons for each GameCube button and stick. A opens the list.
+> ゲームキューブの各ボタンとスティックに使う、このプレイヤーのコントローラのボタン。Aでリストを開きます。
+
+= Menus at the edges
+> メニューを画面のはし
+
+= Mega light show
+> メガのライトショー
+
+= Pokédex shows all
+> ポケモンずかんをすべて表示
+
+= Pokédex Moon entries
+> ずかんのウルトラムーンの説明
+
+= Auto save is on. The game saves by itself when you reach a new place, every few minutes and after you catch a Pokemon. Keep saving yourself too: a backup is kept before every save (launcher, Save page).
+> オートセーブがオンです。ゲームは、新しい場所に着いたとき、数分ごと、ポケモンを捕まえたあとに自動でセーブします。自分でもセーブしてください。セーブの前に毎回バックアップが残ります(ランチャーの「セーブ」ページ)。
+= ROTOM CATALOG
+> ロトムカタログ
+
+= Changes the appliance{00}form of a Rotom.
+> ロトムのすがたを{00}かえる。
+
+= No move
+> わざなし
+
+= Which form should Rotom take?
+> ロトムをどのすがたにする？
+
+= Which move should it forget for the new one?
+> あたらしいわざのために どれをわすれる？
 = {0F} was trapped by {0D}!
 > {0F}は {0D}で とらわれた!
 
+= Preparing the mod "%s" from your game disc...
+> MOD「%s」をゲームディスクから準備しています...
+= The mod "%s" could not be prepared: %s
+> MOD「%s」を準備できませんでした: %s
+
+
+= DISCORD
+> DISCORD
+
+= Join the Pokemon XD PC Port Discord? This opens the invite in your web browser.
+> ポケモンXD PC版のDiscordに参加しますか？招待はウェブブラウザで開きます。
+
+= This save is Faithful, but your settings are Enhanced.
+> このセーブは忠実モードですが、設定は拡張モードです。
+= Keep it Faithful, or switch it to Enhanced?
+> 忠実モードのままにしますか、拡張モードに切り替えますか?
+= This save is Enhanced, but your settings are Original.
+> このセーブは拡張モードですが、設定はオリジナルです。
+= Keep it Enhanced, or switch it to Faithful?
+> 拡張モードのままにしますか、忠実モードに切り替えますか?
+= Installing %s %s...
+> %s %s をインストール中...
+= Installing %s
+> %s をインストール中
+= Looking at what this mod needs...
+> このMODに必要なものを確認しています...
+= This mod is made from another disc. Choose your %s below, then it is made.
+> このMODは別のディスクから作られます。下であなたの%sを選ぶと作られます。
+= Making the mod's pieces from your disc...
+> ディスクからMODの部品を作っています...
+= Stop installing
+> インストールを中止
+= The mod is added, but its pieces are not made yet. Make them on the Extra assets page.
+> MODは追加されましたが、部品はまだ作られていません。Extra assetsページで作ってください。
+= Installed %s. Tick it in the list to use it.
+> %s をインストールしました。リストでチェックすると使えます。
+
+= Pictures only: how a Pokemon looks, never how it battles. A change shows the next time the game starts (a soft reset or CONTINUE does it too).
+> 見た目だけです。ポケモンの見え方が変わるだけで、バトルは変わりません。変更は次にゲームを始めたときに反映されます（ソフトリセットやつづきからでも反映されます）。
+
+= The game is running. Change the looks in its SETTINGS (Looks), or close it first.
+> ゲームが動いています。ゲームの「せってい」（見た目）で変えるか、先にゲームを終了してください。
+
+= Looks changed. They show the next time the game starts.
+> 見た目を変えました。次にゲームを始めたときに反映されます。
+
+= Order of the models (the first one that has a Pokemon is used)
+> モデルの順番（ポケモンがいる最初のものを使います）
+
+= not on this PC: add it on the Extra assets page
+> このPCにありません：追加アセットのページで追加してください
+
+= Turn off
+> オフにする
+
+= Turn on
+> オンにする
+
+= Up
+> 上へ
+
+= Down
+> 下へ
+
+= %d.  %s (always last: every Pokemon has it)
+> %d.  %s（いつも最後：どのポケモンにもあります）
+
+= One Pokemon at a time (these ignore the order above)
+> ポケモン1匹ずつ（上の順番より優先されます）
+
+= None pinned yet.
+> まだ何も固定していません。
+
+= Remove pin
+> 固定をやめる
+
+= Pinning single Pokemon needs your Pokemon XD disc (Disc page).
+> ポケモン1匹を固定するには、ポケモンXDのディスクが必要です（ディスクのページ）。
+
+= The old setup file could not be kept first, so nothing was changed.
+> 古いセットアップファイルを先に保存できなかったので、何も変えていません。
+
+= B keeps your choice. The models are read when the game starts: a soft reset or CONTINUE shows a change.
+> Bで選んだ内容を保存します。モデルはゲームを始めたときに読み込まれます。ソフトリセットやつづきからで変更が反映されます。
+
+= PLAYTHROUGH LOOKS
+> このプレイの見た目
+
+= Looks kept. The pictures change the next time the game starts (a soft reset or CONTINUE).
+> 見た目を保存しました。次にゲームを始めたときに絵が変わります（ソフトリセットやつづきから）。
+
+= A comparison run always shows the game's own models.
+> 比較用の実行では、いつもゲーム本来のモデルが表示されます。
+
+= This save has no setup file yet. Save the game once, then the looks can be changed here.
+> このセーブにはまだセットアップファイルがありません。一度セーブすると、ここで見た目を変えられます。
+
+= The picture changes the next time the game starts (a soft reset or CONTINUE).
+> 絵は次にゲームを始めたときに変わります（ソフトリセットやつづきから）。
+
+= this playthrough: pictures only, shown the next time the game starts
+> このプレイ：見た目だけ、次にゲームを始めたときに反映
+
+= Which models this playthrough shows: the order of Ultra Sun / Ultra Moon, Battle Revolution and XD's own, and a pick for single Pokemon. Press A. Only pictures change, never a battle. The models are read when the game starts: a soft reset or CONTINUE shows a change.
+> このプレイで表示するモデル：ウルトラサン／ウルトラムーン、バトルレボリューション、XD本来のモデルの順番と、ポケモン1匹ごとの選択です。Aで開きます。変わるのは見た目だけで、バトルは変わりません。モデルはゲームを始めたときに読み込まれます。ソフトリセットやつづきからで変更が反映されます。
+
+= the port can't look at scripts here
+> ここではスクリプトを調べられません
+
+= scripts/%s can't be read
+> scripts/%s を読み込めません
+
+= scripts/%s
+> scripts/%s
+
+= its scripts change the game's rules or tables (%s)
+> スクリプトがゲームのルールやテーブルを変更します(%s)
+
+= its scripts give things, start battles or set story flags, which is more than looks and sound
+> スクリプトが物を渡したり、バトルを始めたり、ストーリーのフラグを立てたりします(見た目と音だけではありません)
+
+= data/%s can't be read
+> data/%s を読み込めません
+
+= data/%s isn't a table file
+> data/%s はテーブルファイルではありません
+
+= it changes rows the game already has (data/%s: %s)
+> ゲームにすでにある行を変更します(data/%s: %s)
+
+= it adds %s rows (data/%s), which a place doesn't need
+> 場所に必要のない %s の行を追加します(data/%s)
+
+= it changes a room the game already has (%s/%s)
+> ゲームにすでにある部屋を変更します(%s/%s)
+
+= it adds rooms (rooms/)
+> 部屋を追加します(rooms/)
+
+= it replaces %s, a file of the game
+> ゲームのファイル %s を置き換えます
+
+= it brings %s, which can't be told from a game archive without the disc
+> %s を持ち込みますが、ディスクなしではゲームのアーカイブと区別できません
+
+= it replaces %s inside an archive of the game
+> ゲームのアーカイブの中の %s を置き換えます
+
+= the place %s is not in the mods folder any more
+> 場所 %s はモッドのフォルダーにありません
+
+= the place %s is now version %s
+> 場所 %s はバージョン %s になりました
+
+= Take this place out of your game?
+> この場所をゲームから外しますか?
+
+= Your save was played with this place. Taking it out can break that save: the place's rooms and story flags are gone from the game, and a hero standing in the place has nowhere to be.
+> あなたのセーブはこの場所で遊んだものです。外すとそのセーブが壊れることがあります。場所の部屋とストーリーのフラグがゲームから消え、その場所にいる主人公は居場所がなくなります。
+
+= A copy of the save is made first (the Save page can put it back). Nothing else in the save is changed.
+> 先にセーブのコピーを作ります(セーブのページで元に戻せます)。セーブのそれ以外の部分は変わりません。
+
+= Keep the place
+> 場所を残す
+
+= Take it out
+> 外す
+
+= The place could not be taken out, so nothing was changed: %s
+> 場所を外せなかったので、何も変更していません: %s
+
+= the place %s is switched off in the mod list
+> 場所 %s はモッドのリストでオフになっています
+
+= Exp. Share for all
+> 全員にがくしゅうそうち
+
+= Adds a place. You can put it into a game that is already going, and take it out again (that asks first, because it can break that save).
+> 場所を追加します。すでに始まっているゲームに入れることも、また外すこともできます(セーブが壊れることがあるので、先に確認します)。
+
+= Careful: your save was played with %s. Taking it out can break that save (the place's rooms and story flags are gone, and a hero standing in it has nowhere to be). A copy of the save is made first. Press APPLY again to take it out, or change the list to keep it.
+> ご注意: あなたのセーブは %s で遊んだものです。外すとそのセーブが壊れることがあります(場所の部屋とストーリーのフラグが消え、そこにいる主人公は居場所がなくなります)。先にセーブのコピーを作ります。外すにはもう一度「適用」を押し、残すにはリストを変えてください。
+
+= The place could not be taken out of your save, so nothing was changed: %s
+> 場所をセーブから外せなかったので、何も変更していません: %s
+
+= Exp. Share for the whole team
+> チーム全員にがくしゅうそうち
+
+= Pokemon of your party that did not battle get half of the experience a battling one gets, as in the later games. You can switch it on or off at any time; it changes only how much experience is given. Off: the game's own experience, byte for byte. Never in Original or a Faithful playthrough; a game started with the old New Game choice keeps it on.
+> 戦わなかった手持ちのポケモンにも、戦ったポケモンの半分の経験値が入ります(後のシリーズと同じです)。いつでもオン・オフできます。変わるのは経験値の量だけです。オフ: ゲーム本来の経験値(バイト単位で同じ)。オリジナルやフェイスフルな遊び方では使えません。以前の「ニューゲーム」の選択で始めたゲームではオンのままです。
+
+= Places
+> 場所
+
+
+= There is no other choice to switch to: the files of the others are not on this PC yet (make them with the mod's Make button in the launcher).
+> ほかの選択肢はありません。ほかのファイルはまだこのPCにありません(ランチャーのMODの「作る」ボタンで作れます)。
+
+= This test run can't change the playthrough: %s
+> このテスト実行ではプレイスルーを変更できません: %s
+
+= The choice could not be changed: %s
+> 選択を変更できませんでした: %s
+
+= %s: %s. It is kept with your save now and shows the next time the game starts (CONTINUE or a soft reset).
+> %s: %s。セーブにすぐ保存され、次にゲームを起動したとき(つづきから、またはソフトリセット)に反映されます。
+
+= Left / right changes it for this playthrough. It is kept with your save at once and shows the next time the game starts (CONTINUE or a soft reset); the game that is open keeps its old look until then.
+> 左 / 右でこのプレイスルーの設定を変更します。セーブにすぐ保存され、次にゲームを起動したとき(つづきから、またはソフトリセット)に反映されます。開いているゲームはそれまで古い見た目のままです。
+
+= Change %s...
+> %sを変更...
+
+= This only changes how the game looks, never how it plays. A change shows the next time the game starts. Do this while the game is closed.
+> ゲームの見た目だけが変わり、遊び方は変わりません。変更は次にゲームを起動したときに反映されます。ゲームを閉じているときに行ってください。
+
+= Change
+> 変更
+
+= It shows the next time the game starts (CONTINUE or a soft reset). Only the look changes, never how the game plays.
+> 次にゲームを起動したとき(つづきから、またはソフトリセット)に反映されます。見た目だけが変わり、遊び方は変わりません。
+
+= %s is now %s. It shows the next time the game starts.
+> %sを%sにしました。次にゲームを起動したときに反映されます。
+
+= not made on this PC yet
+> このPCではまだ作られていません
+
+= This mod has no such choice.
+> このMODにはそのような選択はありません。
+
+= The mod is not in the mods folder.
+> MODがmodsフォルダーにありません。
+
+= Draft and offers are not built for a battle on one PC yet. Choose another team source.
+> ドラフトとオファーは、1台のPCでのバトルにはまだ対応していません。ほかのチームの選び方にしてください。
+
+= Player 2's team could not be read: %s
+> プレイヤー2のチームを読めませんでした: %s
+
+= Player 1 wins the battle!
+> プレイヤー1の勝ち!
+
+= Player 2 wins the battle!
+> プレイヤー2の勝ち!
+
+= Player 1 gave in. Player 2 wins!
+> プレイヤー1がこうさんしました。プレイヤー2の勝ち!
+
+= Player 2 gave in. Player 1 wins!
+> プレイヤー2がこうさんしました。プレイヤー1の勝ち!
+
+= PLAYER %d'S TURN
+> プレイヤー%dの番
+
+= Player %d, look away.
+> プレイヤー%dは見ないでください。
+
+= Player %d chooses a Pokemon to send out.
+> プレイヤー%dが出すポケモンを選びます。
+
+= Player %d chooses.
+> プレイヤー%dが選びます。
+
+= Press A on controller %d.
+> コントローラー%dのAを押してください。
+
+= A on controller %d: continue
+> コントローラー%dのA: つづける
+
+= On this PC
+> このPCで
+
+= Player %d
+> プレイヤー%d
+
+= Turn cards
+> 交代画面
+
+= On: before each player's choice a card hides the battle until that player presses A on his controller.
+> オン: それぞれのプレイヤーが選ぶ前に、そのプレイヤーが自分のコントローラーのAを押すまで画面がバトルをかくします。
+
+= Player 1's team: %d Pokemon.
+> プレイヤー1のチーム: %d匹
+
+= Player 2's team: %d Pokemon.
+> プレイヤー2のチーム: %d匹
+
+= Turn cards: on. Each player chooses while the other looks away.
+> 交代画面: オン。それぞれが選ぶあいだ、もう1人は見ないでください。
+
+= Turn cards: off.
+> 交代画面: オフ。
+
+= Start the battle
+> バトルを始める
+
+= Choose the teams again
+> チームを選びなおす
+
+= On this PC: both players play here, one after the other. Player 1 uses controller 1 or the keyboard, player 2 controller 2.
+> このPCで: 2人ともここで、交代で遊びます。プレイヤー1はコントローラー1かキーボード、プレイヤー2はコントローラー2を使います。
+
+= Nothing goes over the network and nothing is saved.
+> ネットワークは使わず、なにもセーブされません。
+
+= Make a room for two players,
+> 2人用のへやを作ります。
+
+= each with a controller, on this PC.
+> このPCで、それぞれコントローラーを使います。
+
+= No second controller is connected. Player 2 needs one: the keyboard and the first controller are player 1.
+> 2つ目のコントローラーがつながっていません。プレイヤー2には必要です: キーボードと1つ目のコントローラーはプレイヤー1です。
+
+= A: pick / un-pick   B: back
+> A: 選ぶ / 外す   B: もどる
+
+= PLAYER %d: %s
+> プレイヤー%d: %s
+
+= Player %d's team
+> プレイヤー%dのチーム
+
+= picked by player %d
+> プレイヤー%dが選択
+
+= Team preview: player %d picks the Pokemon he battles with. Player %d, look away.
+> チームプレビュー: プレイヤー%dが戦うポケモンを選びます。プレイヤー%dは見ないでください。
+
+= It is the other controller's turn.
+> もう一方のコントローラーの番です。
+
+= EXCHANGE
+> こうかん
+
+= IN BAG  %d
+> バッグに  %d
+
+= Leave the counter.
+> カウンターを はなれる。
+
+= %d of %d chosen
+> %d / %d えらんだ
 = gen must be 3 (Gen 1-3), 4 (Gen 1-4) or 7 (Gen 1-7)
 > gen は 3(第1〜3世代)、4(第1〜4世代)、7(第1〜7世代)のどれかです
 
@@ -10891,6 +12138,531 @@
 = Your friend's game restarts with the Gen 5-7 Pokemon (it comes back to your own game afterwards).
 > 相手のゲームが第5〜7世代のポケモン入りで再起動します(あとで相手自身のゲームに戻ります)。
 
+= "choices": "change_later" of "%s" must be true or false
+> "choices": "change_later" の "%s" は true か false にしてください
+
+= Close the game first: a running game would put the old looks back the next time it saves.
+> 先にゲームを閉じてください。起動中のゲームは、次にセーブするとき古い見た目をもどしてしまいます。
+
+= Also, Pansage, Pansear and a few other Gen 5-7 Pokemon blink with a properly closed eye, and the East Sea Shellos and Gastrodon show their own face.
+> また、ヤナップ、バオップなど第5〜7世代のポケモンの一部は、目をきちんと閉じてまばたきし、ヒガシのうみのカラナクシとトリトドンは自分のかおを見せます。
+
+= Connect
+> つなぐ
+
+= How the two games meet: over the internet, on the same network (router or Wi-Fi), or both players here at this PC.
+> 2つのゲームのつなぎ方: インターネット、同じネットワーク(ルーターやWi-Fi)、またはこのPCで2人いっしょに。
+
+= On this PC: both players play here, one after the other. Player 1 uses controller 1 or the keyboard, player 2 controller 2. Nothing goes over the network and nothing is saved.
+> このPCで: 2人ともここで、交代で遊びます。プレイヤー1はコントローラー1かキーボード、プレイヤー2はコントローラー2を使います。ネットワークは使わず、何もセーブされません。
+
+= Make a room for two players, each with a controller, on this PC.
+> このPCで、コントローラーを持った2人用の部屋を作ります。
+
+= Make a room and tell your friend its code. You choose the room's rules.
+> 部屋を作って、友だちにそのコードを伝えます。部屋のルールはあなたが決めます。
+
+= Join the room your friend made: type its code.
+> 友だちが作った部屋に入る: そのコードを入力します。
+
+= Watch a room
+> 部屋を見る
+
+= Watch the battles of a room whose host allows watchers: type its code. The game starts again to watch, then comes back to the title.
+> 観戦をゆるしている部屋のバトルを見る: そのコードを入力します。ゲームは見るために再起動し、終わるとタイトルに戻ります。
+
+= A watcher's game learns the host's internet address (IP), as a player's does.
+> 観戦者のゲームには、プレイヤーと同じく、ホストのインターネットアドレス(IP)が伝わります。
+
+= Custom: you set every rule yourself. A ready-made format sets the rules, clauses and bans for you. A: the list of formats.
+> カスタム: すべてのルールを自分で決めます。できあいのフォーマットは、ルール、ルール条項、禁止を決めてくれます。A: フォーマットの一覧。
+
+= The format's own: choose Custom on ROOM to change it.
+> フォーマット自身のもの: 変えるには「部屋」でカスタムを選びます。
+
+= Save these settings under a name, load a saved setup, or share them with a friend as a code.
+> このせっていを名前をつけて保存、保存したせっていを読み込み、またはコードにして友だちと共有します。
+
+= Set by the format
+> フォーマットで決まり
+
+= Choose "Custom (your own rules)" on ROOM to set these yourself.
+> 自分で決めるには、「部屋」で「カスタム(自分のルール)」を選びます。
+
+= BANNED POKEMON
+> 禁止ポケモン
+
+= BANNED MOVES
+> 禁止わざ
+
+= BANNED ITEMS
+> 禁止どうぐ
+
+= BANNED ABILITIES
+> 禁止とくせい
+
+= Banned
+> 禁止
+
+= FORMAT
+> フォーマット
+
+= Custom (your own rules)
+> カスタム(自分のルール)
+
+= Clauses: %s.
+> ルール条項: %s。
+
+= Custom: you set every rule yourself.
+> カスタム: すべてのルールを自分で決めます。
+
+= In use
+> 使用中
+
+= A: take it   B: back
+> A: 使う   B: もどる
+
+= MAKE THE ROOM
+> 部屋を作る
+
+= Start: player 1 chooses a team, then player 2. START works on every page.
+> スタート: プレイヤー1がチームを選び、次にプレイヤー2。STARTはどのページでも使えます。
+
+= Make the room with these settings and get its code. START works on every page.
+> このせっていで部屋を作り、コードを受け取ります。STARTはどのページでも使えます。
+
+= BANS
+> 禁止
+
+= Banned (%d): %s
+> 禁止 (%d): %s
+
+= Nothing is banned on this list yet. A: ban or allow   Left / right: 10 at a time
+> このリストにはまだ禁止がありません。A: 禁止か許可   左 / 右: 10ずつ
+
+= SAVED SETUPS
+> 保存したせってい
+
+= Saves the room's settings under the next free name (Setup 1, Setup 2 ...).
+> 部屋のせっていを、空いている次の名前(せってい1、せってい2 ...)で保存します。
+
+= Shows these settings as a code your friend can paste on this page.
+> このせっていを、友だちがこのページにはれるコードで表示します。
+
+= Takes the settings from a share code you copied (it starts with XD9).
+> コピーした共有コード(XD9ではじまります)からせっていを取り込みます。
+
+= A: load   X: delete
+> A: 読み込む   X: 消す
+
+= WATCH A ROOM
+> 部屋を見る
+
+= A watcher's game learns the host's internet address (IP).
+> 観戦者のゲームには、ホストのインターネットアドレス(IP)が伝わります。
+
+= Type the code of the room to watch. START or OK: the game starts again and watches the room's battles. B rubs out.
+> 見たい部屋のコードを入力します。STARTかOK: ゲームが再起動して、部屋のバトルを見ます。Bで1字消す。
+
+= Type the room code your friend sent you (6 symbols; you can also type it on the PC's keyboard). B rubs out, START or OK joins. PASTE takes a code you copied.
+> 友だちから届いた部屋のコードを入力します(6文字。PCのキーボードでも入力できます)。Bで1字消す、STARTかOKで入る。はりつけはコピーしたコードを使います。
+
+= Y: type the other PC's address.
+> Y: 相手のPCのアドレスを入力。
+
+= B: close the room.
+> B: 部屋を閉じる。
+
+= Reading the room's rules...
+> 部屋のルールを読み込み中...
+
+= chosen
+> 選択ずみ
+
+= FRIEND'S TEAM
+> 友だちのチーム
+
+= choosing...
+> 選んでいます...
+
+= YOUR FRIEND
+> 友だち
+
+= not ready yet
+> まだじゅんびできていません
+
+= WAITING...
+> 待っています...
+
+= Waiting for your friend. B: not ready.
+> 友だちを待っています。B: じゅんびを取り消す。
+
+= READY when your team is set. TRAINER CARD: what your friend sees of you. B: leave the room.
+> チームが決まったら準備OK。トレーナーカード: 友だちから見えるあなたの情報。B: 部屋を出る。
+
+= The code has 6 symbols.
+> コードは6文字です。
+
+= Copy your friend's room code first, then choose PASTE again.
+> 先に友だちの部屋のコードをコピーして、もう一度「はりつけ」を選んでください。
+
+= This is a test run: setups are not saved.
+> これはテスト実行です: せっていは保存されません。
+
+= Saved as "%s".
+> 「%s」として保存しました。
+
+= The code is copied: paste it to your friend. They choose "Paste a share code" here.
+> コードをコピーしました: 友だちにはってください。友だちはここで「共有コードをはりつける」を選びます。
+
+= Copy a share code first (it starts with XD9), then choose this again.
+> 先に共有コード(XD9ではじまります)をコピーして、もう一度これを選んでください。
+
+= The settings from the code are in. Check them, then make the room.
+> コードのせっていを取り込みました。確認してから部屋を作ってください。
+
+= "%s" is loaded.
+> 「%s」を読み込みました。
+
+= "%s" is deleted.
+> 「%s」を消しました。
+
+= Rematch
+> 再戦
+
+= This room has too many settings to send to a friend. Switch some of them off (a long draft, edited Shadows, mods) and try again.
+> この部屋はせっていが多すぎて、友だちに送れません。いくつかをオフにして(長いドラフト、変えたダークポケモン、mod)もう一度ためしてください。
+
+= The room's own rules arrived damaged. Ask the host to make the room again.
+> 部屋のルールがこわれて届きました。ホストにもう一度部屋を作ってもらってください。
+
+= Nothing is banned on this list yet.
+> このリストにはまだ禁止がありません。
+
+= Up / down: choose   Left / right: 10 at a time   A: ban / allow   B: back
+> 上 / 下: 選ぶ   左 / 右: 10ずつ   A: 禁止 / 許可   B: もどる
+
+= Save these settings
+> このせっていを保存
+
+= Show the share code
+> 共有コードを表示
+
+= Paste a share code
+> 共有コードをはりつける
+
+= Load "%s"
+> 「%s」を読み込む
+
+= A: load   X: delete   B: back
+> A: 読み込む   X: 消す   B: もどる
+
+= no battles yet
+> まだバトルなし
+
+= %d win
+> %d勝
+
+= %d wins
+> %d勝
+
+= %d loss
+> %d敗
+
+= %d losses
+> %d敗
+
+= %d draw
+> %d引き分け
+
+= %d draws
+> %d引き分け
+
+= %d unfinished
+> %d未完了
+
+= Your record in this room: no battles yet
+> この部屋での戦績: まだバトルなし
+
+= Player 1: %s.  Player 2: %s.
+> プレイヤー1: %s  プレイヤー2: %s
+
+= Your record in this room: %s
+> この部屋での戦績: %s
+
+= One per evolution line
+> ひとつの進化ライン
+
+= Shadow Pokemon. One per line: no two Shadow Pokemon come from the same evolution line (not Bulbasaur and Ivysaur); a line that splits, like Eevee's, counts each branch. Every species once: only no species twice.
+> ダークポケモン。ひとつの進化ライン: 同じ進化ラインからダークポケモンは2匹出ません(フシギダネとフシギソウは不可)。分かれる進化ラインは、イーブイのように枝ごとに数えます。すべてのしゅるい1回ずつ: 同じしゅるいが2回出ないだけ。
+
+= Shadow species
+> ダークポケモンのしゅるい
+
+= %d%%: Pokemon of trainers become Shadow Pokemon, one per evolution line.
+> %d%%: トレーナーのポケモンがダークポケモンになります。ひとつの進化ラインにつき1匹。
+
+= For More Shadow Pokemon. One per line: no two Shadow Pokemon from the same evolution line (a line that splits, like Eevee's, counts each branch). Every species once: only no species twice.
+> 「ダークポケモンをふやす」用。ひとつの進化ライン: 同じ進化ラインからダークポケモンは2匹出ません(分かれる進化ラインは、イーブイのように枝ごとに数えます)。すべてのしゅるい1回ずつ: 同じしゅるいが2回出ないだけ。
+
+= One per line
+> ひとつの進化ライン
+
+= Each once
+> 1回ずつ
+
+= WHICH SAVE?
+> どの レポート？
+
+= The Pokemon of the save you choose: its party and PC boxes. Your save is never changed by the room.
+> えらんだ レポートの ポケモン（てもちと パソコンの ボックス）。 へやが レポートを かえることは ありません。
+
+= No. %d
+> %d番
+
+= CHOSEN %d/%d
+> えらんだ %d/%d
+
+= Gen %d
+> 第%d世代
+
+= PICK ONE FIRST
+> まず1匹えらんで
+
+= Done: this is your team, in this order (the first one leads).
+> けってい：この じゅんばんの チームです（さいしょの ポケモンが さきに でます）。
+
+= Pick at least one Pokemon.
+> ポケモンを 1匹いじょう えらんでください。
+
+= Nature: %s.
+> せいかく：%s。
+
+= Moves: %s.
+> わざ：%s。
+
+= Item: %s.
+> もちもの：%s。
+
+= Levels: %s.
+> レベル：%s。
+
+= A: pick / un-pick   Left / right: page
+> A：えらぶ / はずす   ひだり / みぎ：ページ
+
+= CHECKED AGAINST THE ROOM'S RULES
+> ルームの ルールで チェック
+
+= PICK AGAIN
+> えらびなおす
+
+= B: leave the room.
+> B：ルームを でる。
+
+= PLAYER %d'S TEAM
+> プレイヤー%dの チーム
+
+= YOUR FRIEND'S TEAM
+> ともだちの チーム
+
+= waiting...
+> まっています...
+
+= LOCK IN
+> けってい
+
+= PICK %d MORE
+> あと%d匹
+
+= RESTART
+> さいきどう
+
+= A restart alone can't fix this.
+> さいきどう だけでは なおりません。
+
+= THE OTHER PC'S ADDRESS
+> もう1だいの PCの アドレス
+
+= Type the other PC's address (its screen shows it). Use this only when the game does not find the other one by itself. START: OK   B: back
+> もう1だいの PCの アドレスを いれてください（その がめんに でています）。ゲームが みつけられない ときだけ。START：OK   B：もどる
+
+= PLAYER 1
+> プレイヤー1
+
+= PLAYER 2
+> プレイヤー2
+
+= TURN CARDS
+> こうたいカード
+
+= On: each player chooses while the other looks away
+> オン：かたほうが えらぶ あいだ もうかたほうは みない
+
+= TEAMS AGAIN
+> チームを えらびなおす
+
+= START: the battle begins. TEAMS AGAIN: both players choose their teams again. B: leave the room.
+> START：バトル かいし。チームを えらびなおす：ふたりとも えらびなおします。B：ルームを でる。
+
+= free pick
+> じゆうに えらぶ
+
+= Gen %s
+> 第%s世代
+
+= and
+> と
+
+= Pokemon: %s
+> ポケモン：%s
+
+= (both players need the same Gen 5-7 pack)
+> （ふたりとも おなじ 第5-7世代パックが ひつよう）
+
+= Free pick
+> じゆうに えらぶ
+
+= Out
+> なし
+
+= In
+> あり
+
+= Gen 4 rules + modern types
+> 第4世代ルール＋いまの タイプ
+
+= At least one generation stays in the pool.
+> すくなくとも 1つの 世代は のこります。
+
+= This PC has no Gen 4 pack yet (the launcher makes it from your Pokemon Battle Revolution disc or from Ultra Sun / Ultra Moon).
+> この PCには まだ 第4世代パックが ありません（ランチャーが バトルレボリューション または ウルトラサン・ウルトラムーンから つくります）。
+
+= The battle's rules: how moves, abilities, items and types work (Classic, Gen 4, Gen 5, 6, 7). Which Pokemon may come is the Pokemon pool on TEAMS.
+> バトルの ルール：わざ・とくせい・どうぐ・タイプの はたらき（クラシック、第4・5・6・7世代）。でられる ポケモンは チームの ポケモンプールで きめます。
+
+= The Pokemon pool: which generations' Pokemon may come (free pick, the draft, the offers, a save's team). Switch each one in or out; at least one stays in.
+> ポケモンプール：どの 世代の ポケモンが でられるか（じゆうに えらぶ・ドラフト・オファー・セーブの チーム）。それぞれ あり / なし。1つは のこります。
+
+= Gen 4 Pokemon (Turtwig to Arceus) need the Gen 4 pack on both PCs, made from Battle Revolution or from Ultra Sun / Ultra Moon.
+> 第4世代の ポケモン（ナエトル〜アルセウス）は ふたりの PCに 第4世代パックが ひつようです（バトルレボリューション または ウルトラサン・ウルトラムーンから）。
+
+= Gen 5 Pokemon need the Gen 5-7 pack (from Ultra Sun / Ultra Moon) on both PCs, the same version.
+> 第5世代の ポケモンは ふたりの PCに おなじ 第5-7世代パック（ウルトラサン・ウルトラムーンから）が ひつようです。
+
+= Gen 6 Pokemon need the Gen 5-7 pack (from Ultra Sun / Ultra Moon) on both PCs, the same version.
+> 第6世代の ポケモンは ふたりの PCに おなじ 第5-7世代パック（ウルトラサン・ウルトラムーンから）が ひつようです。
+
+= Gen 7 Pokemon, Alola forms included, need the Gen 5-7 pack (from Ultra Sun / Ultra Moon) on both PCs, the same version.
+> 第7世代の ポケモン（アローラの すがたを ふくむ）は ふたりの PCに おなじ 第5-7世代パック（ウルトラサン・ウルトラムーンから）が ひつようです。
+
+= Gen 1 Pokemon
+> 第1世代の ポケモン
+
+= Gen 2 Pokemon
+> 第2世代の ポケモン
+
+= Gen 3 Pokemon
+> 第3世代の ポケモン
+
+= Gen 5 Pokemon
+> 第5世代の ポケモン
+
+= Gen 6 Pokemon
+> 第6世代の ポケモン
+
+= Gen 7 Pokemon
+> 第7世代の ポケモン
+
+= Where the teams come from: preset teams, a team from one of your saves, a free pick, a snake draft or random offers. The Pokemon pool below says which generations may come.
+> チームの でどころ：よういされた チーム、セーブの チーム、じゆうに えらぶ、スネークドラフト、ランダムオファー。したの ポケモンプールで でられる 世代を きめます。
+
+= THE ROOM
+> ルーム
+
+= A: challenge someone, or watch a battle   B: to Leave the room
+> A: だれかに しょうぶを もうしこむ / たいせんを みる   B: ルームを でるへ
+
+= Your room is open. Give its code to your friends.
+> ルームが ひらきました。 コードを ともだちに おしえてください。
+
+= You are in the room. Choose someone to challenge.
+> ルームに はいりました。 しょうぶする あいてを えらんでください。
+
+= %s can't battle now.
+> %sは いま たいせん できません。
+
+= %s said no.
+> %sは ことわりました。
+
+= %s came into the room.
+> %sが ルームに はいりました。
+
+= %s left the room.
+> %sが ルームを でました。
+
+= %s can't battle now or said no.
+> %sは いま たいせん できないか ことわりました。
+
+= The host closed the room.
+> ホストが ルームを とじました。
+
+= Back in the room.
+> ルームに もどりました。
+
+= (you)
+> (じぶん)
+
+= (host)
+> (ホスト)
+
+= battling %s
+> %sと たいせんちゅう
+
+= (left)
+> (たいしつ)
+
+= Leave the room
+> ルームを でる
+
+= %s challenges you! A: battle   B: no
+> %sが しょうぶを もうしこんできた! A: たいせん   B: ことわる
+
+= Waiting for %s to answer...
+> %sの へんじを まっています...
+
+= %s is battling. This room does not allow watchers.
+> %sは たいせんちゅうです。 このルームは かんせん できません。
+
+= ROOM %s
+> ルーム %s
+
+= A: challenge / watch   B: to Leave
+> A: もうしこむ / みる   B: でるへ
+
+= People in the room
+> ルームの にんずう
+
+= Two (you and a friend)
+> ふたり (あなたと ともだち)
+
+= Up to 4
+> 4にんまで
+
+= Up to 8
+> 8にんまで
+
+
+= Code of the room to watch?
+> 観戦するルームのコードは?
+
+= The room's code?
+> ルームのコードは?
+
+= PASTE takes a room code you copied. B: back.
+> はりつけ: コピーしたルームコードを使います。B: もどる
+
+= "%s" is not a room code: it has 6 symbols, letters and numbers without 0, 1, I, L and O.
+> 「%s」はルームコードではありません。0, 1, I, L, O をのぞく英数字6文字です。
 = Close the game first: a running game would put the old looks back the next time it saves.
 > 先にゲームを終了してください。ゲームが動いていると、次にセーブするときに古い見た目に戻ってしまいます。
 
@@ -10921,3 +12693,47 @@
 = Each once
 > 種類ごとに1匹
 
+
+= Not installed: the download address is not Thunderstore's.
+> インストールしませんでした: ダウンロード先がThunderstoreのアドレスではありません。
+
+= Not installed: the download is %s but Thunderstore lists %s.
+> インストールしませんでした: ダウンロードは %s ですが、Thunderstoreには %s とあります。
+
+= Mods on this page are uploaded by their authors to Thunderstore (thunderstore.io), a website the port's makers don't run. Thunderstore's rules apply, and it handles reports and copyright notices (the "Report" link on the mod's page there). The launcher checks every download for programs and for files the port can't use, but no check can prove a mod is harmless: install mods from people you trust. Mods never include the game: you always need your own disc.
+> このページのMODは、制作者がThunderstore (thunderstore.io) にアップロードしたものです。このサイトはポートの制作者が運営しているものではありません。Thunderstoreのルールが適用され、通報や著作権の通知もThunderstoreが扱います (そちらのMODのページにある「Report」リンク)。ランチャーはダウンロードごとにプログラムやポートで使えないファイルを調べますが、MODが無害であることを証明できる検査はありません。信頼できる人のMODだけをインストールしてください。MODにゲーム本体は含まれません。必ずご自身のディスクが必要です。
+
+= This page reads Thunderstore: the list of mods in the Pokemon XD PC Port community, their pictures, and the files you choose to install. It also reads the port's own update information (on GitHub) for a short safety list.
+> このページはThunderstoreを読み込みます: Pokemon XD PC PortコミュニティのMODの一覧、その画像、インストールを選んだファイル。短い安全リストのために、ポートの更新情報 (GitHub上) も読み込みます。
+
+= Source
+> ソース
+
+= The PC port's community isn't open on Thunderstore yet
+> PCポートのコミュニティはThunderstoreではまだ開いていません
+
+= The list on this page comes from the Pokemon XD PC Port community on Thunderstore. It isn't open yet: when it is, this page shows its mods (a launcher update or the port's update information tells it where). Until then, mods can be added with "Add a mod (.zip)..." on the Installed tab.
+> このページの一覧は、ThunderstoreのPokemon XD PC Portコミュニティから取得します。まだ開いていません。開いたら、このページにMODが表示されます (ランチャーの更新、またはポートの更新情報が場所を伝えます)。それまでは、「インストール済み」タブの「MODを追加(.zip)...」でMODを追加できます。
+= CHOOSE YOUR TEAM
+> チームをえらぼう
+
+= %d are chosen already. A on one takes it back.
+> もう%d匹えらんでいます。Aでえらびなおし。
+
+= That Pokemon can't be read from the save.
+> このポケモンはセーブデータからよみこめません。
+
+= X: choose in the PC box
+> X: PCボックスでえらぶ
+
+= This mod needs Pokemon XD PC %s or newer; you have %s.
+> このMODにはPokemon XD PC %s以降が必要です（現在は%sです）。
+
+= The mod in "%s" can't be used: %s
+> 「%s」のMODは使えません：%s
+
+= It was not added.
+> 追加されませんでした。
+
+= Installing it would be refused here.
+> ここではインストールが拒否されます。

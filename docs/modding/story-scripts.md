@@ -35,6 +35,8 @@ extracted or decompiled script in a mod you share, and never commit one to a rep
 | Lua called from a script | `lua "name" a b c` | Experimental. Tested in the game: the script asks a mod's Lua function and uses the answer |
 | Trainer battles, items and Pokémon gifts from a script (and from Luau) | `trainer_battle`, `give_item`, `give_pokemon`, `battle_won` | Experimental. See "Battles, items and gifts" below |
 | Wild battles and Shadow Pokémon gifts from a script (and from Luau) | `wild_battle`, `give_shadow_pokemon` | Experimental. See "Wild battles and Shadow Pokémon" below |
+| Safari battles (Ball / Bait / Rock / Run, your own Pokémon not shown), money from a script | `safari_battle`, `safari_result`, `money`, `pay` | Experimental. See "Safari battles and money" below. The Safari Zone example mod uses them |
+| P*DA mail from a mod (shown in the MAIL list like the game's own, kept in the save) | `send_mail`, `mail_received` + a data file's `"mails"` | Experimental. See "P*DA mail" below. The Safari Zone and the Battle Tower use it |
 | Text in rooms that have no text bank (77 rooms) | `text @name` | Experimental. The mod ships `texts/<room>.json`, the game adds a bank to the room |
 | People, zones, chests, music and doors in a room | `person @name`, `zone @name`, `mod --objects` | Experimental. Works in the game (a person, an area zone and a chest): [story-objects.md](story-objects.md) |
 | Names for the game's own flags and variables | `flag game.NAME` | Experimental. A names file that can grow; in `.xds` only the code-named flags so far, in Luau about a thousand (see [lua-names.md](lua-names.md)) |
@@ -282,12 +284,15 @@ end)
 
 - `give_item(item, count)`: a count of 0 or less is **refused** (status `"refused"`, a line in the log), not passed to the game.
 - `have_item(item)`: 1 when the player has the item, else 0 (the game's own question; it does not count).
-- `give_pokemon(species, level, [move1..move4], [party_only])`.
+- `give_pokemon(species, level, [move1..move4], [party_only], [shiny])`. `shiny` = true: the gift is made shiny (its own random number is changed so that the game counts it as shiny; nature, gender and ability stay as the gift made them); the answer then also has `shiny = true`.
 - `start_battle(battle)`: a battle number or the name of a battle your mod adds. The battle begins when the Lua function that called it
   **returns** (the script command that called the function runs it). Afterwards `battle_result()` says how it went:
   `{battle, result, won, lost}` (`won` = 1 when the player's side won, `lost` = 1 when a must-win battle was lost and the player was
   sent back). `battle_id("name")` is the row number of one of your battles. A battle cannot be started from a field hook (below).
-- `notice("text")`: a short note at the top of the screen. Hooks use it; a story script shows its own message boxes.
+- `notice("text")`: from a story function (a person talks: the talk script's own thread), the words in the game's own field message window,
+  letter by letter, read with A, as the person's own words. Anywhere else (a hook such as `on_room_ready`, a battle hook) a short note at the
+  top of the screen.
+- `place_name("NAME", "second line" [, "plate" | "window" | "band" [, seconds [, delay]]])`: a place's name at the top left for a few seconds (default 3), drawn with the game's own window pieces and font: `"plate"` (default) a small pane of the game's message window, the name in white and the second line in the game's gold; `"window"` the window of the game's OPTIONS screen; `"band"` the black header band of the game's menus. It slides and fades in as the game's menus do and fades out; `delay` is in game frames (30 a second), e.g. 20 to wait for a room's fade-in. No freeze, no input; nothing the game reads changes. The Battle Tower example shows "BATTLE TOWER / FLOOR 2" as the hero comes up the stairs.
 
 ## Wild battles and Shadow Pokémon
 Two more words of the script text, and the same two in Luau. They were traced in the game first, so a gift or a battle goes through the code the game's
@@ -333,6 +338,64 @@ end)
 `shadow_species(row)` is the Pokémon species number of a Shadow row (nothing when there is no such row). `tools/examples/script_mods/wild-and-shadow` has both.
 Test them in the game with the dev menu action `lua wild 2 133 7` / `lua shadow 81 0` (`XD_DEV_ACTIONS=<frame>:lua wild 2 133 7`).
 
+## Safari battles and money
+`safari_battle{ battle = 2, species = SPECIES.DODUO, level = 20, balls = 30 }` queues a **wild battle played by the Safari Zone's rules** (it starts when the story function returns, like `wild_battle`, and must run from a script that can wait: a talk script, or the room's `hero_main` loop). `battle` is a Poké Spot number 1-3 (the spot only chooses the backdrop and music) or the name of a battle row your mod adds (a copy of a Poké Spot's wild battle row, kind 12, with `"zenmetuFlag": 0`: the Poké Spots' own rows count running away as a lost battle and send the player to the last resting place; the Safari Zone example has the row: `data/safari_battles.json`). What changes in that one battle:
+
+- **Your own Pokémon is not shown.** No ball throw, no "Go!", no status box, its model is hidden. (It is still "out" in the battle's data, as the game needs.)
+- **The menu is BALL / ROCK / BAIT / RUN** (the BALL button says how many balls are left: "BALL x29"). BALL throws a SAFARI BALL from the mod's own count (`balls`): the bag is never touched. RUN always gets away.
+- **The wild Pokémon never attacks.** After each of your throws it watches, eats or is angry, and may run away: the Red/Blue chance, its base Speed x 2 out of 256 (x 2 when angry, / 4 when eating).
+- **BAIT**: it eats for 1 to 5 turns, runs away a quarter as often, and the catch rate is halved (at most twice). **ROCK**: it is angry for 1 to 5 turns, runs away twice as often, and the catch rate is doubled (at most twice). The other kind cancels the first.
+- **`catch = <percent>`** (optional, 10 to 400, default 100) scales the species' own catch rate for this battle before BAIT / ROCK: the Safari Zone makes first stages easier (130) and fully evolved Pokémon harder (60) to catch.
+- **`shiny = true / false`** (optional): the wild Pokémon is shiny, or is not, whatever the game's own draw said (left out: the game's draw, 1 in 8192). For a mod that decided it earlier, for example because the Pokémon was already walking about in the field in its shiny colours. Only the high half of its personality number changes (its sex stays; its nature may change); no random number of the game's is drawn. `shiny_odds()` answers the odds in force as N of "1 in N" (8192 = the game's; the New Game's shiny odds or the cheat when better), so a mod can roll at the same odds.
+- **A SAFARI BALL counts 1.5 times a Poké Ball.** The shakes, the catch message, the Pokédex, the nickname screen and the PC box are the game's own. A caught Pokémon keeps the SAFARI BALL as its ball.
+- When the balls run out after a miss, the battle ends as if you had run. The battle is the game's own battle otherwise (same random numbers: a recording plays back the same).
+
+`safari_result()` tells how the last safari battle went: `{ balls = <left>, caught = 0 | 1, ended = "caught" | "fled" | "ran" | "no_balls", turns = <n> }`. Call it from `on_battle_end`. The mod keeps the count between battles with `value_set` and gives the next battle `balls = value_get("balls")`.
+
+```lua
+story_function("grass", function(species, level)
+  return safari_battle{ battle = 2, species = species, level = level, balls = value_get("balls") } and 1 or 0
+end)
+on_battle_end(function(battle, result, lost)
+  local r = safari_result()
+  if r.ended ~= "" then value_set("balls", r.balls) end
+end)
+```
+
+`money()` is the player's money; `pay(n)` takes `n` (1 to 9999999) when the player has that much and answers `true`, otherwise it takes nothing and answers `false` (the log says which). It uses the game's own hero record, so `on_money_changed` hears it.
+
+Try a battle without a whole mod: `tools/examples/script_mods/safari-battle`, dev menu action `lua safari 2 84 20 30` (spot, species, level, balls). The finished example is the Safari Zone: [safari-zone.md](safari-zone.md).
+
+## Pokémon in the field
+`field_pokemon{ slot = 1, species = SPECIES.EEVEE, x = 120, z = -40, angle = 90, moving = true }` shows a Pokémon **walking about a room**: the
+game's own battle model of the species (as the summary screen loads it; a model of the Battle Revolution / Ultra Sun packs too), drawn where
+the hero is drawn, standing at x, z (y = the hero's height unless given) and turned `angle` degrees. Up to 4 slots. Call it every frame with
+the new place to move it (the Safari Zone does: its roaming Pokémon). It walks and runs **exactly as a follower does** (one shared piece,
+`games/xd/src/pack_locomotion.cpp`): `moving = true` says it moves, `speed = 45` how fast the script moves it, in hundredths of a unit a frame (a
+follower walks about 75 and runs about 120). The speed picks the motion: a pack model's kept walk, its run above 1.15 units a frame (a model that
+keeps only a run, every Battle Revolution one, runs only where its feet keep up at a natural rate and walks with the port's legs below that), played
+at the rate where the feet stay on the ground (the stride measured on the model's feet as it plays, kept per species); a model without them walks
+with the port's legs where its joints show legs, else with a little bounce. `running = true` is still read but no longer needed (the speed decides).
+The whole-unit places a script gives are drawn gliding at the script's speed (draw only), so the feet see an even speed.
+`shiny = true` shows the game's shiny colours (as the summary screen shows a shiny; a pack's own shiny colours for pack models) and a short
+sparkle when it comes into view (and again when it comes back into view after a while out of it). `height = <units>` makes it that tall (the hero
+is about 17; left out = the model's own size, but at least 7 and at most 40); `species_info(n).height` is the species' real height in tenths of
+a metre (as the Pokédex shows it) for a size of your own (the Safari Zone's curve: [safari-zone.md](safari-zone.md) "Roaming Pokémon").
+`play_cry(species [, volume])` plays that species' own cry once (volume 1 to 100, default 100; the player's cries volume applies). It answers `"ok"`, `"busy"` (a cry started by this call is still sounding: never two at once, ask again later) or `"bad"` (no such species, or no cry of its own). Sound only: no game state, no random numbers (the Safari Zone's roaming Pokemon use it, with the volume falling with the distance).
+`field_in_view(x, z [, y [, margin]])` answers whether a point is in the picture now (the game's camera; `margin` in degrees widens the edges, may
+be negative): for things that should appear out of sight. It answers 1 (shown), 0 (its model is still loading: it appears when loaded) or -1 (no model for that species, or a bad slot).
+`field_pokemon_hide(slot)` hides one, `field_pokemon_clear()` gives every model back: call it before you start a battle (the models are freed
+by themselves when the room changes or a battle takes the hero away). The models are **draw-only**: they have no collision and decide nothing;
+the script decides when one is touched (compare `position()` with where it put it) and starts the battle itself (`safari_battle{...}`). With no
+mod calling it nothing is loaded (the plain game is unchanged).
+
+`camera_arena(on [, snap])`: while `on`, the controller's C stick moves the field camera round
+the hero (left / right turns it round him, up lifts it, down lowers it) and the camera eases back to the game's own spot when the stick is let go. **Draw
+only**: the game's camera is turned only while the game draws its picture (models, shadows, effects all follow it; nothing is drawn twice) and is the
+game's own again before any game logic runs; positions, random numbers, collisions and the game's own camera are not touched. While on, the live C stick
+is kept from the game (the game would walk the hero with it); replays are untouched. A script switches it on only while the hero is in the place it is meant for and off everywhere
+else (`on = false` lets the camera ease back, `snap = true` puts it back at once: before a battle or a change of room). No script calling it = the plain game.
+
 ## Hooks for the field
 Lua can also be told about things that happen while the player walks about. They are written like this (the same words work in every
 Lua file of the mod):
@@ -355,19 +418,119 @@ The four new hooks only **tell** your function; they cannot change or stop what 
 
 Two mods may both answer `on_item_use`: the one lower in the mod list that answers something other than `ITEM_USE.GAME` wins.
 
-**Walking Pokémon (for followers, coming).** The model packs made on the Extra assets page (Battle Revolution converter 1.3.0,
+**Walking Pokémon.** The model packs made on the Extra assets page (Battle Revolution converter 1.3.0,
 Ultra Sun / Ultra Moon converter 0.2.11) keep each Pokémon's real walk and run next to its battle motions, where the game never
-looks: the plain game and its battles are unchanged. The port can ask a loaded Pokémon model whether it has one and play it
-looped at a speed that matches the ground it covers (`games/xd/src/xd_pack_motions.h`: `Has`, `Play`, `Stop`, `RateFor`;
-format and limits in [../PACK_MOTIONS.md](../PACK_MOTIONS.md)). It is not a Luau function yet: the follower mod will offer it
-(something like "play this follower's walk at this speed"). Models from the disc or from packs made before have none, so a
-follower must keep its old way of moving for them.
+looks: the plain game and its battles are unchanged. `field_pokemon{... moving = true, speed = n}` and a follower play them, looped
+at the rate that keeps the feet on the ground (`games/xd/src/xd_locomotion.h`, on `xd_pack_motions.h`: `Has`, `Play`, `Stop`, `RateFor`;
+format and limits in the port's notes on pack motions). The Battle Revolution models keep only a run (no PBR model has a walk): they
+use it only at a run. Models from the disc or from packs made before have none: they walk with the port's legs or a bounce.
+
+## Two players, first steps (0.9.0, early: the names can still change)
+Two small building blocks for a mod that wants a second person at the controls. Both do nothing until a mod uses them, and a game with no such mod is exactly the plain game.
+They need a second controller (a gamepad, or keys set for controller 2 on the launcher's Controls page: controller 2 has no keys by default).
+
+### Who answers in a battle: `battle.controller`
+In a battle the game asks the player for each of his Pokémon in turn (in a double battle the left one, then the right one). Without a mod, **controller 1 answers every
+Pokémon**. A script can say that controller 2 answers for a Pokémon:
+
+```lua
+on("battle.controller", function(e)
+  if e.double and e.slot == 1 then      -- the right-hand Pokémon of a double battle
+    return CONTROLLER.TWO               -- is chosen with controller 2
+  end
+  return CONTROLLER.ONE                 -- everything else: controller 1 (this is also what returning nothing means)
+end)
+```
+
+- It is asked **when a Pokémon of the player's side starts choosing** its command (and again if the player steps back to the Pokémon before with B). `e` holds `slot` (0 = left, 1 = right),
+  `species`, `level`, `hp`, `max_hp`, `side` (0), `double` (true / false), `turn` and `online` (always false: see below).
+- While controller 2 answers, **every menu of that Pokémon** (the command menu, moves, targets, bag, switch) listens to controller 2 and ignores controller 1. When the player's choice is
+  complete (or the battle ends) controller 1 is back.
+- It only changes **who types**: no battle number and no random number is touched, so the result is the same as if one person had pressed the same buttons. Battle replay files (`.xdreplay`) hold the choices, not
+  the buttons, so they work as before; a button recording (`XD_REPLAY`) holds what the game saw and replays exactly without the mod.
+- **"Not your turn" (0.9.0):** while a mod's `battle.controller` has answered for a Pokémon, A on the controller that is **not** choosing now (live play, both controllers plugged in) plays the field menu's back sound and shows the line "It is the other controller's turn." (at most once a second). Without a `battle.controller` handler nothing is asked or shown. It only reads the controllers: the game still sees what it saw before.
+- Not used (the game's own rule stays): the trainer AI's side, **online rooms** (each PC has one human), and the two-controller "Battle Now" battles (one controller per side by the game's own rule).
+- If controller 2 is **not plugged in**, the swap is skipped (the log says so once) and controller 1 answers: a mod should not leave the player with no controller at all.
+- Placeholders (they can still change): the name, the event fields, "controller 2 sees the same menus as controller 1" (a co-op battle shows a PLAYER 1 / PLAYER 2 tag on the menu plate: see Player 2 below).
+
+The port's example mod `coop-right-pad2` does exactly this. For tests, `XD_INPUT_SCRIPT` can press controller 2's buttons too: write `p2_a`, `p2_up`, `p2_start` ... (and `p2_cup`, `p2_sleft` for the sticks)
+like the first controller's names, e.g. `XD_INPUT_SCRIPT=600:a,720:p2_a+p2_up:10`.
+
+### Followers: `follower_set`, `follower_clear`, `follower_get`
+The game can show **one follower** behind the hero (the partner who joins you in the story). Its model sits in one of **three slots** (1, 2, 3; the story uses them). A mod can put another person model in a slot
+and take it out again:
+
+```lua
+local r = follower_set(1, 10)      -- slot 1 gets the model of row 10 of the game's people table (the same number a story object's "model" uses)
+local r = follower_set(1, {pokemon = SPECIES.EEVEE})   -- or a POKEMON: its own model walks (hops) behind you (see below)
+-- r = {status = "ok" | "later" | "story" | "bad" | "no_room", slot}
+follower_clear()                   -- takes the mod's follower out again: {status = "ok" | "none" | "story"}
+local f = follower_get()           -- {slot = 0 | 1..3 (what the game shows now), mine = 1 when a mod put it there, pokemon = the species shown, 0 for a person}
+```
+
+- **A mod never takes a slot the story is using.** If the game shows a follower that the mod did not put there, `follower_set` answers `"story"`, changes nothing and logs the refusal (and `follower_clear` leaves the story's follower alone). **A Pokemon follower** (`{pokemon = ...}`) is then not lost: it is only drawn, walking along the partner's own footsteps 14 units behind him (the game holds one follower, so it is no slot of the game). It does the same when the story's partner joins while it is already out (it steps aside at once, so it is never drawn over him), and when the partner leaves it takes the follower place again by itself, without waiting for the next room. The log says `[follower] companion: ...`. The game's own "follower number 1" is Jovi's: the world map's ride shows Jovi on the scooter for it, so a follower a MOD put in that slot counts as none there.
+- The dev menu action `partner <1..3 | 0>` runs the story's own follower command (tests: `XD_DEV_ACTIONS=5600:partner 1`).
+- Call it from `on_room_ready` (not before a room exists: `"no_room"`). A room is still being made while `on_room_ready` runs and hides people at its end, so the follower **joins a few frames later**: the answer is `"later"` (accepted) and `follower_get()` shows the slot from then on. Each new room hides it again: call `follower_set` again in the next room's `on_room_ready` (`follower_get().slot == 0` says it is needed).
+- The follower walks 12 units behind the hero, keeps up and runs when the hero runs, and is put 10 units behind him after a door.
+- `follower_set` only knows **person models that the game can load in that room** (the shared people archive or the room's own): a model from some other room's archive does not appear (the log says so).
+- A follower is part of the saved game (the game keeps its number in the hero's record). A save made while a mod's follower is out holds a normal follower number: with the mod off, the game then shows the ordinary partner of that number. Clear it (`follower_clear`) when your mod's condition ends.
+- **A Pokémon follower** (`{pokemon = species}`) is the Pokémon's own model over the hidden follower person (a Gen 4 / Gen 5-7 species from the packs uses its pack model when the pack is installed). Its size comes from the species' Pokédex height against the hero's (taken as 1.6 m): small and medium Pokémon are drawn true to size (very small ones a little bigger, so they still show: Eevee about a third of the hero), big ones bigger than the hero but growing ever slower above 1.5 heroes and topping out at about 2.5 heroes (Arcanine 1.2, Snorlax 1.3, Lugia 1.9, Steelix 2.5). For long bodies (snakes, eels, dragons) the Pokédex number is their length, so they are fitted by length. Nothing is drawn longer or wider than 3 heroes. A model that floats in its wait pose (ghosts, gas, hovering fliers) is drawn at 65 % of that, never taller than 1.2 heroes, and hovers at about knee height. The models have no walking motion. **Legs:** the port looks for the legs in the model's joints (feet near the ground, each traced up to where it meets the body): four legs (two in front, two behind, one of each pair on each side) walk in diagonal pairs, two legs under an upright body walk one after the other; each foot is moved along a step (on the ground it stays where it is while the body moves on, in the air it swings forward and up) and the hip and knee are turned so the foot reaches it, the steps getting longer and the feet on the ground a shorter time when the hero runs. This needs the decomp's model hook (PortXD_ModelAfterAnim, decomp 2dfe5501 or later). Where no legs are found (no clear rig, a snake, a floater, a body without legs on the ground) it moves as before: it trots: a low bounce timed to the ground covered (two-legged / upright bodies take small hop-steps without pitching; bodies taller than the hero take slower strides with less bounce), leaning into turns, easing in and out over a few frames, turning smoothly, and its own wait motion played a little faster while it moves.
+
+**Talking to it** (`{pokemon = species, talk = true}` or `talk = "{name} looks happy!"`): the player faces the Pokémon and presses A: it plays its cry (the game's own; a species without one uses Eevee's), turns to the hero with a little hop, and when the cry is over the game's own field message window shows the line (`{name}` = its name) with the game's own choice box ("Stay out" / "Come back"). Only while the hero walks freely (never in a script, a menu or a battle), and never when the game itself would talk to a person or examine something with that A. As when the hero talks to a person (0.9.0): only the hero is held; the world goes on (people walk, the music plays, the Pokémon keeps moving) while the window is up. (The game's font has no music note, so the line has none.)
+**In its ball / out again**: the player can put a Pokémon follower away and bring it back at any time while walking freely in the field: the controls action **"Follower out / back"** (V on the keyboard, the left stick's click on a PC controller; the launcher's Controls page changes it), or face it, press A and choose **"Come back"** under its message ("Stay out" or B keeps it out). Going back it shrinks into its ball toward the hero; coming out it is put just behind the hero and grows out with a little hop (both with its cry; placeholder until the game's own ball sound is found). In its ball the follower slot is empty (the game's own "no follower"); the port keeps that choice as the mod's saved number `follower.away` (with the save, back at CONTINUE, none at New Game), so it lasts through doors, saves and CONTINUE. While it is in its ball `follower_set` answers `"away"` and only remembers the species; `follower_get()` has `away = 1` and `pokemon` = the species in the ball (the example mod then does not ask again).
+- **Never in the way**: while the hero walks freely the follower Pokémon's person is left out of the walk collision, so the hero walks through it in a narrow spot. When it is left behind (more than 48 units away for a second: stuck at a corner) it is put back on the hero's own path behind him and grows in again.
+- **Legs**: Pokémon whose legs are one short bone each (Mareep, Skitty) hop-trot with the whole body and swing the stubs in pairs. Long-tailed two-legged Pokémon (Tyranitar, Charizard, Pikachu, Nidoking ...) walk on two legs when nothing but the feet and the tail touches the ground. **Pack models** that keep their walk / run (the Battle Revolution and Ultra Sun / Ultra Moon packs made again) play them instead of the port's legs, at the speed their feet keep up with the ground; models without them keep the port's legs (no extra files are ever needed).
+- **Pokémon that should not follow**: the example mod `lead-follows` keeps its own list in `scripts/no_follower.luau` (`NO_FOLLOWER = {"ONIX", ...}`, SPECIES names, looked up with `find`; names the disc or packs do not have are skipped). When the lead is on the list the next Pokémon that can fight follows instead (`NEXT_IF_EXCLUDED` in its `main.luau`; `false` = no follower).
+- Placeholders: names and the row-number form, the size rule and the trot (trial).
+
+### Player 2 (light): `player2_enable`, `player2_get`, `player2_to_player1`, `player2_disable`, `triggered_by`, `battle_partner`
+A second person walks beside the hero, steered by **controller 2**. Player 2 is one of the follower slots (so it keeps the follower's model, collision, the re-placing after a door and the hiding in cutscenes), but it
+does not walk the hero's trail: it walks by its own stick. It can **talk to people** with its A button, and the camera keeps both players in view.
+
+```lua
+on_room_ready(function(floor, mode)
+  if player2_get().on == 0 then
+    local r = player2_enable(2, 2, 45)   -- slot 2 (2 or 3: the field menu can take slot 1 away), model = row 2 of the people table, tether 45
+    -- r = {status = "ok" | "later" | "story" | "bad" | "no_room", slot}
+  end
+end)
+local p = player2_get()          -- {on, slot, x, y, z, distance}  (whole numbers; distance from Player 1)
+player2_to_player1()             -- puts Player 2 beside Player 1 (a "come here" button)
+player2_disable()                -- Player 2 goes away (the follower slot is cleared)
+local who = triggered_by().player  -- 1, or 2 while a talk script that Player 2's A button started is running
+```
+
+- **Who does what:** **both** players start doors, walk-on zones, fights (a trainer who sees either player challenges) and talks, and either opens the field menu with Start. Steps (poison, eggs, encounters) still count Player 1 only. Battles are fought with Player 1's team; in a double battle a mod can give the right Pokémon to controller 2 (`battle.controller`, see above). A door's script still walks Player 1 through the door; after a door both players stand in the new room (Player 2 behind Player 1).
+- **The tether (0.9.0):** Player 2 stops where the tether (or the picture's edge) holds it, with no message and no sound. No step, random number or script differs.
+- **Menus and text belong to whoever started them:** a talk, a menu (Start) or a fight that Player 2 started is answered by controller 2 (controllers 1 and 2 trade places for the game until it is over); one Player 1 started is answered by controller 1.
+- **Camera (light touch):** co-op never changes a battle's camera, a cutscene's, a scripted camera move or a room whose camera stands still or has no camera zones: those are the game's own camera exactly. Only the room camera that follows the hero (the game's camera kind 0 with the room's camera zones on, while the hero walks freely) is touched, and only a little: its aim moves from Player 1 toward the middle of the two by at most 10 units, and it goes back by at most 10 % when the two stand more than 25 units apart. `XD_PLAYER2_LOG=1` prints a `[player2] camera:` line whenever co-op starts or stops touching it (room, camera kind, zones). **Edges:** neither player can walk farther than the tether (default 45 game units) from the other, nor off the picture (both players, feet and head, stay in the inner 85 % of the picture as the camera will show it). A step that would cross an edge is stopped, or only its part along the edge is kept; nobody is ever pulled along or moved by the other's walking. Only when a script or a door puts the two more than twice the tether apart does Player 2 come over beside Player 1. Placeholder numbers.
+- **Talking:** Player 2's A button talks to the person (or Pokémon) Player 2 faces.
+- **Looks:** the model argument is a row of the people table or `{pokemon = species}` (see Followers). The optional mod Co-op: Player 2 lets the player pick Player 2's look on the New Game setup screen (its mod.json choice `look`, read with `mod_choice`, below; `"change_later": true`, so it can also be changed later on the MODS page or the launcher's Save page): thirteen trainer looks, from the lab assistant to the Cipher Peons, each with its field model and the matching battle model. (The Ruby / Sapphire / Emerald / FireRed heroes' field models in the people table have no walking motions: they stand in a T pose.)
+- **Beside Michael in battle: `battle_partner(model)`** (0.9.0): `model` = a battle trainer model of the game (the rows `Sequence_LoadTrainer` takes: 1 = Michael, 11 / 12 Cipher Peons, 36 Hunter, 48 Researcher, 49 Rider, 59 / 60 Cool Trainers ...; the list with the matching field rows: the decomp's `xd_trainer_pkx.tsv`); 0 = nobody. In every battle where the player's side has only Michael (not Battle Mode, not Battle CD battles) that model stands one trainer step beside him for the whole battle, in its own standing pose. **Draw only:** the battle's data, its random numbers, Michael, his Pokémon and the battle cameras are exactly the game's (cameras that frame "the trainer" frame Michael). Loading one more model does make the battle's start load a little more from the disc, as any added model does. Answers `{status = "ok" | "off" | "bad"}`. Call it once (it lasts until the scripts are loaded again).
+- **The PLAYER 1 / PLAYER 2 tag and who makes the motion (0.9.0):** in a battle where a `battle.controller` script splits the choices (a co-op battle), the command menu's name plate shows "PLAYER 1" or "PLAYER 2" in that player's colour (blue / red) with the plate's rim in the same colour, for whoever is choosing; the move menu's plate too. Draw only. With `battle_partner` on, only the player whose Pokémon is sent out (the "Go!" motion), or who throws a ball at a Shadow Pokémon or uses CALL, does the throw motion: when the script answers controller 2 for that Pokémon the partner model (Player 2) makes the motion and Michael stands, otherwise Michael does it and Player 2 stays in his standing pose. The port asks the `battle.controller` script once more for this when the Pokémon is sent out (no menu opens). Player 2's height is the model's own (the game never scales trainer models).
+- **A mod's own New Game choices: `mod_choice("id")`** answers the value the player picked for that choice of your mod.json `"choices"` (kept with the playthrough), or the choice's default when none was picked; nil for an id your mod.json does not have. Reading only. An option is offered on the setup screen when it is the default or the folder `choices/<id>/<value>/` is in the mod (it may hold only a read me when the script does all the work, as in the co-op example).
+- Like `follower_set`, `player2_enable` is accepted in `on_room_ready` and Player 2 appears a few frames later (`"later"`). Call it again in every room (check `player2_get().on`).
+- Controller 2 not plugged in: Player 2 just stands there.
+- A story follower in the same slot wins: `player2_enable` answers `"story"` and does nothing.
+- Recordings hold both controllers; a recorded two-player run replays the same.
+- Test switch: `XD_PLAYER2_LOG=1` prints where both stand every 30 field frames. `XD_INPUT_SCRIPT` can steer controller 2 (`p2_sup`, `p2_sright`, `p2_a`...).
+
+The optional mod Co-op: Player 2 is the example above. Not built yet: a separate team for Player 2, a fourth slot, the models' own walking motions (the Pokémon's legs are moved by the port, see Followers).
 
 ## Data API: read the game's tables from Luau
 ```lua
-local s = species_info(SPECIES.EEVEE)   -- {hp, attack, defense, sp_attack, sp_defense, speed, base_exp, types = {a, b}, abilities = {a, b}} or nil
-local m = move_info(MOVE.TACKLE)        -- {power, type, pp, priority, accuracy, range} or nil
+local s = species_info(SPECIES.EEVEE)   -- {hp, attack, defense, sp_attack, sp_defense, speed, base_exp, catch_rate, height, weight (tenths of a metre / kg),
+                                        --  types = {a, b}, abilities = {a, b},
+                                        --  evolutions = { {kind, value, species}, ... } (kind = the game's way: 4 = by level, value = that level)} or nil
+local m = move_info(MOVE.TACKLE)        -- {power, type, pp, priority, accuracy, range, category = "physical" | "special" | "status"} or nil
+local l = species_moves(SPECIES.EEVEE)  -- every move it can learn in this playthrough: { {move, how = "level" | "machine" | "tutor", level}, ... } or nil
 ```
+
+`species_info` also says `national` (the National Dex number), `gen` (3 = a Pokémon of the game itself, 4 to 7 = one of the Gen 4 / Gen 5-7 packs' new
+Pokémon in this playthrough) and, for the row of a form (Mega, Alolan...), `form_of` (the base species). `species_moves` is the list the Pokédex shows: the
+species' level-up moves, the TMs it can learn (the game's own and the Gen 4 pack's extra TMs) and the tutors' moves. A move's `category` is how a
+battle of this game counts it: by its type as in the GameCube game, or by the move itself when the physical/special split is on (the Gen 4 rules or the
+setting); `"status"` for a move without power. The Battle Tower builds the sets of the packs' Pokémon from these three (tools/story/examples/battle_tower).
 
 These read the game's **live tables**, so a number a data file changed and the rows your mod adds are what you see. A number that does not exist gives `nil`. Together with `party()`,
 `flag(n)`, `have_item(item)` and `position()` (see "The same from Luau" above) this is what a script can **read**. It is the same on every PC and in every replay: the tables
@@ -457,6 +620,28 @@ local ok = lend_team({ { species = SPECIES.EEVEE, level = 50, moves = { MOVE.TAC
 - XD only for now (the names are neutral; another game's port would give the same calls). `xd_mod_check` lists `set_trainer_team` and `lend_team` as XD-only.
 - Not built: setting a trainer's *other* data (name, AI strength, trainer class). Pick a trainer row that already has what you want and change only the team.
 
+## P*DA mail
+
+A mod can send the player a **mail on the P*DA**, shown in its MAIL list like the game's own (sender, subject, text) and kept in the save.
+Declare it in a data file of the mod, then send it from Luau when the moment comes:
+
+```json
+{ "add": { "mails": { "grand_opening": { "text": {
+    "senderName": "SAFARI ZONE", "subject": "Grand opening!", "contents": "The SAFARI ZONE is open! ..." } } } } }
+```
+
+```lua
+send_mail("grand_opening")       -- true when it went into the mailbox now ("you've got mail"); false: already there, mailbox full (32) or no such mail
+mail_received("grand_opening")   -- true when the player has it
+```
+
+- `send_mail(name [, false])` is the game's own "a script sends this mail": the mail goes into the save's mailbox once, and the player sees the game's own "you've got mail" screen (the one XD's story scripts show, menu 0x97: right away from a story function, from a hook such as `on_room_ready` as soon as the map is calm; `false` as the second word = no screen). Call it from any hook
+  (`on_flag_changed`, `on_room_ready`...) or story function. A mod sends only its own mails.
+- The mails get the numbers 256 and up, in the mods' order. A save keeps the number, so the playthrough keeps the mod's added rows: CONTINUE refuses a
+  save without the same mods (as for added flags). Nothing of the game's own mails changes; without a mod that adds mails nothing runs.
+- The mail page does not wrap lines: write `{00}` (the game's line code) where a new line starts (about 36 letters a line, 8 lines fit).
+- The Safari Zone (grand opening, when Agate Village opens) and the Battle Tower (an invitation after the story) both use it.
+
 ## Random numbers for scripts
 Luau has no random numbers of its own on purpose (two runs of one game must stay equal). `random_int` gives you some **without touching the game's**:
 
@@ -502,7 +687,7 @@ A mod has at most 8 currencies. The currency lives only in the save-side data: n
 
 ### Pages, picks and shops
 
-A page is shown in the game's own menu style over the field, and **waits for the player** while the story script waits. A `mod_page` looks like a person talking: its text (the `title` first, as the first line) is in the game's message window at the bottom of the screen with the world behind it as it is, and the `choices` are in the game's choice box above the window (a long text turns its two-line pages with A; the choices come with the last one). A page does not block your Luau (a script cannot wait); it is *queued*, the story command shows it when your
+A page is shown in the game's own menu style over the field, and **waits for the player** while the story script waits. A `mod_page` looks like a person talking: its text (the `title` first, as the first line) is in the game's message window at the bottom of the screen with the world behind it as it is, and the `choices` are in the game's choice box above the window (a long text is set out the way the game's own talk is: whole sentences fill windows of up to 3 lines, a window always ends where a sentence ends, and which sentences share a window is chosen for the fewest, fullest windows; A turns them; a word is never cut; a sentence too long for one window may take a 4th line or is cut where a comma, colon or semicolon is; write `\n` for a new line and `\n\n` for a new window; up to 1000 letters; the choices come with the last window). A page does not block your Luau (a script cannot wait); it is *queued*, the story command shows it when your
 function returns, and the answer comes to another story function whose name you give in `on_choice`:
 
 ```lua
@@ -519,7 +704,34 @@ mod_shop{ currency = "bp", title = "Prize counter", items = { { item = ITEM.LEFT
 
 - A page answers by a story function of **your** mod (`story_function`). A callback may queue the next page: a chain (a list, then a pick, then a shop) is how a menu is built. At most 32 pages in a row.
 - `cancel = false` takes the B button away. A list with no `choices` is a text page with "OK". A pick has an extra "Done" row that works when exactly `pick` are ticked (START also confirms).
-- The **shop** sells one item at a time for the currency, checks the money and the bag (a full bag sells nothing and takes no money), and logs each sale. It never touches the player's money.
+- The **shop** looks like the game's own bag (its pictures, read from the player's disc): your `title` in the bag's name plate (short and in capitals reads best, e.g. `"PRIZE COUNTER"`;
+  about 20 letters fit), the items in the bag's list with their price at the right, a window with the currency's name and balance and how many of the item the bag holds, and the bag's
+  description box with the item's description: an item's own `desc` (`{ item = ITEM.LEFTOVERS, price = 4, desc = "Restores a little HP every turn." }`, up to 240 letters,
+  three lines a page), else the game's own text when the game has it loaded (it keeps the item descriptions with its bag and shop menus, so in the field
+  usually not: give `desc`). The last row is "Leave".
+  It sells one item at a time for the currency, checks the money and the bag (a full bag sells nothing and takes no money), and logs each sale. It never touches the player's money. Its message line ("Thank you!", "Not enough ...", "The bag is full.") goes as soon as the cursor moves or another button is pressed, as in the game's own shops.
+- **The real Mart screen (0.9.0).** Where a story function can wait (a person's talk), `mod_shop` opens **the game's own Poke Mart screen** instead of the drawn look: its clerk and
+  greeting, its list with prices, the quantity box, "Is that all right?", the thank-you line, the item descriptions as the game has them; Sell is left out. The prices are the mod's, a
+  purchase takes the mod's currency (never the money), and the money window says `<balance> <CURRENCY NAME>`. The `desc` of an item is not used there (the game shows each
+  item's own description). The answer to `on_choice` is the same (purchases made, the last item whose number in the bag went up). `real = false` keeps the drawn look; from a MODS menu
+  entry (no story thread to wait on) the drawn look is used anyway. For tests: `XD_MODSHOP_REAL=0` = the drawn look, `XD_SHOP_BORROW=<shop number>` = which of the game's shops the
+  screen is borrowed from (default 0, a Poke Mart).
+- **The PC box screen as a chooser.** `pc_pick{ on_choose = "fn", header = "...", count = 1, of = 3, note = "...", marks = {{box = 1, place = 3, text = "1", mark = "normal"}}, straight = true }`
+  makes the game's own PC box screen a chooser: **A on a Pokemon** (party or box) does not open the PC's action menu (nothing can be moved, withdrawn or released) but calls your story
+  function `fn(box, place)` (box 0 = the party, places 1-6; boxes 1 and up, places 1-30). Answer 1 for "chosen / taken off" (the game's decide sound) or 0 for "not allowed" (its "can't"
+  sound). The function cannot show a page (the PC is running); it can call `pc_pick` again to change the `marks` (a frame and a short text over those icons: draw only) and the `note`
+  line. The top of the screen gets a **header plate** in the PC screen's own colours (the dark red-violet rim of its "Party POKeMON" / "Cancel" plates): your `header` as its title ("Choose 3 POKeMON for the Battle Tower"), `count` and `of` as an "n of m chosen" badge (it turns green when `count >= of`; leave both out for no badge) and the real button pictures for A (choose) and B (done) in the player's controller style. The `note` is a thin line under the plate (why something was refused, what happens next). Marked Pokemon get a green frame with a soft fill and a numbered badge (`text`) on the corner (purple for `mark = "shadow"`). `straight = true`: the next PC the player opens (your script pushes the PC's floor 913) starts on the Pokemon screen and closes when it is left. `pc_pick(false)` ends it.
+  `pc_pokemon(box, place)` reads that Pokemon like `party()` does (species, level, moves, item, nature, ability, ivs, evs, shadow, egg, ...) or gives `nil`. The Battle Tower uses it for
+  "choose your three".
+  `details = true` shows the held item and the four moves of the Pokemon under the cursor in the screen's own info box (under its level line; draw only).
+- **A box of your own Pokemon in the PC (rentals).** `rental_box(members, "RENTAL")` puts Pokemon made from `members` (the same tables as `lend_team`: species, level, item,
+  moves, nature, ability, friendship, ivs, evs) into the PC's boxes for the NEXT visit of the PC box screen, 30 a box, the box named by the text (up to 9 letters). Call it again to add
+  more after the ones already in (a table handed to the game holds at most 400 entries: about 20 members a call). A call with another name than the call before starts on a
+  box of its own, so groups never share a box; a name with more than one box gets numbers ("RENTAL 1", "RENTAL 2", then "GEN 4"...). At most 8 boxes in all. They are made with the game's own functions (real stats, PP, the
+  summary as for any Pokemon) without moving the game's random numbers. While they are there the player's own PC (its 8 boxes, the item storage, the last box viewed; extra boxes are
+  hidden) is kept aside; `rental_box(false)`, `pc_pick(false)` or `save_game()` put it back **byte for byte** (a reset or CONTINUE simply forgets them: the save never held them).
+  Use it with `pc_pick` (A chooses, nothing can be moved or withdrawn): `fn(box, place)` then tells which one, `(box - 1) * 30 + place` in the order you gave them. The Battle Tower's
+  rental challenges do this (tests/checks/battle_tower_rental_doubles.txt proves the card's party and boxes stay the same).
 - Where a page can be used: from a **story function** (a story script's `lua "name"` command, a hook is not a place that can wait). The input is the game's own controller stream, so replays repeat the choices.
 - **A question from a person (the normal way).** A page looks like a person talking, so the natural place for it is a person's talk. Put `lua "ask_person" 0` in the person's talk script (a person of `objects/<room>.json`
   whose `"talk"` names the script; the story-objects guide shows the whole thing); the Luau function queues the page and its answer comes back to a second story function:
@@ -739,8 +951,10 @@ end)
 ```
 
 A story function can **read**: `flag(number)` (a game flag's value), `flag("name")` (one of the mod's flags, or a game flag
-by its name: `flag("STORY_PROGRESS")` or `flag(FLAG.STORY_PROGRESS)`), `party()` (a list
-of `{slot, species, level, hp, max_hp, types = {a, b}}`), `position()` (`{floor, x, y, z}`; x, y, z are 0 for now) and `room("name")` (the
+by its name: `flag("STORY_PROGRESS")` or `flag(FLAG.STORY_PROGRESS)`), `party()` (and `pc_pokemon(box, place)` for one place of the PC; see "The PC box screen as a chooser") (a list
+of `{slot, species, level, hp, max_hp, types = {a, b}, item, moves = {...}, nature, ability, friendship, ivs = {6}, evs = {6}, shadow, egg}`:
+`ability` is 0 or 1, which of the species' two; `shadow` and `egg` are 1 or 0. These are the fields of a `lend_team` member, so a script can
+lend a copy of the player's own Pokémon at another level and never touch the real one), `position()` (`{floor, x, y, z}`; x, y, z are 0 for now) and `room("name")` (the
 floor number of a room of the mod). It can **change** only the mod's own flags: `set_flag("name", value)`. It cannot change the
 game's flags, give items, start battles or move anyone: the story script does that. Scripts can also write `TYPE.GRASS`, `SPECIES.EEVEE`, `MOVE.TACKLE` and so on ([lua-names.md](lua-names.md)). The rules of the Lua sandbox are the same as
 for battle scripts (see [battle-scripts.md](battle-scripts.md)): no files, no clock, no random numbers, an instruction limit

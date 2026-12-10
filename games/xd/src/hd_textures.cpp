@@ -27,6 +27,10 @@
 
 #include "xd_hd_packs.h"
 
+namespace xd::sharp {
+void SetPacks(const std::vector<std::filesystem::path>& packFolders);
+}
+
 namespace {
 
 namespace fs = std::filesystem;
@@ -121,6 +125,9 @@ void LoadPacks(const std::string& only = {}) {
   }
   const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
   std::fprintf(stderr, "[hd textures] %zu pack(s), indexed in %.0f ms\n", packs.size(), ms);
+  std::vector<fs::path> folders;
+  for (const xd::hd::Pack& pack : packs) folders.push_back(pack.folder);
+  xd::sharp::SetPacks(folders);
   sLoaded = true;
 }
 
@@ -260,6 +267,7 @@ std::string sFilter;
 void UnloadPacks() {
   for (at::ReplacementGroup& group : sGroups) at::unregister_replacements(group);
   sGroups.clear();
+  xd::sharp::SetPacks({});
 }
 
 }

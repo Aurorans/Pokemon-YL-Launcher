@@ -6,6 +6,8 @@
 #include "xd_pokedex.h"
 #include "xd_test_run.h"
 #include "xd_xg.h"
+#include "xd_real_windows.h"
+#include "i18n.h"
 
 #include <dolphin/types.h>
 #include <game/pxdvs/app/hero/hero.hpp>
@@ -177,7 +179,9 @@ std::vector<int> TestNumbers() {
   return v;
 }
 
-bool PickByScript() { return std::getenv("XD_MENU_SCRIPT") != nullptr && std::getenv("XD_MENU_SCRIPT")[0] != 0; }
+bool PickByScript() {
+  return (std::getenv("XD_MENU_SCRIPT") != nullptr && std::getenv("XD_MENU_SCRIPT")[0] != 0) || std::getenv("XD_REALWIN_KEYS") != nullptr;
+}
 
 }
 
@@ -329,6 +333,7 @@ void Choose(int index) {
 
 }
 
+extern "C" bool PortXD_LandingCoverActive(void);
 extern "C" void PortXD_NewGameCreate(void* save, uint16_t* name) {
   xd::pt::NoteNewGameCreated();
   savedataCreate(save, name);
@@ -378,6 +383,17 @@ extern "C" void PortXD_NewGameCreate(void* save, uint16_t* name) {
     sSwappedLog = true;
     Swap(0);
     return;
+  }
+  if (xd::realwin::Ready() && !PortXD_LandingCoverActive()) {
+    std::vector<std::string> names;
+    for (uint32_t k = 0; k < sPlan.count; k++) names.push_back(xd::starter::SpeciesName(sPlan.species[k]));
+    const int r = xd::realwin::Choose(xd::realwin::Win::Menu, engine::i18n::Tr("Your partner Pokemon is not Eevee this time. Choose one of these three to start with."),
+                                      names, 0, false);
+    if (r >= 0) {
+      std::fprintf(stderr, "[starter] pick 1 of %u: row %d chosen in the game's choice box\n", sPlan.count, r);
+      xd::starter::Choose(r);
+      return;
+    }
   }
   if (!PortXD_OpenStarterPick()) {
     std::fprintf(stderr, "[starter] the choice page could not open: the first of the three is taken\n");

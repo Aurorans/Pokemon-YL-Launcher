@@ -253,6 +253,34 @@ static void reencode(Image& im, const Rgba& rgba, int w, int h, const std::strin
   im.height = h;
 }
 
+static int eye_halving_loss(const Image& im, const std::string& cls) {
+  int bw, bh;
+  if (!gx_tile(im.format, &bw, &bh)) { bw = 4; bh = 4; }
+  int w = im.width, h = im.height, nw = w, nh = h;
+  if (!((long long)w * h <= (long long)MAX_SIDE * MAX_SIDE && std::max(w, h) <= 1024)) {
+    nw = std::min(nw, MAX_SIDE);
+    nh = std::min(nh, MAX_SIDE);
+  }
+  if (nw % bw || nh % bh) {
+    nw = std::min(po2(nw), MAX_SIDE);
+    nh = std::min(po2(nh), MAX_SIDE);
+  }
+  if (nw == w && nh == h) return 0;
+  Rgba small = gx_resize(gx_decode(im.format, w, h, im.data.data(), im.data.size()), nw, nh);
+  Image t;
+  t.format = im.format;
+  t.data = im.data;
+  reencode(t, small, nw, nh, cls);
+  Rgba back = gx_decode(t.format, nw, nh, t.data.data(), t.data.size());
+  long long n = 0;
+  for (size_t i = 0; i < small.px.size(); i += 4) {
+    int d = 0;
+    for (int c = 0; c < 4; c++) d = std::max(d, std::abs((int)small.px[i + c] - (int)back.px[i + c]));
+    if (d > 40) n++;
+  }
+  return (int)(n * 10000 / ((long long)nw * nh));
+}
+
 long long fit_textures(Model& m, std::vector<std::string>& classes, const Logger& log, long long budget) {
   std::vector<int> used = used_images(m);
   std::set<int> used_set(used.begin(), used.end());
@@ -265,17 +293,19 @@ long long fit_textures(Model& m, std::vector<std::string>& classes, const Logger
   for (size_t i = 0; i < m.images.size(); i++) {
     if (!used_set.count((int)i)) continue;
     Image& im = m.images[i];
+    int side = MAX_SIDE;
+    if (m.eye_images.count((int)i) && std::max(im.width, im.height) > MAX_SIDE && eye_halving_loss(im, classes.at(i)) >= EYE_LOSS_PIXELS) side = EYE_SIDE;
     int bw, bh;
     if (!gx_tile(im.format, &bw, &bh)) { bw = 4; bh = 4; }
     int w = im.width, h = im.height, nw = w, nh = h;
-    if ((long long)w * h <= (long long)MAX_SIDE * MAX_SIDE && std::max(w, h) <= 1024) {
+    if ((long long)w * h <= (long long)side * side && std::max(w, h) <= 1024) {
     } else {
-      nw = std::min(nw, MAX_SIDE);
-      nh = std::min(nh, MAX_SIDE);
+      nw = std::min(nw, side);
+      nh = std::min(nh, side);
     }
     if (nw % bw || nh % bh) {
-      nw = std::min(po2(nw), MAX_SIDE);
-      nh = std::min(po2(nh), MAX_SIDE);
+      nw = std::min(po2(nw), side);
+      nh = std::min(po2(nh), side);
     }
     if (nw != w || nh != h) {
       Rgba rgba = gx_decode(im.format, w, h, im.data.data(), im.data.size());

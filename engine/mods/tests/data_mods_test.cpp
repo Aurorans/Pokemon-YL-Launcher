@@ -501,6 +501,18 @@ int main(int argc, char** argv) {
           "rows with a key: the number is the next free key (above every row's), the row the next place");
     check(r.added.size() == 2 && r.added[0].bytes[0] == top + 1 && r.added[1].bytes[0] == top + 2 && r.added[0].copyOf == 0 && r.added[1].copyOf == 1,
           "the key is written into the new row (over the copy's own), the rest is the copy's");
+    t.keyNames = "thing_key";
+    for (DataField& f : t.fields) {
+      if (f.name == "value") f.values = "thing_key";
+    }
+    cat.lists.push_back({"thing_key", {{"Alpha", 50}}});
+    std::vector<Message> m2;
+    const DataApplyResult r2 = ApplyDataMods(
+        cat, {{"a", "A", "data/a.json", "{ \"add\": { \"things\": { \"One\": { \"copy\": 0 }, \"Two\": { \"copy\": 1, \"value\": \"One\" }, \"Three\": { \"copy\": 1, \"value\": \"Alpha\" } } } }"}}, read, m2);
+    check(r2.added.size() == 3 && r2.added[1].bytes[4] == 0 && r2.added[1].bytes[6] == 0 && r2.added[1].bytes[7] == top + 1,
+          "keyNames: a new row's name where its list is wanted gives the row's key (not its place)");
+    check(r2.added.size() == 3 && r2.added[2].bytes[7] == 50 && !has_message(m2, Message::Level::Problem, ""),
+          "keyNames: the list's own names still work, and nothing is refused");
   }
   {
     std::vector<Message> m;

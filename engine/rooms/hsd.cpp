@@ -381,6 +381,36 @@ void HsdSetTranslation(HsdArchive& a, uint32_t j, float x, float y, float z) {
 void HsdAddTurnY(HsdArchive& a, uint32_t j, float degrees) { a.SetF32(j + 0x18, a.F32(j + 0x18) + degrees * 3.14159265358979f / 180.f); }
 void HsdSetScale(HsdArchive& a, uint32_t j, float sx, float sy, float sz) { a.SetF32(j + 0x20, sx), a.SetF32(j + 0x24, sy), a.SetF32(j + 0x28, sz); }
 
+void HsdMirrorX(HsdArchive& a, uint32_t root) {
+  a.SetF32(root + 0x20, -a.F32(root + 0x20));
+  std::set<uint32_t> seen;
+  std::vector<uint32_t> stack{root};
+  while (!stack.empty()) {
+    const uint32_t j = stack.back();
+    stack.pop_back();
+    if (!a.InData(j, kJObjSize) || !seen.insert(j).second || seen.size() > 100000) continue;
+    const uint32_t child = a.U32(j + 8), next = a.U32(j + 0xC), dobj = a.U32(j + 0x10);
+    if (child != 0 && a.IsSlot(j + 8)) stack.push_back(child);
+    if (j != root && next != 0 && a.IsSlot(j + 0xC)) stack.push_back(next);
+    if (dobj == 0 || (a.U32(j + 4) & kJObjNoMeshFlags) || !a.IsSlot(j + 0x10)) continue;
+    std::set<uint32_t> ds;
+    for (uint32_t d = dobj; a.InData(d, kDObjSize) && ds.insert(d).second;) {
+      std::set<uint32_t> ps;
+      for (uint32_t p = a.U32(d + 0xC); a.IsSlot(d + 0xC) && a.InData(p, kPObjSize) && ps.insert(p).second;) {
+        const uint16_t f = uint16_t((a.data[p + 0xC] << 8) | a.data[p + 0xD]);
+        if ((f & 0xC000) == 0x4000 || (f & 0xC000) == 0x8000) {
+          const uint16_t g = uint16_t(f ^ 0xC000);
+          a.data[p + 0xC] = uint8_t(g >> 8), a.data[p + 0xD] = uint8_t(g);
+        }
+        if (!a.IsSlot(p + 4)) break;
+        p = a.U32(p + 4);
+      }
+      if (!a.IsSlot(d + 4)) break;
+      d = a.U32(d + 4);
+    }
+  }
+}
+
 int HsdHideJoint(HsdArchive& a, uint32_t joint, bool children) {
   int changed = 0;
   std::vector<uint32_t> stack{joint};
@@ -430,6 +460,91 @@ bool HsdAddModelSet(HsdArchive& into, uint32_t root, std::string& problem) {
   return true;
 }
 
+bool HsdAddParticleModel(HsdArchive& into, const std::vector<HsdParticleJoint>& joints, std::string& problem, uint32_t* bytesAdded, int* hostModel) {
+  if (joints.empty()) return true;
+  if (joints.size() > 256) {
+    problem = "more than 256 effects in one room";
+    return false;
+  }
+  SceneInfo scene;
+  std::vector<std::string> ignore;
+  if (!HsdListScene(into, scene, ignore)) {
+    problem = "the map's models can not be listed";
+    return false;
+  }
+  int best = -1;
+  bool bestStill = false, bestPlain = false;
+  float bestArea = -1;
+  for (size_t m = 0; m < scene.models.size(); m++) {
+    const ModelInfo& mi = scene.models[m];
+    if (mi.root == 0 || mi.joints.empty() || mi.dobjs == 0) continue;
+    const JointInfo& r = mi.joints[0];
+    if (std::fabs(r.rot[0]) > 1e-5f || std::fabs(r.rot[2]) > 1e-5f) continue;
+    if (std::fabs(r.scale[0]) < 1e-3f || std::fabs(r.scale[1]) < 1e-3f || std::fabs(std::fabs(r.scale[0]) - std::fabs(r.scale[2])) > 1e-4f * std::fabs(r.scale[0])) continue;
+    const bool plain = r.rot[1] == 0 && r.scale[0] == 1 && r.scale[1] == 1 && r.scale[2] == 1;
+    if (r.flags & (kJObjInstance | kJObjNoMeshFlags)) continue;
+    bool rootAnimated = false, jointsAnimated = false;
+    const uint32_t list = into.U32(mi.set + 4);
+    if (list != 0 && into.InData(list, 4) && into.U32(list) != 0) {
+      const uint32_t tree = into.U32(list);
+      jointsAnimated = true;
+      rootAnimated = into.InData(tree, 0x14) && into.U32(tree + 8) != 0;
+    }
+    if (rootAnimated) continue;
+    float lo[3], hi[3];
+    const float area = HsdSubtreeBounds(into, mi.root, lo, hi) ? (hi[0] - lo[0]) * (hi[2] - lo[2]) : 0.f;
+    const bool still = !jointsAnimated;
+    const bool better = best < 0 || (plain != bestPlain ? plain : still != bestStill ? still : area > bestArea);
+    if (better) best = int(m), bestStill = still, bestPlain = plain, bestArea = area;
+  }
+  if (best < 0) {
+    problem = "the map has no model that can hold effects (one with meshes whose root is not animated and turns about y only)";
+    return false;
+  }
+  const ModelInfo& host = scene.models[size_t(best)];
+  const uint32_t root = host.root;
+  const JointInfo& hr = host.joints[0];
+  const float rx = hr.trans[0], ry = hr.trans[1], rz = hr.trans[2], ca = std::cos(hr.rot[1]), sa = std::sin(hr.rot[1]);
+  const bool mirrored = (hr.scale[0] < 0) != (hr.scale[2] < 0);
+  const uint32_t start = uint32_t(into.data.size());
+  constexpr uint32_t kParticleJointFlags = 0x40020u;
+  uint32_t prev = 0;
+  for (uint32_t c = into.U32(root + 8), n = 0; c != 0 && into.InData(c, kJObjSize) && n < 100000; c = into.U32(c + 0xC), n++) prev = c;
+  for (const HsdParticleJoint& p : joints) {
+    if (p.generator < 0 || p.generator >= (1 << 24)) {
+      problem = "a generator number must be 0 .. 16777215";
+      return false;
+    }
+    const uint32_t j = Align(uint32_t(into.data.size()), 32);
+    into.data.resize(j + kJObjSize, 0);
+    into.SetU32(j + 4, kParticleJointFlags);
+    const float dx = p.x - rx, dy = p.y - ry, dz = p.z - rz;
+    const float ux = dx * ca - dz * sa, uz = dx * sa + dz * ca;
+    const float turn = p.turnDegrees * 0.017453292f - hr.rot[1];
+    into.SetF32(j + 0x18, mirrored ? -turn : turn);
+    into.SetF32(j + 0x20, 1.f / hr.scale[0]), into.SetF32(j + 0x24, 1.f / hr.scale[1]), into.SetF32(j + 0x28, 1.f / hr.scale[2]);
+    into.SetF32(j + 0x2C, ux / hr.scale[0]), into.SetF32(j + 0x30, dy / hr.scale[1]), into.SetF32(j + 0x34, uz / hr.scale[2]);
+    const uint32_t node = Align(uint32_t(into.data.size()), 8);
+    into.data.resize(node + 8, 0);
+    into.SetU32(node + 4, uint32_t(p.generator) << 6);
+    into.SetU32(j + 0x10, node);
+    into.AddSlot(j + 0x10);
+    if (prev == 0) {
+      into.SetU32(root + 8, j);
+      into.AddSlot(root + 8);
+    } else {
+      into.SetU32(prev + 0xC, j);
+      into.AddSlot(prev + 0xC);
+    }
+    prev = j;
+  }
+  into.SetU32(root + 4, into.U32(root + 4) | 0x10000000u);
+  into.data.resize(Align(uint32_t(into.data.size()), 32), 0);
+  if (bytesAdded != nullptr) *bytesAdded = uint32_t(into.data.size()) - start;
+  if (hostModel != nullptr) *hostModel = best;
+  return true;
+}
+
 namespace {
 
 struct Source {
@@ -464,8 +579,89 @@ bool HsdAddPiece(HsdArchive& into, const HsdArchive& from, uint32_t root, float 
     problem = "the room's map has no scene_data";
     return false;
   }
+  const uint32_t startSize = uint32_t(into.data.size());
+  uint32_t r = 0;
+  if (!HsdCopyObject(into, from, root, root + 0xC, r, problem, cache)) return false;
+  into.SetF32(r + 0x2C, x), into.SetF32(r + 0x30, y), into.SetF32(r + 0x34, z);
+  if (turn != 0.f) HsdAddTurnY(into, r, turn);
+  if (!HsdAddModelSet(into, r, problem)) {
+    into.data.resize(startSize);
+    into.slots.erase(std::lower_bound(into.slots.begin(), into.slots.end(), startSize), into.slots.end());
+    return false;
+  }
+  if (newRoot != nullptr) *newRoot = r;
+  if (bytesAdded != nullptr) *bytesAdded = uint32_t(into.data.size()) - startSize;
+  return true;
+}
+
+bool HsdAddCopies(HsdArchive& into, const HsdArchive& from, uint32_t root, const std::vector<std::array<float, 5>>& places, std::string& problem,
+                  uint32_t* bytesAdded, HsdPieceCache* cache, bool mirror) {
+  if (places.empty()) {
+    problem = "no places for the copies";
+    return false;
+  }
+  if (!from.InData(root, kJObjSize)) {
+    problem = "the piece's joint is outside its archive";
+    return false;
+  }
+  if (into.FindPublic("scene_data") < 0) {
+    problem = "the room's map has no scene_data";
+    return false;
+  }
+  const uint32_t startSize = uint32_t(into.data.size());
+  const size_t startSlots = into.slots.size();
+  uint32_t r = 0;
+  if (!HsdCopyObject(into, from, root, root + 0xC, r, problem, cache)) return false;
+  if (mirror) HsdMirrorX(into, r);
+  const float base[3] ={into.F32(r + 0x20), into.F32(r + 0x24), into.F32(r + 0x28)};
+  const float turn0 = into.F32(r + 0x18);
+  std::vector<uint32_t> own;
+  for (uint32_t s : into.slots) if (s >= r && s < r + kJObjSize && s != r + 0xC) own.push_back(s - r);
+  const uint32_t top = Align(uint32_t(into.data.size()));
+  into.data.resize(top + kJObjSize, 0);
+  into.SetU32(top + 4, into.U32(r + 4));
+  into.SetF32(top + 0x20, 1), into.SetF32(top + 0x24, 1), into.SetF32(top + 0x28, 1);
+  std::vector<uint32_t> joints{r};
+  for (size_t i = 1; i < places.size(); i++) {
+    const uint32_t j = Align(uint32_t(into.data.size()));
+    into.data.resize(j + kJObjSize, 0);
+    std::copy(into.data.begin() + r, into.data.begin() + r + kJObjSize, into.data.begin() + j);
+    for (uint32_t o : own) into.AddSlot(j + o);
+    joints.push_back(j);
+  }
+  for (size_t i = 0; i < joints.size(); i++) {
+    const uint32_t j = joints[i];
+    const auto& pl = places[i];
+    into.SetF32(j + 0x2C, pl[0]), into.SetF32(j + 0x30, pl[1]), into.SetF32(j + 0x34, pl[2]);
+    into.SetF32(j + 0x18, turn0 + pl[3] * 3.14159265358979f / 180.f);
+    into.SetF32(j + 0x20, base[0] * pl[4]), into.SetF32(j + 0x24, base[1] * pl[4]), into.SetF32(j + 0x28, base[2] * pl[4]);
+    if (i + 1 < joints.size()) {
+      into.SetU32(j + 0xC, joints[i + 1]);
+      into.AddSlot(j + 0xC);
+    } else {
+      into.SetU32(j + 0xC, 0);
+      into.RemoveSlot(j + 0xC);
+    }
+  }
+  into.SetU32(top + 8, r);
+  into.AddSlot(top + 8);
+  if (!HsdAddModelSet(into, top, problem)) {
+    into.data.resize(startSize);
+    into.slots.erase(std::lower_bound(into.slots.begin(), into.slots.end(), startSize), into.slots.end());
+    (void)startSlots;
+    return false;
+  }
+  if (bytesAdded != nullptr) *bytesAdded = uint32_t(into.data.size()) - startSize;
+  return true;
+}
+
+bool HsdCopyObject(HsdArchive& into, const HsdArchive& from, uint32_t root, uint32_t skipSlot, uint32_t& newRoot, std::string& problem, HsdPieceCache* cache) {
+  if (!from.InData(root, 4)) {
+    problem = "the object to copy is outside its archive";
+    return false;
+  }
   Source src(from);
-  const uint32_t nextSlot = root + 0xC;
+  const uint32_t nextSlot = skipSlot;
   std::set<uint32_t> seen;
   std::vector<uint32_t> stack{root};
   while (!stack.empty()) {
@@ -532,6 +728,7 @@ bool HsdAddPiece(HsdArchive& into, const HsdArchive& from, uint32_t root, float 
       if (!ok) {
         problem = "the piece points at a place the copier did not take (" + std::to_string(v) + ")";
         into.data.resize(startSize);
+        into.slots.erase(std::lower_bound(into.slots.begin(), into.slots.end(), startSize), into.slots.end());
         return false;
       }
       into.SetU32(ns, nv);
@@ -539,15 +736,8 @@ bool HsdAddPiece(HsdArchive& into, const HsdArchive& from, uint32_t root, float 
     }
   }
   bool ok = true;
-  const uint32_t r = newOff(root, ok);
-  into.SetF32(r + 0x2C, x), into.SetF32(r + 0x30, y), into.SetF32(r + 0x34, z);
-  if (turn != 0.f) HsdAddTurnY(into, r, turn);
-  if (!HsdAddModelSet(into, r, problem)) {
-    into.data.resize(startSize);
-    return false;
-  }
-  if (newRoot != nullptr) *newRoot = r;
-  if (bytesAdded != nullptr) *bytesAdded = uint32_t(into.data.size()) - startSize;
+  newRoot = newOff(root, ok);
+  into.data.resize(Align(uint32_t(into.data.size())), 0);
   return true;
 }
 

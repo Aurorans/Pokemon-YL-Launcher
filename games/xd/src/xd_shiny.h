@@ -23,6 +23,7 @@ std::vector<std::string> TestSwitch();
 
 void SetActive(const std::vector<std::string>& options, const char* why);
 const std::vector<std::string>& Active();
+int Odds();
 
 }
 

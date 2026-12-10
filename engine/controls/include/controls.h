@@ -139,7 +139,7 @@ std::array<int, 4> AssignControllers(const std::array<ControllerChoice, 4>& choi
                                      const std::vector<ConnectedPad>& pads);
 int NthOfModel(const std::vector<ConnectedPad>& pads, size_t index);
 
-enum class Action : uint8_t { FastForward, SpeedrunBreak, ReplayBar, CheatMenu, SaveStates, Count };
+enum class Action : uint8_t { FastForward, SpeedrunBreak, ReplayBar, CheatMenu, SaveStates, Follower, Count };
 inline constexpr size_t kActionCount = static_cast<size_t>(Action::Count);
 const char* ActionId(Action action);
 const char* ActionName(Action action);
@@ -151,6 +151,8 @@ struct ActionMap {
   bool operator==(const ActionMap&) const = default;
 };
 ActionMap DefaultActions(int port);
+bool ActionListed(Action action, const ActionMap& actions);
+void SetModActionUsed(Action action, bool used);
 
 struct PortMap {
   KeyboardMap keyboard;

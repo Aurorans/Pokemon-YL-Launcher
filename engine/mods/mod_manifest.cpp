@@ -6,6 +6,7 @@
 #include "i18n.h"
 
 #include <cctype>
+#include <cstdlib>
 #include <charconv>
 #include <cstdarg>
 #include <cstdio>
@@ -79,6 +80,153 @@ bool IntField(const Value& obj, const char* key, int& out, std::string& error) {
   return true;
 }
 
+bool ValidChoiceName(std::string_view n) {
+  if (n.empty() || n.size() > 40) return false;
+  for (char c : n) {
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_')) return false;
+  }
+  return true;
+}
+
+bool ParseChoices(const Value& root, std::vector<ChoiceDef>& out, std::string& error) {
+  const auto it = root.fields.find("choices");
+  if (it == root.fields.end() || it->second.kind == Value::Kind::Null) return true;
+  const char* shape = "\"choices\" must be a list of blocks like {\"id\": \"hero\", \"label\": \"Hero\", \"default\": \"a\", "
+                      "\"options\": [{\"value\": \"a\", \"label\": \"A\"}]}";
+  if (it->second.kind != Value::Kind::Array) {
+    error = Tr(shape);
+    return false;
+  }
+  for (const Value& c : it->second.items) {
+    ChoiceDef d;
+    if (c.kind != Value::Kind::Object || !TextField(c, "id", d.id, error) || !TextField(c, "label", d.label, error) ||
+        !TextField(c, "help", d.help, error) || !TextField(c, "default", d.defaultValue, error)) {
+      if (error.empty()) error = Tr(shape);
+      return false;
+    }
+    const auto opts = c.fields.find("options");
+    if (!ValidChoiceName(d.id) || opts == c.fields.end() || opts->second.kind != Value::Kind::Array || opts->second.items.empty()) {
+      error = Tr(shape);
+      return false;
+    }
+    for (const Value& o : opts->second.items) {
+      ChoiceOption op;
+      if (o.kind != Value::Kind::Object || !TextField(o, "value", op.value, error) || !TextField(o, "label", op.label, error) ||
+          !TextField(o, "help", op.help, error) || !ValidChoiceName(op.value)) {
+        if (error.empty()) error = Tr(shape);
+        return false;
+      }
+      if (op.label.empty()) op.label = op.value;
+      d.options.push_back(std::move(op));
+    }
+    if (d.defaultValue.empty()) d.defaultValue = d.options[0].value;
+    if (d.Find(d.defaultValue) == nullptr) {
+      error = Fmt(Tr("\"choices\": the default of \"%s\" is not one of its options"), d.id.c_str());
+      return false;
+    }
+    if (d.label.empty()) d.label = d.id;
+    if (const auto later = c.fields.find("change_later"); later != c.fields.end()) {
+      if (later->second.kind != Value::Kind::Bool) {
+        error = Fmt(Tr("\"choices\": \"change_later\" of \"%s\" must be true or false"), d.id.c_str());
+        return false;
+      }
+      d.changeLater = later->second.boolean;
+    }
+    for (const ChoiceDef& e : out) {
+      if (e.id == d.id) {
+        error = Fmt(Tr("\"choices\": \"%s\" is there twice"), d.id.c_str());
+        return false;
+      }
+    }
+    out.push_back(std::move(d));
+  }
+  return true;
+}
+
+bool ParseMake(const Value& root, MakeStep& out, std::string& error) {
+  const auto it = root.fields.find("make");
+  if (it == root.fields.end() || it->second.kind == Value::Kind::Null) return true;
+  const char* shape = "\"make\" must be a block like {\"program\": \"name\", \"label\": \"Make\", \"arguments\": [\"--out\", \"{out}\"]}";
+  const Value& m = it->second;
+  std::string from;
+  if (m.kind != Value::Kind::Object || !TextField(m, "label", out.label, error) || !TextField(m, "provides", out.provides, error) ||
+      !TextField(m, "how", out.how, error) || !TextField(m, "done", out.done, error) || !TextField(m, "program", out.program, error) ||
+      !TextField(m, "program_folder", out.programFolder, error) || !TextField(m, "from", from, error) || !TextField(m, "script", out.script, error) ||
+      !ListField(m, "arguments", out.arguments, error)) {
+    if (error.empty()) error = Tr(shape);
+    return false;
+  }
+  for (const char* key : {"needs_game_disc", "needs_plain_game_disc", "required"}) {
+    const auto b = m.fields.find(key);
+    if (b == m.fields.end() || b->second.kind == Value::Kind::Null) continue;
+    if (b->second.kind != Value::Kind::Bool) {
+      error = Tr(shape);
+      return false;
+    }
+    (std::string(key) == "needs_game_disc" ? out.needsGameDisc : std::string(key) == "required" ? out.required : out.needsPlainGameDisc) =
+        b->second.boolean;
+  }
+  if (const auto d = m.fields.find("disc"); d != m.fields.end() && d->second.kind == Value::Kind::Object) {
+    if (!TextField(d->second, "name", out.discName, error) || !ListField(d->second, "games", out.discGames, error)) return false;
+  }
+  if ((out.script.empty() && !ValidChoiceName(out.program)) || (!out.programFolder.empty() && !ValidChoiceName(out.programFolder)) ||
+      (!from.empty() && from != "port" && from != "mod")) {
+    error = Tr(shape);
+    return false;
+  }
+  const bool fromMod = from == "mod";
+  if (fromMod) {
+    error = Tr("mods can't contain programs; mods build their pieces with safe scripts (make.script)");
+    return false;
+  }
+  if (const auto a = m.fields.find("make_api"); a != m.fields.end() && a->second.kind != Value::Kind::Null) {
+    if (a->second.kind != Value::Kind::Number || a->second.number < 1 || a->second.number > 1000) {
+      error = Tr("\"make_api\" must be a whole number, 1 or more");
+      return false;
+    }
+    out.makeApi = static_cast<int>(a->second.number);
+  }
+  if (!out.script.empty()) {
+    if (!out.program.empty() || !out.programFolder.empty()) {
+      error = Tr("\"make\" has a \"script\": it can't also name a \"program\" (mods can't contain programs)");
+      return false;
+    }
+    if (out.script.size() > 200 || out.script.size() < 6 || out.script.compare(out.script.size() - 5, 5, ".luau") != 0 || out.script[0] == '/' ||
+        out.script.find("..") != std::string::npos || out.script.find('\\') != std::string::npos || out.script.find(':') != std::string::npos) {
+      error = Tr("\"script\" must be the path of a .luau file inside the mod, like make/make.luau");
+      return false;
+    }
+    out.program = kMakeScriptProgram;
+    if (out.arguments.empty()) out.arguments = {"--disc", "{game_disc}", "--out", "{out}"};
+  } else if (out.makeApi != 1) {
+    error = Tr("\"make_api\" is for a make \"script\"");
+    return false;
+  }
+  if (out.label.empty()) out.label = "Make";
+  return true;
+}
+
+}
+
+const ChoiceOption* ChoiceDef::Find(std::string_view value) const {
+  for (const ChoiceOption& o : options) {
+    if (o.value == value) return &o;
+  }
+  return nullptr;
+}
+
+std::string PortVersionForMods() {
+  if (const char* e = std::getenv("XD_PORT_VERSION_FOR_MODS"); e != nullptr && *e != 0) return e;
+#ifdef XD_PORT_VERSION
+  return XD_PORT_VERSION;
+#else
+  return std::string();
+#endif
+}
+
+std::string NeedsPortRefusal(std::string_view needsPort, std::string_view have) {
+  if (needsPort.empty() || have.empty() || CompareVersions(needsPort, have) <= 0) return std::string();
+  return Fmt(Tr("This mod needs Pokemon XD PC %s or newer; you have %s."), std::string(needsPort).c_str(), std::string(have).c_str());
 }
 
 int CompareVersions(std::string_view a, std::string_view b) {
@@ -117,6 +265,7 @@ const char* AppliesId(Applies applies) {
   switch (applies) {
   case Applies::AnyTime: return "any_time";
   case Applies::Restart: return "restart";
+  case Applies::Place: return "place";
   default: return "new_playthrough";
   }
 }
@@ -125,12 +274,13 @@ const char* AppliesName(Applies applies) {
   switch (applies) {
   case Applies::AnyTime: return "Any time";
   case Applies::Restart: return "On restart";
+  case Applies::Place: return "Add a place any time";
   default: return "New playthrough only";
   }
 }
 
 bool ParseApplies(std::string_view text, Applies& out) {
-  for (Applies a : {Applies::AnyTime, Applies::Restart, Applies::NewPlaythrough}) {
+  for (Applies a : {Applies::AnyTime, Applies::Restart, Applies::NewPlaythrough, Applies::Place}) {
     if (text == AppliesId(a)) {
       out = a;
       return true;
@@ -207,7 +357,7 @@ bool ParseManifest(std::string_view json, Manifest& out, std::string& error) {
       !ListField(root, "only_with", out.onlyWith, error) || !ListField(root, "needs_assets", out.needsAssets, error) ||
       !ListField(root, "recommends_assets", out.recommendsAssets, error) || !TextField(root, "updates", out.updates, error) ||
       !TextField(root, "author_key", out.authorKey, error) || !TextField(root, "label_namespace", out.labelNamespace, error) ||
-      !IntField(root, "priority", out.priority, error) || !IntField(root, "format", format, error)) {
+      !TextField(root, "needs_port", out.needsPort, error) || !IntField(root, "priority", out.priority, error) || !IntField(root, "format", format, error)) {
     return false;
   }
   {
@@ -233,10 +383,17 @@ bool ParseManifest(std::string_view json, Manifest& out, std::string& error) {
   }
   if (!applies.empty()) {
     if (!ParseApplies(applies, out.applies)) {
-      error = Fmt(Tr("\"applies\" must be \"any_time\", \"restart\" or \"new_playthrough\" (it is \"%s\")"), applies.c_str());
+      error = Fmt(Tr("\"applies\" must be \"any_time\", \"restart\", \"new_playthrough\" or \"place\" (it is \"%s\")"), applies.c_str());
       return false;
     }
     out.appliesGiven = true;
+  }
+  if (!out.needsPort.empty()) {
+    const std::string refusal = NeedsPortRefusal(out.needsPort, PortVersionForMods());
+    if (!refusal.empty()) {
+      error = refusal;
+      return false;
+    }
   }
   if (format > kManifestFormat) {
     error = Fmt(Tr("made for a newer version of the port (mod.json format %d)"), format);
@@ -298,6 +455,9 @@ bool ParseManifest(std::string_view json, Manifest& out, std::string& error) {
         out.links[id] = value.text;
       }
     }
+  }
+  if (!ParseChoices(root, out.choices, error) || !ParseMake(root, out.make, error)) {
+    return false;
   }
   if (!out.labelNamespace.empty() && (!ValidNamespace(out.labelNamespace) || out.labelNamespace == kBaseNamespace)) {
     error = Tr("\"label_namespace\" must be <author>.<pack> (lower case letters, digits, - and _; one dot), and not \"base\"");

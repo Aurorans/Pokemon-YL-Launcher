@@ -552,6 +552,25 @@ int main(int argc, char** argv) {
     check(!ParseManifest(manifest("a", "\"applies\": \"anytime\""), m, error) && error.find("applies") != std::string::npos,
           "applies: an unknown value is refused, with a message naming the field");
 
+#ifdef _WIN32
+    _putenv_s("XD_PORT_VERSION_FOR_MODS", "0.8.17");
+#else
+    setenv("XD_PORT_VERSION_FOR_MODS", "0.8.17", 1);
+#endif
+    check(!ParseManifest(manifest("np", "\"needs_port\": \"0.9.0\""), m, error) &&
+              error == "This mod needs Pokemon XD PC 0.9.0 or newer; you have 0.8.17.",
+          "needs_port: a mod for 0.9.0 is refused by 0.8.17 with the plain message (" + error + ")");
+    check(ParseManifest(manifest("np", "\"needs_port\": \"0.8.17\""), m, error) && m.needsPort == "0.8.17", "needs_port: the same version passes");
+    check(ParseManifest(manifest("np", "\"needs_port\": \"0.8.2\""), m, error), "needs_port: an older version passes");
+    check(ParseManifest(manifest("np"), m, error) && m.needsPort.empty(), "needs_port: missing = any port");
+    check(!ParseManifest(manifest("np", "\"needs_port\": \"0.10.0\""), m, error), "needs_port: 0.10.0 is newer than 0.8.17");
+    check(NeedsPortRefusal("0.9.0", "").empty(), "needs_port: an unknown port version accepts everything");
+#ifdef _WIN32
+    _putenv_s("XD_PORT_VERSION_FOR_MODS", "");
+#else
+    unsetenv("XD_PORT_VERSION_FOR_MODS");
+#endif
+
     const fs::path dir = root / "applies";
     const LooksOrSound looks = [](const std::string& path, int type) {
       if (type == -1) return path.size() > 5 && (path.substr(path.size() - 5) == ".samp" || path.substr(path.size() - 4) == ".thp");
@@ -600,10 +619,100 @@ int main(int argc, char** argv) {
     check(v.Downgraded() && v.reason.find("menu.dat") != std::string::npos,
           "CheckApplies: any_time replacing a data entry counts as new_playthrough");
     ModFolder restart = folder("restart", "restart");
-    write_file(restart.folder / "data" / "t.json", "{}");
-    check(!CheckApplies(restart, looks, &view).Downgraded(), "CheckApplies: a restart claim is taken as it is");
+    write_file(restart.folder / "data" / "t.json", "{\"pokemon_data\": {}}");
+    v = CheckApplies(restart, looks, &view);
+    check(v.Downgraded() && v.effective == Applies::NewPlaythrough && v.reason.find("tables") != std::string::npos,
+          "CheckApplies: a restart claim with a data folder counts as new_playthrough too (a world change never waits for a restart)");
+    ModFolder translation = folder("translation", "restart");
+    write_file(translation.folder / "data" / "t.json", "{\"text\": {\"#1\": \"words\"}}");
+    check(!CheckApplies(translation, looks, &view).Downgraded(), "CheckApplies: a restart claim that only brings text (a translation) is taken as it is");
+    SetLooksOnlyColumns({{"peopleInfoData", {"neckIndex, chestIndex, unk3", "speakParts, blinkParts, unk33"}}});
+    ModFolder heroRows = folder("hero_rows", "restart");
+    write_file(heroRows.folder / "data" / "people.json",
+               "{\"_note\": \"x\", \"_rows\": {\"#7\": \"rinto_0000\"}, \"_parts\": {\"rinto_0000\": [0, 29]}, \"peopleInfoData\": {\"#7\": {\"neckIndex, chestIndex, unk3\": [31, 30, null]}}}");
+    check(!CheckApplies(heroRows, looks, &view).Downgraded(), "CheckApplies: a restart claim that only sets people's head / chest joints (looks columns) is taken as it is");
+    ModFolder heroSpeed = folder("hero_speed", "restart");
+    write_file(heroSpeed.folder / "data" / "people.json", "{\"peopleInfoData\": {\"#7\": {\"walkLength\": [5]}}}");
+    check(CheckApplies(heroSpeed, looks, &view).Downgraded(), "CheckApplies: another column of the same table is a change to the world");
+    ModFolder heroOther = folder("hero_other", "restart");
+    write_file(heroOther.folder / "data" / "people.json", "{\"pokemon_data\": {\"#7\": {\"neckIndex, chestIndex, unk3\": [1, 2, null]}}}");
+    check(CheckApplies(heroOther, looks, &view).Downgraded(), "CheckApplies: the looks columns of another table are not looks");
+    SetLooksOnlyColumns({});
+    ModFolder restartFiles = folder("restart_files", "restart");
+    write_file(restartFiles.folder / "fsys" / "common.fsys" / "menu.dat", "x");
+    check(!CheckApplies(restartFiles, looks, &view).Downgraded(), "CheckApplies: a restart claim that only replaces archive entries is taken as it is");
     check(!CheckApplies(folder("none", "new_playthrough"), looks, &view).Downgraded(),
           "CheckApplies: new_playthrough stays");
+
+    SetPlaceTables({"floors", "flags", "mails"});
+    const auto folderWith = [&](const std::string& id, const std::string& extra) {
+      ModFolder f;
+      f.folder = dir / id;
+      f.folderName = id;
+      std::string e;
+      write_file(f.folder / "mod.json", manifest(id, extra));
+      ParseManifest(read_file(f.folder / "mod.json"), f.manifest, e);
+      return f;
+    };
+    const std::string placeData = "{\"add\": {\"floors\": {\"safari_x\": {\"copy\": \"M1\"}}, \"flags\": {\"opened\": {\"bits\": 2}}}}";
+    ModFolder place = folder("place", "place");
+    write_file(place.folder / "data" / "rooms.json", placeData);
+    write_file(place.folder / "objects" / "safari_x.json", "{}");
+    write_file(place.folder / "rooms" / "safari_x" / "parts" / "a.glb", "x");
+    write_file(place.folder / "fsys" / "newroom.fsys" / "entry", "x");
+    v = CheckApplies(place, looks, &view);
+    check(v.effective == Applies::Place && !v.Downgraded(), "place: only added rows, its own rooms and a new archive: kept as a place");
+    v = CheckApplies(place, looks, nullptr);
+    check(v.Downgraded() && v.reason.find("without the disc") != std::string::npos, "place: an archive can't be told from the game's without the disc: new_playthrough, saying why");
+    ModFolder placeEdit = folder("place_edit", "place");
+    write_file(placeEdit.folder / "data" / "t.json", "{\"pokemon_data\": {\"#1\": {}}}");
+    v = CheckApplies(placeEdit, looks, &view);
+    check(v.Downgraded() && v.reason.find("already has") != std::string::npos, "place: a change to rows the game has counts as new_playthrough");
+    ModFolder placeSpecies = folder("place_species", "place");
+    write_file(placeSpecies.folder / "data" / "t.json", "{\"add\": {\"species\": {\"x\": {}}}}");
+    v = CheckApplies(placeSpecies, looks, &view);
+    check(v.Downgraded() && v.reason.find("species") != std::string::npos, "place: new Pokemon are not a place");
+    ModFolder placeRoom = folder("place_room", "place");
+    write_file(placeRoom.folder / "data" / "rooms.json", placeData);
+    write_file(placeRoom.folder / "objects" / "M1_gym_B1.json", "{}");
+    v = CheckApplies(placeRoom, looks, &view);
+    check(v.Downgraded() && v.reason.find("room the game already has") != std::string::npos, "place: people in a room the game already has count as new_playthrough");
+    ModFolder placeFile = folder("place_file", "place");
+    write_file(placeFile.folder / "files" / "x.bin", "x");
+    check(CheckApplies(placeFile, looks, &view).Downgraded(), "place: replacing a file of the game counts as new_playthrough");
+    ModFolder placeArchive = folder("place_archive", "place");
+    write_file(placeArchive.folder / "fsys" / "common.fsys" / "menu.dat", "x");
+    v = CheckApplies(placeArchive, looks, &view);
+    check(v.Downgraded() && v.reason.find("archive of the game") != std::string::npos, "place: an entry of the game's own archive counts as new_playthrough");
+
+    SetScriptJudge(nullptr);
+    ModFolder script = folderWith("script", "\"applies\": \"any_time\", \"scripts\": true");
+    write_file(script.folder / "scripts" / "main.luau", "LOOKS");
+    v = CheckApplies(script, looks, &view);
+    check(v.Downgraded() && v.reason.find("can't look at scripts") != std::string::npos, "scripts: without a judge every script counts as a world change");
+    SetScriptJudge([](const std::string&, const std::string& text) {
+      ScriptVerdict r;
+      r.effect = text.find("WORLD") != std::string::npos ? ScriptEffect::World : text.find("PLACE") != std::string::npos ? ScriptEffect::Place : ScriptEffect::LooksOnly;
+      r.why = "it calls battle_rules()";
+      return r;
+    });
+    v = CheckApplies(script, looks, &view);
+    check(!v.Downgraded() && v.effective == Applies::AnyTime, "scripts: a script that only reads and draws keeps any_time");
+    write_file(script.folder / "scripts" / "main.luau", "PLACE");
+    v = CheckApplies(script, looks, &view);
+    check(v.Downgraded() && v.reason.find("give things") != std::string::npos, "scripts: giving things is more than any_time");
+    write_file(script.folder / "scripts" / "main.luau", "WORLD");
+    v = CheckApplies(script, looks, &view);
+    check(v.Downgraded() && v.reason.find("battle_rules") != std::string::npos, "scripts: a rule change counts as new_playthrough, naming the call");
+    ModFolder placeScript = folderWith("place_script", "\"applies\": \"place\", \"scripts\": true");
+    write_file(placeScript.folder / "scripts" / "main.luau", "PLACE");
+    v = CheckApplies(placeScript, looks, &view);
+    check(!v.Downgraded() && v.effective == Applies::Place, "scripts: a place may give things and start battles");
+    write_file(placeScript.folder / "scripts" / "main.luau", "WORLD");
+    check(CheckApplies(placeScript, looks, &view).Downgraded(), "scripts: a place may not change rules");
+    check(ParseManifest(manifest("p", "\"applies\": \"place\""), m, error) && m.applies == Applies::Place && std::string(AppliesId(m.applies)) == "place",
+          "applies: place read");
+    SetScriptJudge(nullptr);
 
     const fs::path mods3 = root / "user3" / "mods";
     const fs::path list3 = root / "user3" / "mods.ini";

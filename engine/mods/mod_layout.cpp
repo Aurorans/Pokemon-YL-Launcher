@@ -3,6 +3,7 @@
 #include "i18n.h"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -154,7 +155,105 @@ bool SupportsGameCodes(const std::vector<std::string>& codes, std::string_view t
   return std::any_of(codes.begin(), codes.end(), [&](const std::string& g) { return GameCodeMatches(g, target); });
 }
 
+namespace {
+std::map<std::string, std::map<std::string, std::string>> sChoiceValues;
+
+bool ReadManifestOf(const fs::path& modFolder, Manifest& m) {
+  std::ifstream in(modFolder / "mod.json", std::ios::binary);
+  if (!in) return false;
+  const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  std::string error;
+  return ParseManifest(text, m, error);
+}
+
+void AddMadeAndChoiceRoots(const fs::path& modFolder, bool all, std::vector<fs::path>& roots) {
+  Manifest m;
+  if (!ReadManifestOf(modFolder, m) || (!m.make.Present() && m.choices.empty())) return;
+  std::error_code ec;
+  const fs::path made = modFolder / kMadeFolder;
+  const bool haveMade = m.make.Present() && fs::is_directory(made, ec);
+  if (haveMade) roots.push_back(made);
+  for (const ChoiceDef& c : m.choices) {
+    std::vector<std::string> values;
+    if (all) {
+      for (const ChoiceOption& o : c.options) values.push_back(o.value);
+    } else {
+      values.push_back(ChoiceValue(m, c));
+    }
+    for (const std::string& v : values) {
+      for (const fs::path& base : {modFolder, made}) {
+        if (base == made && !haveMade) continue;
+        const fs::path f = base / kChoicesFolder / c.id / v;
+        if (fs::is_directory(f, ec)) roots.push_back(f);
+      }
+    }
+  }
+}
+}
+
+void SetChoiceValues(const std::map<std::string, std::map<std::string, std::string>>& values) {
+  sChoiceValues.clear();
+  for (const auto& [mod, choices] : values) sChoiceValues[Lower(mod)] = choices;
+}
+
+std::string ChoiceValue(const Manifest& m, const ChoiceDef& c) {
+  auto mod = sChoiceValues.find(Lower(m.id));
+  if (mod != sChoiceValues.end()) {
+    auto v = mod->second.find(c.id);
+    if (v != mod->second.end() && c.Find(v->second) != nullptr) return v->second;
+  }
+  return c.defaultValue;
+}
+
+fs::path ChoiceFolder(const fs::path& modFolder, std::string_view choice, std::string_view value) {
+  std::error_code ec;
+  for (const fs::path& base : {modFolder / kMadeFolder, modFolder}) {
+    const fs::path f = base / kChoicesFolder / std::string(choice) / std::string(value);
+    if (fs::is_directory(f, ec)) return f;
+  }
+  return fs::path();
+}
+
+bool ChoiceChangeableLater(const fs::path& modFolder, const ChoiceDef& c) {
+  if (!c.changeLater) return false;
+  std::error_code ec;
+  for (const fs::path& base : {modFolder, modFolder / kMadeFolder}) {
+    const fs::path root = base / kChoicesFolder / c.id;
+    if (!fs::is_directory(root, ec)) continue;
+    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+      if (!it->is_regular_file(ec)) continue;
+      std::string ext = it->path().extension().string();
+      for (char& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+      if (ext != ".txt" && ext != ".md") return false;
+    }
+    if (ec) return false;
+  }
+  return true;
+}
+
+bool MakeDone(const fs::path& modFolder, const Manifest& manifest) {
+  if (!manifest.make.Present() || !manifest.make.required) return true;
+  Manifest made;
+  return ReadManifestOf(modFolder / kMadeFolder, made) && Lower(made.id) == Lower(manifest.id);
+}
+
+std::string MadeVersion(const fs::path& modFolder, const Manifest& manifest) {
+  Manifest made;
+  if (ReadManifestOf(modFolder / kMadeFolder, made) && Lower(made.id) == Lower(manifest.id)) return made.version;
+  return {};
+}
+
+bool ChoiceOffered(const fs::path& modFolder, const ChoiceDef& c, const ChoiceOption& o) {
+  return o.value == c.defaultValue || !ChoiceFolder(modFolder, c.id, o.value).empty();
+}
+
 std::vector<fs::path> ContentRoots(const fs::path& modFolder, std::string_view discId) {
+  std::vector<fs::path> roots = ContentRootsOfGame(modFolder, discId);
+  AddMadeAndChoiceRoots(modFolder, discId.empty(), roots);
+  return roots;
+}
+
+std::vector<fs::path> ContentRootsOfGame(const fs::path& modFolder, std::string_view discId) {
   std::vector<fs::path> roots{modFolder};
   std::vector<std::string> names = GameFolderNames(modFolder);
   if (discId.empty()) {

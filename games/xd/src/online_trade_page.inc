@@ -167,23 +167,40 @@ void DrawCard(ImDrawList* dl, const Screen& sc, float x, float y, float w, const
 }
 
 bool sLan = false;
+bool sHere = false;
 
-const char* HowName() { return sLan ? Tr("On the same network") : Tr("Over the internet"); }
+const char* HowName() { return sHere ? Tr("On this PC") : sLan ? Tr("On the same network") : Tr("Over the internet"); }
 
 bool ToggleHow(const PortMenuInput* in) {
   if (!(in->pressed & (PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT))) return false;
+  sHere = false;
   sLan = !sLan;
+  PlayMenuSound(kTitleMenu, kSoundMove);
+  return true;
+}
+bool CycleHow(const PortMenuInput* in) {
+  const bool r = (in->pressed & PAD_BUTTON_RIGHT) != 0, l = (in->pressed & PAD_BUTTON_LEFT) != 0;
+  if (!r && !l) return false;
+  int v = sHere ? 2 : sLan ? 1 : 0;
+  v = (v + (r ? 1 : 2)) % 3;
+  sLan = v == 1;
+  sHere = v == 2;
   PlayMenuSound(kTitleMenu, kSoundMove);
   return true;
 }
 
 void HowRow(ImDrawList* dl, const Screen& sc, float y) {
   kit::Text(dl, sc, 124.f, y + 2.f, Tr("Connect:"), kit::kSoft, 0.8f, 110.f);
-  kit::Value(dl, sc, 240.f, y, 280.f, HowName(), true, sLan ? kit::kGold : kit::kText);
+  kit::Value(dl, sc, 240.f, y, 280.f, HowName(), true, sLan || sHere ? kit::kGold : kit::kText);
 }
 
 void HowNote(ImDrawList* dl, const Screen& sc, const char* ipWarning) {
   kit::Window(dl, sc, 60.f, 340.f, 580.f, 436.f);
+  if (sHere) {
+    kit::Para(dl, sc, 86.f, 351.f, 468.f, Tr("On this PC: both players play here, one after the other. Player 1 uses controller 1 or the keyboard, player 2 controller 2."), kit::kText, 0.7f, 17.f, 3);
+    kit::Para(dl, sc, 86.f, 406.f, 468.f, Tr("Nothing goes over the network and nothing is saved."), kit::kDim, 0.66f, 16.f, 1);
+    return;
+  }
   if (sLan) kit::Para(dl, sc, 86.f, 351.f, 468.f, Tr("Same network: nothing goes over the internet. Both games must be on the same router or Wi-Fi, or on this PC."), kit::kText, 0.72f, 18.f, 2);
   else kit::Para(dl, sc, 86.f, 351.f, 468.f, ipWarning, kit::kBad, 0.76f, 19.f, 2);
   kit::Para(dl, sc, 86.f, 393.f, 468.f, Tr("Your friend needs the same game and this screen too."), kit::kDim, 0.66f, 16.f, 2);
@@ -272,6 +289,7 @@ int AddressStep(ImDrawList* dl, const Screen& sc, const PortMenuInput* in, AddrE
     PlayMenuSound(kTitleMenu, kSoundBack);
     e.error = Tr("That is not an address. It looks like 192.168.1.20: four numbers with dots.");
   }
+  if (dl == nullptr) return 0;
   kit::Header(dl, sc, header);
   kit::TitledWindow(dl, sc, 90.f, 76.f, 550.f, 150.f, Tr("Type the other PC's address (its screen shows it)"));
   kit::TextC(dl, sc, 90.f, 114.f, 460.f, e.typed.empty() ? std::string("_") : e.typed + "_", kit::kGold, 1.3f, 1);

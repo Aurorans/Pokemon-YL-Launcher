@@ -522,6 +522,28 @@ bool NpcMessage(ImDrawList* dl, const Screen& sc, const std::string& title, cons
   }
   return page + 1 >= pages;
 }
+bool HasGlyph(uint32_t cp) {
+  const UseFont f(0);
+  return GlyphOf(static_cast<uint16_t>(cp)) != nullptr;
+}
+void NpcMessageNote(ImDrawList* dl, const Screen& sc, const std::string& text) {
+  if (HasGlyph(0x266A)) {
+    NpcMessage(dl, sc, "", text + " \xE2\x99\xAA", 0);
+    return;
+  }
+  NpcMessage(dl, sc, "", text, 0);
+  float w = 0.f;
+  {
+    const UseFont f(0);
+    w = Width(text);
+  }
+  const float x = 59.f + w + 12.f, y = 312.f;
+  const ImU32 col = IM_COL32(kText[0], kText[1], kText[2], 255);
+  dl->AddCircleFilled(sc.At(x + 3.f, y + 17.f), 4.2f * sc.s, col);
+  dl->AddRectFilled(sc.At(x + 6.f, y + 2.f), sc.At(x + 8.f, y + 17.f), col);
+  dl->AddTriangleFilled(sc.At(x + 8.f, y + 2.f), sc.At(x + 14.f, y + 7.f), sc.At(x + 8.f, y + 9.f), col);
+}
+
 int ChoiceRowsFit() { return 6; }
 void ChoiceBox(ImDrawList* dl, const Screen& sc, const std::vector<std::string>& rows, int cursor, int top) {
   float w = 0.f;
