@@ -32,6 +32,7 @@ double sPerField = 1.0;
 double sCarry = 0.0;
 int sHighHz = 0;
 bool sExactNext = false;
+double sSlowIntervalMs = 0.0; // NEW: Slomo Implementation Version 1.4
 uint32_t (*sField)(void) = nullptr;
 float sBlend = 0.5f;
 uint32_t sLogFields = 0;
@@ -170,8 +171,19 @@ static double PerFieldFor(int hz) {
   return std::max(1.0, target / kGameHz);
 }
 
-static uint32_t TakeSlots() {
+//Original
+
+/* static uint32_t TakeSlots() {
   sCarry += sPerField;
+  const uint32_t whole = static_cast<uint32_t>(std::floor(sCarry + 1e-6));
+  sCarry -= whole;
+  return std::max<uint32_t>(whole, 1);
+}
+ */
+
+//Slomo Implementation Version 1.1
+static uint32_t TakeSlots(double perField = sPerField) {
+  sCarry += perField;
   const uint32_t whole = static_cast<uint32_t>(std::floor(sCarry + 1e-6));
   sCarry -= whole;
   return std::max<uint32_t>(whole, 1);
@@ -284,11 +296,25 @@ void PortFrameRate_BeforePresent(void) {
   const uint32_t pictures = PortFreeze_PictureCount(&partial);
   const uint32_t fresh = pictures - sPictures;
   sPictures = pictures;
-  if (fresh == 0) {
+// Original
+/*   if (fresh == 0) {
     if (sExactNext && sPerField > 1.0) PortVideo_PresentsComing(1, false);
     sExactNext = false;
     return;
+  } */
+// BEGIN: Slomo Implementation Version 1.4
+if (fresh == 0) {
+    if (sExactNext) {
+      if (sSlowIntervalMs > 0.0) {
+        PortVideo_PresentsComingInterval(1, sSlowIntervalMs);
+      } else if (sPerField > 1.0) {
+        PortVideo_PresentsComing(1, false);
+      }
+    }
+    sExactNext = false;
+    return;
   }
+//END
   sExactNext = false;
   sCounts.pictures += fresh;
   const uint32_t gap = field - sPictureField;
@@ -336,7 +362,9 @@ void PortFrameRate_BeforePresent(void) {
     Why("no room", field, fresh, gap, info);
     return;
   }
-  const bool high = sPerField > 1.0 && sPresentAndBegin != nullptr;
+  
+// Original
+/*   const bool high = sPerField > 1.0 && sPresentAndBegin != nullptr;
   uint32_t total = high ? TakeSlots() + TakeSlots() : 2;
   if (!sBudgetRead) {
     sBudgetRead = true;
@@ -360,11 +388,62 @@ void PortFrameRate_BeforePresent(void) {
   if (high && sCut && hookBudget > 0.0) {
     const int queued = PortAudio_QueuedMs();
     if (queued >= 0) hookBudget = std::clamp((static_cast<double>(queued) - 20.0) * 0.5, 2.0, sBudgetMs);
-  }
+  } */
   if (!PortFreeze_RedrawBegin()) {
     sCounts.busy++;
     return;
   }
+  //Slomo Implementation Version 1.1
+  const float timeScale = aurora::time::scale();
+  const double slowMul = (timeScale > 0.0f && timeScale < 1.0f) ? (1.0 / static_cast<double>(timeScale)) : 1.0;
+  const double effectivePerField = sPerField * slowMul;
+  const bool high = effectivePerField > 1.0 && sPresentAndBegin != nullptr;
+  uint32_t total = high ? TakeSlots(effectivePerField) + TakeSlots(effectivePerField) : 2;
+  if (!sBudgetRead) {
+    sBudgetRead = true;
+    if (const char* e = std::getenv("XD_FRAME_RATE_BUDGET")) sBudgetMs = std::atof(e);
+    if (const char* e = std::getenv("XD_FRAME_RATE_CUT")) sCut = std::atoi(e) != 0;
+    if (const char* e = std::getenv("XD_FRAME_RATE_TEST_COST")) {
+      sTestCostMs = std::atof(e);
+      if (const char* colon = std::strchr(e, ':')) sTestCostEvery = static_cast<uint32_t>(std::max(1, std::atoi(colon + 1)));
+    }
+  }
+//Version 1.1 strike
+/*   const double effectiveBudget = sBudgetMs * slowMul;
+  if (high && effectiveBudget > 0.0 && sPerPictureMs > 0.0) {
+    const uint32_t afford = std::max<uint32_t>(1, static_cast<uint32_t>(effectiveBudget / sPerPictureMs));
+    if (total - 1 > afford) {
+      sCounts.budgetHooks++;
+      sCounts.budgetDropped += total - 1 - afford;
+      total = afford + 1;
+    }
+  }
+  const uint32_t count = total - 1;
+  double hookBudget = effectiveBudget;
+  if (high && sCut && hookBudget > 0.0) {
+    const int queued = PortAudio_QueuedMs();
+    if (queued >= 0) hookBudget = std::clamp((static_cast<double>(queued) - 20.0) * 0.5, 2.0, effectiveBudget);
+  } */
+  
+  // Slomo Implementation Version 1.2
+ 
+  const double effectiveBudget =
+      slowMul > 1.0 ? std::max(sBudgetMs * slowMul, (1000.0 / 30.0) * slowMul - 10.0) : sBudgetMs;
+  if (high && effectiveBudget > 0.0 && sPerPictureMs > 0.0) {
+    const uint32_t afford = std::max<uint32_t>(1, static_cast<uint32_t>(effectiveBudget / sPerPictureMs));
+    if (total - 1 > afford) {
+      sCounts.budgetHooks++;
+      sCounts.budgetDropped += total - 1 - afford;
+      total = afford + 1;
+    }
+  }
+  const uint32_t count = total - 1;
+  double hookBudget = effectiveBudget;
+  if (high && sCut && hookBudget > 0.0 && slowMul <= 1.0) {
+    const int queued = PortAudio_QueuedMs();
+    if (queued >= 0) hookBudget = std::clamp((static_cast<double>(queued) - 20.0) * 0.5, 2.0, effectiveBudget);
+  }
+  
   if (sLogPictures >= 2) Why(nullptr, field, fresh, gap, info);
   double spent = 0.0;
   sHandoverMs = 0.0;
@@ -373,6 +452,7 @@ void PortFrameRate_BeforePresent(void) {
   uint32_t drawn = 0;
   const double hookStart = NowMs();
   const bool testSlow = sTestCostMs > 0.0 && (++sTestCostHook % sTestCostEvery) == 0;
+  sSlowIntervalMs = (high && slowMul > 1.0) ? ((2000.0 / kGameHz) * slowMul / static_cast<double>(total)) : 0.0; //NEW: Slomo Implementation Version 1.4
   for (uint32_t j = 1; j <= count; j++) {
     if (j > 1) {
       if (high && sCut && hookBudget > 0.0 && NowMs() - hookStart > hookBudget) {
@@ -389,7 +469,16 @@ void PortFrameRate_BeforePresent(void) {
     }
     const double start = NowMs();
     const float before = high ? AuroraGetFrameBufferUse() : 0.f;
-    if (high) PortVideo_PresentsComing(1, j == 1);
+    // if (high) PortVideo_PresentsComing(1, j == 1); // Original
+	// BEGIN: Slomo Implementation Version 1.4
+	if (high) {
+		  if (sSlowIntervalMs > 0.0) {
+			PortVideo_PresentsComingInterval(1, sSlowIntervalMs);
+		  } else {
+			PortVideo_PresentsComing(1, j == 1);
+		  }
+		}
+	//END
     AuroraInterpSetMode(AURORA_INTERP_REPLAY, high ? static_cast<float>(j) / static_cast<float>(total) : sBlend);
     PortFreeze_DrawPicture();
     if (testSlow) {
@@ -430,7 +519,11 @@ void PortFrameRate_AfterBegin(void) {
   const double took = NowMs() - start;
   sCounts.ms += took;
   if (sLogPictures >= 1) std::fprintf(stderr, "[frame rate] cost: %.2f ms for %u in-between drawings (of it handing over %.2f), %.2f ms for the exact one\n", sBetweenStart, sBetweenDraws, sHandoverMs, took);
-  if (sBetweenStart + took > kSlowMs * 0.5 * static_cast<double>(sBetweenWanted + 1) && !sFastToo) Strike();
+  // if (sBetweenStart + took > kSlowMs * 0.5 * static_cast<double>(sBetweenWanted + 1) && !sFastToo) Strike(); // Original
+	if (aurora::time::scale() >= 1.0f &&
+      sBetweenStart + took > kSlowMs * 0.5 * static_cast<double>(sBetweenWanted + 1) && !sFastToo) {
+	  Strike();
+	  } //Slomo Implementation Version 1.2
   sCounts.blended += blended;
   sCounts.plain += plain;
 }

@@ -461,11 +461,26 @@ struct Pacer {
 };
 Pacer sPacer;
 bool sStatsOn = false;
-struct PresentMarks {
+/* struct PresentMarks {
   std::mutex mutex;
   std::deque<bool> pace;
 };
+PresentMarks sMarks; */ // Original
+
+// BEGIN: Slomo Implementation Version 1.4
+
+struct PresentMark {
+  bool pace = false;
+  double intervalMs = 0.0;
+};
+struct PresentMarks {
+  std::mutex mutex;
+  std::deque<PresentMark> pace;
+};
 PresentMarks sMarks;
+int64_t sLastIntervalPresent = 0;
+
+//END
 
 double wrap_half(double x, double period) {
   x = std::fmod(x, period);
@@ -515,9 +530,9 @@ void wait_until(int64_t when) {
     }
   }
 }
-
-void before_present_hook() {
-  if (!sPacer.on || sFastForward.load(std::memory_order_relaxed)) {
+	
+// Original
+/*   if (!sPacer.on || sFastForward.load(std::memory_order_relaxed)) {
     return;
   }
   {
@@ -529,7 +544,55 @@ void before_present_hook() {
         return;
       }
     }
+  } */
+
+//BEGIN: Slomo Implementation Version 1.4
+
+void before_present_hook() {
+  if (sFastForward.load(std::memory_order_relaxed)) {
+    sLastIntervalPresent = 0;
+    return;
   }
+  PresentMark mark{};
+  bool hasMark = false;
+  {
+    std::lock_guard lock{sMarks.mutex};
+    if (!sMarks.pace.empty()) {
+      mark = sMarks.pace.front();
+      sMarks.pace.pop_front();
+      hasMark = true;
+    }
+  }
+  if (hasMark && mark.intervalMs > 0.0 && sPacer.frequency > 0) {
+    LARGE_INTEGER qpc;
+    QueryPerformanceCounter(&qpc);
+    const int64_t now = qpc.QuadPart;
+    const int64_t step = static_cast<int64_t>(mark.intervalMs * static_cast<double>(sPacer.frequency) / 1000.0);
+    if (sLastIntervalPresent != 0 && now - sLastIntervalPresent < step * 4) {
+      const int64_t target = sLastIntervalPresent + step;
+      if (target > now) {
+        wait_until(target);
+        sLastIntervalPresent = target;
+      } else {
+        sLastIntervalPresent = now;
+      }
+    } else {
+      sLastIntervalPresent = now;
+    }
+    return;
+  }
+  sLastIntervalPresent = 0;
+  if (!sPacer.on) {
+    return;
+  }
+  if (hasMark && !mark.pace) {
+    return;
+  }
+
+ // END
+
+  // Keep the rest of before_present_hook() below unchanged
+
   LARGE_INTEGER qpc;
   QueryPerformanceCounter(&qpc);
   const int64_t now = qpc.QuadPart;
@@ -585,7 +648,9 @@ float PortVideo_WideScale(void) { return sWideScale.load(std::memory_order_relax
 
 float PortVideo_MonitorHz(void) { return sMonitorHz; }
 
-void PortVideo_PresentsComing(unsigned count, bool firstPaced) {
+//Original
+
+/* void PortVideo_PresentsComing(unsigned count, bool firstPaced) {
   std::lock_guard lock{sMarks.mutex};
   for (unsigned i = 0; i < count; ++i) {
     sMarks.pace.push_back(i == 0 && firstPaced);
@@ -593,7 +658,31 @@ void PortVideo_PresentsComing(unsigned count, bool firstPaced) {
   while (sMarks.pace.size() > 64) {
     sMarks.pace.pop_front();
   }
+} */
+
+//BEGIN: Slomo Implementation Version 1.4
+
+void PortVideo_PresentsComing(unsigned count, bool firstPaced) {
+  std::lock_guard lock{sMarks.mutex};
+  for (unsigned i = 0; i < count; ++i) {
+    sMarks.pace.push_back(PresentMark{i == 0 && firstPaced, 0.0});
+  }
+  while (sMarks.pace.size() > 64) {
+    sMarks.pace.pop_front();
+  }
 }
+
+void PortVideo_PresentsComingInterval(unsigned count, double intervalMs) {
+  std::lock_guard lock{sMarks.mutex};
+  for (unsigned i = 0; i < count; ++i) {
+    sMarks.pace.push_back(PresentMark{false, intervalMs});
+  }
+  while (sMarks.pace.size() > 64) {
+    sMarks.pace.pop_front();
+  }
+}
+
+//END
 
 void PortVideo_ApplySettings(void) {
   const Choices before = sChoices;
@@ -659,7 +748,8 @@ void PortVideo_Start(void) {
     sStatsOn = true;
     std::fprintf(stderr, "[video] XD_PRESENT_STATS: present timing every %g s\n", sStats.everySeconds);
   }
-  const char* det = std::getenv("XD_DETERMINISTIC");
+// Original
+/*   const char* det = std::getenv("XD_DETERMINISTIC");
   if (sChoices.pacing == Pacing::Auto && sVsyncAllowed && !(det != nullptr && det[0] == '1')) {
     LARGE_INTEGER frequency;
     QueryPerformanceFrequency(&frequency);
@@ -670,7 +760,20 @@ void PortVideo_Start(void) {
   }
   if (sPacer.on || sStatsOn) {
     aurora_set_present_hooks(before_present_hook, after_present_hook);
+  } */
+
+  //BEGIN: Slomo Implementation Version 1.4
+  LARGE_INTEGER frequency;
+  QueryPerformanceFrequency(&frequency);
+  sPacer.frequency = frequency.QuadPart;
+  const char* det = std::getenv("XD_DETERMINISTIC");
+  if (sChoices.pacing == Pacing::Auto && sVsyncAllowed && !(det != nullptr && det[0] == '1')) {
+    sPacer.period = static_cast<double>(frequency.QuadPart) / kGameHz;
+    sPacer.on = true;
+    std::fprintf(stderr, "[video] frame pacing: pictures handed to the window on an even 59.94 Hz rhythm\n");
   }
+  aurora_set_present_hooks(before_present_hook, after_present_hook);
+// END
   std::fflush(stderr);
 }
 

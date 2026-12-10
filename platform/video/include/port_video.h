@@ -22,6 +22,7 @@ void PortVideo_ApplySettings(void);
 float PortVideo_MonitorHz(void);
 
 void PortVideo_PresentsComing(unsigned count, bool firstPaced);
+void PortVideo_PresentsComingInterval(unsigned count, double intervalMs); //Slomo Implementation Version 1.4
 
 void PortVideo_SetSettingsSaver(void (*save)(void));
 

@@ -1070,7 +1070,8 @@ const Row kRows[] = {
     {"gameplay.text_speed", [] { return Tr("Text speed"); }, 0, true, ""},
     {"gameplay.fast_forward", [] { return Tr("Fast-forward"); }, 0, true, ""},
     {"gameplay.fast_forward_mode", [] { return Tr("Fast-forward key"); }, 0, true, ""},
-    {"gameplay.fast_forward_speed", [] { return Tr("Fast-forward speed"); }, 1, true, "x"},
+//    {"gameplay.fast_forward_speed", [] { return Tr("Fast-forward speed"); }, 1, true, "x"}, //Original
+	{"gameplay.fast_forward_speed", [] { return Tr("Fast-forward speed"); }, 0, true, ""}, //Slowmo Implementation Version 1.0
     {"gameplay.fast_battle_animations", [] { return Tr("Fast animations"); }, 0, true, ""},
     {"gameplay.exp_share_all", [] { return Tr("Exp. Share for all"); }, 0, true, ""},
     {"audio.ff_music", [] { return Tr("Music while fast-forwarding"); }, 0, true, ""},
