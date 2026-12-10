@@ -669,6 +669,7 @@ std::optional<ConvertOut> convert_pass(const sdr::Sdr& sdr, const Pkx& xd_pkx, c
   for (size_t i = 0; i < sdr.materials.size(); i++)
     if (ref_names.count(sdr.materials[i].name) && sdr.materials[i].texture >= 0) reflect.insert((int)i);
   std::map<std::pair<int, int>, int> layer_tex;
+  std::set<int> eye_imgs;
   std::map<std::string, int> dimmed_cache;
   std::map<int, int> mattes;
   const std::vector<uint8_t> pe_glow = {0x19, 0x00, 0x00, 0x00, 0x01, 0x04, 0x01, 0x05, 0x03, 0x07, 0x00, 0x07};
@@ -883,6 +884,8 @@ std::optional<ConvertOut> convert_pass(const sdr::Sdr& sdr, const Pkx& xd_pkx, c
         Texture& tq = ma.textures[q];
         tq.tex_id = (uint32_t)q;
         layer_tex[{(int)mi, k}] = (int)q;
+        for (auto& la : sdr.materials[mi].layer_anims)
+          if (la.first == k && tq.image) eye_imgs.insert(*tq.image);
         if (l.uv && !(q == 0 && reflect.count((int)mi))) {
           tq.src = 4 + std::min(l.uvset, 2);
           static const std::set<int> none;
@@ -1775,6 +1778,7 @@ std::optional<ConvertOut> convert_pass(const sdr::Sdr& sdr, const Pkx& xd_pkx, c
   if (stats && stats->stop_roles) throw StopConversion();
   if (xd_full && graft) graft_xd_pieces(m, *xd_full, *graft, idle_slot, alpha, log, step);
   m.image_classes = alpha;
+  m.eye_images = eye_imgs;
   {
     std::string t = "slots: ";
     for (size_t i = 0; i < pick.size(); i++) {

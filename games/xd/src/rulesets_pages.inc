@@ -162,6 +162,7 @@ void Description(ImDrawList* dl, const Screen& sc, float y0, float y1, const std
 }
 
 int vFirst = 0, vCur = 0;
+bool sInGame = false;
 
 std::vector<int> DetailRows() {
   std::vector<int> v;
@@ -286,7 +287,7 @@ int PinsRow() { return LooksRows() - 1; }
 
 void DrawLooks(ImDrawList* dl, const Screen& sc) {
   kit::Backdrop(dl, sc);
-  kit::Header(dl, sc, Tr("LOOKS"), Tr("pictures only: battles never change"));
+  kit::Header(dl, sc, Tr("LOOKS"), sInGame ? Tr("this playthrough: pictures only, shown the next time the game starts") : Tr("pictures only: battles never change"));
   kit::Window(dl, sc, 30.f, 76.f, 610.f, 372.f);
   kit::Text(dl, sc, 50.f, 90.f, Tr("Style"), kit::kGold, 0.8f, 100.f, 1);
   const std::string cur = StyleOf(s.choice.looks);

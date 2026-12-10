@@ -21,6 +21,10 @@ std::string Unavailable() { return "save states are not built for this system ye
 bool Offered() { return false; }
 }
 extern "C" void PortXD_RunGameMain(void (*fn)(int, char**), int argc, char** argv) { fn(argc, argv); }
+extern "C" bool PortXD_SandboxSave(void) { return false; }
+extern "C" void PortXD_SandboxRestore(void) {}
+extern "C" unsigned long long PortXD_SandboxHash(char*, size_t) { return 0; }
+extern "C" void PortXD_SandboxWriterProbe(const char*, unsigned) {}
 
 #else
 
@@ -90,6 +94,7 @@ bool PortDsp_StateLoadBytes(portstate::In& in);
 bool PortXD_PcTradeBusy(void);
 bool PortXD_HeapModelToBytes(const std::any& state, portstate::Out& out);
 bool PortXD_HeapModelFromBytes(portstate::In& in, std::any& state);
+bool PortXD_HeapModelCanonicalBytes(portstate::Out& out);
 
 extern void* MEM1Start;
 void PortGX_DebugState(char* buf, size_t n);
@@ -1388,6 +1393,157 @@ extern "C" void PortXD_SavestateFrame(void) {
     player_request();
   }
   run_script();
+}
+
+namespace {
+struct Piece {
+  uint8_t* at;
+  size_t size;
+};
+std::vector<Piece> sandbox_pieces() {
+  std::vector<Piece> out;
+  PortMenuMusicRange ranges[16];
+  const size_t nr = PortMenuMusic_EngineRanges(ranges, 16);
+  const bool soundHoldsMemory = PortMenuMusic_HoldsMemory() != 0;
+  for (const Area& a : collect_areas(false)) {
+    if (std::strncmp(a.name, "musyx", 5) == 0 || a.bytes.empty()) continue;
+    if (soundHoldsMemory && (std::strcmp(a.name, "mem1") == 0 || std::strcmp(a.name, "aram") == 0)) continue;
+    uint8_t* const begin = a.address;
+    uint8_t* const end = a.address + a.bytes.size();
+    std::vector<std::pair<uint8_t*, uint8_t*>> cut;
+    for (size_t k = 0; k < nr; k++) {
+      uint8_t* r0 = std::max(begin, static_cast<uint8_t*>(ranges[k].address));
+      uint8_t* r1 = std::min(end, static_cast<uint8_t*>(ranges[k].address) + ranges[k].size);
+      if (r0 < r1) cut.emplace_back(r0, r1);
+    }
+    std::sort(cut.begin(), cut.end());
+    uint8_t* from = begin;
+    for (const auto& c : cut) {
+      if (c.first > from) out.push_back({from, static_cast<size_t>(c.first - from)});
+      from = std::max(from, c.second);
+    }
+    if (end > from) out.push_back({from, static_cast<size_t>(end - from)});
+  }
+  return out;
+}
+struct Block {
+  uint8_t* at;
+  size_t size;
+  uint64_t hash;
+};
+std::vector<Block> sBlocks;
+struct SandboxCopy {
+  std::vector<Piece> pieces;
+  std::vector<uint8_t> bytes;
+  std::any heap;
+  bool valid = false;
+} sSandbox;
+}
+
+extern "C" bool PortXD_SandboxSave(void) {
+  sSandbox.pieces = sandbox_pieces();
+  size_t total = 0;
+  for (const Piece& p : sSandbox.pieces) total += p.size;
+  sSandbox.bytes.resize(total);
+  size_t at = 0;
+  for (const Piece& p : sSandbox.pieces) std::memcpy(sSandbox.bytes.data() + at, p.at, p.size), at += p.size;
+  sSandbox.heap = PortXD_HeapModelSave();
+  sSandbox.valid = !sSandbox.pieces.empty();
+  sBlocks.clear();
+  for (const Piece& p : sSandbox.pieces) {
+    for (size_t o = 0; o < p.size; o += 0x1000) sBlocks.push_back({p.at + o, std::min<size_t>(0x1000, p.size - o), hash64(p.at + o, std::min<size_t>(0x1000, p.size - o))});
+  }
+  return sSandbox.valid;
+}
+
+extern "C" void PortXD_SandboxDiffReport(void) {
+  int shown = 0;
+  size_t differing = 0;
+  for (const Block& b : sBlocks) {
+    if (hash64(b.at, b.size) == b.hash) continue;
+    differing++;
+    if (shown++ < 12) {
+      char who[256] = "?";
+      PortCrash_DescribeAddress(b.at, who, sizeof who);
+      std::fprintf(stderr, "[port window]   differs: block %p (%zu bytes) %s\n", static_cast<void*>(b.at), b.size, who);
+    }
+  }
+  std::fprintf(stderr, "[port window]   %zu block(s) of 4 KB differ\n", differing);
+}
+
+extern "C" void PortXD_SandboxWriterProbe(const char* when, unsigned ms) {
+  const std::vector<Piece> pieces = sandbox_pieces();
+  std::vector<std::vector<uint8_t>> before;
+  before.reserve(pieces.size());
+  for (const Piece& p : pieces) before.emplace_back(p.at, p.at + p.size);
+  std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+  size_t changed = 0, ranges = 0;
+  for (size_t k = 0; k < pieces.size(); k++) {
+    const Piece& p = pieces[k];
+    size_t i = 0;
+    while (i < p.size) {
+      if (p.at[i] == before[k][i]) {
+        i++;
+        continue;
+      }
+      size_t j = i, last = i;
+      while (j < p.size && j < last + 64) {
+        if (p.at[j] != before[k][j]) last = j, changed++;
+        j++;
+      }
+      if (ranges++ < 40) {
+        char who[256] = "?";
+        PortCrash_DescribeAddress(p.at + i, who, sizeof who);
+        std::fprintf(stderr, "[port window] writer probe %s: %p +%zu bytes changed in %u ms: %s\n", when, static_cast<void*>(p.at + i), last - i + 1, ms, who);
+      }
+      i = last + 1;
+    }
+  }
+  std::fprintf(stderr, "[port window] writer probe %s: %zu byte(s) in %zu range(s) changed in %u ms\n", when, changed, ranges, ms);
+}
+
+extern "C" void PortXD_SandboxRestore(void) {
+  if (!sSandbox.valid) return;
+  size_t at = 0;
+  for (const Piece& p : sSandbox.pieces) std::memcpy(p.at, sSandbox.bytes.data() + at, p.size), at += p.size;
+  PortXD_HeapModelLoad(sSandbox.heap);
+  sSandbox = SandboxCopy{};
+}
+
+extern "C" unsigned long long PortXD_SandboxHash(char* line, size_t size) {
+  uint64_t all = 1469598103934665603ull;
+  size_t total = 0;
+  static const bool perPiece = [] { const char* e = std::getenv("XD_PORTWIN_LOG"); return e != nullptr && std::strcmp(e, "2") == 0; }();
+  uint64_t carry = 0;
+  size_t carried = 0;
+  for (const Piece& p : sandbox_pieces()) {
+    const uint64_t h = perPiece ? hash64(p.at, p.size) : 0;
+    total += p.size;
+    size_t i = 0;
+    while (carried != 0 && i < p.size) {
+      carry |= static_cast<uint64_t>(p.at[i++]) << (8 * carried);
+      if (++carried == 8) all = (all ^ carry) * 1099511628211ull, carry = 0, carried = 0;
+    }
+    for (; i + 8 <= p.size; i += 8) {
+      uint64_t v;
+      std::memcpy(&v, p.at + i, 8);
+      all = (all ^ v) * 1099511628211ull;
+    }
+    for (; i < p.size; i++) carry |= static_cast<uint64_t>(p.at[i]) << (8 * carried++);
+    if (perPiece) {
+      char who[256] = "?";
+      PortCrash_DescribeAddress(p.at, who, sizeof who);
+      std::fprintf(stderr, "[port window]   piece %p +%zu: %016llx %s\n", static_cast<void*>(p.at), p.size, static_cast<unsigned long long>(h), who);
+    }
+  }
+  if (carried != 0) all = (all ^ carry) * 1099511628211ull;
+  const uint64_t memHash = all;
+  portstate::Out heap;
+  uint64_t heapHash = 0;
+  if (PortXD_HeapModelCanonicalBytes(heap)) heapHash = hash64(heap.b.data(), heap.b.size());
+  all = (all ^ heapHash) * 1099511628211ull;
+  if (line != nullptr && size > 0) std::snprintf(line, size, " %zu bytes of game memory %016llx, heap model %016llx", total, static_cast<unsigned long long>(memHash), static_cast<unsigned long long>(heapHash));
+  return all;
 }
 
 #endif

@@ -50,6 +50,8 @@ struct Session {
 std::vector<Session> sScript;
 size_t sNextSession = 0;
 const Session* sRunning = nullptr;
+PortMenuPage sNext{};
+bool sHaveNext = false;
 size_t sStep = 0;
 int sWait = 0;
 uint16_t sScriptHeld = 0;
@@ -233,7 +235,8 @@ void Run(void (*pump)(void)) {
     const PortMenuInput in = NextInput(!scripted);
     bool keep = true;
     if (scripted && !RunScriptStep(refresh)) keep = false;
-    PortFreeze_DrawPicture();
+    if (page.draw_picture != nullptr) page.draw_picture(page.ctx);
+    else PortFreeze_DrawPicture();
     if (keep && !page.frame(page.ctx, &in)) keep = false;
     PortTouchPad_Frame();
     PortFreeze_Present(pump);
@@ -250,9 +253,15 @@ void Run(void (*pump)(void)) {
   }
   std::fprintf(stderr, "[port menu] %s closed: the game carries on at game frame %u\n", name.c_str(), frame);
   sActive = false;
-  sRunning = nullptr;
   sScriptHeld = 0;
   sScriptHoldLeft = 0;
+  if (sHaveNext) {
+    sHaveNext = false;
+    sRequested = sNext;
+    sPending = true;
+    return;
+  }
+  sRunning = nullptr;
 }
 
 }
@@ -269,6 +278,14 @@ void PortMenu_Init(const char* appFolder, uint32_t (*progress)(void)) {
   const char* afterRestart = std::getenv("XD_MENU_SCRIPT_AFTER_RESTART");
   LoadScript(resumeRoom != nullptr && resumeRoom[0] != 0 && afterRestart != nullptr ? afterRestart : std::getenv("XD_MENU_SCRIPT"));
   PortFreeze_Capture();
+}
+
+bool PortMenu_OpenAfter(const PortMenuPage* page) {
+  if (!sActive) return PortMenu_Open(page);
+  if (page == nullptr || page->frame == nullptr || sHaveNext) return false;
+  sNext = *page;
+  sHaveNext = true;
+  return true;
 }
 
 bool PortMenu_Open(const PortMenuPage* page) {

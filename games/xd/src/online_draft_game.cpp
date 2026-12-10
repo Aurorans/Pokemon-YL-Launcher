@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <map>
 #include <memory>
 #include <random>
@@ -91,6 +92,7 @@ std::vector<dr::Species> BuildTable() {
   }
   for (const xd::forms::Form& f : xd::forms::All()) {
     if (f.row >= 1 && f.row < n && f.kind != xd::forms::Kind::Alola) out[f.row - 1].otherForm = true;
+    if (f.row >= 1 && f.row < n && f.kind == xd::forms::Kind::Alola) out[f.row - 1].gen = 7;
   }
   return out;
 }
@@ -203,6 +205,8 @@ bool BuildRecord(uint16_t species, int level, xd::save::Pokemon& out) {
 
 struct Page {
   std::unique_ptr<dr::Session> sess;
+  std::unique_ptr<dr::Session> other;
+  dr::Session* active = nullptr;
   std::vector<dr::Species> table;
   std::string friendName = "Your friend";
   int cursor = 0;
@@ -257,9 +261,25 @@ bool FaceMissing(uint16_t id) { return !sFaces[id].tried && !sFacesBroken; }
 
 bool PageFrame(void*, const PortMenuInput* in) {
   Page& P = *sPage;
-  dr::Session& S = *P.sess;
   P.refreshes++;
-  S.Poll();
+  P.sess->Poll();
+  if (P.other) {
+    P.other->Poll();
+    dr::Session* want = P.sess.get();
+    if (P.sess->Ready() && P.other->Ready()) {
+      const bool p1Bans = P.sess->state() == dr::Session::State::Banning && !P.sess->draft().BansSubmitted(0);
+      const bool p2Bans = P.other->state() == dr::Session::State::Banning && !P.other->draft().BansSubmitted(1);
+      if (!p1Bans && (p2Bans || (!P.sess->MyTurn() && P.other->MyTurn()))) want = P.other.get();
+    }
+    if (want != P.active) {
+      P.active = want;
+      P.cursor = P.scroll = 0;
+      P.armed = -1;
+      P.banPick.clear();
+      P.autoDelay = 0;
+    }
+  }
+  dr::Session& S = P.other ? *P.active : *P.sess;
   float x0, y0, s;
   PortMenu_PictureRect(&x0, &y0, &s);
   ImDrawList* dl = port_imgui::Foreground();
@@ -295,6 +315,9 @@ bool PageFrame(void*, const PortMenuInput* in) {
   const bool banning = S.state() == dr::Session::State::Banning && !D.BansSubmitted(S.me());
   bool pressA = (in->pressed & PAD_BUTTON_A) != 0, pressB = (in->pressed & PAD_BUTTON_B) != 0, pressStart = (in->pressed & PAD_BUTTON_START) != 0;
   uint16_t rep = in->repeat;
+  if (P.other) {
+    if (!LocalPadHolds(S.me())) pressA = pressB = pressStart = false, rep = 0;
+  }
   if (P.autoCount > 0 && !failed && !S.Finished()) {
     const bool chance = banning || S.MyTurn();
     if (chance && ++P.autoDelay >= P.autoCount) {
@@ -367,6 +390,7 @@ bool PageFrame(void*, const PortMenuInput* in) {
     std::snprintf(t, sizeof t, "%d:%02d", static_cast<int>(tl) / 60, static_cast<int>(tl) % 60);
     clock = t;
   }
+  if (P.other && !failed && !S.Finished()) head = Fmt(Tr("PLAYER %d: %s"), S.me() + 1, head.c_str());
   ui::Header(dl, head, clock);
   if (failed) ui::Text(dl, 82.f, 40.f, head, ui::kBad, 1.f, 480.f, 1);
   if (!clock.empty() && tl < 10) ui::Text(dl, 588.f - ui::Width(clock, 0.8f), 41.f, clock, ui::kBad, 0.8f);
@@ -393,7 +417,8 @@ bool PageFrame(void*, const PortMenuInput* in) {
       dl->AddRectFilled(a, b, IM_COL32(0, 0, 0, 150));
       dl->AddRect(a, b, mine ? IM_COL32(90, 190, 255, 255) : IM_COL32(255, 170, 60, 255), 4.f * s, 0, 3.f);
       const uint8_t you[4] = {150, 220, 255, 255}, them[4] = {255, 200, 120, 255};
-      ui::Text(dl, gx + 3.f, gy + tile - 16.f, mine ? Tr("YOU") : Tr("FRIEND"), mine ? you : them, 0.5f, tile - 6.f, 1);
+      const char* tag = P.other ? (m == dr::Mark::PickedByHost ? "P1" : "P2") : (mine ? Tr("YOU") : Tr("FRIEND"));
+      ui::Text(dl, gx + 3.f, gy + tile - 16.f, tag, mine ? you : them, 0.5f, tile - 6.f, 1);
     }
     if (i == P.cursor) {
       const ImU32 c = P.armed == i ? IM_COL32(255, 70, 70, 255) : IM_COL32(0xFF, 0xD8, 0x68, ui::Pulse());
@@ -408,9 +433,9 @@ bool PageFrame(void*, const PortMenuInput* in) {
   }
 
   for (int side = 0; side < 2; side++) {
-    const int player = side == 0 ? me : 1 - me;
+    const int player = P.other ? side : side == 0 ? me : 1 - me;
     const float by = side == 0 ? 64.f : 232.f;
-    ui::TitledWindow(dl, 454.f, by, 634.f, by + 162.f, side == 0 ? std::string(Tr("Your team")) : std::string(Tr("Your friend's team")));
+    ui::TitledWindow(dl, 454.f, by, 634.f, by + 162.f, P.other ? Fmt(Tr("Player %d's team"), side + 1) : side == 0 ? std::string(Tr("Your team")) : std::string(Tr("Your friend's team")));
     const std::vector<uint16_t>& team = D.Team(player);
     for (int k = 0; k < cfg.teamSize; k++) {
       const float tx = 476.f + (k % 3) * 46.f, ty = by + 42.f + (k / 3) * 58.f;
@@ -426,7 +451,9 @@ bool PageFrame(void*, const PortMenuInput* in) {
   if (cur != 0) {
     ui::Text(dl, 32.f, 410.f, "#" + std::to_string(cur) + "  " + NameOf(cur), ui::kText, 0.9f, 360.f, 1);
     const dr::Mark m = D.MarkOf(cur);
-    std::string st = m == dr::Mark::Banned ? Tr("banned") : m == dr::Mark::Free ? Tr("available") : ((m == dr::Mark::PickedByHost) == (me == 0) ? Tr("picked by you") : Tr("picked by your friend"));
+    std::string st = m == dr::Mark::Banned ? Tr("banned") : m == dr::Mark::Free ? Tr("available") :
+                     P.other ? Fmt(Tr("picked by player %d"), m == dr::Mark::PickedByHost ? 1 : 2) :
+                     ((m == dr::Mark::PickedByHost) == (me == 0) ? Tr("picked by you") : Tr("picked by your friend"));
     ui::Text(dl, 608.f - std::min(ui::Width(st, 0.75f), 220.f), 412.f, st, m == dr::Mark::Banned ? ui::kBad : m == dr::Mark::Free ? ui::kGood : ui::kGold, 0.75f, 220.f);
   }
   ui::HintBar(dl, Tr("D-pad: move    A: choose    B: cancel"));
@@ -454,6 +481,7 @@ bool RunDraft(bool host, const RoomRules& rules, BattleTransport* link, std::vec
   if (page.table.empty()) { why = Tr("The game's Pokemon tables are not available for the draft."); return false; }
   dr::Settings cfg;
   if (!dr::ParseSettings(rules.team, rules.draft, cfg, &why)) { why = Fmt(Tr("The room's draft options are not valid: %s"), why.c_str()); return false; }
+  cfg.pool = xd::online::PoolGens(rules);
   if (!dr::CheckForRoom(cfg, rules.ruleSet, RoomGen57Pokemon(rules), page.table, &why)) { why = Fmt(Tr("The room's draft cannot be made: %s"), why.c_str()); return false; }
   size_t valid = 0;
   for (const dr::Species& sp : page.table) valid += sp.valid;
@@ -502,6 +530,91 @@ bool RunDraft(bool host, const RoomRules& rules, BattleTransport* link, std::vec
   for (uint16_t id : page.sess->Team(page.sess->me())) std::fprintf(stderr, " %u", id);
   std::fprintf(stderr, "; the friend's");
   for (uint16_t id : friendSpecies) std::fprintf(stderr, " %u", id);
+  std::fprintf(stderr, "\n");
+  return true;
+}
+
+namespace {
+class Pipe : public BattleTransport {
+ public:
+  Pipe(std::deque<std::string>* in, std::deque<std::string>* out) : in_(in), out_(out) {}
+  bool Send(const uint8_t* data, size_t size) override { out_->emplace_back(reinterpret_cast<const char*>(data), size); return true; }
+  int Receive(uint8_t* buffer, size_t capacity) override {
+    if (in_->empty()) return 0;
+    const std::string m = in_->front();
+    in_->pop_front();
+    if (m.size() > capacity) return -1;
+    std::memcpy(buffer, m.data(), m.size());
+    return static_cast<int>(m.size());
+  }
+  bool Connected() const override { return true; }
+ private:
+  std::deque<std::string>* in_;
+  std::deque<std::string>* out_;
+};
+}
+
+bool RunDraftLocal(const RoomRules& rules, std::vector<xd::save::Pokemon>& team1, std::vector<xd::save::Pokemon>& team2, std::string& why) {
+  using clock = std::chrono::steady_clock;
+  const auto t0 = clock::now();
+  auto now = [t0] { return std::chrono::duration<double>(clock::now() - t0).count(); };
+  Page page;
+  page.table = BuildTable();
+  if (page.table.empty()) { why = Tr("The game's Pokemon tables are not available for the draft."); return false; }
+  dr::Settings cfg;
+  if (!dr::ParseSettings(rules.team, rules.draft, cfg, &why)) { why = Fmt(Tr("The room's draft options are not valid: %s"), why.c_str()); return false; }
+  cfg.pool = xd::online::PoolGens(rules);
+  if (!dr::CheckForRoom(cfg, rules.ruleSet, page.table, &why)) { why = Fmt(Tr("The room's draft cannot be made: %s"), why.c_str()); return false; }
+  std::deque<std::string> toGuest, toHost;
+  Pipe hostEnd(&toHost, &toGuest), guestEnd(&toGuest, &toHost);
+  std::fprintf(stderr, "[online draft] on this PC: %s, both players here\n", dr::SettingsDescribe(cfg).c_str());
+  page.sess.reset(new dr::Session(true, cfg, rules.timerSeconds, page.table, &hostEnd, RandomNonce, now));
+  page.other.reset(new dr::Session(false, cfg, rules.timerSeconds, page.table, &guestEnd, RandomNonce, now));
+  page.active = page.sess.get();
+  if (const char* a = std::getenv("XD_ONLINE_DRAFT_AUTO")) page.autoCount = std::max(1, std::atoi(a));
+  uint64_t seed = (static_cast<uint64_t>(std::random_device()()) << 32) ^ std::random_device()();
+  if (const char* sd = std::getenv("XD_ONLINE_DRAFT_SEED")) seed = std::strtoull(sd, nullptr, 16);
+  page.sess->Start(seed);
+  for (int i = 0; i < 600 && !(page.sess->Ready() && page.other->Ready()); i++) { page.sess->Poll(); page.other->Poll(); }
+  if (!page.sess->Ready() || !page.other->Ready()) { why = !page.other->error().empty() ? page.other->error() : std::string(Tr("The draft did not finish.")); return false; }
+  sPage = &page;
+  for (int rounds = 0; rounds < 400; rounds++) {
+    for (uint16_t id : ShownNow(*page.sess)) LoadFace(id);
+    for (uint16_t id : ShownNow(*page.other)) LoadFace(id);
+    page.needFaces = false;
+    PortMenuPage pg{"draft", PageOpen, PageFrame, PageClose, nullptr};
+    int guard = 0;
+    while (!PortMenu_Open(&pg) && guard++ < 600) fightMainWaitFrame(1);
+    while (!page.open && !page.finished.load() && guard++ < 1200) fightMainWaitFrame(1);
+    while (PortMenu_Active() || PortMenu_Pending()) fightMainWaitFrame(1);
+    std::fprintf(stderr, "[online draft] on this PC: page round %d closed (opened %d, faces wanted %d, finished %d): player 1 has %zu, player 2 has %zu, states %d / %d\n", rounds,
+                 page.open ? 1 : 0, page.needFaces ? 1 : 0, page.finished.load() ? 1 : 0, page.sess->Team(0).size(), page.sess->Team(1).size(), static_cast<int>(page.sess->state()),
+                 static_cast<int>(page.other->state()));
+    if (page.finished.load()) break;
+    if (!page.needFaces) {
+      const auto st = page.sess->state();
+      if (st == dr::Session::State::Done || st == dr::Session::State::Failed) break;
+    }
+  }
+  sPage = nullptr;
+  if (page.sess->state() != dr::Session::State::Done || page.other->state() != dr::Session::State::Done) {
+    why = !page.sess->error().empty() ? page.sess->error() : !page.other->error().empty() ? page.other->error() : std::string(Tr("The draft did not finish."));
+    return false;
+  }
+  const int level = LevelOf(rules);
+  for (int player = 0; player < 2; player++) {
+    std::vector<xd::save::Pokemon>& out = player == 0 ? team1 : team2;
+    out.clear();
+    for (uint16_t id : page.sess->Team(player)) {
+      xd::save::Pokemon rec;
+      if (!BuildRecord(id, level, rec)) { why = Fmt(Tr("A drafted Pokemon (%s) could not be made."), NameOf(id).c_str()); return false; }
+      out.push_back(rec);
+    }
+  }
+  std::fprintf(stderr, "[online draft] on this PC, done: player 1");
+  for (uint16_t id : page.sess->Team(0)) std::fprintf(stderr, " %u", id);
+  std::fprintf(stderr, "; player 2");
+  for (uint16_t id : page.sess->Team(1)) std::fprintf(stderr, " %u", id);
   std::fprintf(stderr, "\n");
   return true;
 }

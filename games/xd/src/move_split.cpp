@@ -8,6 +8,8 @@ extern "C" {
 void* wazaDataBiosGetPtr(uint16_t index);
 uint32_t wazaCheckDarkWaza(uint16_t waza);
 int32_t zokuseiBiosGetWazaKind(uint16_t type);
+uint8_t waza_GetZokuseiKindData(uint16_t waza);
+uint8_t wazaDB_GetZokuseiDataId(uint16_t waza);
 }
 
 namespace {
@@ -70,6 +72,19 @@ static int32_t SplitKind(uint16_t type, int32_t game) {
   }
   const uint8_t category = kCategory[sAskedMove - 1];
   return category != 0 ? category : game;
+}
+
+int32_t PortXD_MoveCategory(uint16_t waza) {
+  const uint16_t asked = sAskedMove;
+  int32_t kind;
+  if (PortXD_SplitCheckDarkWaza(waza) == 1) {
+    kind = waza_GetZokuseiKindData(waza);
+  } else {
+    const uint16_t type = wazaDB_GetZokuseiDataId(waza);
+    kind = SplitKind(type, zokuseiBiosGetWazaKind(type));
+  }
+  sAskedMove = asked;
+  return kind;
 }
 
 }

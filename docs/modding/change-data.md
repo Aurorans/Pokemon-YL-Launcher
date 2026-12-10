@@ -111,12 +111,38 @@ new Pokémon, moves and items: [add-pokemon-moves-items.md](add-pokemon-moves-it
 - `trainers` (= `story_trainers`): copy a story trainer to keep its look, kind, AI and name. **Pick a copy with `darkPokemonFlags` 0**
   (a trainer whose slot is a Shadow Pokémon would make your new Pokémon a Shadow). The trainer's name shown in the fight is the copy's (the
   name is a message number of 16 bits: a new text would not fit).
+  A copy may name another trainer's name instead: set `"trainerName"` to the message number of an existing trainer's name (`xd_data_mods <disc> --show trainers <n>`
+  shows it as `trainerName`). The class in front of the name ("FUN OLD MAN", "CIPHER PEON"...) comes from `trainerKind` and the model from `trainerPKX`, so
+  copies of one trainer with the names of the same class's other trainers give "FUN OLD MAN <name>" with the name you chose (the Battle Tower mod does this).
 - `battles` (= `fight_encount_data`, the table a story script's battle number is a row of): copy a story battle that looks like what you want
   (a single trainer against you: `#222`; `xd_data_mods <disc> --show battles <n>` shows a row). `trainerId[1]` is the trainer on the other
   side, `deckGroup[1]` which deck it is in (1 = the story deck: leave it when you copy a story battle). `zenmetuFlag` 1 = "lose and the game
   sends you back to the last Pokémon Center"; 0 = losing is allowed. The battle floor (`fightFloorDataId`), the music (`bgmSndId`) and
   the screen wipe (`wipeId`) stay the copy's. At most 256 new battles.
 - All three go into the game's data files for you; the mod holds only these few lines. The game's own rows are unchanged.
+
+### Battle floors: a battle on a stage of your own
+What a battle shows behind the Pokémon is a **room** too: the battle row's `fightFloorDataId` names a row of the battle floor table
+(`fight_floor_data`), and that row's `floorDataId` names the room (the game's own stages are rooms like `D4_tower_1F_1_bf`). A mod can
+add a battle floor and point its new battles at it, so they are fought on a room the mod adds ([rooms.md](rooms.md)) without touching
+any of the game's battles:
+
+```json
+{
+  "add": {
+    "fight_floor_data": { "my_stage_floor": { "copy": 25, "floorDataId": "my_stage" } },
+    "battles": { "my_battle": { "copy": 222, "zenmetuFlag": 0, "trainerId": [null, "rival"], "fightFloorDataId": "my_stage_floor" } }
+  }
+}
+```
+
+- `fight_floor_data`: copy a row of a stage that looks like yours (`#25` is Realgam Tower's lobby stage; `xd_data_mods <disc> --show
+  fight_floor_data <n>` shows a row). `floorDataId` takes a room's **name**: a room of the disc (`"D4_tower_1F_1_bf"`) or one your mod adds
+  (`"my_stage"`, a room of your `data` folder's `add` block or a room recipe); the game puts in its floor number. At most 32 new battle floors.
+- `fightFloorDataId` of a battle takes the name of a battle floor your mod adds (or the number of one of the game's).
+- A room shown behind a battle only needs a map (the battle has no walking): copy one of the game's stages (`*_bf` rooms) and give it the
+  look you want. The battle's cameras look up: give its walls some height.
+- The tools: `tools/story/examples/battle_tower.py` (its `battle_tower/data/tower_battles.json`) puts eight battles on the tower's own stage.
 - The new rows are part of the playthrough's number record like new Pokémon: CONTINUE with other mods is refused.
 - On Pokémon XG, **new battles, story flags and rooms are not available** (see [two-games.md](two-games.md)); new Pokémon, moves and items are. The battles, trainers and Shadow slots of the game are changed with the ordinary data files as before.
 

@@ -29,5 +29,6 @@ std::string LendTeam(const Team& team);
 void Clear();
 bool Armed();
 bool LendInUse();
+int MakeRecords(const std::vector<Member>& members, std::vector<std::vector<uint8_t>>& out, size_t recordBytes, uint32_t* stream = nullptr);
 
 }

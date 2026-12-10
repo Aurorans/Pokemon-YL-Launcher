@@ -31,8 +31,10 @@ struct ReadResult {
   Pkx pkx;
   Model model;
   std::vector<std::string> warnings;
+  std::vector<uint32_t> anim_ptrs;
 };
 
-ReadResult hsd_read_pkx(const std::vector<uint8_t>& b, bool meshes = true);
+ReadResult hsd_read_pkx(const std::vector<uint8_t>& b, bool meshes = true, bool constraints = false);
+ReadResult hsd_read_archive(const std::vector<uint8_t>& archive, bool meshes = true, bool constraints = false);
 
 }

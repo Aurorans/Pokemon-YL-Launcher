@@ -36,6 +36,8 @@ FRAMING = {n: dict(share=1.0) for n in (517, 518, 524, 535, 546, 550, 562, 568, 
                                         779, 780, 788, 790, 805)}
 FRAMING.update({n: dict(share=0.6) for n in (590, 591)})
 
+FRAMING[742] = dict(noauto=1, scale=0.5, dy=-0.75)
+
 
 VIEW_RULES = 1
 

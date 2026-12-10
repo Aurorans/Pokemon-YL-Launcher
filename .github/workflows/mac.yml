@@ -453,13 +453,13 @@ jobs:
             echo "app: $APP"
             echo "== codesign --verify (app)"; codesign --verify --strict --verbose=4 "$APP" 2>&1; echo "exit code $?"
             echo "== codesign -dv (app)"; codesign -dv --verbose=4 "$APP" 2>&1
-            for f in "$APP"/Contents/Frameworks/*.dylib "$APP/Contents/MacOS/xd" "$APP/Contents/MacOS/xd_launcher" "$APP/Contents/MacOS/xd_hd_make"; do
+            for f in "$APP"/Contents/Frameworks/*.dylib "$APP/Contents/MacOS/xd" "$APP/Contents/MacOS/xd_launcher" "$APP/Contents/MacOS/xd_hd_make" "$APP/Contents/MacOS/mod_make_script"; do
               echo "== codesign --verify $(basename "$f")"; codesign --verify --strict --verbose=4 "$f" 2>&1; echo "exit code $?"
               echo "== otool -L $(basename "$f")"; otool -L "$f"
             done
             echo "== files"; ls -laR "$APP"
             echo "== paths outside the app and the system (must be none):"
-            for f in "$APP"/Contents/Frameworks/*.dylib "$APP/Contents/MacOS/xd" "$APP/Contents/MacOS/xd_launcher" "$APP/Contents/MacOS/xd_hd_make"; do
+            for f in "$APP"/Contents/Frameworks/*.dylib "$APP/Contents/MacOS/xd" "$APP/Contents/MacOS/xd_launcher" "$APP/Contents/MacOS/xd_hd_make" "$APP/Contents/MacOS/mod_make_script"; do
               otool -L "$f" | tail -n +2 | awk '{print $1}' | grep -E "^(/usr/local|/opt/|@rpath)" | sed "s|^|$(basename "$f"): |"
             done
             echo "(end of list)"
@@ -830,6 +830,65 @@ jobs:
           if [ -n "$PROBLEMS" ]; then { echo "### Portable data folder / options: problems"; echo "$PROBLEMS (logs/portable_test.txt)"; } >> "$GITHUB_STEP_SUMMARY"; echo "PROBLEMS:$PROBLEMS"; exit 1; fi
           echo "### Portable data folder next to the app and the command-line options work (logs/portable_test.txt)" >> "$GITHUB_STEP_SUMMARY"
 
+      # 0.9.0: the optional mods (Hero looks, Safari Zone, Lead follows) are separate downloads (tools/package_mod_downloads.py), never in the
+      # app, the zip or an update. Looked at in the unpacked zip: no Extras/Mods, no mod maker program, no game data.
+      - name: The app holds no optional mods (they are separate downloads)
+        id: modspkg
+        if: success() && inputs.stage == 'all'
+        continue-on-error: true
+        run: |
+          set +e -u
+          APP="$(find "$RUNNER_TEMP/unzipped" -name "Pokemon XD.app" -maxdepth 3 | head -n 1)"
+          PROBLEMS=""
+          {
+            [ -e "$APP/Contents/Resources/Extras" ] && { echo "Extras folder in the app (the optional mods must not ship in it)"; PROBLEMS="$PROBLEMS extras-shipped"; }
+            [ -e "$APP/Contents/Resources/pbr_models/hero_looks" ] && { echo "hero_looks in the app"; PROBLEMS="$PROBLEMS hero-looks-shipped"; }
+            [ -e "$APP/Contents/MacOS/xd_safari_make" ] && { echo "xd_safari_make in the app"; PROBLEMS="$PROBLEMS safari-make-shipped"; }
+            if find "$APP" \( -iname "*.iso" -o -iname "*.fsys" -o -iname "*.dol" \) | grep -q .; then echo "game data in the app"; PROBLEMS="$PROBLEMS game-data"; fi
+            echo "checked: no optional mods in the app"
+          } > logs/mods_package.txt 2>&1
+          cat logs/mods_package.txt
+          if [ -n "$PROBLEMS" ]; then { echo "### Optional mods in the app: problems"; echo "$PROBLEMS (logs/mods_package.txt)"; } >> "$GITHUB_STEP_SUMMARY"; echo "PROBLEMS:$PROBLEMS"; exit 1; fi
+          echo "### The app holds no optional mods (logs/mods_package.txt)" >> "$GITHUB_STEP_SUMMARY"
+
+      # 0.9.0: the optional mods as separate Mac downloads (tools/package_mod_downloads.py --system mac): one zip per mod. No mod carries a program any more
+      # (they build with make scripts run by the port's mod_make_script). Uploaded as an artifact of their own, never into dist/*.zip
+      # (the app's zip) and never into the app.
+      - name: The optional mods as separate downloads
+        id: moddl
+        if: success() && inputs.stage == 'all'
+        continue-on-error: true
+        run: |
+          set +e -u
+          mkdir -p dist/mods_mac
+          python3 tools/package_mod_downloads.py --system mac --build "$BIN" --out dist/mods_mac > logs/mod_downloads.txt 2>&1
+          RC=$?
+          cat logs/mod_downloads.txt
+          for z in dist/mods_mac/*.zip; do unzip -l "$z" | tail -n +4 | awk '{print $4}' | sed "s|^|$(basename "$z"): |"; done >> logs/mod_downloads.txt
+          # the makers there must ask for no library outside the system and their own folder
+          rm -rf "$RUNNER_TEMP/modcheck"; mkdir -p "$RUNNER_TEMP/modcheck"
+          for z in dist/mods_mac/*.zip; do unzip -q -o "$z" -d "$RUNNER_TEMP/modcheck"; done
+          for f in "$RUNNER_TEMP"/modcheck/Mods/*/bin/*; do
+            [ -f "$f" ] || continue
+            echo "$(basename "$f") asks for:" >> logs/mod_downloads.txt
+            otool -L "$f" | tail -n +2 | awk '{print "    " $1}' >> logs/mod_downloads.txt
+            if otool -L "$f" | tail -n +2 | grep -q -E "^[[:space:]]*(/usr/local|/opt/|@rpath)"; then echo "library outside the folder: $f"; RC=1; fi
+          done
+          for m in ; do
+            F="$(ls "$RUNNER_TEMP"/modcheck/Mods/*/bin/$m 2>/dev/null | head -n 1)"
+            [ -n "$F" ] && { perl -e 'alarm 30; exec @ARGV' "$F" --version >> logs/mod_downloads.txt 2>&1; echo "$m exit $?" >> logs/mod_downloads.txt; }
+          done
+          if [ "$RC" != 0 ]; then { echo "### Optional mod downloads: problems"; echo "(logs/mod_downloads.txt)"; } >> "$GITHUB_STEP_SUMMARY"; exit 1; fi
+          echo "### The optional mod downloads (dist/mods_mac, artifact 'Pokemon XD PC - optional mods - Mac')" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the optional mod downloads (a separate artifact, not the app)
+        if: always() && inputs.stage == 'all' && hashFiles('dist/mods_mac/*.zip') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: Pokemon XD PC - optional mods - Mac
+          path: dist/mods_mac/*.zip
+          retention-days: 14
+          if-no-files-found: error
+
       # The last step: the one place that says whether the run is clean. Every step above that may fail without stopping the run is looked at here.
       - name: Verdict (every step's outcome in one file)
         if: always() && inputs.stage == 'all'
@@ -846,6 +905,8 @@ jobs:
           O_V060: ${{ steps.v060.outcome }}
           O_ENCODER: ${{ steps.encoder.outcome }}
           O_PORTABLE: ${{ steps.portable.outcome }}
+          O_MODS: ${{ steps.modspkg.outcome }}
+          O_MODDL: ${{ steps.moddl.outcome }}
           O_START: ${{ steps.start.outcome }}
         run: |
           set +e -u
@@ -876,6 +937,8 @@ jobs:
           row "0.6.0 pieces" "$O_V060" "logs/v060_summary.txt"
           row "the replay video encoder (picture + sound)" "$O_ENCODER" "logs/encoder_*.txt"
           row "portable data folder, command-line options" "$O_PORTABLE" "logs/portable_test.txt"
+          row "no optional mods in the app (separate downloads)" "$O_MODS" "logs/mods_package.txt"
+          row "optional mod downloads (own zips, makers bundled)" "$O_MODDL" "logs/mod_downloads.txt"
           [ -s logs/tests_failed.txt ] && say "tests that failed or are not built: $(cat logs/tests_failed.txt)"
           [ -f logs/launcher_modupdate_test.log ] && { grep -q -E "^(ALL OK|ALL PASSED)" logs/launcher_modupdate_test.log && say "info      mod-update scenarios passed" || grep -q "^SKIPPED" logs/launcher_modupdate_test.log || say "info      mod-update scenarios did not all pass (first run off Windows): logs/launcher_modupdate_test.log"; }
           for f in logs/launcher_pad_test.log logs/updater_posix_test.log logs/launcher_modupdate_test.log; do

@@ -356,10 +356,50 @@ ec::ButtonLabel ButtonLabel(int port, ec::GcInput input) {
 
 }
 
+namespace {
+int sCaptureKind = -1;
+ec::Input sCaptured;
+bool sCaptureDone = false;
+}
+
+void port_controls::CaptureBegin(int kind) {
+  sCaptureKind = kind;
+  sCaptured = ec::Input{};
+  sCaptureDone = false;
+}
+bool port_controls::CaptureTake(ec::Input& out) {
+  if (!sCaptureDone) return false;
+  out = sCaptured;
+  sCaptureKind = -1;
+  sCaptureDone = false;
+  return true;
+}
+void port_controls::CaptureEnd() {
+  sCaptureKind = -1;
+  sCaptureDone = false;
+}
+
+namespace {
+void Capture(const SDL_Event* event) {
+  if (sCaptureKind < 0 || sCaptureDone) return;
+  if (sCaptureKind == 0 && event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat) {
+    sCaptured = ec::Input::Key(static_cast<uint16_t>(event->key.scancode));
+    sCaptureDone = true;
+  } else if (sCaptureKind == 1 && event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+    sCaptured = ec::Input::Button(static_cast<ec::PadButton>(event->gbutton.button));
+    sCaptureDone = true;
+  } else if (sCaptureKind == 1 && event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION && (event->gaxis.value > 24000 || event->gaxis.value < -24000)) {
+    sCaptured = ec::Input::Axis(static_cast<ec::PadAxis>(event->gaxis.axis), event->gaxis.value > 0 ? +1 : -1);
+    sCaptureDone = true;
+  }
+}
+}
+
 extern "C" void PortInput_ControlsHandleEvent(const SDL_Event* event) {
   if (event == nullptr) {
     return;
   }
+  Capture(event);
   bool keyboard;
   if (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
     sLastPressedPad = aurora::input::source_for_gamepad(event->gbutton.which);

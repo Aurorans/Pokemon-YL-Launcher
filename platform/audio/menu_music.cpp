@@ -26,6 +26,8 @@ uint64_t PortDsp_Instructions(void);
 bool PortAI_GhostSave(void);
 void PortAI_GhostRestore(void);
 uint32_t PortAI_GhostTake(int16_t* out, uint32_t maxBytes);
+void PortDVD_WaitWorkerIdle(void);
+int PortDVD_WorkerBusyCount(void);
 int PortAudio_OutQueuedBytes(void);
 int PortAudio_OutRate(void);
 void PortAudio_PutOut(const int16_t* samples, uint32_t bytes);
@@ -225,6 +227,8 @@ int PortMenuMusic_ModeFromName(const char* name, int fallback) {
 
 void PortFfMusic_Abort(void);
 
+int PortMenuMusic_HoldsMemory(void) { return sState == State::Copy ? 1 : 0; }
+
 size_t PortMenuMusic_EngineRanges(PortMenuMusicRange* out, size_t max) {
   if (sEngine == nullptr || max == 0) return 0;
   void* block = nullptr;
@@ -255,6 +259,13 @@ void PortMenuMusic_Begin(int mode) {
     return;
   }
   const auto t0 = std::chrono::steady_clock::now();
+  const char* discWait = std::getenv("XD_MENU_MUSIC_DISC_WAIT");
+  const bool waitDisc = discWait == nullptr || discWait[0] != '0';
+  if (const int busy = PortDVD_WorkerBusyCount(); busy > 0) {
+    std::fprintf(stderr, "[menu music] %d disc read(s) still being written into the game's memory: %s\n", busy,
+                 waitDisc ? "waited for" : "NOT waited for (XD_MENU_MUSIC_DISC_WAIT=0)");
+  }
+  if (waitDisc) PortDVD_WaitWorkerIdle();
   if (!PortAI_GhostSave()) {
     Pause("the audio interface isn't running");
     return;

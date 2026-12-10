@@ -23,7 +23,9 @@ std::vector<std::string> EditorOrdersBesideSave(const std::filesystem::path& sav
 
 std::vector<std::string> CheckTeam(const std::vector<xd::save::Pokemon>& team, const xd::legality::Rules& rules, const RoomRules& room, uint32_t editedMask = 0);
 bool IsGen57Row(const xd::legality::Rules& rules, uint16_t species);
+int SpeciesGenOfRow(const xd::legality::Rules& rules, uint16_t species);
 bool ApplyFormat(RoomRules& room, std::string* error);
+const engine::rulesets::Format* RoomFormat(const RoomRules& room);
 std::vector<std::string> CheckTeamFormat(const std::vector<xd::save::Pokemon>& team, const xd::legality::Rules& rules, const RoomRules& room);
 
 std::vector<engine::rulesets::MemberProblem> CheckTeamMembers(const std::vector<xd::save::Pokemon>& team, const xd::legality::Rules& rules, const RoomRules& room);

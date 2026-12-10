@@ -8,6 +8,12 @@
 #include <xd_legality_disc.h>
 #include <xd_playthrough_files.h>
 #include <xd_save.h>
+#include <xd_user_folder.h>
+
+#include <array>
+#include <cctype>
+#include <map>
+#include <playthrough.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -45,6 +51,146 @@ struct Rules {
 
 std::mutex sMutex;
 std::shared_ptr<Rules> sRules;
+
+struct PlainRules {
+  std::string disc;
+  xd::gba::DiscRules trade;
+  xd::legality::DiscRules legal;
+};
+std::shared_ptr<PlainRules> sPlain;
+
+std::shared_ptr<PlainRules> PlainFor(std::string& why) {
+  std::ifstream in(xd::SettingsFolder() / L"plain_game_disc.txt", std::ios::binary);
+  std::string disc;
+  std::getline(in, disc);
+  while (!disc.empty() && (disc.back() == '\r' || disc.back() == '\n' || disc.back() == ' ')) disc.pop_back();
+  const std::lock_guard<std::mutex> lock(sMutex);
+  if (disc.empty()) {
+    why = "no plain disc known";
+    return nullptr;
+  }
+  if (sPlain && sPlain->disc == disc) return sPlain;
+  auto p = std::make_shared<PlainRules>();
+  p->disc = disc;
+  if (!p->trade.Load(disc, why) || !xd::legality::LoadRulesFromDisc(disc, p->legal, why)) return nullptr;
+  if (p->trade.SpeciesValid(253) || !p->trade.SpeciesValid(48)) {
+    why = "the remembered disc is not the plain game";
+    return nullptr;
+  }
+  sPlain = p;
+  return sPlain;
+}
+
+constexpr struct {
+  const char* slug;
+  uint16_t row;
+} kRestored[] = {{"venonat", 48}, {"hypno", 97}, {"furret", 162}, {"hoppip", 187}};
+
+class RestoredRules : public xd::gba::GameRules {
+public:
+  RestoredRules(const xd::gba::GameRules& base, std::shared_ptr<PlainRules> plain, std::map<uint16_t, uint16_t> toXd)
+      : base_(base), plain_(std::move(plain)), toXd_(std::move(toXd)) {
+    for (const auto& [gba, xd] : toXd_) fromXd_[xd] = gba;
+  }
+  bool Restored(uint16_t xdSpecies, uint16_t* row = nullptr) const {
+    const auto it = fromXd_.find(xdSpecies);
+    if (it != fromXd_.end() && row != nullptr) *row = it->second;
+    return it != fromXd_.end();
+  }
+  bool HasPlain() const { return plain_ != nullptr; }
+  const PlainRules* Plain() const { return plain_.get(); }
+  bool SpeciesValid(uint16_t s) const override {
+    uint16_t r = 0;
+    return Restored(s, &r) ? plain_ && plain_->trade.SpeciesValid(r) : base_.SpeciesValid(s);
+  }
+  uint8_t SecondAbility(uint16_t s) const override {
+    uint16_t r = 0;
+    return Restored(s, &r) ? (plain_ ? plain_->trade.SecondAbility(r) : 0) : base_.SecondAbility(s);
+  }
+  uint8_t GrowthGroup(uint16_t s) const override {
+    uint16_t r = 0;
+    return Restored(s, &r) ? (plain_ ? plain_->trade.GrowthGroup(r) : 0) : base_.GrowthGroup(s);
+  }
+  std::array<uint16_t, 6> BaseStats(uint16_t s) const override {
+    uint16_t r = 0;
+    return Restored(s, &r) ? (plain_ ? plain_->trade.BaseStats(r) : std::array<uint16_t, 6>{}) : base_.BaseStats(s);
+  }
+  uint16_t NationalDex(uint16_t s) const override {
+    uint16_t r = 0;
+    return Restored(s, &r) ? (plain_ ? plain_->trade.NationalDex(r) : 0) : base_.NationalDex(s);
+  }
+  uint16_t TradeEvolution(uint16_t s, uint16_t item) const override { return Restored(s) ? 0 : base_.TradeEvolution(s, item); }
+  bool GrowthKnown(uint8_t g) const override { return base_.GrowthKnown(g); }
+  uint32_t ExpForLevel(uint8_t g, uint8_t level) const override { return base_.ExpForLevel(g, level); }
+  bool NatureRate(uint8_t n, int stat, uint8_t& mul, uint8_t& div) const override { return base_.NatureRate(n, stat, mul, div); }
+  uint8_t MovePP(uint16_t m) const override { return base_.MovePP(m); }
+  bool ItemKnown(uint16_t i) const override { return base_.ItemKnown(i); }
+  bool ItemImportant(uint16_t i) const override { return base_.ItemImportant(i); }
+  bool ItemHasName(uint16_t i) const override { return base_.ItemHasName(i); }
+  uint16_t ItemHoldEffect(uint16_t i) const override { return base_.ItemHoldEffect(i); }
+  const std::array<uint16_t, 256>& GbaCharsJapanese() const override { return base_.GbaCharsJapanese(); }
+  const std::array<uint16_t, 256>& GbaCharsWestern() const override { return base_.GbaCharsWestern(); }
+  uint16_t SpeciesFromGba(uint16_t g) const override {
+    const auto it = toXd_.find(g);
+    return it != toXd_.end() ? it->second : g;
+  }
+  uint16_t SpeciesToGba(uint16_t x) const override {
+    const auto it = fromXd_.find(x);
+    return it != fromXd_.end() ? it->second : x;
+  }
+
+private:
+  const xd::gba::GameRules& base_;
+  std::shared_ptr<PlainRules> plain_;
+  std::map<uint16_t, uint16_t> toXd_, fromXd_;
+};
+
+constexpr const char* kNeedPlainDisc =
+    "This XG save has Venonat, Hypno, Furret or Hoppip. Choose your plain Pokemon XD disc on the launcher's Disc page so the game can load them.";
+
+struct View {
+  std::shared_ptr<Rules> base;
+  std::unique_ptr<RestoredRules> restored;
+  xd::legality::Rules legal;
+  const xd::gba::GameRules& Trade() const { return restored ? static_cast<const xd::gba::GameRules&>(*restored) : base->trade; }
+  const xd::legality::Rules& Legal() const { return restored ? legal : base->legal.rules; }
+  std::string Name(uint16_t s) const {
+    std::string n = base->trade.Names().Species(s);
+    uint16_t row = 0;
+    if (n.empty() && restored && restored->Restored(s, &row) && restored->Plain() != nullptr) n = restored->Plain()->trade.Names().Species(row);
+    return n;
+  }
+};
+
+void FindRestored(const fs::path& cardRoot, const std::vector<uint8_t>& saveFile, View& v) {
+  const xd::playthrough::SaveId id = xd::playthrough::SaveIdOf(saveFile);
+  if (!id.found) return;
+  engine::playthrough::Setup setup;
+  std::string error;
+  if (!engine::playthrough::ReadFile(cardRoot / "playthroughs" / "Card A" / (id.key + ".json"), setup, error)) return;
+  std::map<uint16_t, uint16_t> toXd;
+  for (const auto& r : setup.addedRows) {
+    if (r.mod != "xg_restore" || r.table != "pokemon_data") continue;
+    const std::string slug = r.label.empty() ? r.name : r.label.substr(r.label.find_last_of('/') + 1);
+    std::string low;
+    for (char c : slug)
+      if (std::isalpha(static_cast<unsigned char>(c))) low += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (const auto& k : kRestored)
+      if (low == k.slug || low == std::string(k.slug) + "xd") toXd[k.row] = static_cast<uint16_t>(r.id);
+  }
+  if (toXd.empty()) return;
+  std::string why;
+  const std::shared_ptr<PlainRules> plain = PlainFor(why);
+  v.restored = std::make_unique<RestoredRules>(v.base->trade, plain, toXd);
+  v.legal = v.base->legal.rules;
+  if (plain) {
+    for (const auto& [row, xdNumber] : toXd) {
+      if (row >= plain->legal.rules.species.size()) continue;
+      if (v.legal.species.size() <= xdNumber) v.legal.species.resize(xdNumber + 1u);
+      v.legal.species[xdNumber] = plain->legal.rules.species[row];
+    }
+  }
+}
 
 std::shared_ptr<Rules> RulesFor(const std::string& disc, std::string& error) {
   const std::lock_guard<std::mutex> lock(sMutex);
@@ -139,31 +285,41 @@ bool LoadGba(const fs::path& file, g3::Save& out, std::string& error, std::vecto
 
 xd::save::Pokemon AsPokemon(const xd::gba::XdMon& m) { return xd::save::ParsePokemon(m.raw.data(), m.order); }
 
-std::string Problem(const Rules& r, const xd::gba::XdMon& mon, xd::gba::State state, bool fromXd,
+std::string Problem(const View& v, const xd::gba::XdMon& mon, xd::gba::State state, bool fromXd,
                     const xd::save::Save* xdSave) {
   using xd::gba::State;
+  const bool restored = v.restored && v.restored->Restored(mon.Species());
+  if (restored && !v.restored->HasPlain()) return kNeedPlainDisc;
+  if (state == State::Empty && !fromXd && mon.Species() != 0 && !v.Trade().SpeciesValid(mon.Species())) {
+    for (const auto& k : kRestored) {
+      if (mon.Species() == k.row) {
+        return "XG took this Pokemon out. It can come to an XG save once your plain Pokemon XD disc is chosen on the launcher's Disc page "
+               "and the XG game has been played and saved with it since.";
+      }
+    }
+  }
   if (state == State::Empty) return "empty";
   if (state != State::Tradeable) return xd::gba::StateText(state);
   xd::gba::XdMon arriving = mon;
-  if (!fromXd) xd::gba::ResetStats(arriving, r.trade);
+  if (!fromXd) xd::gba::ResetStats(arriving, v.Trade());
   const xd::save::Pokemon p = AsPokemon(arriving);
   if (fromXd) {
-    if (p.species > 411 || r.trade.NationalDex(p.species) > 386 || r.trade.NationalDex(p.species) == 0) {
+    if ((p.species > 411 && !restored) || v.Trade().NationalDex(p.species) > 386 || v.Trade().NationalDex(p.species) == 0) {
       return "A Generation 4 Pokemon can't go into a Game Boy Advance game: they don't have it.";
     }
   }
   xd::legality::Context ctx;
-  ctx.movesNotJudged = !fromXd;
+  ctx.movesNotJudged = !fromXd || restored;
   if (fromXd && xdSave != nullptr) ctx.shadow = xdSave->ShadowOf(p);
-  const auto res = xd::legality::Check(p, r.legal.rules, xd::legality::Level::Legal, ctx);
+  const auto res = xd::legality::Check(p, v.Legal(), xd::legality::Level::Legal, ctx);
   if (!res.Ok()) return "Not possible in the game: " + res.Text(" ");
   return "";
 }
 
-GameInfo::Saves::TradeMon RowOf(const Rules& r, const xd::gba::XdMon& m, const std::string& problem) {
+GameInfo::Saves::TradeMon RowOf(const View& v, const xd::gba::XdMon& m, const std::string& problem) {
   GameInfo::Saves::TradeMon row;
-  const auto& n = r.trade.Names();
-  std::string s = n.Species(m.Species());
+  const auto& n = v.base->trade.Names();
+  std::string s = v.Name(m.Species());
   row.species = s.empty() ? "Pokemon #" + std::to_string(m.Species()) : s;
   row.nickname = xd::save::ToUtf8(m.Text(0x4E));
   row.level = std::to_string(m.Level());
@@ -192,18 +348,21 @@ bool Open(const fs::path& cardRoot, const fs::path& gbaFile, const std::string& 
   g3::Save gba;
   std::vector<std::string> gbaNotes;
   if (!LoadGba(gbaFile, gba, error, &gbaNotes)) return false;
-  const xd::gba::PartyView xp = xd::gba::XdParty(xd.save, rules->trade);
-  const xd::gba::PartyView gp = xd::gba::GbaParty(gba, rules->trade, xd.save.order);
+  View v;
+  v.base = rules;
+  FindRestored(cardRoot, xd.data, v);
+  const xd::gba::PartyView xp = xd::gba::XdParty(xd.save, v.Trade());
+  const xd::gba::PartyView gp = xd::gba::GbaParty(gba, v.Trade(), xd.save.order);
   out = GameInfo::Saves::TradeView{};
   out.notes = gbaNotes;
   out.mineWho = xd::save::ToUtf8(xd.save.trainerName);
   out.theirsWho = std::string(g3::GameName(gba.game)) + " save";
   for (int i = 0; i < 6; i++) {
-    out.mine.push_back(RowOf(*rules, xp.mons[static_cast<size_t>(i)],
-                             Problem(*rules, xp.mons[static_cast<size_t>(i)], xp.states[static_cast<size_t>(i)], true, &xd.save)));
+    out.mine.push_back(RowOf(v, xp.mons[static_cast<size_t>(i)],
+                             Problem(v, xp.mons[static_cast<size_t>(i)], xp.states[static_cast<size_t>(i)], true, &xd.save)));
     if (i < gba.PartyCount()) {
-      out.theirs.push_back(RowOf(*rules, gp.mons[static_cast<size_t>(i)],
-                                 Problem(*rules, gp.mons[static_cast<size_t>(i)], gp.states[static_cast<size_t>(i)], false, nullptr)));
+      out.theirs.push_back(RowOf(v, gp.mons[static_cast<size_t>(i)],
+                                 Problem(v, gp.mons[static_cast<size_t>(i)], gp.states[static_cast<size_t>(i)], false, nullptr)));
     }
   }
   out.notes.push_back("The trade is one for one between the two parties, as the GameCube's link-cable trade is. Pokemon in a "
@@ -229,19 +388,22 @@ GameInfo::Saves::TradeResult Trade(const fs::path& cardRoot, const fs::path& gba
   g3::Save gba;
   if (!LoadGba(gbaFile, gba, error)) return fail(error);
   if (xdSlot < 0 || xdSlot > 5 || gbaSlot < 0 || gbaSlot > 5) return fail("Choose one Pokemon on each side.");
-  const xd::gba::PartyView xp = xd::gba::XdParty(xd.save, rules->trade);
-  const xd::gba::PartyView gp = xd::gba::GbaParty(gba, rules->trade, xd.save.order);
-  if (const std::string why = Problem(*rules, xp.mons[static_cast<size_t>(xdSlot)], xp.states[static_cast<size_t>(xdSlot)], true, &xd.save); !why.empty()) {
+  View v;
+  v.base = rules;
+  FindRestored(cardRoot, xd.data, v);
+  const xd::gba::PartyView xp = xd::gba::XdParty(xd.save, v.Trade());
+  const xd::gba::PartyView gp = xd::gba::GbaParty(gba, v.Trade(), xd.save.order);
+  if (const std::string why = Problem(v, xp.mons[static_cast<size_t>(xdSlot)], xp.states[static_cast<size_t>(xdSlot)], true, &xd.save); !why.empty()) {
     return fail("your Pokemon can't go: " + why);
   }
   if (gbaSlot >= gba.PartyCount()) return fail("There is no Pokemon in that place of the GBA party.");
-  if (const std::string why = Problem(*rules, gp.mons[static_cast<size_t>(gbaSlot)], gp.states[static_cast<size_t>(gbaSlot)], false, nullptr); !why.empty()) {
+  if (const std::string why = Problem(v, gp.mons[static_cast<size_t>(gbaSlot)], gp.states[static_cast<size_t>(gbaSlot)], false, nullptr); !why.empty()) {
     return fail("the GBA Pokemon can't come: " + why);
   }
   xd::gba::TradeRequest req;
   req.xdSlot = xdSlot;
   req.gbaSlot = gbaSlot;
-  xd::gba::TradeResult r = xd::gba::Trade(xd.data, xd.save, xd.report, gba, req, rules->trade);
+  xd::gba::TradeResult r = xd::gba::Trade(xd.data, xd.save, xd.report, gba, req, v.Trade());
   if (!r.ok) return fail(r.error + ".");
 
   {
@@ -251,7 +413,7 @@ GameInfo::Saves::TradeResult Trade(const fs::path& cardRoot, const fs::path& gba
     if (!xd::save::ReadSave(r.xdFile, check, rep, err) || check.slot == xd.save.slot || check.saveCount <= xd.save.saveCount) {
       return fail("the new XD save did not pass the program's own check (" + err + ").");
     }
-    const xd::gba::PartyView np = xd::gba::XdParty(check, rules->trade);
+    const xd::gba::PartyView np = xd::gba::XdParty(check, v.Trade());
     if (np.mons[static_cast<size_t>(xdSlot)].Pid() != gp.mons[static_cast<size_t>(gbaSlot)].Pid()) {
       return fail("the new XD save does not hold the Pokemon that should arrive.");
     }
@@ -291,8 +453,7 @@ GameInfo::Saves::TradeResult Trade(const fs::path& cardRoot, const fs::path& gba
     return fail("the XD save could not be replaced.");
   }
   xd::playthrough::KeepExtensionPaired(std::vector<uint8_t>(xd.card.data.begin(), xd.card.data.begin() + static_cast<std::ptrdiff_t>(xd::save::kFileSize)), r.xdFile);
-  const auto& n = rules->trade.Names();
-  auto nameOf = [&](uint16_t s) { return n.Species(s).empty() ? "#" + std::to_string(s) : n.Species(s); };
+  auto nameOf = [&](uint16_t s) { return v.Name(s).empty() ? "#" + std::to_string(s) : v.Name(s); };
   result.ok = true;
   result.message = "Traded: " + nameOf(xp.mons[static_cast<size_t>(xdSlot)].Species()) + " (XD party #" + std::to_string(xdSlot + 1) +
                    ") <-> " + nameOf(gp.mons[static_cast<size_t>(gbaSlot)].Species()) + " (GBA party #" + std::to_string(gbaSlot + 1) +

@@ -58,8 +58,9 @@ Two things you should know:
 5. **Add `mod.json`** (see [getting-started.md](getting-started.md); `"game": "GXXE01"`), check it (`xd_mod_check my-music-mod`, or the
    **Check this mod** button on the launcher's Mods page) and switch it on.
 
-The port treats sound streams like the game's other files, so the mod's `"applies"` stays `new_playthrough` (the checker says so if you
-write `any_time`): the length of a jingle or a cry changes how long a scene waits, and that is not "looks and sound only".
+Music and sound packs may say `"applies": "any_time"`: they can be switched on and off at any time. The port checks that
+the mod only brings sound streams, sound files, pictures or fonts; any table row, room person or rule script in the same mod makes it a
+`new_playthrough` mod whatever it says.
 
 ## Steps: replace a cry
 

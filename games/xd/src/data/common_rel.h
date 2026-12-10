@@ -53,6 +53,8 @@ typedef struct {
   size_t nSets;
 } XDExtraRow;
 void PortXD_SetExtraRows(const XDExtraRow* rows, size_t count);
+void PortXD_SetLateExtraRows(const XDExtraRow* rows, size_t count);
+void PortXD_SetLateSpotShare(const char* table, uint32_t percent);
 void PortXD_SetModernType(bool on, uint32_t kind, uint32_t sprite, uint32_t smallSprite, uint32_t name);
 bool PortXD_CommonTableCounts(uint32_t* species, uint32_t* moves, uint32_t* items);
 const XDCommonTables* PortXD_LiveCommonTables(void);

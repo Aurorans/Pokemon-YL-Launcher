@@ -550,6 +550,22 @@ class Writer:
             struct.pack_into('>9f', o.b, 0x14, *(tuple(j.rot) + tuple(j.scale) + tuple(j.pos)))
             if j.inv_bind:
                 o.ptr(0x38, self.floats(j.inv_bind))
+
+            rdescs = []
+            for fl, kind, val in getattr(j, 'robj', None) or []:
+                rd = self.b.new(0x0C)
+                struct.pack_into('>I', rd.b, 4, fl)
+                if kind == 'joint':
+                    rd.ptr(8, blobs[val])
+                elif kind == 'ik':
+                    rd.ptr(8, self.b.add(val + bytes(8)))
+                else:
+                    rd.b[8:12] = val
+                rdescs.append(rd)
+            for a, b in zip(rdescs, rdescs[1:]):
+                a.ptr(0, b)
+            if rdescs:
+                o.ptr(0x3C, rdescs[0])
             dobjs = []
             for me in by_joint.get(i, []):
                 d = self.b.new(0x10)

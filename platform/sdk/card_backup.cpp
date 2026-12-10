@@ -32,6 +32,7 @@ struct Job {
   std::vector<uint8_t> bytes;
   std::vector<bk::Companion> companions;
   std::time_t when = 0;
+  bool autoSave = false;
 };
 
 std::mutex sLock;
@@ -40,6 +41,7 @@ std::deque<Job> sJobs;
 std::thread sWorker;
 bool sStop = false;
 bool sOn = false;
+bool sAuto = false;
 fs::path sFolder;
 std::map<std::string, uint32_t> sLastWrite;
 
@@ -59,7 +61,7 @@ void Work() {
       sJobs.pop_front();
     }
     std::string error;
-    const fs::path made = bk::AddWith(sFolder, job.card, job.fileName, job.bytes, job.companions, job.when, bk::kKeep, &error);
+    const fs::path made = bk::AddWith(sFolder, job.card, job.fileName, job.bytes, job.companions, job.when, bk::kKeep, &error, job.autoSave);
     if (!made.empty()) {
       std::fprintf(stderr, "[card backup] %s backed up to %s\n", job.fileName.c_str(), Utf8(made).c_str());
     } else if (!error.empty()) {
@@ -100,6 +102,11 @@ void PortCardBackup_Start(const char* folder) {
   sOn = true;
   sWorker = std::thread(Work);
   std::atexit(StopAtExit);
+}
+
+void PortCardBackup_SetAuto(int on) {
+  std::lock_guard<std::mutex> lock(sLock);
+  sAuto = on != 0;
 }
 
 void PortCardBackup_BeforeWrite(s32 chan, s32 fileNo) {
@@ -145,7 +152,7 @@ void PortCardBackup_BeforeWrite(s32 chan, s32 fileNo) {
   }
   {
     std::lock_guard<std::mutex> lock(sLock);
-    sJobs.push_back(Job{Utf8(cardFolder.filename()), gci, std::move(bytes), std::move(companions), std::time(nullptr)});
+    sJobs.push_back(Job{Utf8(cardFolder.filename()), gci, std::move(bytes), std::move(companions), std::time(nullptr), sAuto});
   }
   sWake.notify_one();
 }

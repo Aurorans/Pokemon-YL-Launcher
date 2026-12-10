@@ -168,6 +168,16 @@ uint32_t sCheckEvery = 1;
 void (*sFrameHook)(uint32_t frame) = nullptr;
 
 std::atomic<void (*)(PADStatus* status)> sPadFilter{nullptr};
+std::atomic<void (*)(PADStatus* status)> sReplayTestOverlay{nullptr};
+std::atomic<bool> sPadSwap{false};
+std::atomic<uint32_t> sPadSwapFrame{0};
+std::atomic<bool> sHideSubstick{false};
+int sRawSubstick[kPorts][2] = {};
+std::atomic<int (*)(void)> sPadSwapFn{nullptr};
+std::atomic<bool> sPadSwapNoted{false};
+std::atomic<bool> sCoopChoice{false};
+std::atomic<void (*)(void)> sWrongPadFn{nullptr};
+std::atomic<int> sPad2Stick{0};
 std::atomic<bool> sLatchPending{false};
 struct Latch {
   u16 buttons = 0;
@@ -559,6 +569,13 @@ void PortInput_CheatNote(const char* action) {
   std::fprintf(stderr, "[input record] %s%s\n", FormatCheat(d).c_str(), sFile != nullptr ? "" : " (not recording)");
 }
 
+void PortInput_FollowerNote(const char* action) {
+  std::lock_guard<std::mutex> lock(sLock);
+  const DevMenuLine d{PortVI_GetFlipCount(), VIGetRetraceCount(), action != nullptr ? action : ""};
+  WriteLine(FormatFollower(d));
+  std::fprintf(stderr, "[input record] %s%s\n", FormatFollower(d).c_str(), sFile != nullptr ? "" : " (not recording)");
+}
+
 void PortInput_PhotoNote(const char* what) {
   std::lock_guard<std::mutex> lock(sLock);
   const std::string line = FormatPhoto(PortVI_GetFlipCount(), VIGetRetraceCount(), what != nullptr ? what : "");
@@ -663,6 +680,18 @@ bool PortInput_Replaying(void) {
 }
 
 void PortInput_SetPadFilter(void (*filter)(PADStatus* status)) { sPadFilter.store(filter); }
+void PortInput_SetReplayTestOverlay(void (*overlay)(PADStatus* status)) { sReplayTestOverlay.store(overlay); }
+void PortInput_SetPadSwap(int on) {
+  if (sPadSwap.exchange(on != 0) != (on != 0)) sPadSwapFrame.store(sLastPollFrame.load(std::memory_order_relaxed), std::memory_order_relaxed);
+}
+int PortInput_GetPadSwap(void) { return sPadSwap.load() ? 1 : 0; }
+void PortInput_SetPadSwapFn(int (*fn)(void)) { sPadSwapFn.store(fn); }
+int PortInput_Pad2Stick(void) { return sPad2Stick.load(); }
+
+void PortInput_SetCoopChoice(int on, void (*wrongPadFn)(void)) {
+  sCoopChoice.store(on != 0);
+  sWrongPadFn.store(wrongPadFn);
+}
 
 void PortInput_LatchHeld(void) { sLatchPending.store(true); }
 
@@ -686,6 +715,22 @@ const char* PortInput_ReplayCheatAt(size_t index, uint32_t* frame) {
     return nullptr;
   }
   const DevMenuLine& d = rec->cheats[index];
+  if (frame != nullptr) {
+    *frame = d.frame;
+  }
+  return d.action.c_str();
+}
+
+const char* PortInput_ReplayFollowerAt(size_t index, uint32_t* frame, int* replaying) {
+  std::lock_guard<std::mutex> lock(sLock);
+  const Recording* rec = sPlayer != nullptr ? &sPlayer->recording() : sTicks != nullptr ? sTickRec : nullptr;
+  if (replaying != nullptr) {
+    *replaying = rec != nullptr ? 1 : 0;
+  }
+  if (rec == nullptr || index >= rec->follower.size()) {
+    return nullptr;
+  }
+  const DevMenuLine& d = rec->follower[index];
   if (frame != nullptr) {
     *frame = d.frame;
   }
@@ -1107,7 +1152,39 @@ static u32 PadReadMain(PADStatus* status) {
     if (const auto filter = sPadFilter.load(); filter != nullptr) {
       filter(status);
     }
+    if (sPoll == 0) {
+      const int sx = status[1].stickX < 0 ? -status[1].stickX : status[1].stickX, sy = status[1].stickY < 0 ? -status[1].stickY : status[1].stickY;
+      sPad2Stick.store(status[1].err == PAD_ERR_NONE ? std::max(sx, sy) : 0);
+    }
+    if (sCoopChoice.load() && sPoll == 0 && status[0].err == PAD_ERR_NONE && status[1].err == PAD_ERR_NONE) {
+      static bool heldA[2] = {false, false};
+      constexpr uint32_t kHandOver = 20;
+      const bool a0 = (status[0].button & PAD_BUTTON_A) != 0, a1 = (status[1].button & PAD_BUTTON_A) != 0;
+      const bool wrongNow = sPadSwap.load() ? a0 : a1;
+      const bool wrongBefore = sPadSwap.load() ? heldA[0] : heldA[1];
+      if (wrongNow && !wrongBefore && frame - sPadSwapFrame.load(std::memory_order_relaxed) >= kHandOver) {
+        if (const auto fn = sWrongPadFn.load(); fn != nullptr) fn();
+      }
+      heldA[0] = a0, heldA[1] = a1;
+    }
+    if (const auto swapFn = sPadSwapFn.load(); sPadSwap.load() || (swapFn != nullptr && swapFn() != 0)) {
+      if (status[1].err == PAD_ERR_NONE) {
+        const PADStatus keep = status[0];
+        status[0] = status[1];
+        status[1] = keep;
+      } else if (!sPadSwapNoted.exchange(true)) {
+        std::fprintf(stderr, "[coop] controller 2 is not plugged in: the swap to it is skipped (controller 1 answers)\n");
+      }
+    }
   }
+  for (int i = 0; i < kPorts; i++) {
+    sRawSubstick[i][0] = status[i].substickX;
+    sRawSubstick[i][1] = status[i].substickY;
+  }
+  if (sTicks == nullptr && sPlayer == nullptr && sHideSubstick.load()) {
+    for (int i = 0; i < kPorts; i++) status[i].substickX = status[i].substickY = 0;
+  }
+  if (const auto overlay = sReplayTestOverlay.load(); overlay != nullptr) overlay(status);
   if (sCheckValue != nullptr && sPoll == 0 && frame % sCheckEvery == 0) {
     std::fprintf(stderr, "[check] game frame %u (field %u): %s 0x%08x\n", frame, field, sCheckName, sCheckValue());
   }
@@ -1143,6 +1220,20 @@ uint16_t PortInput_DeliveredButtons(int port) {
   std::lock_guard<std::mutex> lock(sLock);
   return port >= 0 && port < kPorts ? sDelivered[port].button : 0;
 }
+
+int PortInput_DeliveredStickY(int port) {
+  std::lock_guard<std::mutex> lock(sLock);
+  return port >= 0 && port < kPorts ? sDelivered[port].stickY : 0;
+}
+
+void PortInput_DeliveredSubstick(int port, int* x, int* y) {
+  std::lock_guard<std::mutex> lock(sLock);
+  const bool ok = port >= 0 && port < kPorts;
+  if (x != nullptr) *x = ok ? sRawSubstick[port][0] : 0;
+  if (y != nullptr) *y = ok ? sRawSubstick[port][1] : 0;
+}
+
+void PortInput_HideSubstick(bool on) { sHideSubstick.store(on); }
 
 void PortInput_SetCheckValue(const char* name, uint32_t (*value)(void), uint32_t everyFrames) {
   std::lock_guard<std::mutex> lock(sLock);

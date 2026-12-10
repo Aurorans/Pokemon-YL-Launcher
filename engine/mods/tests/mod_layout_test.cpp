@@ -417,6 +417,105 @@ int main(int argc, char** argv) {
     }
   }
 
+  {
+    const std::string choiceJson =
+        "\"choices\": [{\"id\": \"hero\", \"label\": \"Hero\", \"default\": \"a\", \"options\": [{\"value\": \"a\", \"label\": \"A\"}, "
+        "{\"value\": \"b\", \"label\": \"B\", \"help\": \"bee\"}, {\"value\": \"c\"}]}], "
+        "\"make\": {\"program\": \"maker\", \"program_folder\": \"tools\", \"from\": \"port\", \"label\": \"Make it\", "
+        "\"disc\": {\"name\": \"Other\", \"games\": [\"GC6E01\"]}, \"needs_plain_game_disc\": true, \"arguments\": [\"--out\", \"{out}\"]}";
+    Manifest m;
+    std::string error;
+    check(ParseManifest(manifest("ch", "\"GXXE01\"", choiceJson), m, error) && m.choices.size() == 1 && m.choices[0].options.size() == 3 &&
+              m.choices[0].defaultValue == "a" && m.choices[0].options[2].label == "c" && m.choices[0].options[1].help == "bee",
+          "choices: read (a label defaults to the value) " + error);
+    check(m.make.Present() && m.make.program == "maker" && m.make.discGames.size() == 1 && m.make.needsPlainGameDisc &&
+              m.make.needsGameDisc && m.make.arguments.size() == 2 && m.make.label == "Make it",
+          "make: read");
+    check(!ParseManifest(manifest("ch", "\"GXXE01\"", "\"choices\": [{\"id\": \"x\", \"default\": \"z\", \"options\": [{\"value\": \"a\"}]}]"), m, error),
+          "choices: a default that is not an option is refused");
+    check(!ParseManifest(manifest("ch", "\"GXXE01\"", "\"choices\": [{\"id\": \"x\", \"options\": [{\"value\": \"../a\"}]}]"), m, error),
+          "choices: a value that is not a plain folder name is refused");
+    check(!ParseManifest(manifest("ch", "\"GXXE01\"", "\"make\": {\"program\": \"../x\"}"), m, error), "make: a program path is refused");
+    check(!ParseManifest(manifest("ch", "\"GXXE01\"", "\"make\": {\"program\": \"maker\", \"from\": \"mod\"}"), m, error) &&
+              error.find("can't contain programs") != std::string::npos,
+          "make: a program inside the mod is refused: " + error);
+    check(ParseManifest(manifest("ch", "\"GXXE01\"", "\"make\": {\"script\": \"make/make.luau\", \"make_api\": 1, \"required\": true}"), m, error) &&
+              m.make.Present() && m.make.script == "make/make.luau" && m.make.program == kMakeScriptProgram && m.make.arguments.size() == 4 && m.make.makeApi == 1,
+          "make script: read (the port's own program, the usual arguments) " + error);
+    check(!ParseManifest(manifest("ch", "\"GXXE01\"", "\"make\": {\"script\": \"make/make.luau\", \"program\": \"maker\"}"), m, error), "make script: not together with a program");
+    for (const char* bad : {"../x.luau", "/x.luau", "make\\x.luau", "x.lua", "c:x.luau", "make/x.exe"})
+      check(!ParseManifest(manifest("ch", "\"GXXE01\"", std::string("\"make\": {\"script\": \"") + bad + "\"}"), m, error), std::string("make script: refused path ") + bad);
+    check(!ParseManifest(manifest("ch", "\"GXXE01\"", "\"make\": {\"program\": \"maker\", \"make_api\": 2}"), m, error), "make_api needs a script");
+
+    const fs::path ch = mods / "ch";
+    write_file(ch / "mod.json", manifest("ch", "\"GXXE01\"", choiceJson));
+    write_file(ch / "files" / "top.bin", "top");
+    write_file(ch / "choices" / "hero" / "c" / "files" / "top.bin", "shipped c");
+    write_file(ch / "made" / "mod.json", "{\"id\": \"ch\", \"version\": \"1.0\", \"game\": \"GXXE01\"}");
+    write_file(ch / "made" / "choices" / "hero" / "b" / "files" / "top.bin", "made b");
+    write_file(ch / "made" / "choices" / "hero" / "b" / "data" / "x.json", "{}");
+    const fs::path plain = mods / "plain";
+    write_file(plain / "mod.json", manifest("plain", "\"GXXE01\""));
+    write_file(plain / "made" / "files" / "top.bin", "not a root");
+    write_file(plain / "choices" / "hero" / "b" / "files" / "top.bin", "not a root");
+    check(ContentRoots(plain, "GXXE01").size() == 1, "choices: a mod that declares none keeps one root");
+
+    Manifest chm;
+    ParseManifest(read_file(ch / "mod.json"), chm, error);
+    SetChoiceValues({});
+    std::vector<fs::path> roots = ContentRoots(ch, "GXXE01");
+    check(roots.size() == 2 && roots[1] == ch / "made", "choices: the default (no folder) adds only made/");
+    check(ChoiceValue(chm, chm.choices[0]) == "a", "choices: nothing set = the default");
+    SetChoiceValues({{"CH", {{"hero", "b"}}}});
+    roots = ContentRoots(ch, "GXXE01");
+    check(roots.size() == 3 && roots[2] == ch / "made" / "choices" / "hero" / "b", "choices: b's made folder is read after made/ (mod id in any case)");
+    std::vector<LayoutFile> lf = LayoutFiles(ch, "GXXE01", "files");
+    check(lf.size() == 1 && read_file(lf[0].path) == "made b", "choices: the chosen value's file wins over the top's");
+    check(LayoutFiles(ch, "GXXE01", "data").size() == 1, "choices: the value's data/ is read");
+    SetChoiceValues({{"ch", {{"hero", "c"}}}});
+    lf = LayoutFiles(ch, "GXXE01", "files");
+    check(lf.size() == 1 && read_file(lf[0].path) == "shipped c", "choices: a value shipped in the mod's own choices/ folder");
+    SetChoiceValues({{"ch", {{"hero", "nope"}}}});
+    check(ContentRoots(ch, "GXXE01").size() == 2 && ChoiceValue(chm, chm.choices[0]) == "a", "choices: an unknown value = the default");
+    check(ChoiceOffered(ch, chm.choices[0], chm.choices[0].options[0]) && ChoiceOffered(ch, chm.choices[0], chm.choices[0].options[1]) &&
+              ChoiceOffered(ch, chm.choices[0], chm.choices[0].options[2]),
+          "choices: offered = the default, a made value, a shipped value");
+    fs::remove_all(ch / "made", ec);
+    check(!ChoiceOffered(ch, chm.choices[0], chm.choices[0].options[1]), "choices: a value whose folder is not made is not offered");
+    check(ContentRoots(ch, "").size() == 2, "choices: tools that look at the whole mod see every value's folder that is there");
+    SetChoiceValues({});
+  }
+
+  {
+    const std::string makeJson = "\"make\": {\"program\": \"maker\", \"label\": \"Make it\", \"required\": true, \"arguments\": [\"--disc\", "
+                                 "\"{game_disc}\", \"--out\", \"{out}\"]}";
+    Manifest m;
+    std::string error;
+    check(ParseManifest(manifest("rq", "\"GXXE01\"", makeJson), m, error) && m.make.Present() && m.make.required && m.make.discGames.empty(),
+          "make required: read (no disc: the game disc only) " + error);
+    check(!ParseManifest(manifest("rq", "\"GXXE01\"", "\"make\": {\"program\": \"maker\", \"required\": 1}"), m, error), "make required: must be true or false");
+    ParseManifest(manifest("rq", "\"GXXE01\"", makeJson), m, error);
+    const fs::path rq = mods / "rq";
+    write_file(rq / "mod.json", manifest("rq", "\"GXXE01\"", makeJson));
+    write_file(rq / "files" / "top.bin", "top");
+    check(!MakeDone(rq, m), "make required: not made yet");
+    const std::vector<ModFolder> found{ModFolder{m, rq, "rq"}};
+    ModList::Profile profile;
+    profile.mods = {{"rq", true}};
+    Review rv = ReviewList(profile, found, "GXXE01");
+    check(rv.rows.size() == 1 && rv.rows[0].problems.size() == 1 && rv.rows[0].problems[0].find("Make it") != std::string::npos,
+          "make required: the review leaves the mod out and names the button");
+    write_file(rq / "made" / "mod.json", "{\"id\": \"other\", \"version\": \"1.0\", \"game\": \"GXXE01\"}");
+    check(!MakeDone(rq, m), "make required: a made folder of another mod does not count");
+    write_file(rq / "made" / "mod.json", "{\"id\": \"RQ\", \"version\": \"1.0\", \"game\": \"GXXE01\"}");
+    check(MakeDone(rq, m), "make required: made (mod id in any case)");
+    rv = ReviewList(profile, found, "GXXE01");
+    check(rv.rows.size() == 1 && rv.rows[0].problems.empty(), "make required: made, the mod is used");
+    Manifest plainMake;
+    ParseManifest(manifest("pm", "\"GXXE01\"", "\"make\": {\"program\": \"maker\"}"), plainMake, error);
+    check(MakeDone(mods / "pm", plainMake), "make not required: counts as done without made/");
+  }
+
   fs::remove_all(root, ec);
   std::printf(sOk ? "mod_layout_test: all passed\n" : "mod_layout_test: FAILED\n");
   return sOk ? 0 : 1;

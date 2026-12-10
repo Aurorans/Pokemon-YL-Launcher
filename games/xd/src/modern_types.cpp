@@ -119,7 +119,11 @@ extern "C" uint16_t zokuseiBiosGetWazaJoutai(uint32_t id, uint32_t target) {
   return Modern(id, target, PortXD_RealJoutai(id, target));
 }
 
+extern "C" void* PortXD_PortMenuSprite(uint32_t id);
 extern "C" void* menuSpriteBiosGetPtr(uint32_t id) {
+  if (id >= 0x4000) {
+    if (void* own = PortXD_PortMenuSprite(id)) return own;
+  }
   if (!sLoaded || (id != kSprite && id != kSmallSprite)) return PortXD_RealSpritePtr(id);
   const bool big = id == kSprite;
   Entry& e = sEntries[big ? 0 : 1];

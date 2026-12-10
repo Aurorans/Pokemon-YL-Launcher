@@ -4,6 +4,7 @@
 #include "mods.h"
 
 #include <filesystem>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,6 +23,15 @@ std::string StripGameFolder(std::string_view rel);
 
 std::vector<std::string> GameFolderNames(const std::filesystem::path& modFolder);
 std::vector<std::filesystem::path> ContentRoots(const std::filesystem::path& modFolder, std::string_view discId);
+std::vector<std::filesystem::path> ContentRootsOfGame(const std::filesystem::path& modFolder, std::string_view discId);
+
+void SetChoiceValues(const std::map<std::string, std::map<std::string, std::string>>& values);
+std::string ChoiceValue(const Manifest& manifest, const ChoiceDef& choice);
+std::filesystem::path ChoiceFolder(const std::filesystem::path& modFolder, std::string_view choice, std::string_view value);
+bool ChoiceOffered(const std::filesystem::path& modFolder, const ChoiceDef& choice, const ChoiceOption& option);
+bool ChoiceChangeableLater(const std::filesystem::path& modFolder, const ChoiceDef& choice);
+bool MakeDone(const std::filesystem::path& modFolder, const Manifest& manifest);
+std::string MadeVersion(const std::filesystem::path& modFolder, const Manifest& manifest);
 
 struct LayoutFile {
   std::string rel;

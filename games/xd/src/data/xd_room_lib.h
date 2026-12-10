@@ -13,7 +13,7 @@ namespace xd::rooms {
 using ReadFile = std::function<bool(const std::string& file, std::vector<uint8_t>& out)>;
 using ReadPart = std::function<bool(const std::string& path, std::vector<uint8_t>& out)>;
 
-constexpr int kTypeMap = 1, kTypeCollision = 3, kTypeScript = 7;
+constexpr int kTypeMap = 1, kTypeCollision = 3, kTypeScript = 7, kTypeParticles = 10;
 
 struct Entry { uint32_t index = 0, type = 0, size = 0; std::string name; };
 struct FloorArchive {
@@ -38,7 +38,13 @@ struct BuiltRoom {
 constexpr uint32_t kLargestFloorArchiveBytes = 5059483;
 
 void NoteRoomHash(const std::string& room, const std::string& sha1);
+void ClearEffectsFloors();
+void NoteEffectsFloor(uint32_t floor);
+bool IsEffectsFloor(uint32_t floor);
+bool AnyEffectsFloor();
 const std::vector<std::pair<std::string, std::string>>& RoomHashes();
+
+bool AddParticleEntry(std::vector<uint8_t>& archive, const BuiltRoom& room, std::string& problem);
 
 bool BuildRoom(const std::string& recipeJson, const std::string& baseOverride, const ReadFile& read, const std::vector<std::string>& discFiles, BuiltRoom& out,
                const ReadPart& readPart = ReadPart());

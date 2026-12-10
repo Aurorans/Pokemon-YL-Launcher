@@ -1,6 +1,7 @@
 #include "mods.h"
 
 #include "mod_layout.h"
+#include "json.h"
 #include "i18n.h"
 #include <gs_formats.h>
 
@@ -12,6 +13,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <mutex>
 #include <set>
 #include <system_error>
 
@@ -280,6 +282,28 @@ private:
       }
       on.push_back(mod);
     }
+    for (size_t i = 0; i < on.size();) {
+      bool stale = false;
+      if (mOpt.autoMake && mOpt.makeStale && on[i]->manifest.make.Present() && MakeDone(on[i]->folder, on[i]->manifest)) {
+        const std::string madeVersion = MadeVersion(on[i]->folder, on[i]->manifest);
+        if (!madeVersion.empty()) stale = mOpt.makeStale(on[i]->manifest, on[i]->folder, madeVersion);
+      }
+      if ((stale || !MakeDone(on[i]->folder, on[i]->manifest)) && mOpt.autoMake) {
+        std::string err;
+        Say(Message::Level::Info, Fmt(Tr("Preparing the mod \"%s\" from your game disc..."), on[i]->manifest.name.c_str()));
+        if (!mOpt.autoMake(on[i]->manifest, on[i]->folder, err))
+          Say(Message::Level::Warning, Fmt(Tr("The mod \"%s\" could not be prepared: %s"), on[i]->manifest.name.c_str(), err.c_str()));
+      }
+      if (MakeDone(on[i]->folder, on[i]->manifest)) {
+        i++;
+        continue;
+      }
+      const Manifest& m = on[i]->manifest;
+      const std::string why = MakeProblemText(m);
+      Say(Message::Level::Problem, why);
+      mResult.assetBlocked.push_back({m.id, m.name, {m.make.provides.empty() ? m.name : m.make.provides}, why});
+      on.erase(on.begin() + static_cast<std::ptrdiff_t>(i));
+    }
     if (mOpt.assetCheck) {
       for (size_t i = 0; i < on.size();) {
         const Manifest& m = on[i]->manifest;
@@ -533,7 +557,7 @@ private:
     const std::string& id = mod.manifest.id;
     const auto whole = FilesIn(mod, "files");
     const auto entries = FilesIn(mod, "fsys");
-    if (!quiet && whole.empty() && entries.empty() && !HasLayoutFolder(mod.folder, mOpt.disc.gameId, "data") && !HasObjects(mod) &&
+    if (!quiet && mod.manifest.choices.empty() && whole.empty() && entries.empty() && !HasLayoutFolder(mod.folder, mOpt.disc.gameId, "data") && !HasObjects(mod) &&
         !(mod.manifest.scripts && HasLayoutFolder(mod.folder, mOpt.disc.gameId, "scripts"))) {
       Say(Message::Level::Warning, Fmt(Tr("The mod \"%s\" is on but has no files in \"files\", \"fsys\" or \"data\"."),
                                        mod.manifest.name.c_str()));
@@ -680,7 +704,7 @@ private:
   }
 
   bool HasObjects(const FoundMod& mod) const {
-    return !mod.texturePack && (HasLayoutFolder(mod.folder, mOpt.disc.gameId, "objects") || HasLayoutFolder(mod.folder, mOpt.disc.gameId, "texts") || HasLayoutFolder(mod.folder, mOpt.disc.gameId, "sounds"));
+    return !mod.texturePack && (HasLayoutFolder(mod.folder, mOpt.disc.gameId, "objects") || HasLayoutFolder(mod.folder, mOpt.disc.gameId, "texts") || HasLayoutFolder(mod.folder, mOpt.disc.gameId, "sounds") || HasLayoutFolder(mod.folder, mOpt.disc.gameId, "rooms"));
   }
   bool AnyHasObjects(const std::vector<const FoundMod*>& on) const {
     return std::any_of(on.begin(), on.end(), [&](const FoundMod* m) { return HasObjects(*m); });
@@ -724,6 +748,9 @@ private:
                                          "used."),
                                        error.c_str()));
       return;
+    }
+    if (mOpt.prepareData) {
+      for (DataModFile& f : files) mOpt.prepareData(*catalog, reader, f);
     }
     if (files.empty() && !mOpt.generateData) {
       mResult.catalog = catalog;
@@ -1145,6 +1172,11 @@ std::vector<ModFolder> FindModsImpl(const fs::path& modsFolder, std::vector<Mess
     }
     ModFolder mod;
     if (!ReadAll(manifestPath, text) || !ParseManifest(text, mod.manifest, error)) {
+      if (!error.empty() && !NeedsPortRefusal(mod.manifest.needsPort, PortVersionForMods()).empty()) {
+        say(Message::Level::Problem, Fmt(Tr("The mod in \"%s\" can't be used: %s"), name.c_str(), error.c_str()));
+        broke(name, error);
+        continue;
+      }
       say(Message::Level::Problem, Fmt(Tr("The mod in \"%s\" can't be used: its %s %s."), name.c_str(), kManifestFile,
                                        (error.empty() ? std::string(Tr("can't be read")) : error).c_str()));
       broke(name, std::string(kManifestFile) + " " + (error.empty() ? std::string(Tr("can't be read")) : error));
@@ -1252,12 +1284,36 @@ std::string LoadResult::ActiveText() const {
   return out;
 }
 
+namespace {
+std::mutex sJudgeMutex;
+ScriptJudge sScriptJudge;
+std::vector<std::string> sPlaceTables;
+std::map<std::string, std::vector<std::string>> sLooksColumns;
+}
+
+void SetScriptJudge(ScriptJudge judge) {
+  std::lock_guard<std::mutex> lock(sJudgeMutex);
+  sScriptJudge = std::move(judge);
+}
+
+void SetPlaceTables(std::vector<std::string> tables) {
+  std::lock_guard<std::mutex> lock(sJudgeMutex);
+  sPlaceTables = std::move(tables);
+}
+
+void SetLooksOnlyColumns(std::map<std::string, std::vector<std::string>> columns) {
+  std::lock_guard<std::mutex> lock(sJudgeMutex);
+  sLooksColumns = std::move(columns);
+}
+
 AppliesVerdict CheckApplies(const ModFolder& mod, const LooksOrSound& looks, const DiscView* disc) {
   AppliesVerdict v;
   v.claimed = v.effective = mod.manifest.applies;
-  if (v.claimed != Applies::AnyTime) {
+  if (v.claimed == Applies::NewPlaythrough) {
     return v;
   }
+  const bool place = v.claimed == Applies::Place;
+  const bool anyTime = v.claimed == Applies::AnyTime;
   const auto downgrade = [&](std::string why) {
     v.effective = Applies::NewPlaythrough;
     v.reason = std::move(why);
@@ -1279,24 +1335,124 @@ AppliesVerdict CheckApplies(const ModFolder& mod, const LooksOrSound& looks, con
     std::sort(out.begin(), out.end());
     return out;
   };
-  if (mod.manifest.scripts) {
-    return downgrade(Tr("it runs scripts (scripts/)"));
+  const auto readText = [&](const char* sub, const std::string& rel, std::string& text) {
+    for (const fs::path& root : ContentRoots(mod.folder, std::string_view())) {
+      std::ifstream in(root / sub / fs::u8path(rel), std::ios::binary);
+      if (!in) continue;
+      text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+      return true;
+    }
+    return false;
+  };
+  ScriptJudge judge;
+  std::vector<std::string> placeTables;
+  std::map<std::string, std::vector<std::string>> looksColumns;
+  {
+    std::lock_guard<std::mutex> lock(sJudgeMutex);
+    judge = sScriptJudge;
+    placeTables = sPlaceTables;
+    looksColumns = sLooksColumns;
   }
-  for (const std::string& f : filesIn("data")) {
-    if (Lower(fs::path(f).extension().string()) == ".json") {
-      return downgrade(Fmt(Tr("it changes the game's tables (data/%s)"), f.c_str()));
+  if (mod.manifest.scripts) {
+    ScriptEffect worst = ScriptEffect::LooksOnly;
+    std::string why;
+    bool any = false;
+    for (const std::string& f : filesIn("scripts")) {
+      const std::string ext = Lower(fs::path(f).extension().string());
+      if (ext != ".lua" && ext != ".luau") continue;
+      any = true;
+      std::string text;
+      ScriptVerdict sv;
+      if (!judge) {
+        sv.why = Tr("the port can't look at scripts here");
+      } else if (!readText("scripts", f, text)) {
+        sv.why = Fmt(Tr("scripts/%s can't be read"), f.c_str());
+      } else {
+        sv = judge("scripts/" + f, text);
+      }
+      if (sv.effect == ScriptEffect::World && worst != ScriptEffect::World) why = sv.why.empty() ? Fmt(Tr("scripts/%s"), f.c_str()) : sv.why;
+      if (static_cast<int>(sv.effect) > static_cast<int>(worst)) worst = sv.effect;
+    }
+    if (!any && !judge) {
+      worst = ScriptEffect::World;
+      why = Tr("the port can't look at scripts here");
+    }
+    if (worst == ScriptEffect::World) {
+      return downgrade(Fmt(Tr("its scripts change the game's rules or tables (%s)"), why.c_str()));
+    }
+    if (worst == ScriptEffect::Place && !place) {
+      return downgrade(Tr("its scripts give things, start battles or set story flags, which is more than looks and sound"));
     }
   }
-  if (!filesIn("objects").empty()) {
-    return downgrade(Tr("it adds people, zones, chests or music to rooms (objects/)"));
+  std::set<std::string> addedFloors;
+  for (const std::string& f : filesIn("data")) {
+    if (Lower(fs::path(f).extension().string()) != ".json") continue;
+    if (anyTime) {
+      return downgrade(Fmt(Tr("it changes the game's tables (data/%s)"), f.c_str()));
+    }
+    std::string text;
+    if (!readText("data", f, text)) return downgrade(Fmt(Tr("data/%s can't be read"), f.c_str()));
+    json::Value doc;
+    json::Reader reader(text);
+    if (!reader.Document(doc) || doc.kind != json::Value::Kind::Object) return downgrade(Fmt(Tr("data/%s isn't a table file"), f.c_str()));
+    if (!place) {
+      for (const std::string& key : doc.order) {
+        if (key == "text" || (!key.empty() && key[0] == '_')) continue;
+        const auto cols = looksColumns.find(key);
+        const json::Value& rows = doc.fields.at(key);
+        bool looksOnly = cols != looksColumns.end() && rows.kind == json::Value::Kind::Object;
+        if (looksOnly) {
+          for (const std::string& row : rows.order) {
+            const json::Value& r = rows.fields.at(row);
+            if (r.kind != json::Value::Kind::Object) looksOnly = false;
+            else {
+              for (const std::string& col : r.order) {
+                if (std::find(cols->second.begin(), cols->second.end(), col) == cols->second.end()) looksOnly = false;
+              }
+            }
+          }
+        }
+        if (!looksOnly) return downgrade(Fmt(Tr("it changes the game's tables (data/%s)"), f.c_str()));
+      }
+      continue;
+    }
+    for (const std::string& key : doc.order) {
+      if (key == "_note" || key == "add") continue;
+      return downgrade(Fmt(Tr("it changes rows the game already has (data/%s: %s)"), f.c_str(), key.c_str()));
+    }
+    const auto add = doc.fields.find("add");
+    if (add == doc.fields.end() || add->second.kind != json::Value::Kind::Object) continue;
+    for (const std::string& table : add->second.order) {
+      if (std::find(placeTables.begin(), placeTables.end(), table) == placeTables.end()) {
+        return downgrade(Fmt(Tr("it adds %s rows (data/%s), which a place doesn't need"), table.c_str(), f.c_str()));
+      }
+      if (table == "floors") {
+        const json::Value& floors = add->second.fields.at(table);
+        if (floors.kind == json::Value::Kind::Object) addedFloors.insert(floors.order.begin(), floors.order.end());
+      }
+    }
   }
-  if (!filesIn("texts").empty()) {
-    return downgrade(Tr("it adds text to rooms (texts/)"));
+  const auto roomName = [](const std::string& rel) {
+    const size_t slash = rel.find('/');
+    return slash == std::string::npos ? fs::path(rel).stem().string() : rel.substr(0, slash);
+  };
+  for (const char* sub : {"objects", "texts", "rooms"}) {
+    for (const std::string& f : filesIn(sub)) {
+      if (place && addedFloors.count(roomName(f)) != 0) continue;
+      if (place) return downgrade(Fmt(Tr("it changes a room the game already has (%s/%s)"), sub, f.c_str()));
+      if (std::string(sub) == "objects") return downgrade(Tr("it adds people, zones, chests or music to rooms (objects/)"));
+      if (std::string(sub) == "texts") return downgrade(Tr("it adds text to rooms (texts/)"));
+      return downgrade(Tr("it adds rooms (rooms/)"));
+    }
   }
   if (!filesIn("common_script").empty()) {
     return downgrade(Tr("it changes the common script (common_script/)"));
   }
+  if (!anyTime && !place) {
+    return v;
+  }
   for (const std::string& f : filesIn("files")) {
+    if (place) return downgrade(Fmt(Tr("it replaces %s, a file of the game"), f.c_str()));
     if (!looks || !looks(f, -1)) {
       return downgrade(Fmt(Tr("it replaces %s, which isn't only pictures or sound"), f.c_str()));
     }
@@ -1305,12 +1461,14 @@ AppliesVerdict CheckApplies(const ModFolder& mod, const LooksOrSound& looks, con
   for (const std::string& f : filesIn("fsys")) {
     const size_t slash = f.rfind('/');
     int type = -2;
+    bool archiveOnDisc = false;
     if (slash != std::string::npos && disc != nullptr && disc->read) {
       const std::string archive = f.substr(0, slash), entry = f.substr(slash + 1);
       std::string onDisc;
       for (const std::string& d : disc->files) {
         if (EqualNoCase(d, archive)) onDisc = d;
       }
+      archiveOnDisc = !onDisc.empty();
       if (!onDisc.empty()) {
         auto it = archives.find(Lower(onDisc));
         if (it == archives.end()) {
@@ -1328,6 +1486,15 @@ AppliesVerdict CheckApplies(const ModFolder& mod, const LooksOrSound& looks, con
         }
       }
     }
+    if (place) {
+      if (disc == nullptr || !disc->read) {
+        return downgrade(Fmt(Tr("it brings %s, which can't be told from a game archive without the disc"), f.c_str()));
+      }
+      if (type != -2 || archiveOnDisc) {
+        return downgrade(Fmt(Tr("it replaces %s inside an archive of the game"), f.c_str()));
+      }
+      continue;
+    }
     if (!looks || !looks(f, type)) {
       return downgrade(type == -2 ? Fmt(Tr("it replaces %s inside an archive, which isn't only pictures or sound (or can't be "
                                            "checked without the disc)"),
@@ -1336,6 +1503,30 @@ AppliesVerdict CheckApplies(const ModFolder& mod, const LooksOrSound& looks, con
     }
   }
   return v;
+}
+
+std::vector<std::string> AddedRooms(const ModFolder& mod) {
+  std::set<std::string> rooms;
+  for (const fs::path& root : ContentRoots(mod.folder, std::string_view())) {
+    std::error_code ec;
+    const fs::path folder = root / "data";
+    if (!fs::is_directory(folder, ec)) continue;
+    for (auto it = fs::recursive_directory_iterator(folder, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+      if (!it->is_regular_file(ec) || Lower(it->path().extension().string()) != ".json") continue;
+      std::ifstream in(it->path(), std::ios::binary);
+      const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      json::Value doc;
+      json::Reader reader(text);
+      if (!reader.Document(doc) || doc.kind != json::Value::Kind::Object) continue;
+      const auto add = doc.fields.find("add");
+      if (add == doc.fields.end() || add->second.kind != json::Value::Kind::Object) continue;
+      const auto floors = add->second.fields.find("floors");
+      if (floors != add->second.fields.end() && floors->second.kind == json::Value::Kind::Object) {
+        rooms.insert(floors->second.order.begin(), floors->second.order.end());
+      }
+    }
+  }
+  return std::vector<std::string>(rooms.begin(), rooms.end());
 }
 
 LoadResult Load(const LoadOptions& options) {

@@ -23,6 +23,7 @@ int Clamp(int boxes);
 
 void Configure(int fromSetup);
 int Count();
+void HideExtra(bool on);
 bool Raise(int boxes);
 
 Box* ExtraBox(int b);

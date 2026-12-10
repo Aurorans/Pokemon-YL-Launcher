@@ -1,5 +1,7 @@
 #include "xd_exp_share.h"
 
+#include <settings.h>
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -8,6 +10,16 @@
 namespace {
 std::vector<std::string> sActive;
 bool sOn = false;
+
+bool SettingOn() {
+  const char* o = std::getenv("XD_REQUIRE_ORIGINAL");
+  if (o != nullptr && std::strcmp(o, "1") == 0) return false;
+  namespace es = engine::settings;
+  const es::Registry& reg = es::Global();
+  if (reg.IsOriginal()) return false;
+  const size_t i = reg.Find("gameplay.exp_share_all");
+  return i != es::kNoSetting && reg.ValueOf(i).i != 0;
+}
 }
 
 namespace xd::expshare {
@@ -35,12 +47,12 @@ void SetActive(const std::vector<std::string>& options, const char* why) {
   if (sOn) std::fprintf(stderr, "[exp share] %s: Pokemon that did not battle get half the experience\n", why);
 }
 
-bool Active() { return sOn; }
+bool Active() { return sOn || SettingOn(); }
 
 }
 
 extern "C" {
-int PortXD_ExpAllOn(void) { return sOn ? 1 : 0; }
+int PortXD_ExpAllOn(void) { return xd::expshare::Active() ? 1 : 0; }
 
 unsigned PortXD_ExpAllBench(unsigned base, int metCount) {
   const unsigned each = metCount > 0 ? base / static_cast<unsigned>(metCount) : base;

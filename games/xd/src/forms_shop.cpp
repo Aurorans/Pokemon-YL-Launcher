@@ -105,6 +105,18 @@ static void ShopTablesLinked() {
   add(evo, charm);
   const uint32_t patch = xd::forms::Loaded() ? xd::forms::PatchItem() : 0;
   if (patch != 0 && xd::hidden::Enabled()) add(memories, patch);
+  if (const uint32_t glass = xd::forms::Loaded() ? xd::forms::GlassItem() : 0; glass != 0) {
+    xd::pokedex::RefreshPlayer();
+    for (uint16_t c : xd::pokedex::Player().caught) {
+      if (xd::forms::GlassBase(c)) { add(memories, glass); break; }
+    }
+  }
+  if (const uint32_t catalog = xd::forms::Loaded() ? xd::forms::CatalogItem() : 0; catalog != 0) {
+    xd::pokedex::RefreshPlayer();
+    for (uint16_t c : xd::pokedex::Player().caught) {
+      if (xd::forms::RotomIndex(c) >= 0) { add(memories, catalog); break; }
+    }
+  }
   if (xd::forms::Loaded() && xd::hidden::Enabled()) for (uint32_t m : xd::forms::MemoryItems()) add(memories, m);
   size_t plates = 0;
   if (xd::forms::Loaded() && xd::rulegen::AtLeast(4)) {

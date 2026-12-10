@@ -1325,7 +1325,7 @@ const char* GcDsp_KernelName(int index, uint64_t* hash, int* instructions) {
   return kKernels[index].name;
 }
 uint64_t GcDsp_LoopHash(const uint16_t* words, int count) { return loop_hash(words, count); }
-uint64_t GcDsp_KernelUses(int index) { return index >= 0 && index < 8 ? gKernelUses[index].load() : 0; }
+uint64_t GcDsp_KernelUses(int index) { return index >= 0 && index < 16 ? gKernelUses[index].load() : 0; }
 void GcDsp_LoadIrom(GcDsp* dsp, const uint16_t* words) {
   std::memcpy(dsp->irom, words, sizeof(dsp->irom));
   dsp->haveIrom = true;

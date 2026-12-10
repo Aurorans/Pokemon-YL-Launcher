@@ -312,11 +312,18 @@ void SetEeveeSylveon(uint32_t species, uint32_t item) {
 
 extern "C" void* PortXD_VsRowItem(int32_t menuID, uint32_t index);
 extern "C" void* PortXD_PcExtItem(uint32_t index);
+extern "C" void* PortXD_PortMenuItem(int32_t menuID, uint32_t index);
+extern "C" void* PortXD_FollowerMenuItem(uint32_t index);
 extern "C" void* menuItemBiosGetPtr(int32_t menuID, uint32_t index) {
+  if (menuID >= 0x200) {
+    if (void* own = PortXD_PortMenuItem(menuID, index)) return own;
+  }
   if (menuID == 0x118) {
     if (void* own = PortXD_VsRowItem(menuID, index)) return own;
   }
-  if (index >= 31000) {
+  if (index >= 32000) {
+    if (void* f = PortXD_FollowerMenuItem(index)) return f;
+  } else if (index >= 31000) {
     if (void* pc = PortXD_PcExtItem(index)) return pc;
   }
   if (sLaidOut && index >= kExtBase && index < kExtBase + kExtCount) return &sExt[index - kExtBase];

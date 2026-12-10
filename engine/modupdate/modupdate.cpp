@@ -551,7 +551,7 @@ std::vector<Playthrough> PlaythroughsUsing(const std::vector<std::pair<std::stri
       if (!engine::playthrough::ReadFile(it->path(), setup, err)) continue;
       bool listed = false;
       for (const auto& use : setup.mods) {
-        if (Lower(use.id) == Lower(id) && use.applies == em::Applies::NewPlaythrough) {
+        if (Lower(use.id) == Lower(id) && (use.applies == em::Applies::NewPlaythrough || use.applies == em::Applies::Place)) {
           Playthrough p;
           p.save = saveName;
           p.label = setup.trainer.empty() ? it->path().stem().string() : setup.trainer;

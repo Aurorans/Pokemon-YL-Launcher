@@ -4,12 +4,15 @@
 #include "xd_challenges.h"
 #include "xd_pc_boxes.h"
 #include "xd_pokedex.h"
+#include "xd_added_rows.h"
+#include "xd_worldmap_places.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -38,6 +41,7 @@ u8 fightIsFight(void);
 void PortXD_ScriptRunPending(void);
 s32 PortXD_ScriptLuaCall(const char* name, s32 a, s32 b, s32 c, s32* out);
 u32 PortXD_TakePendingBattle(void);
+void PortXD_StorySetFollowerWithID(u8 id, u8 variant);
 u32 scriptEncount(u16 id, u8 fade, s32 noFade);
 FightEncountData* fightEncountDataBiosGetPtr(u16 id);
 u32 fightEncountDataBiosGetFightName(FightEncountData* data);
@@ -145,6 +149,7 @@ s32 dbgMenuGetLayerID(void);
 void dbgMenuSetLayerID(s32 id);
 void dbgMenuFlagSetEtc(s32 index);
 s32 dbgMenuFightEncount(u16 id);
+void fightEncountDataBiosSetDiskId(FightEncountData* data, u16 value);
 s32 dbgMenuFightStopHostWin(void);
 s32 dbgMenuFightStopHostLose(void);
 s32 dbgMenuFightStopTimeOut(void);
@@ -330,6 +335,7 @@ std::string GameText(u32 key) {
   return out;
 }
 
+constexpr s32 kWorldMapFloor = 0x38E;
 void Perform(const std::string& action) {
   const std::vector<std::string> w = Words(action);
   const std::string& k = w.empty() ? action : w[0];
@@ -357,7 +363,22 @@ void Perform(const std::string& action) {
       sStatus = "already in a battle";
       return;
     }
+    if (GSfloorGetCurrent() == kWorldMapFloor) {
+      sStatus = "can't start a battle on the world map";
+      return;
+    }
     dbgMenuFightEncount(static_cast<u16>(Num(w, 1)));
+  } else if (k == "cdbattle") {
+    if (fightIsFight() != 0) {
+      sStatus = "already in a battle";
+      return;
+    }
+    if (GSfloorGetCurrent() == kWorldMapFloor) {
+      sStatus = "can't start a battle on the world map";
+      return;
+    }
+    fightEncountDataBiosSetDiskId(fightEncountDataBiosGetPtr(0xE), static_cast<u16>(Num(w, 1)));
+    dbgMenuFightEncount(0xE);
   } else if (k == "fight") {
     const std::string how = w.size() > 1 ? w[1] : "";
     const s32 r = how == "win" ? dbgMenuFightStopHostWin() : how == "lose" ? dbgMenuFightStopHostLose()
@@ -717,6 +738,10 @@ void Perform(const std::string& action) {
     }
     std::fprintf(stderr, "[devmenu] pcshow box %ld \"%s\" (of %d): %d used: %s\n", box, name.c_str(), xd::pcboxes::Count(), used, list.c_str());
     sStatus = "pcshow: box " + std::to_string(box) + " " + name;
+  } else if (k == "partner") {
+    const long id = Num(w, 1, 0);
+    PortXD_StorySetFollowerWithID(static_cast<u8>(id < 0 || id > 3 ? 0 : id), 0);
+    sStatus = "partner " + std::to_string(id);
   } else if (k == "heart") {
     const long slot = Num(w, 1, 1);
     void* p = slot >= 1 && slot <= 6 ? reinterpret_cast<void*>(heroGetStatus(nullptr, 3, static_cast<u16>(slot - 1)))
@@ -1232,10 +1257,29 @@ void PlacesTab() {
     ImGui::TableSetupColumn("map", ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableSetupColumn("kind", ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableSetupColumn("place");
-    for (s32 i = 0; i < *floordata_number; i++) {
+    static std::map<u32, std::string> modRooms;
+    static bool modRoomsRead = false;
+    if (!modRoomsRead) {
+      modRoomsRead = true;
+      for (const engine::mods::AddedRow& r : xd::added::Rows()) {
+        if (r.table != "floordata") continue;
+        std::string label = r.key;
+        for (char& ch : label) ch = ch == '_' ? ' ' : ch;
+        const std::string place = xd::worldmap::PlaceNameOfFloor(r.id);
+        modRooms[r.id] = label + " (mod " + r.mod + (place.empty() ? std::string() : ", on the world map as " + place);
+      }
+    }
+    std::vector<s32> order;
+    for (int pass = 0; pass < 2; pass++) {
+      for (s32 i = 0; i < *floordata_number; i++) {
+        if ((modRooms.count(floors[i].floorID) != 0) == (pass == 0)) order.push_back(i);
+      }
+    }
+    for (s32 i : order) {
       const FloorData& f = floors[i];
       if (f.floorID == 0) continue;
-      const std::string name = GameText(f.placeName);
+      std::string name = GameText(f.placeName);
+      if (const auto m = modRooms.find(f.floorID); m != modRooms.end()) name = m->second + "; a copy of " + (name.empty() ? "-" : name) + ")";
       char id[16];
       std::snprintf(id, sizeof id, "0x%X", f.floorID);
       if (!Matches(name) && !Matches(id)) continue;

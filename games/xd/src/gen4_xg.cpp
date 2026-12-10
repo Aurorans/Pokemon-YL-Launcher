@@ -3,9 +3,11 @@
 #include "../../../engine/mods/json.h"
 
 #include <algorithm>
+#include <functional>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <sstream>
 
 namespace J = engine::mods::json;
@@ -858,6 +860,10 @@ bool Open(const engine::mods::DataCatalog& c, const engine::mods::EntryReader& r
 }
 }
 
+const char* XdMoveName(uint32_t number) { return number < 375 ? kXdMoveNames[number] : ""; }
+uint16_t XdMachineMove(size_t slot) { return slot < std::size(kXdTmMove) ? kXdTmMove[slot] : 0; }
+uint16_t XdTutorMoveByMark(size_t mark) { return mark < std::size(kXdTutorMove) ? kXdTutorMove[mark] : 0; }
+
 bool BuildTables(const engine::mods::DataCatalog& catalog, const engine::mods::EntryReader& read, Tables& out, std::string& error) {
   TableView moves, machines, tutors;
   if (!Open(catalog, read, "waza_data", "pp", moves)) {
@@ -901,4 +907,24 @@ bool BuildTables(const engine::mods::DataCatalog& catalog, const engine::mods::E
   return true;
 }
 
+std::string MoveKey(const std::string& name) { return Key(name); }
+int XgMoveForXdNumber(uint32_t xdNumber, const std::function<int(const std::string&)>& find, const std::set<int>& used) {
+  if (xdNumber == 0 || xdNumber >= 375) return -1;
+  const std::string key = Key(kXdMoveNames[xdNumber]);
+  if (const int id = find(key); id >= 0) return id;
+  for (const OldMoveRule& o : kOldMoveRules) {
+    if (Key(o.move) != key) continue;
+    int first = -1;
+    for (const char* alt : o.stand) {
+      if (alt[0] == 0) continue;
+      const int id = find(Key(alt));
+      if (id < 0) continue;
+      if (first < 0) first = id;
+      if (used.count(id) == 0) return id;
+    }
+    return first;
+  }
+  return -1;
+}
+const char* XdMoveNameOf(uint32_t xdNumber) { return xdNumber < 375 ? kXdMoveNames[xdNumber] : ""; }
 }

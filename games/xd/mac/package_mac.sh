@@ -45,6 +45,13 @@ if [ -x "$BIN/xd_hd_make" ]; then
 else
   echo "  xd_hd_make: NOT included ($BIN/xd_hd_make is missing): the Make HD textures button will say the maker is not there"
 fi
+# The program that runs a mod's make script (docs/modding/building-from-the-disc.md): next to the game; mods can't bring programs.
+if [ -x "$BIN/mod_make_script" ]; then
+  cp "$BIN/mod_make_script" "$APP/Contents/MacOS/mod_make_script"
+  echo "  mod_make_script: included (runs mods' make scripts)"
+else
+  echo "  mod_make_script: NOT included ($BIN/mod_make_script is missing): mods that build pieces from the disc will say the program is not there"
+fi
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@MAIN@/$MAIN/g" "$HERE/Info.plist.in" > "$APP/Contents/Info.plist"
 # The app's picture (original art, games/xd/resources/xd_icon.png): sips and iconutil are Apple's own tools.
 # Best effort: without the picture the app just shows the system's plain icon.
@@ -120,6 +127,9 @@ fi
 if [ -f "$APP/Contents/MacOS/xd_hd_make" ]; then
   bundle_needs "$APP/Contents/MacOS/xd_hd_make" "@executable_path/../Frameworks"
 fi
+if [ -f "$APP/Contents/MacOS/mod_make_script" ]; then
+  bundle_needs "$APP/Contents/MacOS/mod_make_script" "@executable_path/../Frameworks"
+fi
 # The Battle Revolution converter (since 0.4.1 the C++ program, engine/formats/pbr): Contents/Resources/pbr_models/
 # pbr_models, so its libraries are two folders up from it (the launcher runs it by its real path).
 if [ -x "$BIN/pbr_models" ]; then
@@ -152,7 +162,7 @@ done
 rm -f "$TODO" "$TODO.needs"
 # Nothing may still point into a package manager's folders (a player's Mac has none).
 LEFT=0
-for f in "$APP/Contents/MacOS/xd" "$APP/Contents/MacOS/xd_launcher" "$APP/Contents/MacOS/xd_hd_make" "$APP/Contents/Resources/pbr_models/pbr_models" "$APP/Contents/Resources/pbr_models/colo_models" "$APP/Contents/Resources/pbr_models/xd_data_mods" "$APP/Contents/Resources/xd_languages/xd_languages" "$FW"/*.dylib; do
+for f in "$APP/Contents/MacOS/xd" "$APP/Contents/MacOS/xd_launcher" "$APP/Contents/MacOS/xd_hd_make" "$APP/Contents/MacOS/mod_make_script" "$APP/Contents/Resources/pbr_models/pbr_models" "$APP/Contents/Resources/pbr_models/colo_models" "$APP/Contents/Resources/pbr_models/xd_data_mods" "$APP/Contents/Resources/xd_languages/xd_languages" "$FW"/*.dylib; do
   [ -f "$f" ] || continue
   echo "  $(basename "$f") asks for:"
   needs_of "$f" | sed 's/^/      /'
@@ -253,6 +263,8 @@ cp "$ROOT/recomplauncher.json" "$APP/Contents/Resources/recomplauncher.json"
 python3 "$ROOT/tools/stream_overlay/make_guide.py" --check >/dev/null || { echo "package_mac.sh: docs/STREAM_OVERLAY_GUIDE.txt is out of date (python3 tools/stream_overlay/make_guide.py --write)"; exit 1; }
 cp "$ROOT/recomplauncher.json" "$DEST/recomplauncher.json"
 
+# The optional mods (Safari Zone, Hero looks, Lead follows) are NOT in the app, the zip or updates: separate downloads (tools/package_mod_downloads.py).
+
 # No game data may be inside (the same rule as every package of the port).
 if find "$DEST" \( -iname "*.iso" -o -iname "*.gcm" -o -iname "*.rvz" -o -iname "*.dol" -o -iname "*.gci" -o -iname "*.fsys" \) | grep -q .; then
   echo "package_mac.sh: game data found in the package"; exit 1
@@ -290,7 +302,7 @@ done
 # looks at every other file in it, so signed on its own it fails ("code object is not signed at all, in subcomponent
 # xd_hd_make") while a helper is still unsigned. Inside out: the helpers first, each ad hoc by itself so it carries a
 # signature of its own; the main program is signed with the app, last)
-for prog in xd_hd_make xd; do
+for prog in xd_hd_make mod_make_script xd; do
   if [ -f "$APP/Contents/MacOS/$prog" ]; then sign "$APP/Contents/MacOS/$prog"; fi
 done
 sign "$APP"

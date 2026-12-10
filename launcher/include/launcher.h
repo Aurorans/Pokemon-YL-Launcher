@@ -44,6 +44,17 @@ struct SaveSummary {
   std::filesystem::path setupFile;
   std::string looksStyle;
   std::vector<std::pair<std::string, std::string>> looksStyles;
+  struct LooksSource { std::string id, name; bool onPc = false; };
+  struct LooksPin { int number = 0; std::string name, source; };
+  std::vector<LooksSource> looksSources;
+  std::vector<std::string> looksOrder;
+  std::vector<LooksPin> looksPins;
+  struct ModChoiceOption { std::string value, label, help; bool onPc = false; };
+  struct ModChoiceRow {
+    std::string modId, modName, choiceId, label, help, value;
+    std::vector<ModChoiceOption> options;
+  };
+  std::vector<ModChoiceRow> modChoices;
   int pcBoxes = 8;
   bool pcBoxesCanRaise = false;
   std::filesystem::path pcBoxesFile;
@@ -81,8 +92,13 @@ struct GameInfo {
       checkDisc;
   std::function<SaveSummary(const std::string& discPath)> readSave;
   std::function<bool(const std::filesystem::path& setupFile, const std::string& style, std::string& error)> changeLooks;
+  std::function<bool(const std::filesystem::path& setupFile, const std::vector<std::string>& order, const std::vector<std::pair<int, std::string>>& pins, std::string& error)> saveLooks;
+  std::function<std::vector<std::pair<int, std::string>>(const std::string& discPath)> looksSpecies;
+  std::function<bool(const std::filesystem::path& setupFile, const std::string& modId, const std::string& choiceId, const std::string& value, std::string& error)> changeModChoice;
   std::function<bool(const std::filesystem::path& setupFile, int boxes, std::string& error)> raisePcBoxes;
   engine::mods::LooksOrSound modLooks;
+  std::function<std::vector<std::pair<std::string, std::string>>()> placesInSave;
+  std::function<bool(const std::vector<std::string>& ids, const std::function<std::vector<std::string>(const std::string&)>& roomsOf, std::string& error)> takePlacesOut;
   const engine::modcheck::GameRules* modRules = nullptr;
   std::function<bool(const std::string& discPath, engine::mods::LoadOptions& load, std::string& error)> openModDisc;
   std::function<void()> closeModDisc;
@@ -151,6 +167,7 @@ struct GameInfo {
     std::vector<std::string> editionAnswers;
     std::function<std::string(int answer)> editionRefusal;
     std::function<std::string(const std::filesystem::path& gciFile)> wrongEdition;
+    std::function<void(const std::filesystem::path& gciFile)> restored;
     std::function<SaveRow(const std::filesystem::path& cardRoot)> row;
     std::function<SaveSummary(const std::filesystem::path& cardRoot, const std::string& discPath)> read;
     std::function<std::filesystem::path(const std::filesystem::path& cardRoot, const std::string& card)> cardFolder;
@@ -276,6 +293,7 @@ struct GameInfo {
     std::string modelsFolder = "fsys";
     bool needsPlainGameDisc = false;
     bool needsGameDisc = true;
+    bool gameDiscOnly = false;
     std::string contentsFile;
     std::string doneText;
     bool dump = false;
@@ -284,6 +302,7 @@ struct GameInfo {
     int tabOrder = 0;
     std::string converterStem;
     std::string converterFolder;
+    std::string scriptVersion;
     std::string versionArgument;
     std::string converterOverrideEnv;
     std::vector<std::string> converterArguments;
@@ -305,6 +324,8 @@ struct GameInfo {
     std::function<std::string(const std::filesystem::path& assets)> thirdRecipeWhy;
     std::string thirdWarning;
     std::function<std::pair<int, std::string>(const std::filesystem::path&)> thirdCheck;
+    std::filesystem::path outFolder, converterDir;
+    std::string modId;
   };
   struct ExtraAssets {
     std::vector<ExtraSource> sources;
@@ -328,6 +349,16 @@ struct GameInfo {
     std::vector<std::string> requiredFiles;
     bool Active() const { return !feedUrl.empty() && !publicKey.empty() && !product.empty(); }
   } updates;
+  struct ModBrowser {
+    std::string api = "https://gamebanana.com/apiv11";
+    std::string thunderstoreApi = "https://thunderstore.io";
+    std::string thunderstoreCommunity;
+    uint64_t section = 0;
+    bool allowLocal = false;
+    bool anyDate = false;
+    std::string siteName = "GameBanana";
+    std::string userAgent;
+  } modBrowser;
 #if defined(__ANDROID__)
   bool playInProcess = false;
   std::function<bool(const std::filesystem::path& apk, std::string& error)> installApk;

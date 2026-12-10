@@ -26,7 +26,7 @@ The game names the **mod, file and line** and switches only that mod's scripts o
 | Message (shortened) | What it means | What to do |
 |---|---|---|
 | `The folder "X" in the mods folder has no mod.json, so it isn't a mod; ignored.` | The folder has no `mod.json` in it. Often the mod is one folder too deep after unpacking. | Move the files up so `mod.json` is directly in the mod folder. |
-| `"X" in the mods folder is a packed file: unpack it into its own folder` | A `.zip` was dropped in. | Unpack it into its own folder. |
+| `"X" in the mods folder is a packed file: unpack it into its own folder` | A `.zip` was put there. | Add it with **Add a mod (.zip)...** on the launcher's Mods page (or drop it on the launcher window), or unpack it into its own folder. |
 | `The mod in "X" can't be used: its mod.json ...` followed by a reason | `mod.json` is wrong. See the next table. | Fix the reason. |
 | `The folders "A" and "B" both hold a mod with the id "X"; only "A" is used.` | Two copies of one mod. | Delete one. |
 | `New mod found: "X" (...). It is off; to use it, set "id = on" in mods.ini.` | Normal. New mods start off. | Switch it on. |
@@ -41,7 +41,7 @@ The game names the **mod, file and line** and switches only that mod's scripts o
 | `must be one { ... } block` | The file must start with `{` and end with `}`. |
 | `has no "id"` / `"id" may only have letters, digits, '-', '_' and '.'` | Fix the `id`. |
 | `has no "game" (the game ID it is made for, e.g. "GXXE01")` | Add `"game": "GXXE01"`. |
-| `"applies" must be "any_time", "restart" or "new_playthrough"` | Use one of those three. |
+| `"applies" must be "any_time", "restart", "new_playthrough" or "place"` | Use one of those four. |
 | `"scripts" must be true or false` | No quotes around `true`. |
 | `made for a newer script interface than this port has (script_api N)` | Remove `script_api` or use `1`. |
 | `made for a newer version of the port (mod.json format N)` | Update the port. |
@@ -211,7 +211,7 @@ warnings with `--strict`, `3` = the tool could not run.
 | `manifest-links`, `manifest-links-not-https` | `links` is not `{"id": "https://..."}`, or an address is not https. | Fix it; the launcher refuses non-https links. |
 | `manifest-author-key` | `author_key` is not 64 lower case hex digits. | Paste your public key (`xd_mod_pack --make-key` prints it). |
 | `updates-no-version`, `updates-not-https`, `updates-url` | `updates` is set without `version`, is not https, or is not a web address. | See "Updates" in [sharing.md](sharing.md). |
-| `applies-claim` | `applies` says `any_time` but the mod changes game data or runs scripts. The port uses `new_playthrough`. | Say what the mod really needs. |
+| `applies-claim` | `applies` says `any_time`, `restart` or `place` but the mod changes more than that (table rows, people in the game's rooms, rule scripts...). The port uses `new_playthrough`. | Say what the mod really needs. |
 | `requires-missing`, `requires-version`, `requires-unchecked`, `conflicts-present` | A needed mod is not in the mods folder, is too old, was not checked (no `--mods-folder`), or a conflicting mod is present. | Install or update it, or change `requires`. |
 | `case-duplicate` | Two files differ only by letter case. Windows and Mac can't keep both. | Rename one. |
 | `unknown-kind` | The port does not read this kind of file in this folder; it is ignored. | Move it or remove it. |

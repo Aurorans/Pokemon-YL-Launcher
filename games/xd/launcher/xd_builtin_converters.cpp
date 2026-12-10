@@ -34,6 +34,7 @@ int colo_models_entry(int argc, char** argv);
 int xd_languages_entry(int argc, char** argv);
 int usum_models_entry(int argc, char** argv);
 int xd_data_mods_entry(int argc, char** argv);
+int mod_make_script_entry(int argc, char** argv);
 extern std::atomic<bool> g_usum_cancel;
 extern std::function<int(const std::vector<std::string>&, const std::map<std::string, std::string>&, const std::string&)> g_usum_game_run;
 extern std::function<int(const std::string&, const std::vector<std::string>&, std::string&)> g_usum_builtin_run;
@@ -55,6 +56,7 @@ const Program kPrograms[] = {
     {"xd_languages", xd_languages_entry},
     {"usum_models_cpp", usum_models_entry},
     {"xd_data_mods", xd_data_mods_entry},
+    {"mod_make_script", mod_make_script_entry},
 };
 
 const Program* Find(const std::string& name) {

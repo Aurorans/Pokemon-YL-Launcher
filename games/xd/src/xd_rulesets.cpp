@@ -293,6 +293,47 @@ std::string RankedText(const er::Looks& looks, bool settingOn) {
   return t;
 }
 
+bool ChangeLooks(engine::playthrough::Setup& setup, const std::vector<std::string>& order, const std::map<int, std::string>& pins, std::string& error) {
+  const er::Registry& reg = Registry();
+  std::vector<std::string> list;
+  for (const std::string& raw : order) {
+    const std::string id = Lower(raw);
+    if (reg.FindSource(id) == nullptr) {
+      error = "unknown model source: " + raw;
+      return false;
+    }
+    if (std::find(list.begin(), list.end(), id) == list.end()) list.push_back(id);
+  }
+  for (const auto& p : pins) {
+    if (p.first < 1 || p.first > 386) {
+      error = "no pin for Pokemon number " + std::to_string(p.first);
+      return false;
+    }
+    if (reg.FindSource(p.second) == nullptr) {
+      error = "unknown model source: " + p.second;
+      return false;
+    }
+  }
+  er::Choice c = ChoiceOf(setup);
+  c.looks.sources = list;
+  c.looks.preset.clear();
+  c.looks.overrides = pins;
+  if (!c.looks.Says()) c.looks.sources = {reg.FallbackSource()};
+  c.looks.sources = er::Ranked(c.looks, reg);
+  c.present = true;
+  for (const er::LooksPreset& p : reg.Presets()) if (p.sources == c.looks.sources) c.looks.preset = p.id;
+  c = er::Normalize(c, reg);
+  c.present = true;
+  Apply(setup, c);
+  return true;
+}
+
+std::vector<std::string> RankedOf(const engine::playthrough::Setup& setup) {
+  std::vector<std::string> r = er::Ranked(ChoiceOf(setup).looks, Registry());
+  if (r.empty()) r.push_back(Registry().FallbackSource());
+  return r;
+}
+
 int GenerationOfNational(int n) {
   if (n < 1) return 0;
   if (n <= 151) return 1;
@@ -353,14 +394,7 @@ const er::Format* FindFormat(const std::string& id) {
   return nullptr;
 }
 
-std::string FormatDigest(const er::Format& f) {
-  const std::string t = f.ToText() + "|" + f.ruleSet;
-  uint64_t h = 1469598103934665603ull;
-  for (unsigned char c : t) { h ^= c; h *= 1099511628211ull; }
-  char b[16];
-  std::snprintf(b, sizeof b, "%08x", static_cast<unsigned>(h ^ (h >> 32)));
-  return b;
-}
+std::string FormatDigest(const er::Format& f) { return er::Digest(f); }
 
 er::ClauseData ClauseDataFor(bool) {
   er::ClauseData d;

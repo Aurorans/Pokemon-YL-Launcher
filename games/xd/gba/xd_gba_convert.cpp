@@ -327,7 +327,7 @@ PlainMon ToGba(const XdMon& m, const GameRules& rules) {
   }
   g.b[0x1B] = m.U8(kMark);
   g.Set16(0x1E, m.U16(kAmari));
-  g.Set16(0x20, m.Species());
+  g.Set16(0x20, rules.SpeciesToGba(m.Species()));
   g.Set16(0x22, m.Item());
   g.Set32(0x24, m.U32(kExp));
   g.b[0x29] = static_cast<uint8_t>(m.U16(kFriend));
@@ -433,7 +433,7 @@ XdMon FromGba(const PlainMon& g, const GameRules& rules, ByteOrder order) {
   }
   m.SetU8(kMark, g.b[0x1B]);
   m.SetU16(kAmari, g.Get16(0x1E));
-  m.SetU16(kSpecies, g.Species());
+  m.SetU16(kSpecies, rules.SpeciesFromGba(g.Species()));
   m.SetU16(kItem, g.HeldItem());
   m.SetU32(kExp, g.Exp());
   m.SetU16(kFriend, g.b[0x29]);

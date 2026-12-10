@@ -69,6 +69,16 @@ int main(int argc, char** argv) {
         "round trip: every field (quotes, accents and backslashes too)");
   check(ep::ToJson(back) == ep::ToJson(modded), "round trip: the same text again");
   {
+    check(ep::ToJson(modded).find("\"choices\"") == std::string::npos, "mod choices: none, nothing written (as before 0.9.0)");
+    ep::Setup ch = modded;
+    ch.mods[0].choices = {{"hero", "wes"}, {"size", "full"}};
+    ep::Setup again;
+    std::string err;
+    check(ep::FromJson(ep::ToJson(ch), again, err) && again.mods[0].choices == ch.mods[0].choices && again.mods[1].choices.empty(),
+          "mod choices: written and read back, in order");
+    check(ep::TablesStamp(ch) != ep::TablesStamp(modded) || ch.mods[0].applies != em::Applies::NewPlaythrough, "mod choices: part of the tables stamp");
+  }
+  {
     check(ep::ToJson(modded).find("room_recipes") == std::string::npos, "room recipes: none given, nothing written");
     ep::Setup rooms = modded;
     rooms.roomRecipes = {{"reading_room", "0123456789abcdef0123456789abcdef01234567"}, {"M3_out", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}};
@@ -338,6 +348,64 @@ int main(int argc, char** argv) {
   c = ep::Compare(modded, {Found("harder", "1.2.0"), Found("music", "9")});
   check(c.Ok(), "check: 1.2.0 = 1.2; another version of a looks-and-sound mod is fine");
   check(ep::WorldModIds(modded) == std::vector<std::string>{"harder"}, "world mod ids");
+
+  {
+    ep::Setup withPlace = modded;
+    withPlace.mods.push_back({"safari-zone", "Safari Zone", "1.0", engine::mods::Applies::Place, {}});
+    check(withPlace.PlaceMods().size() == 1 && withPlace.WorldMods().size() == 1, "place: counted as a place, not as a world mod");
+    check(ep::WorldModIds(withPlace) == std::vector<std::string>{"harder"}, "place: not in the world mod ids (the mod list decides whether it is on)");
+    check(ep::Label(withPlace).find("safari-zone 1.0") != std::string::npos, "place: named in the label");
+    ep::Setup onlyPlace;
+    onlyPlace.mods.push_back({"safari-zone", "Safari Zone", "1.0", engine::mods::Applies::Place, {}});
+    check(!onlyPlace.Vanilla() && ep::Label(onlyPlace).find("Vanilla") == std::string::npos, "place: a playthrough with a place is not Vanilla");
+    ep::Setup back;
+    std::string error;
+    check(ep::FromJson(ep::ToJson(withPlace), back, error) && back.PlaceMods().size() == 1 && back.PlaceMods()[0]->applies == engine::mods::Applies::Place,
+          "place: written and read back as a place");
+    ep::Check pc = ep::Compare(withPlace, {Found("harder", "1.2"), Found("music", "2.0"), Found("safari-zone", "1.0")});
+    check(pc.Ok(), "place: there, nothing to say");
+    pc = ep::Compare(withPlace, {Found("harder", "1.2"), Found("music", "2.0")});
+    check(pc.worldProblems.size() == 1 && pc.worldProblems[0].find("place Safari Zone 1.0") != std::string::npos,
+          "place: gone = a question at Continue, naming the place");
+    pc = ep::Compare(withPlace, {Found("harder", "1.2"), Found("music", "2.0"), Found("safari-zone", "1.1")});
+    check(pc.worldProblems.empty() && pc.notes.size() == 1, "place: another version is a note, never a stop");
+    check(ep::TablesStamp(onlyPlace) != ep::TablesStamp(ep::Setup()), "place: the tables stamp knows the place (its rows are in the tables)");
+
+    ep::Setup going = modded;
+    const ep::ModUse zone{"safari-zone", "Safari Zone", "1.0", engine::mods::Applies::Place, {}};
+    const std::vector<ep::AddedRowRef> zoneRows = {{"safari-zone", "flag_data", "safari_open", 2000, "flag:safari-zone/safari_open"}};
+    const std::vector<std::pair<std::string, std::string>> zoneRooms = {{"safari_gate", "abc"}, {"safari_field", "def"}};
+    check(ep::AddPlace(going, zone, zoneRows, zoneRooms, "2026-12-04 20:15") && going.PlaceMods().size() == 1 && going.addedRows.size() == 1 && going.roomRecipes.size() == 2,
+          "place: added to a going playthrough with its rows and rooms");
+    check(!ep::AddPlace(going, zone, zoneRows, zoneRooms, "2026-12-04 20:16") && going.placesChanged.size() == 1, "place: adding it again changes nothing");
+    check(going.setupChanged == modded.setupChanged, "place: adding it is not a \"setup changed\"");
+    ep::Setup saved;
+    std::string error2;
+    check(ep::FromJson(ep::ToJson(going), saved, error2) && saved.placesChanged.size() == 1 && saved.placesChanged[0].find("added Safari Zone 1.0") != std::string::npos,
+          "place: the history of places is kept in the setup file");
+    check(ep::PlacesMissing(going, {"harder", "SAFARI-ZONE"}).empty() && ep::PlacesMissing(going, {"harder"}).size() == 1, "place: a recorded place that is not loaded is found (ids ignore case)");
+    check(ep::RemovePlace(going, "safari-zone", {"safari_gate", "safari_field"}, "2026-12-05 09:00") && going.PlaceMods().empty() && going.addedRows.empty() && going.roomRecipes.empty(),
+          "place: taking it out forgets the place, its rows and its rooms");
+    check(going.placesChanged.size() == 2 && going.placesChanged[1].find("removed Safari Zone 1.0") != std::string::npos && going.WorldMods().size() == 1,
+          "place: the removal is in the history, the world mods are untouched");
+    check(!ep::RemovePlace(going, "safari-zone", {}, "x") && !ep::RemovePlace(going, "harder", {}, "x"), "place: nothing to take out twice, and a world mod is never taken out this way");
+  }
+
+  {
+    ep::Setup going;
+    const ep::ModUse hero{"hero-looks", "Hero looks", "1.4.0", engine::mods::Applies::Restart, {}};
+    check(ep::ModChoiceOf(going, "hero-looks", "hero").empty(), "choice: none recorded in a plain setup");
+    check(ep::SetModChoice(going, hero, "hero", "may", "2026-12-04 21:00") && going.mods.size() == 1 && ep::ModChoiceOf(going, "HERO-looks", "hero") == "may",
+          "choice: a mod the setup lacks is recorded with its choice (ids ignore case)");
+    check(going.mods[0].applies == engine::mods::Applies::Restart && going.WorldMods().empty(), "choice: it is a restart mod, never a world mod");
+    check(!ep::SetModChoice(going, hero, "hero", "may", "x") && going.setupChanged.size() == 1, "choice: the same value changes nothing");
+    check(ep::SetModChoice(going, hero, "hero", "wes", "2026-12-04 21:05") && going.mods.size() == 1 && ep::ModChoiceOf(going, "hero-looks", "hero") == "wes" &&
+              going.setupChanged.size() == 2 && going.setupChanged[1].find("may -> wes") != std::string::npos,
+          "choice: another value replaces it and the history says so");
+    ep::Setup saved;
+    std::string error3;
+    check(ep::FromJson(ep::ToJson(going), saved, error3) && ep::ModChoiceOf(saved, "hero-looks", "hero") == "wes" && saved.setupChanged.size() == 2, "choice: kept in the setup file");
+  }
 
   {
     engine::settings::Registry reg;

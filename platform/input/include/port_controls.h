@@ -13,6 +13,10 @@ engine::controls::ButtonLabel ButtonLabel(int port, engine::controls::GcInput in
 engine::controls::Device LastUsedDevice(int port);
 uint32_t DeviceChanges();
 
+void CaptureBegin(int kind);
+bool CaptureTake(engine::controls::Input& out);
+void CaptureEnd();
+
 }
 
 extern "C" {

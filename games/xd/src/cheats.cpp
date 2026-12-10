@@ -1,5 +1,6 @@
 #include "xd_critical_capture.h"
 
+#include "xd_safari.h"
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
@@ -283,6 +284,7 @@ uint32_t PortXD_CatchRateDark(uint16_t id) {
 }
 int PortXD_CheatCatchOn(void) { return sValue[kCatch].load(std::memory_order_relaxed) ? 1 : 0; }
 int32_t PortXD_BallDec(void* hero, uint32_t item, uint32_t amount, uint32_t index) {
+  if (xd::safari::Active()) return 0;
   if (sValue[kBalls].load(std::memory_order_relaxed) && itemDB_GetKind(static_cast<uint16_t>(item)) == 1) {
     std::fprintf(stderr, "[cheats] ball %u not used up%c", item, 10);
     return 0;

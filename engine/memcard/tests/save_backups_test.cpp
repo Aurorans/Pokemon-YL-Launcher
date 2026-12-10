@@ -203,6 +203,27 @@ int main(int argc, char** argv) {
 #endif
   }
 
+  {
+    const fs::path backups3 = work / "auto" / "save_backups";
+    std::string err3;
+    for (int i = 0; i < 12; i++) bk::AddWith(backups3, "Card A", file, Bytes(static_cast<uint8_t>(100 + i)), {}, t0 + i, bk::kKeep, &err3, false);
+    for (int i = 0; i < 8; i++) bk::AddWith(backups3, "Card A", file, Bytes(static_cast<uint8_t>(150 + i)), {}, t0 + 100 + i, bk::kKeep, &err3, true);
+    const auto l = bk::List(backups3);
+    size_t own3 = 0, auto3 = 0;
+    for (const auto& b : l) (b.autoSave ? auto3 : own3)++;
+    Check(own3 == bk::kKeep && auto3 == bk::kKeepAuto, "auto saves kept apart: " + std::to_string(own3) + " own, " + std::to_string(auto3) + " auto");
+    Check(!l.empty() && l.front().autoSave && l.front().files.size() == 1, "the newest is an auto save's, its marker is not listed as a save");
+    bool oldestOwnKept = false;
+    for (const auto& b : l) oldestOwnKept |= !b.autoSave && ReadFile(b.folder / file) == Bytes(102);
+    Check(oldestOwnKept, "auto saves never push out the copies of the player's own saves");
+    const fs::path card3 = work / "auto" / "card";
+    WriteFile(card3 / file, Bytes(0x77));
+    Check(bk::Restore(l.back(), file, card3, backups3, bk::kKeep, err3), "restore " + err3);
+    size_t own4 = 0, auto4 = 0;
+    for (const auto& b : bk::List(backups3)) (b.autoSave ? auto4 : own4)++;
+    Check(own4 == bk::kKeep && auto4 == bk::kKeepAuto, "after a restore: " + std::to_string(own4) + " own, " + std::to_string(auto4) + " auto");
+  }
+
   Check(bk::SizeText(0x58040) == "352 KB", "size text " + bk::SizeText(0x58040));
   Check(bk::CardTimeText(0) == "" && bk::CardTimeText(86400 + 3600) == "2000-01-02 01:00", "card time text");
 
