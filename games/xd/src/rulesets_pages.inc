@@ -29,6 +29,7 @@ const char* const kStyles[] = {"original_xd", "most_modern", "br_first", "custom
 
 std::string StyleOf(const er::Looks& l) {
   if (!l.Says()) return "original_xd";
+  if (l.preset.empty()) return "custom";
   for (const char* st : kStyles) {
     const er::LooksPreset* p = xd::rulesets::Registry().FindPreset(st);
     if (p != nullptr && p->sources == l.sources) return st;

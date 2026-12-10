@@ -7,6 +7,22 @@ place: [FEATURES.md](FEATURES.md).
 Optional mods (More Player Models, Pokemon Follow, Co-op: Player 2, Battle Tower, Safari Zone and mods by other people) are **not part of
 these updates**. They are separate downloads: add them on the launcher's **Mods** page ("Add a mod (.zip)...", or the **Browse** tab).
 
+## 0.9.1
+
+- **Fix: a freeze in very big battles with the Gen 4-7 packs** (a tester's battle in the Cipher Lab froze while it loaded): the game's
+  file loader had no room left for the packs' larger file lists and waited forever. It now gets spare room when packs or mods are in
+  use; the plain game is unchanged.
+- **Fix: the Safari Zone with a language pack**: with a German, French, Italian or Spanish language pack the Safari Zone's wild area
+  was not built (the game wrongly thought it too big for the game's memory, because the European disc's files hold the texts of five
+  languages). It is now measured as on the USA disc.
+- **Mac: real game windows**: the SETTINGS page, the New Game setup and the online pages are now made as the game's own windows on the
+  Mac too, as on Windows and Linux since 0.9.0.
+- **Fix: replays after talking to your walking Pokemon**: a recording (for example in a bug report) no longer stops replaying after you
+  talked to the Pokemon following you. This works for recordings made with 0.9.1 or newer.
+- **New Game**: the Custom model order can be chosen again after Battle Revolution first.
+- **Mac download**: fixes to how the Mac version is built, found while building 0.9.0.
+- **For developers**: a test console that can drive a running test game from outside (never in a normal game).
+
 ## 0.9.0
 
 - **Online rooms for more people**: a room can be for two (as before), up to 4 or up to 8 people. Rooms can have

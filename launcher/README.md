@@ -857,6 +857,10 @@ pad has no Esc). Keyboard keys can't be set with a pad; that needs a keyboard.
 **Script steps** (launcher.h): `padmode:on|off`, `pad:<button>[+<button>][:<times>]`, `padtype:xbox|ps|switch`,
 `type:<text>`, `padwhere`. A pad step also turns controller mode on, as a real press does. `tools/test_launcher_pad.py`
 drives every page that way and writes 1280x800 screenshots.
+A script's press is always ONE press (0.9.1): it is held for two passes, never repeats (launcher_pad.cpp), and Dear ImGui counts
+those passes as short ones (io.DeltaTime capped), so a slow machine does not turn it into two (the 0.9.0 Mac run: "defaults" moved
+two rows in the Looks list). `XD_LAUNCHER_SLOW_PASS=<ms>` (script runs only, also passed through by test_launcher_pad.py) makes every
+pass that much longer: with 400 the old code failed defaults and preset on Windows too, the new one passes.
 
 **State (2026-11-13).** Tested on Windows with `tools/test_launcher_pad.py` (scripted launcher, virtual button
 presses, 1280x800 screenshots; scenarios tour, pages, preset, settings, controls, keyboard, modalb, browser, play, reach,

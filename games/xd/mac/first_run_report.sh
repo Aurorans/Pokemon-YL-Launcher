@@ -319,6 +319,25 @@ if [ -n "$XD" ] && [ -f "$XD" ]; then
   else
     verdict INFO "save states: the start ended before the save state code was reached (no disc given: expected; a real test needs a disc, see docs/SAVESTATES.md)"
   fi
+  # 0.9.1: the real game window pages (SETTINGS, the New Game setup, the online lobby) on the Mac. They run the game's menu code on a copy
+  # of the game's memory and put it back at the close; XD_PORTWIN_SELFTEST=exit makes the copy, writes into every area, puts it back
+  # and ends (0 = OK, 7 = failed), before the disc (docs/MAC.md "Real game windows on the Mac").
+  say ""
+  say "---- fourth start, with XD_PORTWIN_SELFTEST=exit (the copy of the game's memory the real game window pages run on) ----"
+  start_once start_pw XD_PORTWIN_SELFTEST=exit
+  RC4="$(cat "$WORK/start_pw_exit.txt" 2> /dev/null)"
+  say "exit code: $RC4   (0 = the self-test passed; 7 = it failed)"
+  grep -E "\[port window\]|game memory in place" "$WORK/start_pw.txt" | head -n 40 >> "$RAW"
+  say "---- end ----"
+  if [ "$RC4" = "0" ] && grep -q "^\[port window\] self-test: OK" "$WORK/start_pw.txt"; then
+    verdict OK "real game window pages: the copy of the game's memory and its put-back work on this Mac"
+  elif grep -q "^\[port window\] self-test: FAILED" "$WORK/start_pw.txt"; then
+    verdict PROBLEM "real game window pages: the copy of the game's memory failed its self-test (see the \"[port window] self-test\" lines)"
+  elif ! grep -q "\[port window\] self-test" "$WORK/start_pw.txt"; then
+    verdict INFO "real game window pages: no self-test line (a build from before 0.9.1)"
+  else
+    verdict PROBLEM "real game window pages: the self-test start ended with exit code $RC4"
+  fi
 else
   say "(skipped: no program)"
 fi
