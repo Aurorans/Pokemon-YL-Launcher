@@ -63,7 +63,8 @@ uint32_t sActionsChanges = ~0u;
 struct Handles {
   bool ready = false;
   es::BoolSetting on;
-  es::IntSetting speed;
+//  es::IntSetting speed; //Original
+  es::EnumSetting speed; //Slomo Implementation Version 1.0
   es::EnumSetting mode;
   int32_t toggle = -1;
   es::FloatSetting base;
@@ -289,7 +290,8 @@ void PortSpeedups_Frame(bool gameWants) {
   if (!sH.ready) {
     sH.ready = true;
     sH.on = r.Bool("gameplay.fast_forward");
-    sH.speed = r.Int("gameplay.fast_forward_speed");
+    //sH.speed = r.Int("gameplay.fast_forward_speed"); //Original
+	sH.speed = r.Enum("gameplay.fast_forward_speed"); //Slomo Implementation Version 1.0
     sH.mode = r.Enum("gameplay.fast_forward_mode");
     sH.toggle = r.ChoiceIndex("gameplay.fast_forward_mode", "toggle");
     sH.base = r.Float("system.game_speed");
@@ -411,7 +413,8 @@ void PortSpeedups_Frame(bool gameWants) {
   const float replayFactor = sReplayFactor.load();
   const float base = sH.base.Valid() && sH.base.Get() > 1.0f ? sH.base.Get() : 1.0f;
   sBaseNow.store(base);
-  const float fast = static_cast<float>(std::clamp(sH.speed.Valid() ? sH.speed.Get() : 4, 2, 16));
+ //Original
+ /*  const float fast = static_cast<float>(std::clamp(sH.speed.Valid() ? sH.speed.Get() : 4, 2, 16));
   float target = want ? std::max(base, std::min(fast, sSpeedCap)) : base;
   PortAudio_SetSlowMotion(replayFactor < 1.0f ? replayFactor : 1.0f);
   if (replayFactor != 1.0f) {
@@ -446,6 +449,55 @@ void PortSpeedups_Frame(bool gameWants) {
     const int music = sH.ffMusic.Valid() && sH.ffMusic.Get() == sH.ffRealtime ? 1 : 0;
     const int fx = !sH.ffEffects.Valid() ? 0 : sH.ffEffects.Get() == sH.ffMuted ? 1 : sH.ffEffects.Get() == sH.ffTape ? 2 : 0;
     PortFfMusic_Frame(sFast ? static_cast<int>(target / base + 0.5f) : 1, music, fx, sH.ffFade.Valid() ? sH.ffFade.Get() : 400);
+  }
+} */
+
+// Slomo Implementation Version 1.0
+
+  static constexpr float kSpeedChoices[] = {0.25f, 0.5f, 0.75f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f, 12.0f, 16.0f};
+  const int speedIdx = sH.speed.Valid() ? sH.speed.Get() : 5;
+  const float fast = (speedIdx >= 0 && speedIdx < static_cast<int>(std::size(kSpeedChoices)))
+                         ? kSpeedChoices[speedIdx]
+                         : 4.0f;
+
+  float target = want ? (fast < 1.0f ? fast : std::max(base, std::min(fast, sSpeedCap))) : base;
+  if (replayFactor != 1.0f) {
+    target = std::min(16.0f, base * replayFactor);
+    if (replayFactor > 1.0f && !want) {
+      want = true;
+      byKey = true;
+    }
+  }
+  const bool speedingUp = want && target > base;
+  PortAudio_SetSlowMotion(target < 1.0f ? target : 1.0f);
+
+  if (want != sFast || (want && byKey != sFastByKey)) {
+    if (want) {
+      PortSpeedups_Used(byKey ? "fast-forward" : "fast battle animations");
+      char line[96];
+      std::snprintf(line, sizeof line, "fast-forward on %gx (%s)", static_cast<double>(target),
+                    byKey ? "key" : "battle animation");
+      Note(line);
+    } else {
+      Note("fast-forward off");
+    }
+    sFast = want;
+    sFastNow.store(speedingUp);
+    sFastByKey = byKey;
+    PortVideo_SetFastForward(speedingUp);
+    PortAudio_SetFastForward(speedingUp ? static_cast<int>(target / base + 0.5f) : 1);
+  }
+  if (target != sAppliedSpeed) {
+    PortTime_SetSpeed(target);
+    sAppliedSpeed = target;
+    PortVideo_SetFastForward(speedingUp);
+    PortAudio_SetFastForward(speedingUp ? static_cast<int>(target / base + 0.5f) : 1);
+  }
+  {
+    const int music = sH.ffMusic.Valid() && sH.ffMusic.Get() == sH.ffRealtime ? 1 : 0;
+    const int fx = !sH.ffEffects.Valid() ? 0 : sH.ffEffects.Get() == sH.ffMuted ? 1 : sH.ffEffects.Get() == sH.ffTape ? 2 : 0;
+    PortFfMusic_Frame(speedingUp ? static_cast<int>(target / base + 0.5f) : 1, music, fx,
+                      sH.ffFade.Valid() ? sH.ffFade.Get() : 400);
   }
 }
 

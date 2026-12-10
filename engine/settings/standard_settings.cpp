@@ -445,11 +445,26 @@ std::vector<Definition> StandardSettings() {
               {{"hold", "Hold"}, {"toggle", "Toggle"}}, "hold", "hold")
           .Preference()
           .Implemented(),
-      D::Int("gameplay.fast_forward_speed", C::Gameplay, "Fast-forward speed",
+/*       D::Int("gameplay.fast_forward_speed", C::Gameplay, "Fast-forward speed",
              "How many times faster the game runs while fast-forwarding (the key, and Fast battle animations).", 2,
              16, 4, 4)
           .Preference()
-          .Implemented(),
+          .Implemented(), */ // Original
+		D::Enum("gameplay.fast_forward_speed", C::Gameplay, "Fast-forward speed",
+              "How fast or slow the game runs while fast-forwarding (the key, and Fast battle animations).",
+              {{"x0_25", "0.25x"},
+               {"x0_5", "0.5x"},
+               {"x0_75", "0.75x"},
+               {"x2", "2x"},
+               {"x3", "3x"},
+               {"x4", "4x"},
+               {"x6", "6x"},
+               {"x8", "8x"},
+               {"x12", "12x"},
+               {"x16", "16x"}},
+              "x4", "x4")
+          .Preference()
+          .Implemented(), // Slomo Implementation Version 1.0
       D::Enum("gameplay.keep_battle_replays", C::Gameplay, "Keep battle replays",
               "After a battle, the game keeps it as a small replay file (the starting state, every choice of both "
               "sides and a check number per turn) in the replays folder of the data folder; watch it later with "
