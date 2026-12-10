@@ -39,6 +39,18 @@ void* savedataGetStatus(s32, s32);
 void* itemDataBiosGetPtr(u16 index);
 extern u32* pokemon_data_number;
 extern u32* waza_data_number;
+extern u32* __hsd_rand_seed_hold;
+void pokemonCreate(void* pokemon, u16 id, u8 level, intptr_t trainer);
+uintptr_t gamedataGetStatus(void* a, u32 kind);
+void pokemon_SetFriend(void* pokemon, u16 level);
+void pokemon_SetRnd(void* pokemon, u32 rnd);
+u32 pokemonCreateRndFit(void* pokemon, s8 sex, s8 seikaku, u32 a, u32 rnd);
+u32 heroBiosGetRnd(void* hero);
+void pokemonSetTokuseiFlag(void* pokemon, u32 flag);
+void pokemonSetStatus(void* pokemon, u32 a, u16 kind, u32 b, u32 value);
+void pokemonDoItemSoubi(void* pokemon, u16 item, u32 mode);
+void pokemonWazaCreate(void* pokemon, u16 index, u16 waza);
+void pokemonResetBasisStatus(void* pokemon);
 void PortXD_RealCreateTrainerHero(u16 id, s32 allowNoAi, void* hero, u16 encountId);
 }
 
@@ -190,6 +202,38 @@ bool LendInUse() { return sState.lendUsed; }
 
 bool Armed() {
     return sState.lendArmed || sState.foeArmed[1] || sState.foeArmed[2] || sState.foeArmed[3];
+}
+
+int MakeRecords(const std::vector<Member>& members, std::vector<std::vector<uint8_t>>& out, size_t recordBytes, uint32_t* stream) {
+    static const u16 kIvKinds[6] = {0x93, 0x94, 0x95, 0x96, 0x97, 0x98};
+    static const u16 kEvKinds[6] = {0x8D, 0x8E, 0x8F, 0x90, 0x91, 0x92};
+    out.clear();
+    if (__hsd_rand_seed_hold == nullptr) return 0;
+    const uint32_t seed = *__hsd_rand_seed_hold;
+    if (stream != nullptr && *stream != 0) *__hsd_rand_seed_hold = *stream;
+    void* hero = savedataGetStatus(0, 2);
+    for (const Member& m : members) {
+        Team one;
+        one.members.push_back(m);
+        if (!Check(one).empty() || hero == nullptr) continue;
+        alignas(16) uint8_t pokemon[0x400];
+        std::memset(pokemon, 0, sizeof(pokemon));
+        pokemonCreate(pokemon, m.species, m.level, static_cast<intptr_t>(gamedataGetStatus(nullptr, 1)));
+        pokemon_SetFriend(pokemon, m.friendship);
+        pokemon_SetRnd(pokemon, pokemonCreateRndFit(pokemon, 0, static_cast<s8>(m.nature), 0, heroBiosGetRnd(hero)));
+        pokemonSetTokuseiFlag(pokemon, m.ability != 0 ? 1u : 0u);
+        for (int i = 0; i < 6; i++) pokemonSetStatus(pokemon, 0, kIvKinds[i], 0, m.iv[i]);
+        for (int i = 0; i < 6; i++) pokemonSetStatus(pokemon, 0, kEvKinds[i], 0, m.ev[i]);
+        pokemonDoItemSoubi(pokemon, m.item, 1);
+        for (int i = 0; i < 4; i++) pokemonWazaCreate(pokemon, static_cast<u16>(i), m.moves[i]);
+        pokemonResetBasisStatus(pokemon);
+        out.emplace_back(pokemon, pokemon + recordBytes);
+    }
+    const uint32_t after = *__hsd_rand_seed_hold;
+    if (stream != nullptr) *stream = after;
+    *__hsd_rand_seed_hold = seed;
+    std::fprintf(stderr, "[teams] %zu record(s) made from %zu member(s); the game's random state put back (%08X -> %08X -> %08X)\n", out.size(), members.size(), seed, after, seed);
+    return static_cast<int>(out.size());
 }
 
 }

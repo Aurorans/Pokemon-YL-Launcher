@@ -18,6 +18,16 @@ void NoteRoomHash(const std::string& room, const std::string& sha1) {
 }
 const std::vector<std::pair<std::string, std::string>>& RoomHashes() { return sRoomHashes; }
 
+namespace {
+std::vector<uint32_t> sEffectsFloors;
+}
+void ClearEffectsFloors() { sEffectsFloors.clear(); }
+void NoteEffectsFloor(uint32_t floor) {
+  if (!IsEffectsFloor(floor)) sEffectsFloors.push_back(floor);
+}
+bool IsEffectsFloor(uint32_t floor) { return std::find(sEffectsFloors.begin(), sEffectsFloors.end(), floor) != sEffectsFloors.end(); }
+bool AnyEffectsFloor() { return !sEffectsFloors.empty(); }
+
 namespace er = engine::rooms;
 
 namespace {
@@ -66,6 +76,47 @@ std::string FindArchiveFile(const std::vector<std::string>& files, const std::st
   return "";
 }
 
+bool AddParticleEntry(std::vector<uint8_t>& archive, const BuiltRoom& room, std::string& problem) {
+  if (room.out.particleBank.empty()) return true;
+  FsysArchive f{};
+  if (!Fsys_Open(archive.data(), archive.size(), &f)) {
+    problem = "the room's archive could not be read to give it its particle file";
+    return false;
+  }
+  std::vector<uint32_t> ids;
+  int last = -1;
+  for (uint32_t i = 0; i < f.count; i++) {
+    FsysEntry e;
+    if (!Fsys_Entry(&f, i, &e)) continue;
+    ids.push_back(e.id);
+    if (e.type == uint32_t(kTypeParticles)) last = int(i);
+  }
+  if (last >= 0) {
+    const FsysReplacement r{uint32_t(last), room.out.particleBank.data(), uint32_t(room.out.particleBank.size())};
+    size_t size = 0;
+    uint8_t* built = Fsys_Rebuild(archive.data(), archive.size(), &r, 1, &size);
+    if (built == nullptr) {
+      problem = "the room's particle file could not be replaced";
+      return false;
+    }
+    archive.assign(built, built + size);
+    std::free(built);
+    return true;
+  }
+  uint32_t id = 0x7D00;
+  while (std::find(ids.begin(), ids.end(), id) != ids.end()) id++;
+  size_t size = 0;
+  uint8_t* built = Fsys_AddEntry(archive.data(), archive.size(), uint16_t(id), uint32_t(kTypeParticles), "modptcl", room.out.particleBank.data(),
+                                 uint32_t(room.out.particleBank.size()), true, &size);
+  if (built == nullptr) {
+    problem = "the room's archive could not be given its particle file";
+    return false;
+  }
+  archive.assign(built, built + size);
+  std::free(built);
+  return true;
+}
+
 bool BuildRoom(const std::string& json, const std::string& baseOverride, const ReadFile& read, const std::vector<std::string>& discFiles, BuiltRoom& out, const ReadPart& readPart) {
   out = BuiltRoom{};
   if (!er::ParseRecipe(json, out.recipe, out.problems)) return false;
@@ -78,13 +129,14 @@ bool BuildRoom(const std::string& json, const std::string& baseOverride, const R
     out.problems.push_back("room \"" + out.recipe.name + "\": the base room \"" + baseName + "\" is not an archive of the disc");
     return false;
   }
-  if (out.base.map < 0 || out.base.collision < 0) {
-    out.problems.push_back("room \"" + out.recipe.name + "\": the base room " + baseName + " has no map or no collision entry (it is not a floor)");
+  if (out.base.map < 0) {
+    out.problems.push_back("room \"" + out.recipe.name + "\": the base room " + baseName + " has no map entry (it is not a floor)");
     return false;
   }
+  const bool hasCollision = out.base.collision >= 0;
   er::RoomInputs in;
   if (!ExtractEntry(out.baseArchive, out.base.entries[size_t(out.base.map)].index, in.map) ||
-      !ExtractEntry(out.baseArchive, out.base.entries[size_t(out.base.collision)].index, in.collision)) {
+      (hasCollision && !ExtractEntry(out.baseArchive, out.base.entries[size_t(out.base.collision)].index, in.collision))) {
     out.problems.push_back("room \"" + out.recipe.name + "\": the base room's map or collision could not be unpacked");
     return false;
   }
@@ -93,24 +145,47 @@ bool BuildRoom(const std::string& json, const std::string& baseOverride, const R
     FloorArchive fa;
     return archiveOf(name, bytes, fa) && fa.map >= 0 && ExtractEntry(bytes, fa.entries[size_t(fa.map)].index, map);
   };
+  const auto particleFilesOf = [](const std::vector<uint8_t>& bytes, const FloorArchive& fa, std::vector<er::RoomInputs::NamedFile>& files) {
+    for (const Entry& e : fa.entries) {
+      if (e.type != uint32_t(kTypeParticles)) continue;
+      std::vector<uint8_t> b;
+      if (!ExtractEntry(bytes, e.index, b)) return false;
+      std::string name = e.name;
+      const size_t dot = name.find('.');
+      if (dot != std::string::npos && dot > 0) name.resize(dot);
+      files.emplace_back(name, std::move(b));
+    }
+    return true;
+  };
+  in.particleFiles = [&](const std::string& name, std::vector<er::RoomInputs::NamedFile>& files) {
+    std::vector<uint8_t> bytes;
+    FloorArchive fa;
+    return archiveOf(name, bytes, fa) && particleFilesOf(bytes, fa, files);
+  };
+  if (!out.recipe.effects.empty()) particleFilesOf(out.baseArchive, out.base, in.baseParticleFiles);
   in.readPart = readPart;
   in.hashOf = [](const std::vector<uint8_t>& b) { return er::RoomSha1(b.data(), b.size()); };
   if (kLargestFloorArchiveBytes != 0) {
     in.maxArchiveBytes = kLargestFloorArchiveBytes;
-    in.baseArchiveBytes = out.base.unpackedBytes - out.base.entries[size_t(out.base.map)].size - out.base.entries[size_t(out.base.collision)].size;
+    in.baseArchiveBytes = out.base.unpackedBytes - out.base.entries[size_t(out.base.map)].size - (hasCollision ? out.base.entries[size_t(out.base.collision)].size : 0);
   }
   if (!er::ApplyRecipe(out.recipe, in, out.out, out.problems)) return false;
   out.report = out.out.report;
   const FsysReplacement list[2] = {{out.base.entries[size_t(out.base.map)].index, out.out.map.data(), uint32_t(out.out.map.size())},
-                                   {out.base.entries[size_t(out.base.collision)].index, out.out.collision.data(), uint32_t(out.out.collision.size())}};
+                                   {hasCollision ? out.base.entries[size_t(out.base.collision)].index : 0u, out.out.collision.data(), uint32_t(out.out.collision.size())}};
   size_t size = 0;
-  uint8_t* built = Fsys_Rebuild(out.baseArchive.data(), out.baseArchive.size(), list, 2, &size);
+  uint8_t* built = Fsys_Rebuild(out.baseArchive.data(), out.baseArchive.size(), list, hasCollision ? 2 : 1, &size);
   if (built == nullptr) {
     out.problems.push_back("room \"" + out.recipe.name + "\": the archive could not be made");
     return false;
   }
   out.archive.assign(built, built + size);
   std::free(built);
+  std::string problem;
+  if (!AddParticleEntry(out.archive, out, problem)) {
+    out.problems.push_back("room \"" + out.recipe.name + "\": " + problem);
+    return false;
+  }
   out.ok = true;
   return true;
 }

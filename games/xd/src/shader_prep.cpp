@@ -170,7 +170,7 @@ std::string PreparedReport() {
     cache = fs::path(std::u8string(utf8.begin(), utf8.end()));
   }
   if (cache.empty()) return "prepared on this PC: unknown (no cache folder)";
-  std::string key = "1|" XD_PORT_VERSION "|list " + Fnv64File(list) + "|" + GraphicsAdapters();
+  std::string key = "2|" XD_PORT_VERSION "|list " + Fnv64File(list) + "|" + GraphicsAdapters();
   for (char& c : key) {
     if (static_cast<unsigned char>(c) < 0x20 || static_cast<unsigned char>(c) >= 0x7F) c = '?';
   }

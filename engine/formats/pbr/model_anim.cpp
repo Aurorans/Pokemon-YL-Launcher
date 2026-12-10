@@ -6,6 +6,9 @@
 
 namespace pbr {
 
+double (*mat_dec_asin)(double) = [](double x) { return std::asin(x); };
+double (*mat_dec_atan2)(double, double) = [](double y, double x) { return std::atan2(y, x); };
+
 void mat_decompose(const Mat& m, V3* scale, V3* rot, V3* pos) {
   double sx = std::sqrt(std::pow(m[0], 2.0) + std::pow(m[4], 2.0) + std::pow(m[8], 2.0));
   double sy = std::sqrt(std::pow(m[1], 2.0) + std::pow(m[5], 2.0) + std::pow(m[9], 2.0));
@@ -18,13 +21,13 @@ void mat_decompose(const Mat& m, V3* scale, V3* rot, V3* pos) {
   double r11 = sy != 0.0 ? m[5] / sy : 1, r12 = sz != 0.0 ? m[6] / sz : 0;
   double rx, ry, rz;
   if (std::fabs(r20) < 0.999999) {
-    ry = -std::asin(r20);
-    rx = std::atan2(r21, r22);
-    rz = std::atan2(r10, r00);
+    ry = -mat_dec_asin(r20);
+    rx = mat_dec_atan2(r21, r22);
+    rz = mat_dec_atan2(r10, r00);
   } else {
     ry = -std::copysign(3.141592653589793 / 2, r20);
     rz = 0.0;
-    rx = std::atan2(-r12, r11);
+    rx = mat_dec_atan2(-r12, r11);
   }
   *scale = {sx, sy, sz};
   *rot = {rx, ry, rz};

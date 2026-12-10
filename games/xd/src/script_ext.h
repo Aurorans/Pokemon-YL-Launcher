@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <map>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -28,10 +29,17 @@ engine::script::Value BattleRulesTable(const std::string& mod, const std::vector
 
 using StoryCaller = bool (*)(const std::string& mod, const std::string& name, const std::vector<engine::script::Value>& args);
 void SetStoryCaller(StoryCaller caller);
+using IntCaller = bool (*)(const std::string& mod, const std::string& name, const std::vector<engine::script::Value>& args, int64_t& out);
+void SetIntCaller(IntCaller caller);
 void SetInStoryCall(bool on);
+bool InStoryThread();
 void SetArming(bool on);
 
 void RunPending();
+void AppendTalkTexts(std::vector<std::pair<uint32_t, std::string>>& out);
+struct PcPickMarkNative { int box = 0, place = 0; std::string text; };
+void PcPickNative(bool on, const std::function<int(int, int)>& choose, const std::string& header, const std::string& note, int count, int total,
+                  const std::vector<PcPickMarkNative>& marks);
 void DrawPage();
 bool PageUp();
 

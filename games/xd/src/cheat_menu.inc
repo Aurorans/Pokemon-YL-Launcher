@@ -705,6 +705,7 @@ std::string KeyName() {
 
 bool IsRow(const char* id) { return id != nullptr && std::strcmp(id, kSetting) == 0; }
 bool Active() { return sStep != 0; }
+void Dismiss() { sStep = 0, sPage = 0; }
 bool Intercept(bool turningOn) {
   if (!turningOn || PortXD_CheatsWarned() != 0) return false;
   sStep = 1, sCursor = 1, sPage = 0;

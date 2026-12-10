@@ -295,6 +295,36 @@ void TestAssets() {
   check(!run(", \"recommends_assets\": [\"br_models\"]").Has("manifest-unknown-field"), "assets: the two fields are known fields");
 }
 
+void SetPortVersionEnv(const char* v) {
+#ifdef _WIN32
+  _putenv_s("XD_PORT_VERSION_FOR_MODS", v);
+#else
+  setenv("XD_PORT_VERSION_FOR_MODS", v, 1);
+#endif
+}
+
+void TestNeedsPort() {
+  const fs::path d = Fresh("needs_port");
+  const auto run = [&](const std::string& extra) {
+    write_file(d / "mod.json", std::string("{ \"id\": \"u\", \"name\": \"U\", \"author\": \"x\", \"description\": \"x\", \"game\": \"GXXE01\"") + extra + " }");
+    write_file(d / "data/a.json", "{ \"text\": { \"#1\": \"x\" } }");
+    return Check(d, nullptr);
+  };
+  SetPortVersionEnv("0.8.17");
+  const mc::Report newer = run(", \"needs_port\": \"0.9.0\"");
+  const mc::Finding* f = Find(newer, "needs-newer-port");
+  check(f != nullptr && f->text.find("needs Pokemon XD PC 0.9.0 or newer; you have 0.8.17") != std::string::npos && !newer.manifestOk,
+        "needs_port: a newer mod is a problem with the plain message (" + Codes(newer) + ")");
+  check(!newer.Has("manifest-unknown-field"), "needs_port: is a known field");
+  SetPortVersionEnv("0.9.0");
+  const mc::Report same = run(", \"needs_port\": \"0.9.0\"");
+  check(same.manifestOk && same.Has("needs-port") && !same.Has("needs-newer-port") && same.Count(mc::Severity::Problem) == 0, "needs_port: the same version passes, with a note");
+  check(run(", \"needs_port\": \"0.10.1\"").Has("needs-newer-port"), "needs_port: 0.10.1 is newer than 0.9.0 (number by number)");
+  check(run(", \"needs_port\": \"v9\"").Has("manifest-needs-port"), "needs_port: not a version is a problem");
+  check(run(", \"needs_port\": 9").Has("manifest-type"), "needs_port: a number is a problem");
+  SetPortVersionEnv("");
+}
+
 void TestUpdates() {
   const fs::path d = Fresh("updates");
   const auto run = [&](const std::string& extra) {
@@ -345,6 +375,18 @@ void TestLooksOrSoundRule(const mc::GameRules& rules) {
   write_file(sounds / "sounds" / "b.ogg", "OggS....");
   const mc::Report sr = Check(sounds, &rules);
   check(!sr.Has("unknown-kind") && !sr.Has("empty-mod") && !sr.HasPermission("adds-story"), "a mod of only sounds/ files: the files are a known kind, the mod is not empty, and it is not called a story mod");
+
+  const fs::path madeMod = Fresh("made-folder-mod");
+  write_file(madeMod / "mod.json", "{\"id\": \"made-mod\", \"name\": \"Made\", \"version\": \"1.0\", \"game\": \"MADE01\", \"make\": {\"label\": \"Make\", \"provides\": \"x\", \"how\": \"y\", \"done\": \"z\", \"script\": \"make/make.luau\", \"make_api\": 1}}");
+  write_file(madeMod / "make" / "make.luau", "-- nothing");
+  write_file(madeMod / "made" / "rooms" / "r" / "#1.bin", "xx");
+  check(Find(Check(madeMod, &rules), "unknown-kind", "made/rooms/r/#1.bin") == nullptr, "made/ of a mod with a make step: not called an unknown kind");
+  write_file(madeMod / "make" / "only.txt", "recipe");
+  check(!Check(madeMod, &rules).Has("empty-mod"), "a mod with a make step and only its recipe: not called empty");
+  const fs::path noMake = Fresh("made-folder-nomake");
+  write_file(noMake / "mod.json", "{\"id\": \"made-no\", \"name\": \"Made\", \"version\": \"1.0\", \"game\": \"MADE01\"}");
+  write_file(noMake / "made" / "rooms" / "r" / "#1.bin", "xx");
+  check(Find(Check(noMake, &rules), "unknown-kind", "made/rooms/r/#1.bin") != nullptr, "made/ of a mod without a make step: still an unknown kind");
 }
 
 void TestBadLua(const mc::GameRules& rules) {
@@ -821,6 +863,7 @@ int main() {
   TestGoodFixtures(rules);
   TestBadManifest(rules);
   TestAssets();
+  TestNeedsPort();
   TestUpdates();
   TestBadData(rules);
   TestBadLua(rules);

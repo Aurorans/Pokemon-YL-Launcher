@@ -20,7 +20,9 @@ using Logger = std::function<void(const std::string&)>;
 
 constexpr double POSE_TOL_PCT = 1.0;
 constexpr double SHEAR_TOL = 0.003;
+constexpr int EYE_SIDE = 512;
 constexpr int MAX_SIDE = 256;
+constexpr int EYE_LOSS_PIXELS = 30;
 constexpr long long FILE_CAP = 600 * 1024;
 constexpr int MAX_POBJ = 80;
 

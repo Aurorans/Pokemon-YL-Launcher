@@ -30,6 +30,7 @@ namespace {
 
 uint32_t Be32(const uint8_t* p) { return xd::toc::Be32(p); }
 void PutBe32(uint8_t* p, uint32_t v) { xd::toc::PutBe32(p, v); }
+constexpr uint32_t kWorldMapFloor = 0x38E;
 std::string Lower(std::string s) {
   for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
   return s;
@@ -174,6 +175,9 @@ static void BuildNewRooms(em::RowsJob& job) {
     fs::path recipePath;
     for (const auto& [name, path] : files) {
       if (name.find('/') != std::string::npos) continue;
+      if (const std::string low = Lower(name); (low.size() > 4 && low.compare(low.size() - 4, 4, ".glb") == 0) ||
+                                               (low.size() > 5 && low.compare(low.size() - 5, 5, ".gltf") == 0))
+        continue;
       if (Lower(name) == "room.json") {
         recipePath = path;
         continue;
@@ -200,6 +204,12 @@ static void BuildNewRooms(em::RowsJob& job) {
       list.push_back({entry, contents.back().data(), static_cast<uint32_t>(contents.back().size())});
     }
     std::vector<uint8_t> recipeEntrances, recipeCamera;
+    std::vector<engine::rooms::ShapeDoor> recipeDoors;
+    std::vector<std::vector<uint16_t>> doorExitIds;
+    engine::rooms::RoomRecipe::WorldMap worldMap;
+    uint32_t mapHash = 0;
+    std::vector<uint8_t> markerArchive;
+    xd::rooms::BuiltRoom recipeEffects;
     if (!recipePath.empty()) {
       std::vector<uint8_t> json;
       xd::rooms::BuiltRoom room;
@@ -209,16 +219,27 @@ static void BuildNewRooms(em::RowsJob& job) {
       } else if (!xd::rooms::BuildRoom(std::string(json.begin(), json.end()), sourceName, job.readFile, job.discFiles, room, PartReader(files))) {
         for (const std::string& p : room.problems) say(em::Message::Level::Problem, what + ": rooms/" + row.key + "/room.json: " + p);
         say(em::Message::Level::Problem, what + ": the room recipe is not usable; the room stays a plain copy of the original (no map or collision of the mod is used).");
-      } else if (seen.count(room.base.entries[size_t(room.base.map)].index) != 0 || seen.count(room.base.entries[size_t(room.base.collision)].index) != 0) {
+      } else if (seen.count(room.base.entries[size_t(room.base.map)].index) != 0 ||
+                 (room.base.collision >= 0 && seen.count(room.base.entries[size_t(room.base.collision)].index) != 0)) {
         say(em::Message::Level::Problem, what + ": rooms/" + row.key + "/room.json makes the map and collision, but the mod also gives them as files (#N.bin); the recipe is ignored.");
       } else {
         contents.push_back(room.out.map);
         list.push_back({room.base.entries[size_t(room.base.map)].index, contents.back().data(), static_cast<uint32_t>(contents.back().size())});
-        contents.push_back(room.out.collision);
-        list.push_back({room.base.entries[size_t(room.base.collision)].index, contents.back().data(), static_cast<uint32_t>(contents.back().size())});
+        if (room.base.collision >= 0) {
+          contents.push_back(room.out.collision);
+          list.push_back({room.base.entries[size_t(room.base.collision)].index, contents.back().data(), static_cast<uint32_t>(contents.back().size())});
+        }
         for (const std::string& line : room.report) say(em::Message::Level::Info, "Room recipe \"" + row.key + "\": " + line);
         if (room.recipe.entrancesGiven) recipeEntrances = engine::rooms::EntranceBytes(room.recipe.entrances);
         if (room.recipe.cameraGiven) recipeCamera = engine::rooms::CameraBytes(room.recipe.camera);
+        recipeDoors = room.recipe.shape.given ? room.recipe.shape.doors : room.recipe.exits;
+        doorExitIds = room.out.doorExitIds;
+        worldMap = room.recipe.worldMap;
+        markerArchive = room.out.markerArchive;
+        mapHash = 2166136261u;
+        for (uint8_t b : room.out.map) mapHash = (mapHash ^ b) * 16777619u;
+        recipeEffects.out.particleBank = std::move(room.out.particleBank);
+        recipeEffects.out.effects = room.out.effects;
         taken = true;
       }
       (void)taken;
@@ -236,7 +257,12 @@ static void BuildNewRooms(em::RowsJob& job) {
       }
       out = archive;
     }
+    if (std::string problem; !xd::rooms::AddParticleEntry(out, recipeEffects, problem)) {
+      say(em::Message::Level::Problem, what + ": " + problem + "; the room stays a plain copy of the original.");
+      continue;
+    }
     const uint32_t group = ++nextGroup;
+    if (recipeEffects.out.effects > 0) xd::rooms::NoteEffectsFloor(row.id);
     if (out.size() >= 12) PutBe32(out.data() + 8, group);
     std::string name = "xdmod_" + Sanitize(row.key) + "_" + std::to_string(group);
     if (name.size() > 40) name.resize(40);
@@ -299,6 +325,125 @@ static void BuildNewRooms(em::RowsJob& job) {
           say(em::Message::Level::Info, "event row " + std::to_string(i) + " copied for " + row.key + ": " + hex);
         }
         extra.push_back(std::move(e));
+      }
+    }
+    const auto floorOf = [&](const std::string& name) -> uint32_t {
+      for (const em::AddedRow& r : rows) {
+        if (r.table == "floordata" && r.mod == row.mod && Lower(r.key) == Lower(name)) return r.id;
+      }
+      if (floorTable == nullptr || floorBytes.empty()) return 0;
+      for (uint32_t i = 0; i < floorTable->count; i++) {
+        const size_t at = floorTable->places[0].offset + static_cast<size_t>(i) * 64;
+        if (at + 64 > floorBytes.size()) break;
+        if (Lower(TocName(tocBytes, toc, Be32(floorBytes.data() + at + 0x2C))) == Lower(name)) return static_cast<uint32_t>(floorBytes[at + 2]) << 8 | floorBytes[at + 3];
+      }
+      return 0;
+    };
+    for (size_t di = 0; di < recipeDoors.size(); di++) {
+      const engine::rooms::ShapeDoor& d = recipeDoors[di];
+      if (d.to.empty()) continue;
+      const bool worldMapExit = Lower(d.to) == "world_map";
+      const uint32_t target = worldMapExit ? kWorldMapFloor : floorOf(d.to);
+      if (target == 0) {
+        say(em::Message::Level::Problem, what + ": a door leads \"to\": \"" + d.to + "\", which is no room of this mod and no room of the disc; it keeps the base room's exit.");
+        continue;
+      }
+      uint32_t changed = 0;
+      const std::vector<uint16_t> none;
+      const std::vector<uint16_t>& ids = di < doorExitIds.size() ? doorExitIds[di] : none;
+      for (em::AddedRow& e : extra) {
+        if (e.table != "floor_event_list" || e.key.compare(0, row.key.size() + 6, row.key + ".event") != 0 || e.bytes.size() < 0x1C || e.bytes[0] != 1) continue;
+        if (std::find(ids.begin(), ids.end(), static_cast<uint16_t>(Be32(e.bytes.data() + 4))) == ids.end()) continue;
+        PutBe32(e.bytes.data() + 8, 0x05960004u);
+        PutBe32(e.bytes.data() + 0x0C, target);
+        PutBe32(e.bytes.data() + 0x10, worldMapExit ? 0u : static_cast<uint32_t>(d.toEntrance));
+        PutBe32(e.bytes.data() + 0x14, worldMapExit ? 0u : 1u);
+        PutBe32(e.bytes.data() + 0x18, 0);
+        changed++;
+      }
+      if (changed == 0 && !ids.empty()) {
+        for (em::AddedRow& e : extra) {
+          if (e.table != "floor_event_list" || e.key.compare(0, row.key.size() + 6, row.key + ".event") != 0 || e.bytes.size() < 0x1C) continue;
+          if (std::find(ids.begin(), ids.end(), static_cast<uint16_t>(Be32(e.bytes.data() + 4))) != ids.end()) e.bytes[0] = 0;
+        }
+        for (uint16_t id : ids) {
+          em::AddedRow e;
+          e.table = "floor_event_list";
+          e.row = e.id = eventCount++;
+          e.copyOf = 0;
+          e.key = row.key + ".event" + std::to_string(madeEvents++);
+          e.mod = row.mod, e.modName = row.modName, e.where = row.where;
+          e.bytes.assign(0x1C, 0);
+          e.bytes[0] = 1;
+          e.bytes[2] = static_cast<uint8_t>(newFloor >> 8), e.bytes[3] = static_cast<uint8_t>(newFloor);
+          PutBe32(e.bytes.data() + 4, id);
+          PutBe32(e.bytes.data() + 8, 0x05960004u);
+          PutBe32(e.bytes.data() + 0x0C, target);
+          PutBe32(e.bytes.data() + 0x10, worldMapExit ? 0u : static_cast<uint32_t>(d.toEntrance));
+          PutBe32(e.bytes.data() + 0x14, worldMapExit ? 0u : 1u);
+          extra.push_back(std::move(e));
+          changed++;
+        }
+      }
+      say(changed != 0 ? em::Message::Level::Info : em::Message::Level::Problem,
+          what + ": the door " + std::to_string(di) + " leads to " + (worldMapExit ? std::string("the world map") : "\"" + d.to + "\" (floor " + std::to_string(target) + ", entrance " + std::to_string(d.toEntrance) + ")") +
+              (changed != 0 ? " (" + std::to_string(changed) + " exit row(s))" : std::string(": no exit plane of the base room is in this door; it leads nowhere new")));
+    }
+    if (worldMap.given) {
+      const uint32_t like = floorOf(worldMap.like);
+      if (like == 0 || like == row.id) {
+        say(em::Message::Level::Problem, what + ": \"world_map\": \"like\": \"" + worldMap.like + "\" is no room of the disc; the room gets no place on the world map.");
+      } else {
+        em::AddedRow w;
+        w.table = "worldmap_place";
+        w.id = row.id, w.row = 0, w.copyOf = 0, w.key = row.key + ".world_map";
+        w.mod = row.mod, w.modName = row.modName, w.where = "rooms/" + row.key + "/room.json";
+        w.bytes.resize(72);
+        const auto putF = [&](size_t at, float v) {
+          uint32_t bits;
+          std::memcpy(&bits, &v, 4);
+          PutBe32(w.bytes.data() + at, bits);
+        };
+        PutBe32(w.bytes.data(), like);
+        for (int k = 0; k < 3; k++) putF(4 + 4 * size_t(k), worldMap.offset[k]);
+        uint32_t flag = static_cast<uint32_t>(worldMap.flag);
+        if (!worldMap.flagName.empty()) {
+          flag = 0;
+          for (const em::AddedRow& r : rows) {
+            if (r.table == "flag_data" && r.mod == row.mod && r.key == worldMap.flagName) {
+              flag = r.id;
+              if (!r.bytes.empty() && (r.bytes[0] & 0x3F) < 2)
+                say(em::Message::Level::Problem, what + ": \"world_map\": \"flag\": \"@" + worldMap.flagName + "\" has 1 bit; give it \"bits\": 2 (the map sets a place's flag to 2 once it is visited).");
+            }
+          }
+          if (flag == 0) say(em::Message::Level::Problem, what + ": \"world_map\": \"flag\": \"@" + worldMap.flagName + "\" is no story flag of this mod (data/story_flags.json); the place is always shown.");
+          else say(em::Message::Level::Info, what + ": the world map place shows once the mod's flag \"" + worldMap.flagName + "\" (" + std::to_string(flag) + ") is set");
+        }
+        PutBe32(w.bytes.data() + 16, flag);
+        PutBe32(w.bytes.data() + 20, worldMap.picture == "none" ? 1u : worldMap.picture == "render" ? 2u : 0u);
+        uint32_t markerLike = 0;
+        if (!worldMap.markerLike.empty()) {
+          markerLike = floorOf(worldMap.markerLike);
+          if (markerLike == 0) {
+            say(em::Message::Level::Problem, what + ": \"world_map\": \"marker\": \"like\": \"" + worldMap.markerLike + "\" is no room of the disc; the marker is the one of " + worldMap.like + ".");
+          }
+        }
+        PutBe32(w.bytes.data() + 24, markerLike);
+        putF(28, worldMap.markerScale);
+        PutBe32(w.bytes.data() + 32, uint32_t(worldMap.markerColor[0]) << 24 | uint32_t(worldMap.markerColor[1]) << 16 | uint32_t(worldMap.markerColor[2]) << 8 | 0xFFu);
+        PutBe32(w.bytes.data() + 36, mapHash);
+        for (int k = 0; k < 3; k++) putF(40 + 4 * size_t(k), worldMap.pictureEye[k]), putF(52 + 4 * size_t(k), worldMap.pictureAt[k]);
+        putF(64, worldMap.pictureFov);
+        w.bytes.insert(w.bytes.end(), worldMap.name.begin(), worldMap.name.end());
+        w.bytes.push_back(0);
+        w.bytes.insert(w.bytes.end(), worldMap.text.begin(), worldMap.text.end());
+        w.bytes.push_back(0);
+        if (!markerArchive.empty()) {
+          PutBe32(w.bytes.data() + 68, static_cast<uint32_t>(markerArchive.size()));
+          w.bytes.insert(w.bytes.end(), markerArchive.begin(), markerArchive.end());
+        }
+        extra.push_back(std::move(w));
+        say(em::Message::Level::Info, what + ": a place on the world map, \"" + worldMap.name + "\", next to the place of " + worldMap.like);
       }
     }
     char line[256];
@@ -915,6 +1060,18 @@ static void BuildDiscRooms(em::RowsJob& job) {
       for (const std::string& line : room.report) say(em::Message::Level::Info, "Room recipe \"" + name + "\": " + line);
       if (room.recipe.cameraGiven) say(em::Message::Level::Info, what + ": 'camera' is not used for a room of the disc: it keeps its own.");
       if (room.recipe.entrancesGiven) AppendDiscEntrances(job, name, modId, room.recipe.entrances);
+      if (room.out.effects > 0 && room.archive.size() >= 12) {
+        const uint32_t group = Be32(room.archive.data() + 8);
+        const em::DataTable* floorTable = job.catalog != nullptr ? job.catalog->FindTable("floordata") : nullptr;
+        std::vector<uint8_t> floorBytes;
+        if (floorTable != nullptr && !floorTable->places.empty() && job.readEntry(floorTable->places[0].archive, floorTable->places[0].entry, floorBytes)) {
+          for (uint32_t i = 0; i < floorTable->count; i++) {
+            const size_t at = floorTable->places[0].offset + size_t(i) * 64;
+            if (at + 64 > floorBytes.size()) break;
+            if (Be32(floorBytes.data() + at + 0x2C) == group) xd::rooms::NoteEffectsFloor(uint32_t(floorBytes[at + 2]) << 8 | floorBytes[at + 3]);
+          }
+        }
+      }
       job.outFiles.push_back({archiveFile, std::move(room.archive), modId});
       say(em::Message::Level::Info, "Room of the disc \"" + name + "\" (mod " + modId + "): changed by its recipe; " + archiveFile + " is replaced");
     }
@@ -922,6 +1079,7 @@ static void BuildDiscRooms(em::RowsJob& job) {
 }
 
 void BuildRooms(em::RowsJob& job) {
+  xd::rooms::ClearEffectsFloors();
   BuildNewRooms(job);
   BuildDiscRooms(job);
   xd::faces::BuildPictures(job);

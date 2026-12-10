@@ -67,6 +67,7 @@ Working examples are in the repository, in `tools/examples/script_mods`: `halve-
 | `battle.end` | The battle is over. | `result` (the game's number: 2 or 3 means a side won), `won` (1 = your side), `turn` | Ignored |
 | `battle.ability` | **Every time the game asks what ability a battler has**: all the ability checks (Intimidate on switch-in, Static on contact, Levitate against Ground moves...) ask the same question, and so does the trainer AI. Asked a lot, so keep the handler short (see "The budget" below). | `species`, `level`, `hp`, `max_hp` of the battler, `game_ability` (the game's own number) | An **ability number** (`ABILITY.INTIMIDATE`) the game should use for this battler for this question. Return nothing = the game's own. Return 0 = no ability at all. Only what the game *sees* changes: the Pokémon's real ability in the save is never touched, and the ability names on screen stay the game's |
 | `battle.ai_switch` | The trainer AI asks "shall I swap this Pokémon out?" (it asks once for every Pokémon that has not got an action yet, when it may switch at all) | `species`, `level`, `hp`, `max_hp` of that Pokémon | `AI.VETO` (1): the AI does **not** pick a switch for this Pokémon this turn (it goes on to choose a move). Nothing or 0 (`AI.ALLOW`): the game's own choice |
+| `battle.controller` | (0.9.0, early) A Pokémon of YOUR side starts choosing its command. Not for the AI's side, not online, not in the two-controller Battle Now battles. | `slot` (0 left, 1 right), `species`, `level`, `hp`, `max_hp`, `side`, `double`, `turn`, `online` | `CONTROLLER.TWO` (2): controller 2 answers for this Pokémon (every menu of it); `CONTROLLER.ONE` (1) or nothing: controller 1, as without a mod. Only who presses changes: no number of the battle. See [story-scripts.md](story-scripts.md) "Two players, first steps" |
 | `battle.ai_item` | The trainer AI asks "shall I use an item (Full Restore, X Speed...) on this Pokémon?", when the battle allows items | the same | `AI.VETO`: no item for this Pokémon this turn. Nothing or 0: the game's own choice |
 
 Two examples of the new hooks:
@@ -217,6 +218,13 @@ it gets the same event. That is why there is no clock, no random, and why limits
 
 `battle_rules{bag = false, gen4 = true}` and `battle_tables{...}` arm rules and a few table values (a move's power, accuracy, priority, type; a species' types and abilities) for the NEXT battle only; the game's own
 numbers are put back when it ends. They are explained, with what is refused and why, in [story-scripts.md](story-scripts.md) "More script power". The hooks above see the changed numbers while the battle runs (`move_info` reads the live table).
+
+## Reading the game's tables
+
+`species_info(n)` (base stats, types, abilities, evolutions, `national`, `gen`, `form_of`), `move_info(n)` (power, type, accuracy...,
+`category` = "physical", "special" or "status" as a battle of this playthrough counts it) and `species_moves(n)` (every move a species
+can learn in this playthrough: level-up, TM, tutor) can be called from any script. They are described in
+[story-scripts.md](story-scripts.md#data-api-read-the-games-tables-from-luau).
 
 ## See also
 

@@ -1,10 +1,13 @@
 #define _USE_MATH_DEFINES
+#include <audio_cache.h>
 #include <audio_sfx.h>
 #include <audio_stream.h>
 
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 
 namespace ea = engine::audio;
 
@@ -82,6 +85,79 @@ void TestResample() {
   CHECK(std::fabs(Frequency(up, 2000, 46000, 48000) - 500) < 2, "resample up: the pitch is kept");
   const std::vector<float> down = ea::Resample(p.ch[0], 0.7);
   CHECK(std::fabs(Frequency(down, 1000, 22000, 22400) - 500) < 3, "resample down: the pitch is kept");
+}
+
+std::vector<float> ResampleReference(const std::vector<float>& in, double ratio, size_t outFrames) {
+  if (in.empty() || ratio <= 0) return {};
+  const size_t n = outFrames != 0 ? outFrames : static_cast<size_t>(std::llround(static_cast<double>(in.size()) * ratio));
+  std::vector<float> out(n);
+  if (std::fabs(ratio - 1.0) < 1e-12 && n == in.size()) return in;
+  const double cutoff = std::min(1.0, ratio);
+  const int half = 24;
+  const double span = half / cutoff;
+  const double pi = 3.14159265358979323846;
+  for (size_t j = 0; j < n; j++) {
+    const double x = static_cast<double>(j) / ratio;
+    const long long lo = static_cast<long long>(std::ceil(x - span)), hi = static_cast<long long>(std::floor(x + span));
+    double acc = 0, wsum = 0;
+    for (long long i = lo; i <= hi; i++) {
+      const double d = x - static_cast<double>(i);
+      const double t = d * cutoff;
+      const double sinc = std::fabs(t) < 1e-12 ? 1.0 : std::sin(pi * t) / (pi * t);
+      const double u = d / span;
+      const double w = 0.42 + 0.5 * std::cos(pi * u) + 0.08 * std::cos(2 * pi * u);
+      const double k = sinc * w * cutoff;
+      wsum += k;
+      if (i >= 0 && i < static_cast<long long>(in.size())) acc += k * in[static_cast<size_t>(i)];
+    }
+    out[j] = static_cast<float>(wsum != 0 ? acc / wsum : 0);
+  }
+  return out;
+}
+
+void TestResampleThreaded() {
+  std::vector<float> noise(120000);
+  uint32_t seed = 777;
+  for (size_t i = 0; i < noise.size(); i++) seed = seed * 1664525u + 1013904223u, noise[i] = (static_cast<int>(seed >> 16) & 0xFFFF) / 32768.f - 1.f + static_cast<float>(0.3 * std::sin(i * 0.05));
+  bool equal = true;
+  for (double ratio : {32000.0 / 44100, 32000.0 / 48000, 1.5, 0.9999, 1.0123, 2.0}) {
+    for (size_t frames : {size_t(0), size_t(70001)}) {
+      const std::vector<float> a = ea::Resample(noise, ratio, frames), b = ResampleReference(noise, ratio, frames);
+      const bool same = a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(float)) == 0;
+      if (!same) std::printf("     ratio %.5f frames %zu differs\n", ratio, frames);
+      equal &= same;
+    }
+  }
+  CHECK(equal, "resample: the threaded one equals the single-threaded one bit for bit (6 ratios, 2 lengths)");
+}
+
+void TestStreamCache() {
+  const ea::Pcm p = Sine(44100, 3.0, 440, 0.5, 880);
+  ea::BuildOptions o;
+  o.loop = true, o.loopStart = 20000, o.loopEnd = 120000;
+  ea::BuildResult r, back;
+  std::string error;
+  CHECK(ea::BuildStream(p, o, r, error), "cache: a looping song builds");
+  const std::vector<uint8_t> source(1000, 7);
+  const std::string key = ea::StreamCacheKey(source, "loop=1"), other = ea::StreamCacheKey(source, "loop=0");
+  CHECK(key.size() == 32 && key != other && key == ea::StreamCacheKey(source, "loop=1"), "cache: the key follows the source and the settings");
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "audio_cache_test";
+  std::filesystem::remove_all(dir);
+  CHECK(!ea::LoadCachedStream(dir, key, back), "cache: nothing there yet is a miss");
+  CHECK(ea::StoreCachedStream(dir, key, r) && ea::LoadCachedStream(dir, key, back), "cache: stored and read back");
+  CHECK(back.header == r.header && back.body == r.body && back.notes == r.notes && back.info.blocks == r.info.blocks && back.info.loopStartSample == r.info.loopStartSample, "cache: the bytes, notes and info are the ones that were stored");
+  {
+    std::fstream f(dir / (key + ".sc"), std::ios::in | std::ios::out | std::ios::binary);
+    f.seekp(100);
+    f.put('U');
+  }
+  ea::BuildResult damaged;
+  CHECK(!ea::LoadCachedStream(dir, key, damaged), "cache: a damaged file is a miss");
+  ea::StoreCachedStream(dir, key, r);
+  ea::StoreCachedStream(dir, other, r);
+  CHECK(ea::PruneStreamCache(dir, 1ull << 40) == 0, "cache: under the limit nothing is removed");
+  CHECK(ea::PruneStreamCache(dir, r.body.size() + 5000) == 1, "cache: over the limit the oldest file goes");
+  std::filesystem::remove_all(dir);
 }
 
 void TestAdpcm() {
@@ -263,6 +339,8 @@ void TestSfx() {
 int main() {
   TestWav();
   TestResample();
+  TestResampleThreaded();
+  TestStreamCache();
   TestAdpcm();
   TestPlainStream();
   TestLoopStream();

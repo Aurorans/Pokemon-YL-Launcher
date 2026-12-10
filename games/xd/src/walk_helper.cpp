@@ -13,6 +13,7 @@ const void* PortXD_FindVariable(const char* path);
 void PortInput_SetScriptStick(bool (*fn)(uint32_t field, int8_t* x, int8_t* y));
 uint32_t PortVI_GetFlipCount(void);
 s32 GSfloorGetCurrent(void);
+void PortXD_LayerFifoReport(unsigned frame);
 }
 
 namespace {
@@ -99,6 +100,7 @@ bool Stick(uint32_t field, int8_t* outX, int8_t* outY) {
   if (sPosEvery != 0 && have && frame >= sPosLast + sPosEvery) {
     sPosLast = frame;
     std::fprintf(stderr, "[pos] frame %u floor 0x%X %.2f %.2f %.2f\n", frame, Floor(), x, y, z);
+    PortXD_LayerFifoReport(frame);
   }
   if (!sWalking) {
     if (sWalk >= sWalks.size() || frame < sWalks[sWalk].frame || !have) return false;

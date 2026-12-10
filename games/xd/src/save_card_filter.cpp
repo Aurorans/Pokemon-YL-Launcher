@@ -5,6 +5,7 @@
 #include "i18n.h"
 
 #include <port_message.h>
+#include "xd_test_run.h"
 
 #include <cstdarg>
 #include <cstdint>
@@ -13,6 +14,8 @@
 #include <cstring>
 #include <string>
 #include <vector>
+
+extern "C" uint32_t PortVI_GetFlipCount(void);
 
 namespace {
 using engine::i18n::Tr;
@@ -137,9 +140,18 @@ int PortXD_SaveCardRead(const CARDFileInfo* fi, void* addr, s32 length, s32 offs
   return 1;
 }
 
+static bool TestWriteError() {
+  static const char* from = std::getenv("XD_CARD_WRITE_ERROR_FROM");
+  return from != nullptr && xd::TestRun() && PortVI_GetFlipCount() >= static_cast<uint32_t>(std::strtoul(from, nullptr, 10));
+}
+
 int PortXD_SaveCardWrite(const CARDFileInfo* fi, const void* addr, s32 length, s32 offset, s32* result) {
   if (!IsXdSave(fi) || offset < 0 || length < 0 || static_cast<size_t>(offset) + length > xd::save::kFileSize) {
     return 0;
+  }
+  if (TestWriteError()) {
+    *result = CARD_RESULT_IOERROR;
+    return 1;
   }
   sSaveWrites++;
   std::vector<uint8_t> stored;

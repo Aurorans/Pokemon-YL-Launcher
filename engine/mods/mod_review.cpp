@@ -125,6 +125,12 @@ std::string AssetProblemText(const std::string& modName, const std::vector<std::
              first != nullptr ? Tr(first->hint) : "");
 }
 
+std::string MakeProblemText(const Manifest& m) {
+  return Fmt(Tr("The mod \"%s\" is made on your PC from your own disc, and that is not done yet: switch it on, then press \"%s\" on the "
+                "launcher's Extra assets page (tab Other). It is not used until then."),
+             m.name.c_str(), Tr(m.make.label.c_str()));
+}
+
 Review ReviewList(const ModList::Profile& profile, const std::vector<ModFolder>& found, std::string_view gameId, const AssetCheck& assets) {
   Review review;
   const auto findMod = [&](const std::string& id) -> const ModFolder* {
@@ -185,6 +191,15 @@ Review ReviewList(const ModList::Profile& profile, const std::vector<ModFolder>&
       }
     }
   };
+  dropOnlyWith();
+  for (size_t a = 0; a < alive.size();) {
+    const ModFolder& mod = *review.rows[alive[a]].mod;
+    if (MakeDone(mod.folder, mod.manifest)) {
+      a++;
+    } else {
+      drop(a, MakeProblemText(mod.manifest));
+    }
+  }
   dropOnlyWith();
   if (assets) {
     for (size_t a = 0; a < alive.size();) {

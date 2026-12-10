@@ -50,6 +50,12 @@ double hand_share(int nat) {
   return 0.0;
 }
 
+bool hand_framing(int nat, double* scale, double* dy) {
+  if (nat != 742) return false;
+  *scale = 0.5; *dy = -0.75;
+  return true;
+}
+
 std::string lower(std::string s) { for (auto& c : s) c = (char)tolower((unsigned char)c); return s; }
 bool has(const std::string& low, const char* w) { return low.find(w) != std::string::npos; }
 
@@ -167,6 +173,7 @@ std::string view_key(int nat, const std::string& file_hash, bool wide) {
   const double sh = hand_share(nat);
   std::string fr = "[]";
   if (sh != 0.0) fr = sh == 1.0 ? "[('share', 1.0)]" : "[('share', 0.6)]";
+  { double hs, hd; if (hand_framing(nat, &hs, &hd)) fr = "[('dy', -0.75), ('noauto', 1), ('scale', 0.5)]"; }
   const std::string s = file_hash + "|" + fr + "|" + (wide ? "w" : "f") + "|1";
   return sha1_hex((const uint8_t*)s.data(), s.size()).substr(0, 20);
 }
@@ -261,7 +268,10 @@ bool face_view(const GfModel& gm, const Bytes& pkx_bytes, int nat, bool wide, Fa
     pbr::V3 p = pbr::mat_point(mm, {c[0], c[1], c[2]});
     c[0] = p[0]; c[1] = p[1]; c[2] = p[2];
   }
-  const double r = half * sf * 1.45 * fscale;
+  double hscale = 1.0, hdy = 0.0;
+  const bool hand = !wide && hand_framing(nat, &hscale, &hdy);
+  const double r = half * sf * 1.45 * fscale * (hand ? hscale : 1.0);
+  if (hand) c[1] += hdy * r;
   out->x = c[0]; out->y = c[1]; out->z = c[2]; out->r = r;
   out->yaw = 18.0; out->pitch = 6.0;
   char hw[128];
@@ -608,8 +618,12 @@ struct Faces {
     const fs::path out = work / "render";
     std::vector<int> bad;
     for (int n : order) {
-      bool b = hand_share(species_of(n)) != 0.0;
-      if (!b) { try { b = !face_ok(png_decode(read_bytes(out / (std::to_string(n) + ".png")))); } catch (const std::exception&) { b = true; } }
+      const int sp = species_of(n);
+      bool b = hand_share(sp) != 0.0;
+      double hs = 0, hd = 0;
+      const bool handed = hand_framing(sp, &hs, &hd);
+      if (handed) b = false;
+      if (!b && !handed) { try { b = !face_ok(png_decode(read_bytes(out / (std::to_string(n) + ".png")))); } catch (const std::exception&) { b = true; } }
       if (b) bad.push_back(n);
     }
     if (!bad.empty()) {

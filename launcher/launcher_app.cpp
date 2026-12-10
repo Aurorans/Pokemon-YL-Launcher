@@ -1,4 +1,5 @@
 #include "launcher.h"
+#include "launcher_browse.h"
 #include "launcher_data.h"
 #include "launcher_extra.h"
 #include "launcher_modtools.h"
@@ -12,6 +13,7 @@
 #include <mod_layout.h>
 #include <modcheck.h>
 #include <modsafety.h>
+#include <modpack.h>
 #include <save_backups.h>
 #include <save_slots.h>
 #include <i18n.h>
@@ -731,6 +733,12 @@ class App {
   std::string newProfile_;
   modupd::Updater modUpd_;
   modtools::Tools modTools_;
+  browse::Browser browser_;
+  int modsTab_ = 0;
+  int wantModsTab_ = -1;
+  void InitModBrowser();
+  browse::Ui BrowseUi();
+  void DrawModsInstalled();
   std::string modToolPicked_;
   bool modToolPickedReady_ = false;
   std::function<void(const std::string&)> modToolPickDone_;
@@ -745,6 +753,13 @@ class App {
   void ExportPacksStart(const std::string& zipFile);
   em::Review review_;
   bool reviewDirty_ = true;
+  std::set<std::string> installing_;
+  std::string installDoneMessage_;
+  std::string InstallName(const std::string& lowerId) const;
+  int InstallSource(const std::string& lowerId) const;
+  void DrawInstalling();
+  std::map<std::string, std::chrono::steady_clock::time_point> autoMadeRetry_;
+  std::set<std::string> autoMadeTried_;
   std::string assetStamp_;
   std::string AssetStamp() const;
   void CheckAssetStamp();
@@ -980,10 +995,19 @@ class App {
   std::string openReadKey_;
   bool openReadAgain_ = false;
   std::string codeMessage_;
+  bool askModChoice_ = false;
+  std::string modChoicePick_;
+  size_t modChoiceFor_ = 0;
+  std::string modChoiceMessage_;
   bool askLooks_ = false;
   bool closeLooks_ = false;
   std::string pickLooks_;
   std::string looksMessage_;
+  std::vector<std::string> looksOrder_;
+  std::vector<SaveSummary::LooksPin> looksPins_;
+  bool looksLoaded_ = false;
+  std::vector<std::pair<int, std::string>> looksSpecies_;
+  int looksPinSpecies_ = 0, looksPinSource_ = 0;
   bool exportBoxesAsk_ = false, exportBoxesGo_ = false;
   bool askBoxes_ = false, closeBoxes_ = false;
   int pickBoxes_ = 0;
@@ -995,9 +1019,13 @@ class App {
   bool settingsFileFound_ = false;
   bool presetAsked_ = false;
   bool presetPending_ = false;
+  void ImportModZip(const std::string& zipFile);
+  void PickModZip();
+  std::string modImportMessage_, modImportPicked_, modImportWork_;
+  bool modImportOk_ = false, modImportPickedReady_ = false;
+  int dropQueued_ = 0;
 #if defined(__ANDROID__)
   void DrawFirstStart();
-  void ImportModZip(const std::string& zipFile);
   void ImportExtraZip(const std::string& zipFile);
   void DrawExtraPhoneCard();
 #endif
@@ -1020,6 +1048,8 @@ class App {
   bool dataAsked_ = false;
   bool askData_ = false;
   bool openDataMove_ = false, openDataRemove_ = false;
+  bool openPlaceTake_ = false;
+  std::string placeTakeId_, placeTakeName_, placeTakeError_;
   int dataRemoveState_ = 0;
   int dataSavesToLose_ = 0;
   std::string dataMessage_;
@@ -1052,6 +1082,10 @@ class App {
     std::string note;
   };
   std::vector<std::unique_ptr<ExtraState>> extras_;
+  std::vector<GameInfo::ExtraSource> sources_;
+  std::string modSourcesKey_;
+  std::vector<GameInfo::ExtraSource> ModMakeSources(std::string* key) const;
+  void ExtraSyncModSources();
   std::string extraPicked_;
   int extraPickedFor_ = -1;
   bool extraPickedReady_ = false;
@@ -1077,6 +1111,11 @@ class App {
   int hdScale_ = 2;
   std::string hdName_, hdNote_;
   extra::MakeJob::Snapshot hdLast_;
+  extra::MakeJob hdPlanJob_;
+  std::string hdPlanKey_;
+  bool hdPlanKnown_ = false;
+  uint64_t hdPlanNew_ = 0, hdPlanKept_ = 0;
+  void HdPlan();
   bool HdToolInstalled() const;
   void HdMake();
   void DrawHdMaker();
@@ -1100,7 +1139,9 @@ class App {
     return !game_.languages.setting.empty() && game_.languages.offered &&
            registry_.Find(game_.languages.setting) != es::kNoSetting && !LAUNCHER_PHONE(touch_);
   }
-  fs::path ExtraFolder(const GameInfo::ExtraSource& s) const { return game_.settingsFolder / "extra_assets" / PathOf(s.id); }
+  fs::path ExtraFolder(const GameInfo::ExtraSource& s) const {
+    return !s.outFolder.empty() ? s.outFolder : game_.settingsFolder / "extra_assets" / PathOf(s.id);
+  }
   fs::path ExtraFolder3(const GameInfo::ExtraSource& s) const {
     return s.thirdFolder.empty() ? fs::path() : game_.settingsFolder / "extra_assets" / PathOf(s.thirdFolder);
   }
@@ -1333,8 +1374,6 @@ class App {
   int wizardStep_ = 0;
   bool wizardDone_ = false;
   void StartApkInstall();
-  std::string modImportMessage_, modImportPicked_, modImportWork_;
-  bool modImportOk_ = false, modImportPickedReady_ = false;
   std::thread extraZipThread_;
   std::atomic<bool> extraZipBusy_{false}, extraZipDone_{false};
   std::string extraZipPicked_, extraZipWork_, extraZipMessage_, extraZipDoneText_, extraZipFailText_;
@@ -2086,6 +2125,80 @@ void App::DrawModUpdateWindows() {
   ui.back = [this] { return BackPressed(); };
   ui.closeNow = [this] { return closeWindows_; };
   modUpd_.Draw(ui);
+}
+
+void App::InitModBrowser() {
+  browse::Host host;
+  host.stateFolder = game_.settingsFolder / L"mod_browser";
+  host.modsFolder = game_.modsFolder;
+  host.updatesFolder = game_.settingsFolder / L"mod_updates";
+  host.texturesRoot = game_.textureGameId.empty() ? fs::path() : game_.settingsFolder / "textures" / game_.textureGameId;
+  host.rules = game_.modRules;
+  host.testRun = game_.playerFilesReadOnly;
+  host.api = game_.modBrowser.api;
+  host.section = game_.modBrowser.section;
+  host.thunderstoreApi = game_.modBrowser.thunderstoreApi;
+  host.thunderstoreCommunity = game_.modBrowser.thunderstoreCommunity;
+  host.allowLocal = game_.modBrowser.allowLocal;
+  if (game_.modBrowser.anyDate) host.portSince = 0;
+  host.siteName = game_.modBrowser.siteName;
+  host.userAgent = game_.modBrowser.userAgent;
+  host.feedUrl = game_.updates.feedUrl;
+  host.publicKey = game_.updates.publicKey;
+  host.product = game_.updates.product;
+  host.found = &found_;
+  host.reload = [this] { ReloadMods(); };
+  host.log = [](const std::string& text) { Log(text); };
+  host.openUrl = [this](const std::string& url) {
+    if (!game_.script.empty()) {
+      Log("would open " + url);
+      return;
+    }
+    if (!SDL_OpenURL(url.c_str())) {
+      notOpened_ = url;
+      Log("couldn't open " + url + ": " + SDL_GetError());
+    }
+  };
+  host.renderer = [this] { return renderer_; };
+  host.cardRoots = [this] {
+    std::vector<std::pair<std::string, fs::path>> roots;
+    if (SlotsOn()) {
+      const sl::Index index = sl::Load(SavesFolder());
+      for (const sl::Slot& slot : index.slots) roots.emplace_back(slot.name, sl::RootOf(SavesFolder(), slot.id));
+    }
+    return roots;
+  };
+  host.showInstalled = [this] { wantModsTab_ = 0; };
+  browser_.Init(host);
+}
+
+browse::Ui App::BrowseUi() {
+  browse::Ui ui;
+  ui.scale = scale_;
+  ui.controller = controller_;
+  ui.good = kGood;
+  ui.warn = kWarn;
+  ui.bad = kBad;
+  ui.dim = kDim;
+  ui.faint = kFaint;
+  ui.accent = kAccent;
+  ui.panel = kPanel;
+  ui.panelHigh = kPanelHigh;
+  ui.line = kLine;
+  ui.text = kText;
+  ui.title = fonts_.title;
+  ui.heading = fonts_.heading;
+  ui.bold = fonts_.heading;
+  ui.headingText = [this](const char* t) { Heading(t); };
+  ui.dimText = [this](const std::string& t) { Dim(t); };
+  ui.primary = [](const char* label) { return PrimaryButton(label); };
+  ui.back = [this] { return BackPressed(); };
+  ui.closeNow = [this] { return closeWindows_; };
+  ui.beginCard = [this](const char* id) { return BeginCard(id); };
+  ui.endCard = [this] { EndCard(); };
+  ui.inputText = [](const char* id, std::string* text) { return pad::InputText(id, text); };
+  ui.hot = [] { return Hot(); };
+  return ui;
 }
 
 void App::InitModTools() {
@@ -3583,6 +3696,50 @@ void App::DrawDataWindows() {
     ImGui::EndPopup();
   }
 
+  if (openPlaceTake_) {
+    ImGui::OpenPopup("###placetake");
+    openPlaceTake_ = false;
+  }
+  if (ImGui::BeginPopupModal(Lbl(Tr("Take this place out of your game?"), "placetake").c_str(), nullptr,
+                             ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+    if (closeWindows_) {
+      ImGui::CloseCurrentPopup();
+    }
+    ImGui::PushTextWrapPos(wrap);
+    Heading(placeTakeName_.c_str());
+    ImGui::TextUnformatted(Tr("Your save was played with this place. Taking it out can break that save: the place's rooms and story flags are gone "
+                              "from the game, and a hero standing in the place has nowhere to be."));
+    ImGui::TextUnformatted(Tr("A copy of the save is made first (the Save page can put it back). Nothing else in the save is changed."));
+    if (!placeTakeError_.empty()) {
+      ImGui::TextColored(kBad, "%s", placeTakeError_.c_str());
+    }
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    if (ImGui::Button(Lbl(Tr("Keep the place"), "placetake-keep").c_str())) {
+      ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(Lbl(Tr("Take it out"), "placetake-go").c_str())) {
+      const auto roomsOf = [&](const std::string& id) {
+        for (const em::ModFolder& f : found_) {
+          if (Lower(f.manifest.id) == Lower(id)) return em::AddedRooms(f);
+        }
+        return std::vector<std::string>();
+      };
+      std::string error;
+      if (game_.takePlacesOut && game_.takePlacesOut({placeTakeId_}, roomsOf, error)) {
+        for (auto& [id, on] : mods_.Active().mods) {
+          if (Lower(id) == Lower(placeTakeId_)) on = false;
+        }
+        SaveMods();
+        ImGui::CloseCurrentPopup();
+      } else {
+        placeTakeError_ = Fmt(Tr("The place could not be taken out, so nothing was changed: %s"), error.c_str());
+      }
+    }
+    ImGui::EndPopup();
+  }
+
   if (openDataRemove_) {
     ImGui::OpenPopup("###dataremove");
     openDataRemove_ = false;
@@ -3744,9 +3901,9 @@ bool App::DoStep(const std::string& step) {
     const size_t eq = arg.find('=');
     const std::string name = verb == "extradisc" ? (eq == std::string::npos ? std::string() : arg.substr(0, eq)) : arg;
     if (!name.empty()) {
-      const auto* found = extra::FindSource(game_.extra.sources, name);
+      const auto* found = extra::FindSource(sources_, name);
       if (found != nullptr) {
-        index = static_cast<int>(found - game_.extra.sources.data());
+        index = static_cast<int>(found - sources_.data());
         if (verb == "extradisc") rest = arg.substr(eq + 1);
       } else if (verb != "extradisc") {
         Log("no such extra source: " + name);
@@ -4243,6 +4400,10 @@ bool App::DoStep(const std::string& step) {
     char* clip = SDL_GetClipboardText();
     Log(std::string("clipboard: ") + (clip != nullptr ? clip : ""));
     SDL_free(clip);
+  } else if (verb == "modchoice") {
+    page_ = Page::Save;
+    modChoicePick_ = arg;
+    askModChoice_ = true;
   } else if (verb == "savelooks") {
     page_ = Page::Save;
     if (Lower(arg) == "close") {
@@ -4298,6 +4459,35 @@ bool App::DoStep(const std::string& step) {
     modUpd_.DoStep(verb, arg, ok);
     if (!ok) Log("expected modupdate:check|yes|always|no|get|install|keep|skip|close|rollback=<id>|rollbackyes, modneeds:<id|yes|download|no>, modlist:export=<f>|import=<f>|apply|download|close, modsort");
     return ok;
+  } else if (verb == "browse") {
+    page_ = Page::Mods;
+    bool ok = true;
+    browser_.DoStep(arg, ok);
+  #if XD_LAUNCHER_BROWSE_SOURCE
+  if (browser_.WantsTab()) wantModsTab_ = 1;
+#endif
+    if (!ok) Log("expected browse:open|yes|always|no|refresh|search=<words>|kind=<k>|sort=<s>|mod=<n>|back|show|hide|install=<file>|cancel|replace|keep|done|picture=<n>");
+    return ok;
+  } else if (verb == "modstab") {
+    page_ = Page::Mods;
+    wantModsTab_ = Lower(arg) == "browse" ? 1 : 0;
+  } else if (verb == "modzip") {
+    page_ = Page::Mods;
+    wantModsTab_ = 0;
+    ImportModZip(arg);
+    return modImportOk_;
+  } else if (verb == "drop") {
+    SDL_Event ev;
+    SDL_zero(ev);
+    ev.type = SDL_EVENT_DROP_FILE;
+    ev.drop.windowID = window_ != nullptr ? SDL_GetWindowID(window_) : 0;
+    ev.drop.data = SDL_strdup(arg.c_str());
+    if (ev.drop.data == nullptr || !SDL_PushEvent(&ev)) {
+      Log("drop: could not queue the event");
+      return false;
+    }
+    dropQueued_++;
+    return true;
   } else if (verb == "modcheck" || verb == "modpack" || verb == "modon" || verb == "modtools") {
     page_ = Page::Mods;
     bool ok = true;
@@ -4431,6 +4621,12 @@ void App::RunScript() {
     if (waitFor_ == "hdprogress" && hdJob_.Running() && hdJob_.Get().done < 3) {
       return;
     }
+    if (waitFor_ == "hdplan" && (hdPlanKey_.empty() || hdPlanJob_.Running() || (!hdPlanKnown_ && hdPlanJob_.Get().phase == extra::MakeJob::Phase::Done))) {
+      return;
+    }
+    if (waitFor_ == "install" && (!installing_.empty() || dropQueued_ > 0)) {
+      return;
+    }
     if (waitFor_ == "extra" && ExtraBusy()) {
       return;
     }
@@ -4457,6 +4653,9 @@ void App::RunScript() {
       return;
     }
     if (waitFor_ == "modtools" && modTools_.WaitPending()) {
+      return;
+    }
+    if (waitFor_ == "browse" && browser_.Busy()) {
       return;
     }
     if (waitFor_ == "icon" && (bg_.busy || iconShown_ != bg_.iconVersion || registry_.Text(kIconSetting) != iconApplied_)) {
@@ -5154,7 +5353,7 @@ void App::PadShortcuts() {
     std::vector<Page> visible;
     for (int p = 0; p < static_cast<int>(Page::Count); p++) {
       if ((static_cast<Page>(p) == Page::Reports && game_.reportsFolder.empty()) ||
-          (static_cast<Page>(p) == Page::Extra && game_.extra.sources.empty())) {
+          (static_cast<Page>(p) == Page::Extra && sources_.empty())) {
         continue;
       }
       visible.push_back(static_cast<Page>(p));
@@ -5192,6 +5391,9 @@ void App::PadShortcuts() {
       const int n = static_cast<int>(extraTabIds_.size());
       wantExtraTab_ = extraTabIds_[static_cast<size_t>((static_cast<int>(at) + delta + n) % n)];
       Log("pad: extra tab " + wantExtraTab_);
+    } else if (page_ == Page::Mods) {
+      wantModsTab_ = modsTab_ == 0 ? 1 : 0;
+      Log(std::string("pad: mods tab ") + (wantModsTab_ == 1 ? "browse" : "installed"));
     } else if (page_ == Page::Controls) {
       controls_.SetPort((controls_.Port() + delta + 4) % 4);
       Log("pad: controller tab " + std::to_string(controls_.Port() + 1));
@@ -5223,10 +5425,10 @@ std::vector<pad::Prompt> App::CurrentPrompts() {
     p.push_back({Btn::Cancel, "Back"});
     return p;
   }
-  p.push_back({Btn::Cancel, "To the pages"});
+  p.push_back({Btn::Cancel, page_ == Page::Mods && modsTab_ == 1 && browser_.InDetails() ? "Back" : "To the pages"});
   p.push_back({Btn::LB, ""});
   p.push_back({Btn::RB, "Page"});
-  if (page_ == Page::Settings || page_ == Page::Controls) {
+  if (page_ == Page::Settings || page_ == Page::Controls || page_ == Page::Mods) {
     p.push_back({Btn::LT, ""});
     p.push_back({Btn::RT, "Tab"});
   }
@@ -5378,7 +5580,7 @@ void App::DrawNav(float height) {
     if (static_cast<Page>(p) == Page::Reports && game_.reportsFolder.empty()) {
       continue;
     }
-    if (static_cast<Page>(p) == Page::Extra && game_.extra.sources.empty()) {
+    if (static_cast<Page>(p) == Page::Extra && sources_.empty()) {
       continue;
     }
     ImGui::PushID(p);
@@ -5472,7 +5674,7 @@ void App::DrawNavTop() {
   if (ImGui::BeginPopup("##pagemenu")) {
     for (int p = 0; p < static_cast<int>(Page::Count); p++) {
       if ((static_cast<Page>(p) == Page::Reports && game_.reportsFolder.empty()) ||
-          (static_cast<Page>(p) == Page::Extra && game_.extra.sources.empty())) {
+          (static_cast<Page>(p) == Page::Extra && sources_.empty())) {
         continue;
       }
       ImGui::PushID(p);
@@ -5514,14 +5716,70 @@ std::string HumanBytes(uint64_t bytes) {
 }
 }
 
+std::vector<GameInfo::ExtraSource> App::ModMakeSources(std::string* key) const {
+  std::vector<GameInfo::ExtraSource> out;
+  for (const auto& [id, on] : const_cast<em::ModList&>(mods_).Active().mods) {
+    if (!on && installing_.count(Lower(id)) == 0) continue;
+    const auto f = std::find_if(found_.begin(), found_.end(), [&](const em::ModFolder& m) { return !m.texturePack && Lower(m.manifest.id) == Lower(id); });
+    if (f == found_.end() || !f->manifest.make.Present()) continue;
+    const em::MakeStep& mk = f->manifest.make;
+    GameInfo::ExtraSource src;
+    src.gameDiscOnly = mk.discGames.empty();
+    for (const GameInfo::ExtraSource& own : src.gameDiscOnly ? std::vector<GameInfo::ExtraSource>() : game_.extra.sources) {
+      for (const std::string& g : own.gameIds) {
+        if (src.discSetting.empty() && !own.discSetting.empty() && std::find(mk.discGames.begin(), mk.discGames.end(), g) != mk.discGames.end()) {
+          src.discSetting = own.discSetting;
+          src.identify = own.identify, src.dump = own.dump;
+        }
+      }
+    }
+    if (src.discSetting.empty() && !src.gameDiscOnly) {
+      std::fprintf(stderr, "[launcher] mod %s: its make step reads a disc no Extra assets row knows: left out\n", f->manifest.id.c_str());
+      continue;
+    }
+    src.id = "mod_" + f->manifest.id;
+    src.modId = f->manifest.id;
+    src.name = mk.discName.empty() ? f->manifest.name : mk.discName;
+    src.gameIds = mk.discGames;
+    src.provides = mk.provides.empty() ? f->manifest.name : mk.provides;
+    src.makeLabel = mk.label;
+    src.how = mk.how;
+    src.doneText = mk.done;
+    src.manifestId = f->manifest.id;
+    src.modelsFolder = em::kChoicesFolder;
+    src.needsGameDisc = mk.needsGameDisc || src.gameDiscOnly;
+    src.needsPlainGameDisc = mk.needsPlainGameDisc;
+    src.converterStem = mk.program;
+    src.converterFolder = mk.programFolder;
+    src.converterArguments = mk.arguments;
+    if (!mk.script.empty()) src.scriptVersion = f->manifest.version;
+    src.outFolder = f->folder / em::kMadeFolder;
+    if (key != nullptr) *key += f->manifest.id + "@" + f->manifest.version + "=" + Utf8(f->folder) + ";";
+    out.push_back(std::move(src));
+  }
+  return out;
+}
+
+void App::ExtraSyncModSources() {
+  std::string key;
+  std::vector<GameInfo::ExtraSource> mine = ModMakeSources(&key);
+  if (key == modSourcesKey_ || ExtraRunning()) return;
+  Log("extra: the mods' make steps changed (" + (key.empty() ? std::string("none") : key) + ")");
+  ExtraStop();
+  ExtraStart();
+}
+
 void App::ExtraStart() {
-  const auto& sources = game_.extra.sources;
+  sources_ = game_.extra.sources;
+  modSourcesKey_.clear();
+  for (GameInfo::ExtraSource& m : ModMakeSources(&modSourcesKey_)) sources_.push_back(std::move(m));
+  const auto& sources = sources_;
   for (int i = 0; i < static_cast<int>(sources.size()); i++) {
     extras_.push_back(std::make_unique<ExtraState>());
     {
       const fs::path oldMod = game_.modsFolder / PathOf(sources[i].manifestId);
       std::error_code ec;
-      if (!game_.playerFilesReadOnly && !sources[i].manifestId.empty() && fs::is_regular_file(oldMod / "mod.json", ec) &&
+      if (!game_.playerFilesReadOnly && !sources[i].manifestId.empty() && sources[i].modId.empty() && fs::is_regular_file(oldMod / "mod.json", ec) &&
           !fs::exists(ExtraFolder(sources[i]), ec)) {
         fs::create_directories(game_.settingsFolder / "extra_assets", ec);
         fs::rename(oldMod, ExtraFolder(sources[i]), ec);
@@ -5539,7 +5797,7 @@ void App::ExtraStart() {
         ReloadMods();
       }
     }
-    const std::string disc = registry_.Text(sources[i].discSetting);
+    const std::string disc = sources[i].gameDiscOnly ? std::string() : registry_.Text(sources[i].discSetting);
     if (!disc.empty() && (game_.extra.identifyDisc || sources[i].identify)) {
       extras_[i]->check.Start(sources[i], disc, game_.extra);
     }
@@ -5566,15 +5824,17 @@ void App::ExtraLook(int index) {
   st.lookAgain = false;
   st.looker = std::thread([this, index] {
     ExtraState& state = *extras_[index];
-    const GameInfo::ExtraSource& src = game_.extra.sources[index];
+    const GameInfo::ExtraSource& src = sources_[index];
     const fs::path converter = extra::ConverterPath(src, game_.program.parent_path());
     std::error_code ec;
     const bool found = extra::ConverterFound(converter);
     const std::string version =
-        found ? extra::QueryVersion(converter, game_.settingsFolder / "extra_assets" / PathOf(src.id + "_version.txt"), 5000, src.versionArgument)
+        !src.scriptVersion.empty() ? src.scriptVersion
+        : found ? extra::QueryVersion(converter, game_.settingsFolder / "extra_assets" / PathOf(src.id + "_version.txt"), 5000, src.versionArgument)
               : std::string();
     extra::Status status = extra::ComputeStatus(ExtraFolder(src), src.manifestId, found, version, src.modelsFolder);
     if (status.kind == extra::Status::Kind::OutOfDate && !src.updateReason.empty()) status.detail = Tr(src.updateReason);
+    if (status.kind == extra::Status::Kind::NotSetUp && src.gameDiscOnly) status.detail.clear();
     const std::vector<std::string> contents =
         src.contentsFile.empty() ? std::vector<std::string>() : extra::ListNames(ExtraFolder(src) / PathOf(src.contentsFile));
     extra::SecondStatus second;
@@ -5624,7 +5884,7 @@ void App::ExtraLook(int index) {
 
 void App::ExtraSelectDisc(int index, const std::string& path) {
   if (index < 0 || index >= static_cast<int>(extras_.size())) return;
-  const GameInfo::ExtraSource& src = game_.extra.sources[index];
+  const GameInfo::ExtraSource& src = sources_[index];
   Log("extra disc (" + src.id + "): " + path);
   if (!registry_.SetText(src.discSetting, path)) {
     playError_ = Fmt(Tr("This file name can't be used: %s"), path.c_str());
@@ -5638,10 +5898,10 @@ void App::ExtraSelectDisc(int index, const std::string& path) {
 void App::ExtraMake(int index, bool confirmed) {
   if (index < 0 || index >= static_cast<int>(extras_.size())) return;
   ExtraState& st = *extras_[index];
-  const GameInfo::ExtraSource& src = game_.extra.sources[index];
+  const GameInfo::ExtraSource& src = sources_[index];
   if (st.job.Running()) return;
   std::string gameDisc = DiscPath();
-  const std::string disc = registry_.Text(src.discSetting);
+  const std::string disc = src.gameDiscOnly ? std::string() : registry_.Text(src.discSetting);
   std::string why;
   if (src.needsPlainGameDisc && !gameDisc.empty()) {
     std::string edition;
@@ -5672,8 +5932,8 @@ void App::ExtraMake(int index, bool confirmed) {
     converter = extra::ConverterPath(src, game_.program.parent_path());
   }
   if (why.empty() && src.needsGameDisc && gameDisc.empty()) why = Tr("choose your own game disc on the Disc page first");
-  if (why.empty() && disc.empty()) why = src.dump ? Fmt(Tr("choose the %s dump first"), src.name.c_str()) : Fmt(Tr("choose the %s disc first"), src.name.c_str());
-  if (why.empty() && st.check.state() != extra::DiscCheck::State::Good) why = src.dump ? Tr("that file isn't the right game dump (or is still being looked at)") : Tr("that disc isn't the right game (or is still being looked at)");
+  if (why.empty() && disc.empty() && !src.gameDiscOnly) why = src.dump ? Fmt(Tr("choose the %s dump first"), src.name.c_str()) : Fmt(Tr("choose the %s disc first"), src.name.c_str());
+  if (why.empty() && !src.gameDiscOnly && st.check.state() != extra::DiscCheck::State::Good) why = src.dump ? Tr("that file isn't the right game dump (or is still being looked at)") : Tr("that disc isn't the right game (or is still being looked at)");
   if (why.empty() && game_.playerFilesReadOnly) why = Tr("this is a test run on the player's own files, which it never changes");
   if (!why.empty()) {
     st.note = Fmt(Tr("Can't start: %s."), why.c_str());
@@ -5716,14 +5976,14 @@ void App::ExtraMake(int index, bool confirmed) {
 void App::ExtraCancel(int index) {
   if (index < 0 || index >= static_cast<int>(extras_.size())) return;
   if (extras_[index]->job.Running()) {
-    Log("extra: " + game_.extra.sources[index].id + ": cancel");
+    Log("extra: " + sources_[index].id + ": cancel");
     extras_[index]->job.Cancel();
   }
 }
 
 void App::ExtraRemove(int index) {
   if (index < 0 || index >= static_cast<int>(extras_.size())) return;
-  const GameInfo::ExtraSource& src = game_.extra.sources[index];
+  const GameInfo::ExtraSource& src = sources_[index];
   ExtraState& st = *extras_[index];
   if (st.job.Running() || game_.playerFilesReadOnly) return;
   std::error_code ec;
@@ -5742,6 +6002,7 @@ void App::ExtraRemove(int index) {
 }
 
 void App::ExtraPoll() {
+  ExtraSyncModSources();
 #if defined(__ANDROID__)
   {
     static bool awake = false;
@@ -5760,15 +6021,56 @@ void App::ExtraPoll() {
       st.last = st.job.Get();
       st.finishedShown = true;
       static const char* const kPhase[] = {"idle", "running", "done", "failed", "wrong disc", "cancelled"};
-      Log(std::string("extra: ") + game_.extra.sources[i].id + ": " + kPhase[static_cast<int>(st.last.phase)] +
+      Log(std::string("extra: ") + sources_[i].id + ": " + kPhase[static_cast<int>(st.last.phase)] +
           (st.last.message.empty() ? std::string() : " (" + st.last.message + ")") +
           (st.last.phase == extra::MakeJob::Phase::Done
                ? " (" + std::to_string(st.last.converted) + " made, " + std::to_string(st.last.keptOriginal) +
                      " kept, " + std::to_string(st.last.totalBytes) + " bytes)"
                : std::string()));
+      if (!sources_[i].modId.empty() && st.last.phase == extra::MakeJob::Phase::Done) reviewDirty_ = true;
       ExtraLook(i);
     }
     if (st.lookAgain && !st.looking) ExtraLook(i);
+    const bool installingThis = !sources_[i].modId.empty() && installing_.count(Lower(sources_[i].modId)) != 0;
+    if (!sources_[i].modId.empty() && st.looked && !st.looking && !st.job.Running() && !game_.playerFilesReadOnly &&
+        (installingThis || std::getenv("XD_LAUNCHER_SCRIPT") == nullptr || std::getenv("XD_LAUNCHER_AUTOMAKE") != nullptr)) {
+      extra::Status::Kind kind;
+      bool found;
+      {
+        std::lock_guard<std::mutex> lock(st.mutex);
+        kind = st.status.kind;
+        found = st.converterFound;
+      }
+      const bool haveDisc = sources_[i].gameDiscOnly ? !DiscPath().empty() : !registry_.Text(sources_[i].discSetting).empty();
+      if (!sources_[i].gameDiscOnly && haveDisc && st.check.state() == extra::DiscCheck::State::None && (game_.extra.identifyDisc || sources_[i].identify))
+        st.check.Start(sources_[i], registry_.Text(sources_[i].discSetting), game_.extra);
+      const bool discGood = sources_[i].gameDiscOnly || st.check.state() == extra::DiscCheck::State::Good;
+      const std::string tryKey = sources_[i].id + (kind == extra::Status::Kind::NotSetUp ? ":new" : ":old");
+      const auto nowT = std::chrono::steady_clock::now();
+      if (found && haveDisc && discGood && (kind == extra::Status::Kind::NotSetUp || kind == extra::Status::Kind::OutOfDate) &&
+          (autoMadeTried_.count(tryKey) == 0 || (autoMadeRetry_.count(tryKey) != 0 && nowT >= autoMadeRetry_[tryKey]))) {
+        autoMadeTried_.insert(tryKey);
+        autoMadeRetry_.erase(tryKey);
+        Log("extra: " + sources_[i].id + (installingThis ? ": being installed: making it as part of the install" : ": the mod is on and not made yet: making it by itself"));
+        ExtraMake(i, true);
+        if (!st.job.Running() && !st.wasRunning) autoMadeRetry_[tryKey] = nowT + std::chrono::seconds(2);
+      }
+    }
+    if (installingThis && st.looked && !st.looking && !st.job.Running() && !st.wasRunning) {
+      extra::Status::Kind kind;
+      {
+        std::lock_guard<std::mutex> lock(st.mutex);
+        kind = st.status.kind;
+      }
+      if (kind == extra::Status::Kind::Ready) {
+        installDoneMessage_ = Fmt(Tr("Installed %s. Tick it in the list to use it."), InstallName(Lower(sources_[i].modId)).c_str());
+        Log("mod install: " + installDoneMessage_);
+        installing_.erase(Lower(sources_[i].modId));
+        modImportMessage_.clear();
+        modImportOk_ = true;
+        break;
+      }
+    }
   }
 }
 
@@ -5802,7 +6104,7 @@ bool App::ExtraBusy() const {
 }
 
 void App::DrawExtraRow(int i) {
-  const auto& sources = game_.extra.sources;
+  const auto& sources = sources_;
   {
     ExtraState& st = *extras_[i];
     const GameInfo::ExtraSource& src = sources[i];
@@ -5852,10 +6154,12 @@ void App::DrawExtraRow(int i) {
         if (!third.detail.empty()) Dim(third.detail);
       }
     }
-    Dim(src.dump ? Fmt(Tr("From a %s dump. %s"), src.name.c_str(), Tr(src.how).c_str())
-                 : Fmt(Tr("From a %s disc. %s"), src.name.c_str(), Tr(src.how).c_str()));
+    if (src.gameDiscOnly) Dim(Tr(src.how));
+    else Dim(src.dump ? Fmt(Tr("From a %s dump. %s"), src.name.c_str(), Tr(src.how).c_str())
+                      : Fmt(Tr("From a %s disc. %s"), src.name.c_str(), Tr(src.how).c_str()));
     ImGui::Dummy(ImVec2(0, 4 * scale_));
 
+    if (!src.gameDiscOnly) {
     std::string disc = registry_.Text(src.discSetting);
     if (src.dump) ImGui::TextColored(kDim, Tr("%s dump file (.3ds / .cci / .cia)"), src.name.c_str());
     else ImGui::TextColored(kDim, Tr("%s disc image"), src.name.c_str());
@@ -5897,12 +6201,13 @@ void App::DrawExtraRow(int i) {
       break;
     }
     ImGui::Dummy(ImVec2(0, 4 * scale_));
+    }
 
     const bool running = st.job.Running();
     if (!running) {
       const bool resume = workLeft && !src.thirdFolder.empty();
       if (ImGui::Button(resume ? Lbl(Tr("Continue"), "Continue").c_str() : Lbl(Tr(src.makeLabel).c_str(), src.makeLabel.c_str()).c_str())) ExtraMake(i);
-      if (Hot()) ImGui::SetTooltip("%s", src.dump ? Tr("Needs your own game disc (Disc page) and this dump file.") : Tr("Needs your own game disc (Disc page) and this disc."));
+      if (Hot() && !src.gameDiscOnly) ImGui::SetTooltip("%s", src.dump ? Tr("Needs your own game disc (Disc page) and this dump file.") : Tr("Needs your own game disc (Disc page) and this disc."));
     } else {
 #if defined(__ANDROID__)
       if (!src.thirdFolder.empty()) {
@@ -5982,6 +6287,7 @@ void App::DrawExtraRow(int i) {
     }
     if (ImGui::SmallButton(Lbl(Tr("Look again"), "Look again").c_str())) {
       ExtraLook(i);
+      const std::string disc = src.gameDiscOnly ? std::string() : registry_.Text(src.discSetting);
       if (!disc.empty()) st.check.Start(src, disc, game_.extra);
     }
     if (looked && !running && !game_.playerFilesReadOnly &&
@@ -6258,7 +6564,8 @@ void App::HdMake() {
   request.outFolder = game_.settingsFolder / "extra_assets" / "hd_maker_unused";
   request.logFile = game_.settingsFolder / "extra_assets" / "hd_maker.log";
   request.arguments = {disc, "--pack", Utf8(pack), "--tools", Utf8(game_.settingsFolder / "tools" / "realesrgan"), "--scale",
-                       std::to_string(hdScale_), "--work", Utf8(game_.settingsFolder / "extra_assets" / "hd_maker_work")};
+                       std::to_string(hdScale_), "--work", Utf8(game_.settingsFolder / "extra_assets" / "hd_maker_work"),
+                       "--packs", Utf8(game_.settingsFolder / "extra_assets")};
   if (!HdToolInstalled()) request.arguments.push_back("--install");
   std::string error;
   if (!hdJob_.Start(request, error)) { hdNote_ = error; Log("hd maker: " + error); return; }
@@ -6267,26 +6574,82 @@ void App::HdMake() {
   Log("hd maker: started, pack " + Utf8(pack));
 }
 
+void App::HdPlan() {
+  if (hdJob_.Running() || hdPlanJob_.Running()) return;
+  const std::string disc = DiscPath();
+  if (disc.empty()) return;
+  const std::string name = hdName_.empty() ? Fmt("HD %dx", hdScale_) : hdName_;
+  const fs::path pack = game_.settingsFolder / "textures" / game_.textureGameId / PathOf(name);
+  std::string key = disc + "|" + Utf8(pack) + "|" + std::to_string(hdScale_);
+  {
+    std::error_code tec;
+    for (const char* p : {"usum_gen57/textures/faces", "usum_gen4/textures/faces", "pbr_gen4/files/poke_face.fsys", "usum_gen4/files/poke_face.fsys"}) {
+      const auto when = fs::last_write_time(game_.settingsFolder / "extra_assets" / fs::u8path(p), tec);
+      key += "|" + (tec ? std::string("-") : std::to_string(static_cast<long long>(when.time_since_epoch().count())));
+    }
+  }
+  if (key == hdPlanKey_) {
+    if (!hdPlanKnown_) {
+      const extra::MakeJob::Snapshot r = hdPlanJob_.Get();
+      if (r.phase == extra::MakeJob::Phase::Done) {
+        hdPlanKnown_ = true;
+        hdPlanNew_ = r.converted;
+        hdPlanKept_ = r.keptOriginal;
+      }
+    }
+    return;
+  }
+  hdPlanKey_ = key;
+  hdPlanKnown_ = false;
+  std::error_code ec;
+  if (!fs::is_regular_file(pack / "maker_state.txt", ec) && !fs::is_regular_file(pack / "maker_manifest.tsv", ec)) return;
+  extra::MakeRequest request;
+#ifdef _WIN32
+  request.converter = game_.program.parent_path() / "xd_hd_make.exe";
+#else
+  request.converter = game_.program.parent_path() / "xd_hd_make";
+#endif
+  if (!fs::is_regular_file(request.converter, ec)) return;
+  request.outFolder = game_.settingsFolder / "extra_assets" / "hd_maker_unused";
+  request.logFile = game_.settingsFolder / "extra_assets" / "hd_plan.log";
+  request.arguments = {disc, "--pack", Utf8(pack), "--scale", std::to_string(hdScale_), "--plan", "--packs", Utf8(game_.settingsFolder / "extra_assets")};
+  std::string error;
+  if (!hdPlanJob_.Start(request, error)) Log("hd maker plan: " + error);
+}
+
 void App::DrawHdMaker() {
   if (hdName_.empty()) hdName_ = "HD textures";
   BeginCard("##hdmaker");
   Heading(Tr("Make HD textures"));
-  Dim(Tr("Makes a sharper copy of the game's 3D pictures (ground, walls, buildings, Pokemon) from your own disc, with an upscaler "
-         "program that runs on your graphics card. Menus, text, fades and people's faces and hair are left alone. It takes a "
-         "while; you can stop it and continue later. The result is a texture pack in your data folder (on the Mods page) that "
+  Dim(Tr("Makes a sharper copy of the game's pictures (ground, walls, buildings, Pokemon, battle portraits, icons and the boxes of "
+         "the menus) from your own disc, with an upscaler program that runs on your graphics card. Text, fades, flat menu panels "
+         "and people's faces and hair are left alone. It takes a while; you can stop it and continue later, and a later Make only "
+         "makes the pictures that are new or changed. The result is a texture pack in your data folder (on the Mods page) that "
          "the HD textures setting switches on and off at any moment, also in the middle of the game."));
   const bool running = hdJob_.Running();
   if (hdWasRunning_ && !running) {
     hdWasRunning_ = false;
     hdLast_ = hdJob_.Get();
     hdFinished_ = true;
+    hdPlanKey_.clear();
   }
+  if (!running && !game_.playerFilesReadOnly) HdPlan();
   if (!running) {
     ImGui::SetNextItemWidth(220 * scale_);
     ImGui::InputText(Lbl(Tr("Pack name"), "##hdname").c_str(), &hdName_);
     ImGui::RadioButton(Lbl(Tr("2x (default)"), "##hd2").c_str(), &hdScale_, 2);
     ImGui::SameLine();
     ImGui::RadioButton(Lbl(Tr("4x (sharper, much bigger, slower)"), "##hd4").c_str(), &hdScale_, 4);
+    if (hdPlanKnown_ && hdPlanNew_ > 0) {
+      ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+      ImGui::TextWrapped("%s", Fmt(Tr("This pack is out of date: %llu new pictures to make (the maker has learned to make more of the "
+                                      "game's pictures, or a setting changed). Press Make HD textures: only those are made, the %llu "
+                                      "pictures already made are kept."),
+                                   static_cast<unsigned long long>(hdPlanNew_), static_cast<unsigned long long>(hdPlanKept_)).c_str());
+      ImGui::PopStyleColor();
+    } else if (hdPlanKnown_) {
+      ImGui::TextColored(kGood, "%s", Fmt(Tr("This pack is up to date (%llu pictures)."), static_cast<unsigned long long>(hdPlanKept_)).c_str());
+    }
     if (ImGui::Button(Lbl(Tr("Make HD textures..."), "Make HD textures...").c_str())) hdAsk_ = true;
     if (Hot()) ImGui::SetTooltip("%s", Tr("Needs your own game disc (Disc page)."));
   } else {
@@ -6357,7 +6720,7 @@ void App::DrawExtraPhoneCard() {
     if (lookedAt == 0 || now - lookedAt > 2000) {
       lookedAt = now;
       lines.clear();
-      for (const auto& s : game_.extra.sources) {
+      for (const auto& s : sources_) {
         if (!s.thirdRecipeWhy) continue;
         const std::string why = s.thirdRecipeWhy(game_.settingsFolder / "extra_assets");
         if (!why.empty()) lines.push_back(why);
@@ -6551,7 +6914,7 @@ void App::DrawExtraPage() {
   PageTitle(Tr("Extra assets"),
             Tr("Discs of other games that this port can borrow assets from. Your discs are only read; what is made from "
                "them is made on this PC, kept in your own data folder (extra_assets) and never sent anywhere."));
-  const auto& sources = game_.extra.sources;
+  const auto& sources = sources_;
   const int count = std::min(static_cast<int>(sources.size()), static_cast<int>(extras_.size()));
 #if defined(__ANDROID__)
   DrawExtraPhoneCard();
@@ -6688,7 +7051,7 @@ void App::DrawDiscPage() {
       }
       ImGui::TextWrapped("%s", Tr(v.text).c_str());
       if (v.kind == DiscVerdict::Kind::Problem && game_.extra.otherVersion && game_.extra.otherVersion(v.gameId) &&
-          !game_.extra.sources.empty()) {
+          !sources_.empty()) {
         ImGui::Dummy(ImVec2(0, 4 * scale_));
         if (ImGui::Button(Lbl(Tr("Go to the Extra assets page"), "Go to the Extra assets page").c_str())) page_ = Page::Extra;
       }
@@ -7775,7 +8138,6 @@ bool App::PadSetupScript(const std::string& step) {
   return true;
 }
 
-#if defined(__ANDROID__)
 void App::ImportModZip(const std::string& zipFile) {
   namespace mc = engine::modcheck;
   modImportOk_ = false;
@@ -7789,12 +8151,66 @@ void App::ImportModZip(const std::string& zipFile) {
   const fs::path scratch = game_.settingsFolder / L"mod_import" / L"unpacked";
   fs::remove_all(scratch.parent_path(), ec);
   fs::create_directories(scratch.parent_path(), ec);
+  {
+    mc::SafetyLimits packageLimits;
+    mc::Report scan;
+    std::vector<mc::ZipEntry> entries;
+    mc::ScanZip(bytes, packageLimits, scan, &entries);
+    if (scan.Has("program-file") || scan.Has("program-content")) {
+      modImportMessage_ = Tr("This zip contains a program. Mods can't contain programs: mods build their pieces with safe scripts. It was not added.");
+      Log("mod import: REFUSED, the zip contains a program:\n" + scan.Format());
+      fs::remove_all(scratch.parent_path(), ec);
+      return;
+    }
+    std::string top;
+    for (const mc::ZipEntry& e : entries) {
+      const std::string n = e.name;
+      if (!e.directory && mc::LowerAscii(n).rfind("mods/", 0) == 0) {
+        const size_t slash = n.find('/', 5);
+        if (slash != std::string::npos && n.compare(slash + 1, std::string::npos, "mod.json") == 0) {
+          top = n.substr(0, slash + 1);
+          break;
+        }
+      }
+    }
+    if (!top.empty()) {
+      const fs::path raw = scratch.parent_path() / L"package";
+      std::string error;
+      std::vector<uint8_t> jsonBytes;
+      em::Manifest man;
+      if (!mc::ExtractZip(bytes, raw, packageLimits, error) || !mc::ReadFileBytes(raw / PathOf(top + "mod.json"), jsonBytes) ||
+          !em::ParseManifest(std::string(jsonBytes.begin(), jsonBytes.end()), man, error)) {
+        const std::string newer = em::NeedsPortRefusal(man.needsPort, em::PortVersionForMods());
+        modImportMessage_ = newer.empty() ? std::string(Tr("This zip is not a mod the launcher can use, so it was not added."))
+                                          : newer + " " + Tr("It was not added.");
+        Log("mod import: the package could not be read: " + error);
+        fs::remove_all(scratch.parent_path(), ec);
+        return;
+      }
+      std::vector<std::pair<std::string, std::vector<uint8_t>>> keep;
+      for (auto it = fs::recursive_directory_iterator(raw / PathOf(top), ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        if (!it->is_regular_file(ec)) continue;
+        const std::string rel = mc::PathText(fs::relative(it->path(), raw / PathOf(top), ec));
+        std::vector<uint8_t> data;
+        if (!mc::ReadFileBytes(it->path(), data)) continue;
+        keep.push_back({rel, std::move(data)});
+      }
+      std::sort(keep.begin(), keep.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+      bytes = mc::MakeZip(keep);
+      Log("mod import: a mod download (" + top + "): " + std::to_string(keep.size()) + " mod files");
+    }
+  }
   mc::Options check;
   check.rules = game_.modRules;
   check.modsFolder = game_.modsFolder;
   mc::Report report;
   const bool passed = mc::CheckAndExtractArchive(bytes, scratch, check, mc::SafetyLimits(), report);
   Log("mod import: " + zipFile + (passed ? ": passed" : ": REFUSED") + "\n" + report.Format());
+  if (!passed && (report.Has("program-file") || report.Has("program-content"))) {
+    modImportMessage_ = Tr("This zip contains a program. Mods can't contain programs: mods build their pieces with safe scripts. It was not added.");
+    fs::remove_all(scratch.parent_path(), ec);
+    return;
+  }
   if (!passed || !report.manifestOk) {
     modImportMessage_ = std::string(Tr("This zip is not a mod the launcher can use, so it was not added.")) + " " +
                         (report.manifestOk ? std::string() : std::string(Tr("(It has no usable mod.json.)")));
@@ -7823,20 +8239,117 @@ void App::ImportModZip(const std::string& zipFile) {
       return;
     }
   }
-  fs::remove_all(scratch.parent_path() / L"unpacked", ec);
+  fs::remove_all(scratch, ec);
+  fs::remove_all(scratch.parent_path() / L"package", ec);
   ReloadMods();
   modImportOk_ = true;
+  installDoneMessage_.clear();
+  if (report.manifest.make.Present()) {
+    installing_.insert(Lower(report.manifest.id));
+    autoMadeTried_.erase("mod_" + report.manifest.id + ":new");
+    autoMadeTried_.erase("mod_" + report.manifest.id + ":old");
+    modImportMessage_ = Fmt(Tr("Installing %s %s..."), report.manifest.name.empty() ? report.manifest.id.c_str() : report.manifest.name.c_str(), report.manifest.version.c_str());
+    Log("mod import: " + modImportMessage_);
+    return;
+  }
   modImportMessage_ = Fmt(replaced ? Tr("Replaced %s %s. Its tick is where you left it.") : Tr("Added %s %s. Tick it in the list to use it."),
                           report.manifest.name.empty() ? report.manifest.id.c_str() : report.manifest.name.c_str(), report.manifest.version.c_str());
   Log("mod import: " + modImportMessage_);
 }
 
-#endif
+std::string App::InstallName(const std::string& lowerId) const {
+  for (const em::ModFolder& m : found_) {
+    if (!m.texturePack && Lower(m.manifest.id) == lowerId) return m.manifest.name.empty() ? m.manifest.id : m.manifest.name;
+  }
+  return lowerId;
+}
 
+int App::InstallSource(const std::string& lowerId) const {
+  for (int i = 0; i < static_cast<int>(sources_.size()); i++) {
+    if (!sources_[i].modId.empty() && Lower(sources_[i].modId) == lowerId) return i;
+  }
+  return -1;
+}
+
+void App::DrawInstalling() {
+  std::string dismiss;
+  for (const std::string& id : installing_) {
+    const int i = InstallSource(id);
+    ImGui::PushID(id.c_str());
+    ImGui::Spacing();
+    ImGui::TextUnformatted(Fmt(Tr("Installing %s"), InstallName(id).c_str()).c_str());
+    if (i < 0 || i >= static_cast<int>(extras_.size())) {
+      Dim(Tr("Looking at what this mod needs..."));
+    } else {
+      ExtraState& st = *extras_[i];
+      const bool noDisc = !sources_[i].gameDiscOnly && registry_.Text(sources_[i].discSetting).empty();
+      if (noDisc && !st.job.Running()) Dim(Fmt(Tr("This mod is made from another disc. Choose your %s below, then it is made."), sources_[i].name.c_str()));
+      else if (!st.job.Running() && st.looked) Dim(Tr("Making the mod's pieces from your disc..."));
+      DrawExtraRow(i);
+    }
+    if (ImGui::Button(Lbl(Tr("Stop installing"), "Stop installing").c_str())) dismiss = id;
+    ImGui::PopID();
+  }
+  if (!dismiss.empty()) {
+    const int i = InstallSource(dismiss);
+    if (i >= 0 && i < static_cast<int>(extras_.size())) ExtraCancel(i);
+    installing_.erase(dismiss);
+    modImportMessage_ = Tr("The mod is added, but its pieces are not made yet. Make them on the Extra assets page.");
+    modImportOk_ = false;
+  }
+}
+
+void App::PickModZip() {
+  static SDL_DialogFileFilter kZip[2];
+  kZip[0] = {Tr("Mod zip files (*.zip)"), "zip"};
+  kZip[1] = {Tr("All files"), "*"};
+  modImportMessage_.clear();
+  ShowOpenDialog(
+      [](void* user, const char* const* files, int) {
+        App* app = static_cast<App*>(user);
+        if (files != nullptr && files[0] != nullptr) {
+          std::lock_guard<std::mutex> lock(app->pickMutex_);
+          app->modImportPicked_ = files[0];
+          app->modImportPickedReady_ = true;
+        }
+      },
+      this, window_, kZip, 2, nullptr, false);
+}
+
+#ifndef XD_LAUNCHER_BROWSE_SOURCE
+#if defined(__ANDROID__)
+#define XD_LAUNCHER_BROWSE_SOURCE 0
+#else
+#define XD_LAUNCHER_BROWSE_SOURCE 1
+#endif
+#endif
 void App::DrawModsPage() {
   CheckAssetStamp();
   if (reviewDirty_) RebuildReview();
   PageTitle(Tr("Mods"), "");
+  if (browser_.WantsTab()) wantModsTab_ = 1;
+  if (ImGui::BeginTabBar("##modstabs")) {
+    if (ImGui::BeginTabItem(Lbl(Tr("Installed"), "Installed").c_str(), nullptr, wantModsTab_ == 0 ? ImGuiTabItemFlags_SetSelected : 0)) {
+      modsTab_ = 0;
+      ImGui::Spacing();
+      DrawModsInstalled();
+      ImGui::EndTabItem();
+    }
+#if XD_LAUNCHER_BROWSE_SOURCE
+    if (ImGui::BeginTabItem(Lbl(Tr("Browse"), "Browse").c_str(), nullptr, wantModsTab_ == 1 ? ImGuiTabItemFlags_SetSelected : 0)) {
+      if (modsTab_ != 1) Log("mods: Browse tab");
+      modsTab_ = 1;
+      ImGui::Spacing();
+      browser_.Draw(BrowseUi());
+      ImGui::EndTabItem();
+    }
+#endif
+    wantModsTab_ = -1;
+    ImGui::EndTabBar();
+  }
+}
+
+void App::DrawModsInstalled() {
   Dim(Tr("Mods change the game's files (on top of your disc; the disc itself is never changed). A mod is only used "
          "when it is switched on here. Further down the list wins when two mods change the same thing."));
   ImGui::Spacing();
@@ -7862,41 +8375,38 @@ void App::DrawModsPage() {
   ImGui::SameLine();
 #if defined(__ANDROID__)
   if (touch_) {
-    if (ImGui::Button(Lbl(Tr("Add a mod (.zip)..."), "Add a mod zip").c_str())) {
-      static SDL_DialogFileFilter kZip[2];
-      kZip[0] = {Tr("Mod zip files (*.zip)"), "zip"};
-      kZip[1] = {Tr("All files"), "*"};
-      modImportMessage_.clear();
-      ShowOpenDialog(
-          [](void* user, const char* const* files, int) {
-            App* app = static_cast<App*>(user);
-            if (files != nullptr && files[0] != nullptr) {
-              std::lock_guard<std::mutex> lock(app->pickMutex_);
-              app->modImportPicked_ = files[0];
-              app->modImportPickedReady_ = true;
-            }
-          },
-          this, window_, kZip, 2, nullptr, false);
-    }
+    if (ImGui::Button(Lbl(Tr("Add a mod (.zip)..."), "Add a mod zip").c_str())) PickModZip();
     if (!texPackBusy_ && !game_.textureGameId.empty()) {
       SAMELINE_FIT(Tr("Add a texture pack (.zip)..."));
       if (ImGui::Button(Lbl(Tr("Add a texture pack (.zip)..."), "Add a texture pack (mods)").c_str())) PickTexturePack();
     }
   } else
 #endif
-  if (ImGui::Button(Lbl(Tr("Open the mods folder"), "Open the mods folder").c_str())) {
-    std::error_code ec;
-    fs::create_directories(game_.modsFolder, ec);
-    OpenInSystem(game_.modsFolder);
+  {
+    if (ImGui::Button(Lbl(Tr("Add a mod (.zip)..."), "Add a mod zip").c_str())) PickModZip();
+    ImGui::SameLine();
+    if (ImGui::Button(Lbl(Tr("Open the mods folder"), "Open the mods folder").c_str())) {
+      std::error_code ec;
+      fs::create_directories(game_.modsFolder, ec);
+      OpenInSystem(game_.modsFolder);
+    }
   }
   SAMELINE_FIT(Tr("Look again"));
   if (ImGui::Button(Lbl(Tr("Look again"), "Look again").c_str())) {
     ReloadMods();
   }
-#if defined(__ANDROID__)
-  if (!modImportMessage_.empty()) {
-    ImGui::TextColored(modImportOk_ ? kGood : kBad, "%s", modImportMessage_.c_str());
+  if (!installDoneMessage_.empty()) {
+    ImGui::PushStyleColor(ImGuiCol_Text, kGood);
+    ImGui::TextWrapped("%s", installDoneMessage_.c_str());
+    ImGui::PopStyleColor();
   }
+  if (!modImportMessage_.empty() && installing_.empty()) {
+    ImGui::PushStyleColor(ImGuiCol_Text, modImportOk_ ? kGood : kBad);
+    ImGui::TextWrapped("%s", modImportMessage_.c_str());
+    ImGui::PopStyleColor();
+  }
+  DrawInstalling();
+#if defined(__ANDROID__)
   if (touch_ && (texPackBusy_ || !texPackMessage_.empty() || !texPackWarning_.empty())) {
     if (texPackBusy_) {
       DrawTexturePackAdd();
@@ -7992,9 +8502,10 @@ void App::DrawModsPage() {
   if (list.empty()) {
     ImGui::BeginChild("##none", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_NavFlattened);
     ImGui::TextUnformatted(Tr("No mods yet."));
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || !XD_LAUNCHER_BROWSE_SOURCE
     Dim(Tr("To add a mod, press \"Add a mod (.zip)...\" and choose the mod's zip file."));
 #else
+    Dim(Tr("Find mods on the Browse tab, or press \"Add a mod (.zip)...\" and choose a mod's zip file."));
     Dim(Fmt(Tr("To add a mod, unpack it into its own folder inside the mods folder (\"Open the mods folder\"), then "
                "click \"Look again\". Mods: %s"),
             Utf8(game_.modsFolder).c_str()));
@@ -8021,7 +8532,18 @@ void App::DrawModsPage() {
       ImGui::TableSetColumnIndex(0);
       bool wantOn = on;
       if (ImGui::Checkbox("##on", &wantOn)) {
-        if (wantOn && mod != nullptr) {
+        bool placeWarn = false;
+        if (!wantOn && mod != nullptr && game_.placesInSave) {
+          for (const auto& [pid, pname] : game_.placesInSave()) {
+            if (Lower(pid) != Lower(id)) continue;
+            placeWarn = openPlaceTake_ = true;
+            placeTakeId_ = id;
+            placeTakeName_ = pname;
+            placeTakeError_.clear();
+          }
+        }
+        if (placeWarn) {
+        } else if (wantOn && mod != nullptr) {
           turnOnRequest_ = id;
         } else {
           on = wantOn;
@@ -8076,6 +8598,11 @@ void App::DrawModsPage() {
         }
         if (const auto works = worksWith_.find(mod->manifest.id); works != worksWith_.end() && !works->second.empty()) {
           Dim(Fmt(Tr("Works with: %s"), works->second.c_str()));
+        }
+        for (const browse::Browser::Note& n : browser_.NotesFor(mod->texturePack ? mod->folderName : mod->manifest.id, mod->texturePack)) {
+          ImGui::PushStyleColor(ImGuiCol_Text, n.level == 2 ? kBad : n.level == 1 ? kAccentHover : kDim);
+          ImGui::TextWrapped("%s", n.text.c_str());
+          ImGui::PopStyleColor();
         }
         for (const em::ReviewRow& row : review_.rows) {
           if (Lower(row.id) != Lower(id)) continue;
@@ -8267,6 +8794,7 @@ void App::RestoreBackup() {
       }
       const fs::path companions = card.empty() ? fs::path() : card.parent_path().parent_path() / L"playthroughs" / fs::path(b.card);
       backupOk_ = !card.empty() && bk::Restore(b, f.name, card, BackupsFolder(), bk::kKeep, error, companions);
+      if (backupOk_ && game_.saves.restored) game_.saves.restored(card / fs::path(std::u8string(f.name.begin(), f.name.end())));
       backupMessage_ = backupOk_ ? Fmt(Tr("Restored the backup of %s. The save you had before is in the list too."),
                                        b.when.c_str())
                                  : (error.empty() ? std::string(Tr("This card's folder isn't known.")) : error);
@@ -8316,6 +8844,9 @@ void App::DrawBackups(bool inBox) {
   Dim(Fmt(Tr("Each time the game saves, it first keeps a copy of the save as it was (only when it changed). The newest "
              "%d are kept. Restore puts one back on the memory card."),
           static_cast<int>(bk::kKeep)));
+  Dim(Fmt(Tr("Copies taken before an auto save are marked \"Auto save\" and counted apart: the newest %d of them are kept besides "
+             "the others, so auto saves never push out the copies of your own saves."),
+          static_cast<int>(bk::kKeepAuto)));
 #if defined(__ANDROID__)
   if (!touch_ && ImGui::Button(Lbl(Tr("Open folder"), "Open folder").c_str())) {
 #else
@@ -8334,9 +8865,10 @@ void App::DrawBackups(bool inBox) {
   bool restore = false;
   if (backups_.empty()) {
     Dim(Tr("No backups yet: the first one is made the next time the game saves over an existing save."));
-  } else if (ImGui::BeginTable("##backups", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH |
+  } else if (ImGui::BeginTable("##backups", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH |
                                                    ImGuiTableFlags_PadOuterX)) {
     ImGui::TableSetupColumn(Lbl(Tr("Backed up"), "Backed up").c_str(), ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupColumn(Lbl(Tr("Before"), "Before").c_str(), ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableSetupColumn(Lbl(Tr("Save"), "Save").c_str(), ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn(Lbl(Tr("Card"), "Card").c_str(), ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableSetupColumn(Lbl(Tr("Size"), "Size").c_str(), ImGuiTableColumnFlags_WidthFixed);
@@ -8354,6 +8886,15 @@ void App::DrawBackups(bool inBox) {
           backupMessage_.clear();
         }
         ImGui::TableSetColumnIndex(1);
+        if (b.autoSave) {
+          ImGui::TextColored(kDim, "%s", Tr("Auto save"));
+        } else {
+          ImGui::TextUnformatted(Tr("Your save"));
+        }
+        if (Hot()) {
+          ImGui::SetTooltip("%s", b.autoSave ? Tr("Taken just before an auto save.") : Tr("Taken just before one of your own saves."));
+        }
+        ImGui::TableSetColumnIndex(2);
         ImGui::TextUnformatted((f.comment.empty() ? f.name : f.comment).c_str());
         const std::string saved = bk::CardTimeText(f.savedAt);
         if (!saved.empty()) {
@@ -8363,11 +8904,11 @@ void App::DrawBackups(bool inBox) {
         if (Hot()) {
           ImGui::SetTooltip("%s", f.name.c_str());
         }
-        ImGui::TableSetColumnIndex(2);
-        ImGui::TextUnformatted(b.card.c_str());
         ImGui::TableSetColumnIndex(3);
-        ImGui::TextUnformatted(bk::SizeText(f.size).c_str());
+        ImGui::TextUnformatted(b.card.c_str());
         ImGui::TableSetColumnIndex(4);
+        ImGui::TextUnformatted(bk::SizeText(f.size).c_str());
+        ImGui::TableSetColumnIndex(5);
         if (gameRunning_) {
           ImGui::BeginDisabled();
         }
@@ -10210,6 +10751,76 @@ void App::DrawSetup(const SaveSummary& save) {
                                                  "time the game starts."))
                                 : looksMessage_);
   }
+  if (!save.modChoices.empty() && game_.changeModChoice) {
+    for (size_t i = 0; i < save.modChoices.size(); i++) {
+      const SaveSummary::ModChoiceRow& row = save.modChoices[i];
+      std::string now = row.value;
+      for (const SaveSummary::ModChoiceOption& o : row.options) {
+        if (o.value == row.value) now = o.label;
+      }
+      ImGui::AlignTextToFramePadding();
+      ImGui::Text("%s", (row.modName + ": " + row.label + ": " + now).c_str());
+      const std::string button = Fmt(Tr("Change %s..."), row.label.c_str());
+      SAMELINE_FIT(button.c_str());
+      ImGui::BeginDisabled(gameRunning_);
+      if (ImGui::Button(Lbl(button.c_str(), ("modchoice_" + row.modId + "_" + row.choiceId).c_str()).c_str())) {
+        askModChoice_ = true;
+        modChoiceFor_ = i;
+        modChoicePick_.clear();
+      }
+      ImGui::EndDisabled();
+    }
+    Dim(modChoiceMessage_.empty() ? std::string(Tr("This only changes how the game looks, never how it plays. A change shows the next time the game starts. Do this while the game is closed."))
+                                  : modChoiceMessage_);
+    if (askModChoice_ && !modChoicePick_.empty()) {
+      for (size_t i = 0; i < save.modChoices.size(); i++) {
+        const std::string key = save.modChoices[i].modId + "/" + save.modChoices[i].choiceId + "=";
+        if (modChoicePick_.rfind(key, 0) == 0) modChoiceFor_ = i;
+      }
+    }
+  }
+  if (askModChoice_) {
+    askModChoice_ = false;
+    ImGui::OpenPopup("###modchoice");
+  }
+  if (!save.modChoices.empty() && ImGui::BeginPopupModal(Lbl(Tr("Change"), "modchoice").c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    const SaveSummary::ModChoiceRow& row = save.modChoices[std::min(modChoiceFor_, save.modChoices.size() - 1)];
+    ImGui::Dummy(ImVec2(WP(440.f), 0.f));
+    ImGui::TextUnformatted(Fmt(Tr("%s: %s"), row.modName.c_str(), row.label.c_str()).c_str());
+    if (!row.help.empty()) Dim(row.help);
+    Dim(Tr("It shows the next time the game starts (CONTINUE or a soft reset). Only the look changes, never how the game plays."));
+    bool done = false;
+    std::string pickValue;
+    if (modChoicePick_.rfind(row.modId + "/" + row.choiceId + "=", 0) == 0) pickValue = modChoicePick_.substr(row.modId.size() + row.choiceId.size() + 2);
+    modChoicePick_.clear();
+    for (const SaveSummary::ModChoiceOption& o : row.options) {
+      const std::string label = o.value == row.value ? Fmt(Tr("%s (now)"), o.label.c_str()) : o.label;
+      ImGui::BeginDisabled(!o.onPc);
+      if (ImGui::Button(Lbl(label.c_str(), ("modchoice_" + o.value).c_str()).c_str()) || (o.onPc && pickValue == o.value)) {
+        std::string error;
+        if (game_.changeModChoice(save.setupFile, row.modId, row.choiceId, o.value, error)) {
+          modChoiceMessage_ = Fmt(Tr("%s is now %s. It shows the next time the game starts."), row.label.c_str(), o.label.c_str());
+          Log("modchoice: " + row.modId + "/" + row.choiceId + " = " + o.value);
+        } else {
+          modChoiceMessage_ = Fmt(Tr("The choice could not be changed: %s"), error.c_str());
+          Log("modchoice: not changed: " + error);
+        }
+        RereadSave();
+        done = true;
+      }
+      ImGui::EndDisabled();
+      if (!o.onPc) {
+        ImGui::SameLine();
+        Dim(Tr("not made on this PC yet"));
+      } else if (!o.help.empty()) {
+        Dim(o.help);
+      }
+    }
+    if (ImGui::Button(Lbl(Tr("Cancel"), "Cancel modchoice").c_str()) || BackPressed() || done) {
+      ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+  }
   if (save.pcBoxesCanRaise && game_.raisePcBoxes) {
     ImGui::AlignTextToFramePadding();
     ImGui::Text("%s", Fmt(Tr("PC boxes: %d"), save.pcBoxes).c_str());
@@ -10261,16 +10872,54 @@ void App::DrawSetup(const SaveSummary& save) {
   }
   if (askLooks_) {
     askLooks_ = false;
+    looksLoaded_ = false;
     ImGui::OpenPopup("###looks");
   }
   if (ImGui::BeginPopupModal(Lbl(Tr("Change looks"), "looks").c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (!looksLoaded_) {
+      looksLoaded_ = true;
+      looksOrder_ = save.looksOrder;
+      looksPins_ = save.looksPins;
+      looksPinSpecies_ = looksPinSource_ = 0;
+      if (game_.looksSpecies && looksSpecies_.empty()) looksSpecies_ = game_.looksSpecies(DiscPath());
+      for (SaveSummary::LooksPin& p : looksPins_) {
+        for (const auto& [number, name] : looksSpecies_) {
+          if (number == p.number) p.name = name;
+        }
+      }
+    }
+    const bool locked = gameRunning_;
     ImGui::TextUnformatted(Tr("Which models does this playthrough show?"));
-    Dim(Tr("Pictures only: how a Pokemon looks, never how it battles. Pokemon you pinned in the game keep their pin."));
+    Dim(Tr("Pictures only: how a Pokemon looks, never how it battles. A change shows the next time the game starts (a soft reset or CONTINUE does it too)."));
+    if (locked) {
+      Dim(Tr("The game is running. Change the looks in its SETTINGS (Looks), or close it first."));
+    }
     bool done = false;
+    std::string pickStyle, pickOrder, pickPin, pickUnpin;
+    if (pickLooks_.rfind("order:", 0) == 0) pickOrder = pickLooks_.substr(6);
+    else if (pickLooks_.rfind("pin:", 0) == 0) pickPin = pickLooks_.substr(4);
+    else if (pickLooks_.rfind("unpin:", 0) == 0) pickUnpin = pickLooks_.substr(6);
+    else pickStyle = pickLooks_;
+    pickLooks_.clear();
+    const auto write = [&](const std::string& what) {
+      std::vector<std::pair<int, std::string>> pins;
+      for (const SaveSummary::LooksPin& p : looksPins_) pins.emplace_back(p.number, p.source);
+      std::string error;
+      if (game_.saveLooks && game_.saveLooks(save.setupFile, looksOrder_, pins, error)) {
+        looksMessage_ = Tr("Looks changed. They show the next time the game starts.");
+        Log("looks: " + what);
+      } else {
+        looksMessage_ = Fmt(Tr("The looks could not be changed: %s"), error.c_str());
+        Log("looks: not changed: " + error);
+      }
+      RereadSave();
+    };
+    ImGui::BeginDisabled(locked);
+    ImGui::TextUnformatted(Tr("Style"));
     for (const auto& [id, name] : save.looksStyles) {
       const bool now = id == save.looksStyle;
       const std::string label = now ? Fmt(Tr("%s (now)"), name.c_str()) : name;
-      if (ImGui::Button(Lbl(label.c_str(), ("looks_" + id).c_str()).c_str()) || (!pickLooks_.empty() && pickLooks_ == id)) {
+      if (ImGui::Button(Lbl(label.c_str(), ("looks_" + id).c_str()).c_str()) || (!locked && pickStyle == id)) {
         std::string error;
         if (game_.changeLooks(save.setupFile, id, error)) {
           looksMessage_ = Fmt(Tr("Looks changed to %s. They show the next time the game starts."), name.c_str());
@@ -10279,14 +10928,153 @@ void App::DrawSetup(const SaveSummary& save) {
           looksMessage_ = Fmt(Tr("The looks could not be changed: %s"), error.c_str());
           Log("looks: not changed: " + error);
         }
-        pickLooks_.clear();
         RereadSave();
-        done = true;
+        looksLoaded_ = false;
       }
     }
-    if (ImGui::Button(Lbl(Tr("Cancel"), "Cancel looks").c_str()) || closeLooks_ || BackPressed() || done) {
+    ImGui::Spacing();
+    ImGui::TextUnformatted(Tr("Order of the models (the first one that has a Pokemon is used)"));
+    if (!save.looksSources.empty()) {
+      std::vector<std::string> listed;
+      for (const std::string& id : looksOrder_) {
+        if (id != save.looksSources.back().id) listed.push_back(id);
+      }
+      const auto commit = [&](const std::vector<std::string>& l, const std::string& what) {
+        std::vector<std::string> o = l;
+        o.push_back(save.looksSources.back().id);
+        looksOrder_ = o;
+        write(what);
+      };
+      int rank = 0;
+      for (size_t i = 0; i + 1 < save.looksSources.size(); i++) {
+        const SaveSummary::LooksSource& src = save.looksSources[i];
+        const auto at = std::find(listed.begin(), listed.end(), src.id);
+        const bool on = at != listed.end();
+        const std::ptrdiff_t pos = at - listed.begin();
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("%s", (on ? std::to_string(++rank) + ".  " : std::string("-.  ")).c_str());
+        ImGui::SameLine();
+        ImGui::Text("%s", src.name.c_str());
+        if (!src.onPc) {
+          ImGui::SameLine();
+          Dim(Tr("not on this PC: add it on the Extra assets page"));
+        }
+        const std::string key = src.id;
+        ImGui::SameLine();
+        if (ImGui::Button(Lbl(on ? Tr("Turn off") : Tr("Turn on"), ("looksonoff_" + key).c_str()).c_str()) || (!locked && pickOrder == "toggle:" + key)) {
+          std::vector<std::string> l = listed;
+          if (on) l.erase(l.begin() + pos);
+          else l.push_back(key);
+          commit(l, "order " + key + (on ? " off" : " on"));
+        }
+        if (on) {
+          ImGui::SameLine();
+          ImGui::BeginDisabled(pos == 0);
+          if (ImGui::Button(Lbl(Tr("Up"), ("looksup_" + key).c_str()).c_str())) {
+            std::vector<std::string> l = listed;
+            std::iter_swap(l.begin() + pos, l.begin() + pos - 1);
+            commit(l, "order " + key + " up");
+          }
+          ImGui::EndDisabled();
+          ImGui::SameLine();
+          ImGui::BeginDisabled(pos + 1 == static_cast<std::ptrdiff_t>(listed.size()));
+          if (ImGui::Button(Lbl(Tr("Down"), ("looksdown_" + key).c_str()).c_str())) {
+            std::vector<std::string> l = listed;
+            std::iter_swap(l.begin() + pos, l.begin() + pos + 1);
+            commit(l, "order " + key + " down");
+          }
+          ImGui::EndDisabled();
+        }
+      }
+      Dim(Fmt(Tr("%d.  %s (always last: every Pokemon has it)"), rank + 1, save.looksSources.back().name.c_str()));
+      if (!pickOrder.empty() && pickOrder.rfind("toggle:", 0) != 0 && !locked) {
+        std::vector<std::string> l;
+        for (size_t from = 0; from <= pickOrder.size();) {
+          const size_t to = std::min(pickOrder.find(',', from), pickOrder.size());
+          if (to > from) l.push_back(pickOrder.substr(from, to - from));
+          from = to + 1;
+        }
+        commit(l, "order " + pickOrder);
+      }
+    }
+    ImGui::Spacing();
+    ImGui::TextUnformatted(Tr("One Pokemon at a time (these ignore the order above)"));
+    if (looksPins_.empty()) {
+      Dim(Tr("None pinned yet."));
+    }
+    for (size_t i = 0; i < looksPins_.size(); i++) {
+      const SaveSummary::LooksPin p = looksPins_[i];
+      std::string srcName = p.source;
+      for (const SaveSummary::LooksSource& s : save.looksSources) {
+        if (s.id == p.source) srcName = s.name;
+      }
+      ImGui::AlignTextToFramePadding();
+      ImGui::Text("No.%d %s: %s", p.number, p.name.c_str(), srcName.c_str());
+      ImGui::SameLine();
+      if (ImGui::Button(Lbl(Tr("Remove pin"), ("looksunpin_" + std::to_string(p.number)).c_str()).c_str()) || (!locked && pickUnpin == std::to_string(p.number))) {
+        looksPins_.erase(looksPins_.begin() + static_cast<std::ptrdiff_t>(i));
+        write("unpin " + std::to_string(p.number));
+        break;
+      }
+    }
+    if (!looksSpecies_.empty()) {
+      std::vector<const SaveSummary::LooksSource*> usable;
+      for (const SaveSummary::LooksSource& s : save.looksSources) {
+        if (s.onPc) usable.push_back(&s);
+      }
+      looksPinSpecies_ = std::clamp(looksPinSpecies_, 0, static_cast<int>(looksSpecies_.size()) - 1);
+      looksPinSource_ = std::clamp(looksPinSource_, 0, std::max(0, static_cast<int>(usable.size()) - 1));
+      const auto& chosen = looksSpecies_[static_cast<size_t>(looksPinSpecies_)];
+      ImGui::SetNextItemWidth(200 * scale_);
+      if (ImGui::BeginCombo("##looksspecies", (std::to_string(chosen.first) + " " + chosen.second).c_str())) {
+        for (size_t i = 0; i < looksSpecies_.size(); i++) {
+          if (ImGui::Selectable((std::to_string(looksSpecies_[i].first) + " " + looksSpecies_[i].second).c_str(), static_cast<int>(i) == looksPinSpecies_)) {
+            looksPinSpecies_ = static_cast<int>(i);
+          }
+        }
+        ImGui::EndCombo();
+      }
+      ImGui::SameLine();
+      ImGui::SetNextItemWidth(220 * scale_);
+      if (ImGui::BeginCombo("##looksource", usable.empty() ? "" : usable[static_cast<size_t>(looksPinSource_)]->name.c_str())) {
+        for (size_t i = 0; i < usable.size(); i++) {
+          if (ImGui::Selectable(usable[i]->name.c_str(), static_cast<int>(i) == looksPinSource_)) looksPinSource_ = static_cast<int>(i);
+        }
+        ImGui::EndCombo();
+      }
+      ImGui::SameLine();
+      int pinNumber = 0;
+      std::string pinSource, pinName;
+      if (!usable.empty() && ImGui::Button(Lbl(Tr("Pin"), "looks_pin").c_str())) {
+        pinNumber = chosen.first;
+        pinName = chosen.second;
+        pinSource = usable[static_cast<size_t>(looksPinSource_)]->id;
+      } else if (!locked && !pickPin.empty()) {
+        pinNumber = std::atoi(pickPin.c_str());
+        const size_t colon = pickPin.find(':');
+        pinSource = colon == std::string::npos ? std::string() : pickPin.substr(colon + 1);
+        for (const auto& [number, name] : looksSpecies_) {
+          if (number == pinNumber) pinName = name;
+        }
+      }
+      if (pinNumber > 0 && !pinSource.empty()) {
+        looksPins_.erase(std::remove_if(looksPins_.begin(), looksPins_.end(), [&](const SaveSummary::LooksPin& p) { return p.number == pinNumber; }), looksPins_.end());
+        looksPins_.push_back({pinNumber, pinName, pinSource});
+        std::sort(looksPins_.begin(), looksPins_.end(), [](const SaveSummary::LooksPin& a, const SaveSummary::LooksPin& b) { return a.number < b.number; });
+        write("pin " + std::to_string(pinNumber) + " " + pinSource);
+      }
+    } else {
+      Dim(Tr("Pinning single Pokemon needs your Pokemon XD disc (Disc page)."));
+    }
+    ImGui::EndDisabled();
+    if (!looksMessage_.empty()) {
+      Dim(looksMessage_);
+    }
+    ImGui::Spacing();
+    if (ImGui::Button(Lbl(Tr("Close"), "Close looks").c_str()) || closeLooks_ || BackPressed() || done) {
       closeLooks_ = false;
       pickLooks_.clear();
+      looksLoaded_ = false;
       ImGui::CloseCurrentPopup();
     }
     ImGui::EndPopup();
@@ -10619,10 +11407,10 @@ std::string App::PhoneReportInfo() {
           " now (most so far " + MegaBytes(ProcValue("/proc/self/status", "VmHWM:")) + ")\r\n";
   info += "screen: " + std::string(touch_ ? "touch" : "no touch") + (portrait_ ? ", upright" : ", sideways") + "\r\n";
   info += "extra assets:\r\n";
-  for (size_t i = 0; i < game_.extra.sources.size() && i < extras_.size(); i++) {
+  for (size_t i = 0; i < sources_.size() && i < extras_.size(); i++) {
     ExtraState& e = *extras_[i];
     std::lock_guard<std::mutex> lock(e.mutex);
-    info += "  " + game_.extra.sources[i].id + ": " + (e.looked ? e.status.text : std::string("(not looked at yet)"));
+    info += "  " + sources_[i].id + ": " + (e.looked ? e.status.text : std::string("(not looked at yet)"));
     if (!e.status.version.empty()) info += " (mod version " + e.status.version + ")";
     info += "\r\n";
     for (const extra::SecondStatus* more : {&e.second, &e.third}) {
@@ -11185,7 +11973,7 @@ void App::DrawBottomBar() {
     } else if (hasText) {
       Note(Tr("Takes effect the next time the game starts."), 0);
     } else {
-      const bool noPack = offered.size() <= 1 && !game_.extra.sources.empty();
+      const bool noPack = offered.size() <= 1 && !sources_.empty();
       Note(Tr("Game text needs the European disc pack; menus added by this port are translated."),
            noPack ? ImGui::CalcTextSize(Tr("Extra assets")).x + ImGui::GetStyle().FramePadding.x * 2 +
                         ImGui::GetStyle().ItemSpacing.x
@@ -11354,7 +12142,8 @@ void App::Frame() {
   const float height = ImGui::GetContentRegionAvail().y - bottom;
   PadShortcuts();
   if (BackPressed() && !ImGui::IsAnyItemActive() &&
-      !ImGui::IsPopupOpen(0u, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) && !files_.IsOpen()) {
+      !ImGui::IsPopupOpen(0u, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) && !files_.IsOpen() &&
+      !(page_ == Page::Mods && modsTab_ == 1 && browser_.InDetails())) {
     focusPage_ = true;
   }
   if (controller_ && focusInNav_ && padIn_.Pressed(pad::Btn::Right) && !ImGui::IsAnyItemActive() &&
@@ -11413,6 +12202,8 @@ void App::Frame() {
   DrawModUpdateWindows();
   modTools_.Poll();
   DrawModToolWindows();
+  browser_.Poll();
+  browser_.DrawWindows(BrowseUi());
   DrawPadUi();
   if (controller_) {
     pad::WarnAboutChildWindows();
@@ -11469,6 +12260,7 @@ int App::Run() {
   ReloadMods();
   InitModUpdater();
   InitModTools();
+  InitModBrowser();
   modUpd_.OnStart();
   ExtraStart();
 #if defined(__ANDROID__)
@@ -11661,6 +12453,20 @@ int App::Run() {
         bool toImGui = true;
         switch (e.type) {
         case SDL_EVENT_QUIT: quit_ = true; break;
+        case SDL_EVENT_DROP_FILE: {
+          if (dropQueued_ > 0) dropQueued_--;
+          const std::string dropped = e.drop.data != nullptr ? e.drop.data : "";
+          std::string low = dropped;
+          for (char& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+          if (low.size() > 4 && low.compare(low.size() - 4, 4, ".zip") == 0) {
+            Log("mods: a zip was dropped on the window: " + dropped);
+            page_ = Page::Mods;
+            wantModsTab_ = 0;
+            ImportModZip(dropped);
+          }
+          toImGui = false;
+          break;
+        }
         case SDL_EVENT_RENDER_DEVICE_RESET:
           Log("renderer: device reset, the fonts are made again");
           rescale_ = true;
@@ -11811,14 +12617,14 @@ int App::Run() {
         modToolPickDone_ = nullptr;
         if (done) done(modToolPicked_);
       }
+      if (modImportPickedReady_) {
+        modImportPickedReady_ = false;
+        modImportWork_ = modImportPicked_;
+      }
 #if defined(__ANDROID__)
       if (extraZipPickedReady_) {
         extraZipPickedReady_ = false;
         extraZipWork_ = extraZipPicked_;
-      }
-      if (modImportPickedReady_) {
-        modImportPickedReady_ = false;
-        modImportWork_ = modImportPicked_;
       }
 #endif
       if (texPackPickedReady_) {
@@ -11878,12 +12684,12 @@ int App::Run() {
           ExtraLook(i);
         }
       }
+#endif
       if (!modImportWork_.empty()) {
         const std::string zip = std::move(modImportWork_);
         modImportWork_.clear();
         ImportModZip(zip);
       }
-#endif
       if (!texPackWork_.empty()) {
         const std::string zip = std::move(texPackWork_);
         texPackWork_.clear();

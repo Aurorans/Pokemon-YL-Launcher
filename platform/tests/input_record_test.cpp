@@ -121,6 +121,14 @@ int main() {
     check(!ParseLine("CHEAT frame 30 field 61", c), "a cheat line needs an action");
   }
   {
+    const std::string line = FormatFollower({32, 64, "back"});
+    check(line == "FOLLOWER frame 32 field 64 back", "follower line text");
+    Recording f;
+    check(ParseLine(line, f) && f.follower.size() == 1 && f.follower[0].frame == 32 && f.follower[0].action == "back" && f.cheats.empty(),
+          "follower line reads back");
+    check(!ParseLine("FOLLOWER frame 30 field 61", f), "a follower line needs an action");
+  }
+  {
     const std::string line = FormatPhoto(40, 81, "off (2 photos)");
     check(line == "PHOTO frame 40 field 81 off (2 photos)", "photo-mode line text");
     Recording p;

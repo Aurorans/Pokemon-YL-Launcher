@@ -99,6 +99,7 @@ constexpr GcInputInfo kActions[] = {
     {"replay_bar", "Replay bar"},
     {"cheat_menu", "Cheat menu"},
     {"save_states", "Save states"},
+    {"follower", "Follower out / back"},
 };
 static_assert(std::size(kActions) == kActionCount);
 
@@ -209,6 +210,20 @@ const char* ActionId(Action action) {
   const size_t i = static_cast<size_t>(action);
   return i < kActionCount ? kActions[i].id : "";
 }
+namespace {
+bool sModActionUsed[kActionCount] = {};
+}
+bool ActionListed(Action action, const ActionMap& actions) {
+  const size_t i = static_cast<size_t>(action);
+  if (i >= kActionCount) return false;
+  if (action != Action::Follower) return true;
+  return sModActionUsed[i] || !actions.keys[i].empty() || !actions.pad[i].empty();
+}
+void SetModActionUsed(Action action, bool used) {
+  const size_t i = static_cast<size_t>(action);
+  if (i < kActionCount) sModActionUsed[i] = used;
+}
+
 const char* ActionName(Action action) {
   const size_t i = static_cast<size_t>(action);
   return i < kActionCount ? kActions[i].name : "";

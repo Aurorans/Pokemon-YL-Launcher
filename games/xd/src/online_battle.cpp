@@ -1,4 +1,5 @@
 #include "online_battle.h"
+#include "xd_pokedex.h"
 #include "xd_mod_assets.h"
 #include "xd_ruleset_texts.h"
 #include "xd_rulesets.h"
@@ -13,6 +14,7 @@
 #include "online_team.h"
 #include "trainer_card_game.h"
 #include "data/common_rel.h"
+#include "data/xd_room_lib.h"
 #include "xd_challenges.h"
 #include "xd_gen4.h"
 #include "xd_mod_battle.h"
@@ -31,7 +33,10 @@
 #include <net_crypto.h>
 #include <settings.h>
 
+#include <dolphin/pad.h>
+
 #include <algorithm>
+#include <atomic>
 #include <limits>
 #include <array>
 #include <chrono>
@@ -54,6 +59,8 @@ extern "C" int PortXD_CheatsUsedHere(void);
 
 extern "C" {
 uint8_t fightTrainerSelectFightAction(void* trainer, uint32_t side);
+void PortXD_ControllerAsk(void* fop);
+void PortXD_ControllerEnd(void);
 int16_t fightTrainerSelectIrekaeFightPokemon(void* trainer, uint32_t a, uint32_t b, uintptr_t c);
 void fightTrainerAllInitFightActionBuff(void* trainer);
 void* fightTrainerGetValidFightOutPokemonPtr(void* trainer, uint16_t index);
@@ -215,6 +222,32 @@ class NetTransport : public BattleTransport {
   bool Connected() const override { return conn.status().phase == xdnet::Phase::Connected; }
 };
 
+class LocalLink : public BattleTransport {
+ public:
+  std::string team = "T", shadows = "H -", card;
+  bool Send(const uint8_t* data, size_t size) override {
+    const std::string m(reinterpret_cast<const char*>(data), size);
+    const char c = m.empty() ? 0 : m[0];
+    if (c == 'T') in_.push_back(team);
+    else if (c == 'H') in_.push_back(shadows);
+    else if (c == 'K' && !card.empty()) in_.push_back(card);
+    else if (c == 'Y' || c == 'D') in_.push_back(m);
+    return true;
+  }
+  int Receive(uint8_t* buffer, size_t capacity) override {
+    if (in_.empty()) return 0;
+    const std::string m = in_.front();
+    in_.pop_front();
+    if (m.size() > capacity) return -1;
+    std::memcpy(buffer, m.data(), m.size());
+    return static_cast<int>(m.size());
+  }
+  bool Connected() const override { return true; }
+
+ private:
+  std::deque<std::string> in_;
+};
+
 struct State {
   bool room = false;
   bool connected = false;
@@ -255,6 +288,12 @@ struct State {
   bool battleOver = false;
   unsigned lastResult = 0;
   bool lastDesync = false;
+  bool local = false;
+  bool cover = true;
+  std::string p2Save;
+  std::vector<xd::online::Pick> p2Picks;
+  std::vector<uint16_t> p2Species;
+  std::string arenaUsed;
   bool spectator = false;
   xd::online::SpectatorFeed* feed = nullptr;
 };
@@ -520,10 +559,11 @@ void HubTick() {
 void HubBegin(const std::string& rulesKey, const std::vector<std::string>& hostTeam, const std::vector<std::string>& guestTeam, uint32_t seed) {
   H = SpecHub();
   const char* on = Env("XD_ONLINE_SPECTATE");
-  if (!on || std::string(on) == "0" || !S.host || S.code.empty()) return;
+  const bool roomWatch = !S.rules.watch.empty();
+  if ((!roomWatch && (!on || std::string(on) == "0")) || !S.host || S.code.empty() || S.local) return;
   H.on = true;
   H.room = S.code;
-  if (const char* d = Env("XD_SPECTATOR_DELAY")) {
+  if (const char* d = Env("XD_SPECTATOR_DELAY") ? Env("XD_SPECTATOR_DELAY") : roomWatch ? S.rules.watch.c_str() : nullptr) {
     const std::string v = d;
     if (v == "none") H.mode = SpecDelay::None;
     else if (v == "1") H.mode = SpecDelay::Turn1;
@@ -683,6 +723,7 @@ bool Pump(const std::string& wantedType, std::string& out, bool block) {
 
 std::unique_ptr<xd::legality::DiscRules> sRules;
 std::vector<xd::save::ItemSlot> sBagItems, sBagBerries;
+std::vector<xd::save::ItemSlot> sBagItems2, sBagBerries2;
 bool sBagDone[2] = {false, false};
 std::vector<std::string> sSaveShadowHex;
 std::map<int, std::array<uint8_t, 0x48>> sShadowBackup;
@@ -913,14 +954,14 @@ void SetupBag(void* trainer, bool mine) {
       if (id) heroItemAddItemDataId(hero, static_cast<uint32_t>(id), 1, -1); else Log("kit: item %s not found in this game's list", name);
     }
     Log("items: the standard kit in this battle's bag copy (%s trainer)", mine ? "my" : "the friend's");
-  } else if (S.rules.items == "bag" && mine) {
+  } else if (S.rules.items == "bag" && (mine || S.local)) {
     int n = 0;
-    for (const std::vector<xd::save::ItemSlot>* pocket : {&sBagItems, &sBagBerries}) {
+    for (const std::vector<xd::save::ItemSlot>* pocket : {mine ? &sBagItems : &sBagItems2, mine ? &sBagBerries : &sBagBerries2}) {
       for (const xd::save::ItemSlot& it : *pocket) {
         if (it.item && it.count) { heroItemAddItemDataId(hero, it.item, it.count, -1); n++; }
       }
     }
-    Log("items: %d stacks of my own bag copied into this battle's bag (the save is untouched; no Poke Balls)", n);
+    Log("items: %d stacks of %s own bag copied into this battle's bag (the save is untouched; no Poke Balls)", n, mine ? "my" : "player 2's");
   }
 }
 
@@ -934,6 +975,38 @@ void ApplyFriendItemEffect(void* trainer, unsigned item, unsigned slot) {
   const unsigned before = pokemon_GetHp(pk);
   const int32_t result = itemUse2Pokemon(log, pk, fp, static_cast<uint16_t>(item), 0);
   Log("the friend's item %u applied to his party slot %u: result %d, HP %u -> %u", item, slot, static_cast<int>(result), before, static_cast<unsigned>(pokemon_GetHp(pk)));
+}
+
+std::vector<xd::save::Pokemon> sLocalDraft1;
+bool LocalFriendTeam() {
+  auto* link = dynamic_cast<LocalLink*>(S.link.get());
+  if (link == nullptr) { EndEarly("on this PC: no local link"); return false; }
+  std::vector<xd::save::Pokemon> team;
+  std::string why;
+  uint32_t edited = 0;
+  sBagItems.clear();
+  sBagBerries.clear();
+  sLocalDraft1.clear();
+  if (S.rules.team == "draft" || S.rules.team == "offer") {
+    if (!xd::online::RunDraftLocal(S.rules, sLocalDraft1, team, why)) { EndEarly(why); return false; }
+  } else if (!S.p2Save.empty()) {
+    if (!LoadPicksFromSave(S.p2Save, S.p2Picks, team, why)) { EndEarly(Fmt(Tr("Player 2's team could not be read: %s"), why.c_str())); return false; }
+    edited = S.editedMine;
+  } else if (!S.p2Species.empty()) {
+    if (!xd::online::BuildTeamFromSpecies(S.rules, S.p2Species, team, why)) { EndEarly(why); return false; }
+  }
+  sBagItems2 = sBagItems;
+  sBagBerries2 = sBagBerries;
+  sBagItems.clear();
+  sBagBerries.clear();
+  S.editedMine = 0;
+  link->team = xd::online::EncodeTeam(team, edited);
+  std::string shadows;
+  for (size_t i = 0; i < team.size(); i++) shadows += i == 0 ? "-" : ",-";
+  link->shadows = "H " + (shadows.empty() ? std::string("-") : shadows);
+  link->card = xd::card::Encode(xd::card::Card());
+  Log("on this PC: player 2's team is %zu Pokemon (%s)", team.size(), !S.p2Save.empty() ? "from a save on this PC" : (S.rules.team == "draft" || S.rules.team == "offer") ? "drafted here" : "chosen species");
+  return true;
 }
 
 bool ExchangeTeams() {
@@ -962,6 +1035,7 @@ bool ExchangeTeams() {
     Log("spectator: teams from the feed: host side %zu Pokemon, guest side %zu", S.teamMine.size(), S.teamFriend.size());
     return true;
   }
+  if (S.local && !LocalFriendTeam()) return false;
   if (S.lobby && !S.lobbySave.empty()) {
     std::string why;
     if (!LoadPicksFromSave(S.lobbySave, S.lobbyPicks, S.teamMine, why)) { EndEarly(Fmt(Tr("Your team could not be read: %s"), why.c_str())); return false; }
@@ -1001,7 +1075,12 @@ bool ExchangeTeams() {
   }
   std::vector<uint16_t> draftFriend;
   const bool drafted = S.rules.team == "draft" || S.rules.team == "offer";
-  if (drafted) {
+  if (drafted && S.local) {
+    S.teamMine = sLocalDraft1;
+    std::vector<xd::save::Pokemon> p2;
+    std::string e;
+    if (auto* ll = dynamic_cast<LocalLink*>(S.link.get()); ll && xd::online::DecodeTeam(ll->team, p2, &e)) for (const auto& m : p2) draftFriend.push_back(m.species);
+  } else if (drafted) {
     std::string draftWhy;
     if (!xd::online::RunDraft(S.host, S.rules, S.link.get(), S.teamMine, draftFriend, draftWhy)) { EndEarly(draftWhy); return false; }
   }
@@ -1125,7 +1204,9 @@ bool ExchangeTeams() {
     for (const xd::save::Pokemon& m : ht) hh.push_back(ToHex(m.raw.data(), m.raw.size()));
     for (const xd::save::Pokemon& m : gt) gh.push_back(ToHex(m.raw.data(), m.raw.size()));
     xd::replay::OnlineBegin(S.host, RulesText(S.rules), hh, gh, __hsd_rand_seed_hold ? *__hsd_rand_seed_hold : 0u);
-    xd::replay::OnlineRulesKey(xd::online::RulesKeyText(S.rules));
+    xd::online::RoomRules keyRules = S.rules;
+    keyRules.arena = S.arenaUsed;
+    xd::replay::OnlineRulesKey(xd::online::RulesKeyText(keyRules));
     {
       std::string pv;
       if (S.rules.preview) {
@@ -1134,7 +1215,7 @@ bool ExchangeTeams() {
       }
       xd::replay::OnlineExtras(xd::online::NeedsExtras(S.rules) ? xd::online::kExtrasProtocol : 0, pv);
     }
-    HubBegin(xd::online::RulesKeyText(S.rules), hh, gh, __hsd_rand_seed_hold ? *__hsd_rand_seed_hold : 0u);
+    HubBegin(xd::online::RulesKeyText(keyRules), hh, gh, __hsd_rand_seed_hold ? *__hsd_rand_seed_hold : 0u);
   }
   S.created[0] = S.created[1] = 0;
   sBagDone[0] = sBagDone[1] = false;
@@ -1265,6 +1346,10 @@ bool Begin() {
   if (!S.seeded) {
     S.seeded = true;
     if (S.host) {
+      if (const char* ts = Env("XD_ONLINE_TEST_SEED"); ts && __hsd_rand_seed_hold) {
+        *__hsd_rand_seed_hold = static_cast<uint32_t>(std::strtoul(ts, nullptr, 16));
+        Log("test: the logic stream starts from %08x (XD_ONLINE_TEST_SEED)", static_cast<unsigned>(*__hsd_rand_seed_hold));
+      }
       Send("Z " + std::to_string(__hsd_rand_seed_hold ? *__hsd_rand_seed_hold : 0u));
     } else {
       if (const char* shift = Env("XD_ONLINE_TEST_SEED_SHIFT")) { if (__hsd_rand_seed_hold) *__hsd_rand_seed_hold += static_cast<uint32_t>(std::atoi(shift)); }
@@ -1327,7 +1412,18 @@ bool Active() {
     S.lobbyPicks = sLobbyIn.picks;
     S.lobbySpecies = sLobbyIn.freeSpecies;
     S.friendPreview = sLobbyIn.friendPreview;
-    S.link.reset(new NetTransport(sLobbyIn.conn));
+    S.local = sLobbyIn.local;
+    if (S.local) {
+      S.host = true;
+      S.human = false;
+      S.cover = sLobbyIn.cover;
+      S.p2Save = sLobbyIn.friendSaveFile;
+      S.p2Picks = sLobbyIn.friendPicks;
+      S.p2Species = sLobbyIn.friendSpecies;
+      S.link.reset(new LocalLink());
+    } else {
+      S.link.reset(new NetTransport(sLobbyIn.conn));
+    }
     sLobbyIn.conn = nullptr;
     Log("lobby room taken over: %s, rules: %s", S.host ? "hosting" : "joined", RulesText(S.rules).c_str());
   }
@@ -1347,6 +1443,7 @@ BattleSummary LobbySummary() {
   b.result = S.lastResult;
   b.desync = S.lastDesync;
   b.dead = S.dead;
+  b.local = S.local;
   b.notice = S.endNotice;
   b.rulesText = RulesText(S.rules, xd::xg::Edition());
   return b;
@@ -1371,9 +1468,18 @@ PcInfo LobbyPcInfo() {
     if (needs4 && !p.gen4PackPresent) c.enabled = false, c.why = "Needs the Gen 4 pack: add your Battle Revolution disc in the launcher (Extra assets page).";
     p.formats.push_back(c);
   }
+  {
+    static const uint32_t kArenaText[6] = {0x4374, 0x4375, 0x4377, 0x4379, 0x437A, 0x437B};
+    for (uint32_t id : kArenaText) {
+      const uint16_t* t = reinterpret_cast<const uint16_t*>(GSmsgGetGSchar(id));
+      std::string name = t ? xd::pokedex::Utf8(t) : std::string();
+      if (name.size() > 40 || (!name.empty() && name[0] == '#')) name.clear();
+      p.arenaNames.push_back(name);
+    }
+  }
   p.applyFormat = [](RoomRules& r) { std::string why; return ApplyFormat(r, &why); };
   p.formatLine = [](const RoomRules& r, const char* what) -> std::string {
-    const engine::rulesets::Format* f = xd::rulesets::FindFormat(r.format);
+    const engine::rulesets::Format* f = RoomFormat(r);
     if (f == nullptr) return Tr("none");
     namespace tx = xd::rulesets::text;
     const std::string w = what;
@@ -1409,13 +1515,23 @@ void LobbyRematchReset() {
   std::vector<uint16_t> species = S.lobbySpecies;
   std::vector<uint16_t> friendPreview = S.friendPreview;
   const int lm = S.lobbyMine, lf = S.lobbyFriend;
+  const bool local = S.local, cover = S.cover;
+  const std::string p2Save = S.p2Save;
+  const std::vector<Pick> p2Picks = S.p2Picks;
+  const std::vector<uint16_t> p2Species = S.p2Species;
   S = State();
+  S.local = local;
+  S.cover = cover;
+  S.p2Save = p2Save;
+  S.p2Picks = p2Picks;
+  S.p2Species = p2Species;
   S.friendPreview = friendPreview;
   S.lobbyMine = lm;
   S.lobbyFriend = lf;
   S.room = S.lobby = S.active = S.connected = true;
   S.host = host;
-  S.human = !host;
+  S.human = !host && !local;
+  if (local) S.link.reset(new LocalLink());
   S.link = std::move(link);
   S.rules = rules;
   S.code = code;
@@ -1449,6 +1565,7 @@ alignas(16) uint8_t sHero[2][0x1000];
 
 extern "C" {
 void* fightEncountDataBiosGetPtr(uint16_t id);
+uint8_t fightFloorDB_GetTikeiDataId(uint16_t id);
 }
 static void DumpFightTypes() {
   static bool dumped = false;
@@ -1510,6 +1627,9 @@ int LobbyStartBattle() {
     Log("the heroes for the battle could not be made");
     return -1;
   }
+  if (S.host && __hsd_rand_seed_hold) {
+    if (const char* ts = Env("XD_ONLINE_TEST_SEED")) { *__hsd_rand_seed_hold = static_cast<uint32_t>(std::strtoul(ts, nullptr, 16)); Log("test: the battle seed is %08x (XD_ONLINE_TEST_SEED)", static_cast<unsigned>(*__hsd_rand_seed_hold)); }
+  }
   if (S.link && __hsd_rand_seed_hold) {
     if (S.host) {
       Send("Z " + std::to_string(*__hsd_rand_seed_hold));
@@ -1525,7 +1645,18 @@ int LobbyStartBattle() {
   v.encountId = 0;
   v.fightKind = 0xB;
   v.fightType = type;
-  v.floorId = 0x24;
+  S.arenaUsed = xd::online::ResolveArena(S.rules, sVsNonce);
+  v.floorId = xd::online::ArenaFloor(S.rules, sVsNonce);
+  if (!S.rules.arena.empty()) Log("the room's arena: %s -> fight floor 0x%x", S.rules.arena.c_str(), static_cast<unsigned>(v.floorId));
+  {
+    static bool told = false;
+    if (!told) {
+      told = true;
+      std::string t;
+      for (uint32_t f : xd::online::kArenaFloors) t += Fmt(" 0x%x:%u", static_cast<unsigned>(f), static_cast<unsigned>(fightFloorDB_GetTikeiDataId(static_cast<uint16_t>(f))));
+      Log("arena terrains (fight floor:terrain):%s", t.c_str());
+    }
+  }
   v.bgm = 0x4F3;
   v.state = static_cast<int32_t>(state);
   v.trainerCount = 2;
@@ -1690,6 +1821,28 @@ struct MyChoice {
 };
 MyChoice sMine;
 int sCurChoiceSeq = -1;
+int sLocalSide = -1;
+bool ChooserHostSide() { return S.local ? sLocalSide != 1 : S.host; }
+void SwitchTestPresses(bool controller2) {
+  const char* sp = Env("XD_ONLINE_TEST_SWITCH_PRESSES");
+  if (sp == nullptr) return;
+  const uint32_t now = PortInput_ScriptNow();
+  static int sCount = 0;
+  std::vector<std::string> lists;
+  for (size_t f = 0, bar;; f = bar + 1) { bar = std::string(sp).find('|', f); lists.push_back(std::string(sp).substr(f, bar == std::string::npos ? std::string::npos : bar - f)); if (bar == std::string::npos) break; }
+  std::string all = lists[std::min<size_t>(static_cast<size_t>(sCount++), lists.size() - 1)], out;
+  for (size_t from = 0; from <= all.size();) {
+    size_t sl = all.find('/', from);
+    if (sl == std::string::npos) sl = all.size();
+    const std::string st = all.substr(from, sl - from);
+    from = sl + 1;
+    const size_t c = st.find(':');
+    if (c == std::string::npos) continue;
+    out += (out.empty() ? "" : ",") + std::to_string(now + static_cast<uint32_t>(std::atoi(st.c_str()))) + ":" + (controller2 ? "p2_" : "") + st.substr(c + 1);
+  }
+  PortInput_LoadScript(out.c_str());
+  Log("test: presses for a forced switch scheduled from frame %u", now);
+}
 
 void* FindLocalTrainer(void* except) {
   for (uint16_t sd = 0; sd < 2; sd++) {
@@ -1896,7 +2049,7 @@ void LocalChoose(void* trainer, uint32_t side, uint32_t seq) {
         void* fop0 = fightTrainerGetValidFightOutPokemonPtr(trainer, 0);
         if (!fop0) fop0 = fightTrainerGetValidFightOutPokemonPtr(trainer, 1);
         if (fop0) fightOutPokemonCreateFightAction(fop0, 0, 8, 0, fight_action_data_turn, 0);
-        if (setResult) fightFloorSetFightResultId(nullptr, S.host ? 4 : 5);
+        if (setResult) fightFloorSetFightResultId(nullptr, ChooserHostSide() ? 4 : 5);
       };
       for (;;) {
         if (quitAt && seq == static_cast<uint32_t>(std::atoi(quitAt))) {
@@ -1905,7 +2058,7 @@ void LocalChoose(void* trainer, uint32_t side, uint32_t seq) {
         } else {
           S.choosing = StoryMenuOn();
           S.startRequested = false;
-          if (S.human && !S.host) {
+          if ((S.human && !S.host) || (S.local && sLocalSide == 1)) {
             fightTrainerAllInitFightActionBuff(trainer);
             fightMenuFightTrainerGcHeroOpenMenu(trainer, static_cast<uint16_t>(side), 0);
             r = 1;
@@ -2002,19 +2155,155 @@ void LocalChoose(void* trainer, uint32_t side, uint32_t seq) {
     sMine.nonceHex = ToHex(nonce, sizeof nonce);
     Send("C " + std::to_string(seq) + " " + Commit(sMine.nonceHex, sMine.record));
     S.sent++;
-    if (timedOut) S.timeouts[S.host ? 0 : 1]++;
+    if (timedOut) S.timeouts[ChooserHostSide() ? 0 : 1]++;
     Log("choice %u made here and COMMITTED (%d action(s)); nothing else of it has left this PC", seq, count);
 }
+struct LocalSlot { bool have = false; uint8_t r = 0; };
+LocalSlot sLocalSlot[2];
+std::atomic<int> sCoverPlayer{0};
+std::atomic<bool> sCoverSwitch{false};
+std::atomic<uint16_t> sRawPad[2];
+int64_t sLocalBank[2] = {-1, -1};
+
+void* SideTrainer(int sideNo) {
+  for (uint16_t sd = 0; sd < 2; sd++) {
+    void* sideRec = fightFloorGetValidFightSidePtr(nullptr, sd);
+    if (!sideRec) continue;
+    for (uint16_t t = 0; t < 2; t++) {
+      void* tr = fightSideGetValidFightTrainerPtr(sideRec, t);
+      if (tr && xd::online::TrainerSide(tr) == sideNo) return tr;
+    }
+  }
+  return nullptr;
+}
+
+void LocalCover(int sideNo, bool switching) {
+  if (!S.cover || S.dead) return;
+  const uint16_t kA = PAD_BUTTON_A;
+  sCoverSwitch = switching;
+  sCoverPlayer = sideNo + 1;
+  Log("on this PC: the card for player %d is up (%s)", sideNo + 1, switching ? "a Pokemon to send out" : "the turn's choice");
+  if (const char* tp = Env("XD_LOCAL_TEST_COVER_PRESS")) {
+    char step[64];
+    std::snprintf(step, sizeof step, "%u:%s:6", PortInput_ScriptNow() + static_cast<uint32_t>(std::atoi(tp)), sideNo == 1 ? "p2_a" : "a");
+    PortInput_LoadScript(step);
+  }
+  uint16_t prev = kA;
+  for (;;) {
+    fightMainWaitFrame(1);
+    const uint16_t b = sRawPad[sideNo].load();
+    if ((b & kA) && !(prev & kA)) break;
+    prev = b;
+    if (S.dead || fightIsFight() == 0) break;
+  }
+  for (int i = 0; i < 600 && (sRawPad[sideNo].load() & kA); i++) fightMainWaitFrame(1);
+  sCoverPlayer = 0;
+  Log("on this PC: player %d pressed A on controller %d: his menu opens", sideNo + 1, sideNo + 1);
+}
+
+void LocalChooseSide(void* trainer, uint32_t side, int sideNo) {
+  const uint32_t seq = 2 * S.cnt[sideNo] + static_cast<uint32_t>(sideNo);
+  { const uint32_t es = __hsd_rand_seed_hold ? *__hsd_rand_seed_hold : 0u; sEntrySeed.emplace(seq, es); }
+  LocalCover(sideNo, false);
+  sLocalSide = sideNo;
+  S.bankMs = sLocalBank[sideNo];
+  LocalChoose(trainer, side, seq);
+  sLocalBank[sideNo] = S.bankMs;
+  sLocalSide = -1;
+  sMine.have = false;
+  sMine.consumed = true;
+  sLocalSlot[sideNo].have = true;
+  sLocalSlot[sideNo].r = sMine.r;
+  Log("on this PC: choice %u (player %d) is in", seq, sideNo + 1);
+}
+
+uint8_t LocalSelect(void* trainer, uint32_t side) {
+  const int sideNo = xd::online::TrainerSide(trainer);
+  SeedKeep keepWait;
+  if (!sLocalSlot[sideNo].have) {
+    if (sideNo == 1 && !sLocalSlot[0].have && S.cnt[0] <= S.cnt[1]) {
+      if (void* t0 = SideTrainer(0)) LocalChooseSide(t0, side, 0);
+    }
+    if (sideNo == 1) fightTrainerAllInitFightActionBuff(trainer);
+    LocalChooseSide(trainer, side, sideNo);
+  }
+  sLocalSlot[sideNo].have = false;
+  S.cnt[sideNo]++;
+  return sLocalSlot[sideNo].r;
+}
+
+int16_t LocalSwitch(void* trainer, uint32_t a, uint32_t b, uintptr_t c, uint32_t seq) {
+  const int sideNo = xd::online::TrainerSide(trainer);
+  SeedKeep keepWait;
+  LocalCover(sideNo, true);
+  int16_t r;
+  {
+    SeedKeep keep;
+    sLocalSide = sideNo;
+    SwitchTestPresses(sideNo == 1);
+    r = sideNo == 1 ? fightMenuFightTrainerGcHeroSelectIrekaeFightPokemon(trainer, nullptr, static_cast<uint16_t>(a), static_cast<uint8_t>(b), 0)
+                    : fightTrainerSelectIrekaeFightPokemon(trainer, a, b, c);
+    sLocalSide = -1;
+  }
+  S.sent++;
+  Log("switch choice %u made here by player %d: %d", seq, sideNo + 1, r);
+  xd::replay::OnlineSwitch(seq, r);
+  HubSwitch(seq, r);
+  return r;
+}
+
+}
+
+namespace xd::online {
+bool LocalRoom() { return S.local && S.active; }
+bool LocalPadHolds(int player) {
+  if (Env("XD_LOCAL_TEST_ANY_PAD")) return true;
+  PADStatus pads[PAD_MAX_CONTROLLERS] = {};
+  PADRead(pads);
+  const PADStatus& p = pads[player == 1 ? 1 : 0];
+  return p.err == PAD_ERR_NONE && (p.button != 0 || std::abs(p.stickX) > 0x20 || std::abs(p.stickY) > 0x20);
+}
+bool SecondControllerPresent() {
+  if (const char* t = Env("XD_LOCAL_TEST_PAD2")) return t[0] == '1';
+  PADStatus pads[PAD_MAX_CONTROLLERS] = {};
+  PADRead(pads);
+  return pads[1].err == PAD_ERR_NONE;
+}
+void LocalPadPoll(void* padStatus4) {
+  if (!S.local || !S.active) return;
+  PADStatus* st = static_cast<PADStatus*>(padStatus4);
+  sRawPad[0] = st[0].err == PAD_ERR_NONE ? st[0].button : 0;
+  sRawPad[1] = st[1].err == PAD_ERR_NONE ? st[1].button : 0;
+  if (sCoverPlayer.load() != 0) {
+    for (int i = 0; i < 2; i++) {
+      st[i].button = 0;
+      st[i].stickX = st[i].stickY = st[i].substickX = st[i].substickY = 0;
+      st[i].triggerLeft = st[i].triggerRight = 0;
+    }
+    return;
+  }
+  if (sLocalSide == 1) std::swap(st[0], st[1]);
+  else if (sLocalSide == 0 && st[1].err == PAD_ERR_NONE) { st[1].button = 0; st[1].substickX = st[1].substickY = 0; }
+}
+int LocalCoverPlayer(bool* switching) {
+  if (switching) *switching = sCoverSwitch.load();
+  return S.local && S.active ? sCoverPlayer.load() : 0;
+}
+}
+
+namespace {
 }
 
 extern "C" {
 
 uint8_t PortXD_NetSelectAction(void* trainer, uint32_t side) {
+  struct ControllerGuard { ~ControllerGuard() { PortXD_ControllerEnd(); } } controllerGuard;
   EnsureInit();
   if (!S.active) return xd::replay::SelectAction(trainer, side, fightTrainerSelectFightAction);
   S.began = true;
   if (!Begin()) { EndWithError(); return 0; }
   if (S.spectator) return SpectatorSelect(trainer);
+  if (S.local) return LocalSelect(trainer, side);
   const bool mine = Mine(trainer);
   const int ownSide = S.host ? 0 : 1, frSide = 1 - ownSide;
   const int sideNo = mine ? ownSide : frSide;
@@ -2105,11 +2394,13 @@ int16_t PortXD_NetSelectIrekae(void* trainer, uint32_t a, uint32_t b, uintptr_t 
   const uint32_t seq = S.swSeq++;
   if (S.spectator) return SpectatorSwitch(seq);
   { const uint32_t es = __hsd_rand_seed_hold ? *__hsd_rand_seed_hold : 0u; xd::replay::OnlineSwitchSeed(seq, es); HubSwitchSeed(seq, es); }
+  if (S.local) return LocalSwitch(trainer, a, b, c, seq);
   if (Mine(trainer)) {
     int16_t r;
     {
       SeedKeep keep;
       LogSwitchMembers("asked", trainer, c);
+      SwitchTestPresses(false);
       r = (S.human && !S.host) ? fightMenuFightTrainerGcHeroSelectIrekaeFightPokemon(trainer, nullptr, static_cast<uint16_t>(a), static_cast<uint8_t>(b), 0)
                                : fightTrainerSelectIrekaeFightPokemon(trainer, a, b, c);
     }
@@ -2258,6 +2549,25 @@ namespace {
 uint32_t sCosSeed = 0x2545F491u;
 inline void CosNext() { sCosSeed = sCosSeed * 214013u + 2531011u; }
 }
+extern "C" int32_t GSfloorGetCurrent(void);
+extern "C" uint8_t fightIsFight(void);
+namespace {
+uint32_t sRoomFxSeed = 0x6C078965u;
+bool RoomFxStream() {
+  if (!xd::rooms::AnyEffectsFloor()) return false;
+  static const bool off = [] { const char* v = std::getenv("XD_ROOMFX_STREAM"); return v != nullptr && v[0] == '0'; }();
+  const uint32_t floor = static_cast<uint32_t>(GSfloorGetCurrent());
+  const bool on = !off && fightIsFight() == 0 && xd::rooms::IsEffectsFloor(floor);
+  static int last = -1;
+  static const bool log = std::getenv("XD_ROOMFX_LOG") != nullptr;
+  if (log && int(on) != last) std::fprintf(stderr, "[room effects] cosmetic random numbers: %s (floor %#x)\n", on ? "the room's own stream" : "the game's", floor), last = int(on);
+  return on;
+}
+inline uint32_t RoomFxNext() {
+  sRoomFxSeed = sRoomFxSeed * 214013u + 2531011u;
+  return sRoomFxSeed >> 16;
+}
+}
 extern "C" {
 int32_t PortXD_VsRand(void) {
   if (!xd::online::Active() || sVsNonce == 0) return static_cast<int32_t>(HSD_Rand());
@@ -2265,8 +2575,29 @@ int32_t PortXD_VsRand(void) {
   h ^= h >> 16; h *= 0x7FEB352Du; h ^= h >> 15; h *= 0x846CA68Bu; h ^= h >> 16;
   return static_cast<int32_t>(h & 0x7FFF);
 }
+void fightEncountDataBiosSetFightFloorDataId(void* encounter, uint32_t floorId);
+uint8_t fightFloorDB_GetTikeiDataId(uint16_t id);
+void PortXD_VsSetFloor(void* encounter, uint32_t floorId) {
+  if (xd::online::Active() && S.active) {
+    const uint32_t menuFloor = floorId;
+    if (!S.rules.arena.empty()) floorId = xd::online::ArenaFloor(S.rules, sVsNonce);
+    S.arenaUsed.clear();
+    for (int i = 0; i < 6; i++) if (xd::online::kArenaFloors[i] == floorId) S.arenaUsed = std::to_string(i);
+    Log("VS menu arena: the menu picked fight floor 0x%x, the room's arena \"%s\" -> 0x%x (terrain %u)", static_cast<unsigned>(menuFloor), S.rules.arena.c_str(),
+        static_cast<unsigned>(floorId), static_cast<unsigned>(fightFloorDB_GetTikeiDataId(static_cast<uint16_t>(floorId))));
+    static bool told = false;
+    if (!told) {
+      told = true;
+      std::string t;
+      for (uint32_t f : xd::online::kArenaFloors) t += Fmt(" 0x%x:%u", static_cast<unsigned>(f), static_cast<unsigned>(fightFloorDB_GetTikeiDataId(static_cast<uint16_t>(f))));
+      Log("arena terrains (fight floor:terrain):%s", t.c_str());
+    }
+  }
+  fightEncountDataBiosSetFightFloorDataId(encounter, floorId);
+}
 uint32_t PortXD_CosRand(void) {
   if (!xd::online::Active() && !xd::replay::SplitOn()) {
+    if (RoomFxStream()) return RoomFxNext();
     xd::replay::CosmeticDrawn();
     return PortXD_RawRand();
   }
@@ -2275,6 +2606,7 @@ uint32_t PortXD_CosRand(void) {
 }
 float PortXD_CosRandf(void) {
   if (!xd::online::Active() && !xd::replay::SplitOn()) {
+    if (RoomFxStream()) return static_cast<float>(RoomFxNext()) / 65536.0f;
     xd::replay::CosmeticDrawn();
     return PortXD_RawRandf();
   }
@@ -2283,6 +2615,7 @@ float PortXD_CosRandf(void) {
 }
 int32_t PortXD_CosRandi(int32_t max) {
   if (!xd::online::Active() && !xd::replay::SplitOn()) {
+    if (RoomFxStream()) return max * static_cast<int32_t>(RoomFxNext()) / 65536;
     xd::replay::CosmeticDrawn();
     return PortXD_RawRandi(max);
   }
@@ -2429,6 +2762,7 @@ uint8_t PortXD_MenuTimerOver(void) {
 }
 void PortXD_MenuSetAction(void* floor, void* fop, void* work) {
   fightFloorSetMenuFightAction(floor, fop, work);
+  PortXD_ControllerAsk(fop);
   if (StoryMenuOn()) static_cast<uint8_t*>(work)[0x16] = S.rules.items == "none" ? 0 : 1;
 }
 }
@@ -2468,9 +2802,18 @@ uint8_t menuCBRule_EnableSbToIceed(void);
 uint8_t menuCBRule_EnableSkillSwap(void);
 uint8_t menuCBRule_EnableSkill_Michidure(void);
 uint8_t menuCBRule_EnableSkill_SonicBoom(void);
+uint8_t menuCBRule_ProhibitionSuicide(void);
 }
 namespace {
-bool SleepClauseOn() { return S.active && S.connected && S.rules.sleepClause && fightIsFight() != 0; }
+bool RegulationOn() { return S.active && S.connected && (S.rules.sleepClause || !S.rules.reg.empty()) && fightIsFight() != 0; }
+bool RegClause(const char* id) {
+  const std::string& r = S.rules.reg;
+  const size_t n = std::strlen(id);
+  for (size_t p = r.find(id); p != std::string::npos; p = r.find(id, p + 1))
+    if ((p == 0 || r[p - 1] == ',') && (p + n == r.size() || r[p + n] == ',')) return true;
+  return false;
+}
+bool SleepClauseOn() { return RegulationOn(); }
 void SleepClauseNote(const char* what) {
   static int logged = 0;
   if (logged < 6) { logged++; Log("Sleep clause: the game's regulation question \"%s\" is answered by the room's rule", what); }
@@ -2478,11 +2821,12 @@ void SleepClauseNote(const char* what) {
 }
 extern "C" {
 uint8_t PortXD_SleepClauseFlag(void* floor) { if (SleepClauseOn()) { SleepClauseNote("regulation on"); return 1; } return fightFloor_GetFightKindRegulationFlag(floor); }
-uint8_t PortXD_SleepClauseSleep(void) { return SleepClauseOn() ? 0 : menuCBRule_EnableSbToSleep(); }
-uint8_t PortXD_SleepClauseIce(void) { return SleepClauseOn() ? 1 : menuCBRule_EnableSbToIceed(); }
-uint8_t PortXD_SleepClauseSwap(void) { return SleepClauseOn() ? 1 : menuCBRule_EnableSkillSwap(); }
-uint8_t PortXD_SleepClauseMichidure(void) { return SleepClauseOn() ? 1 : menuCBRule_EnableSkill_Michidure(); }
-uint8_t PortXD_SleepClauseSonic(void) { return SleepClauseOn() ? 1 : menuCBRule_EnableSkill_SonicBoom(); }
+uint8_t PortXD_SleepClauseSleep(void) { return RegulationOn() ? (S.rules.sleepClause ? 0 : 1) : menuCBRule_EnableSbToSleep(); }
+uint8_t PortXD_SleepClauseIce(void) { if (!RegulationOn()) return menuCBRule_EnableSbToIceed(); if (RegClause("freeze")) { SleepClauseNote("freeze"); return 0; } return 1; }
+uint8_t PortXD_SleepClauseSwap(void) { if (!RegulationOn()) return menuCBRule_EnableSkillSwap(); if (RegClause("swap")) { SleepClauseNote("Skill Swap"); return 0; } return 1; }
+uint8_t PortXD_SleepClauseMichidure(void) { if (!RegulationOn()) return menuCBRule_EnableSkill_Michidure(); if (RegClause("dbond")) { SleepClauseNote("Destiny Bond / Perish Song"); return 0; } return 1; }
+uint8_t PortXD_SleepClauseSonic(void) { if (!RegulationOn()) return menuCBRule_EnableSkill_SonicBoom(); if (RegClause("sonic")) { SleepClauseNote("Sonic Boom / Dragon Rage"); return 0; } return 1; }
+uint8_t PortXD_SleepClauseSuicide(void) { if (!RegulationOn()) return menuCBRule_ProhibitionSuicide(); if (RegClause("selfko")) { SleepClauseNote("Self-KO"); return 1; } return 0; }
 
 uint8_t pokemonGetDarkPokemonHyperJoutaiKakuritu(void* pokemon);
 uint8_t PortXD_HyperChance(void* pokemon) {

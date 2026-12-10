@@ -27,6 +27,7 @@ uint16_t wazaDB_GetIryoku(uint16_t waza);
 uint16_t wazaDB_GetZokuseiDataId(uint16_t waza);
 uint16_t wazaDB_GetSeqId(uint16_t waza);
 uint8_t wazaDB_GetAvg(uint16_t waza);
+uint8_t wazaDB_GetAddFightKoukaAvg(uint16_t waza);
 void* fightTargetGetPtrAsNowFightType(uint32_t kind, uint32_t arg);
 uint32_t fightOutPokemonGetNowNimbleness(void* fop, uint8_t useBadge, uint8_t weather, uint16_t rnd, void* hero);
 uint16_t fightFloor_GetTurnCount(void* floor);
@@ -43,6 +44,7 @@ void fightFloor_SetAppointPokemonPtr(void* floor, void* fop);
 uint8_t fightSide_GetMakibisiCheckFlag(void* side);
 void fightSide_SetMakibisiCheckFlag(void* side, uint8_t flag);
 uint8_t fightOutPokemonCheckFightOut(void* fop);
+uint8_t fightWazaIsHit(void* fw);
 uint8_t fightOutPokemonIsHpMantan(void* fop);
 uint16_t fightOutPokemon_GetUseWazaDataId(void* fop);
 void fightWaza_SetKaisuu(void* waza, uint8_t count);
@@ -128,6 +130,63 @@ constexpr uint16_t kHeatproof = 85, kDrySkin = 87, kSolarPower = 94, kSkillLink 
 
 bool Gen4On() { return !xd::xg::On() && xd::challenges::Active("gen4_rules"); }
 
+bool XgFixesOn() { return xd::xg::On() && xd::challenges::Active(xd::xg::kMoveFixesRule); }
+constexpr uint16_t kXgRoost = 117;
+void* sXgRoostMon = nullptr;
+int sXgRoostTurn = -1;
+int sXgLastTurn = -1;
+constexpr uint16_t kXgThunderSeq = 152;
+struct XgFix {
+  uint16_t id, seq, type;
+};
+constexpr uint16_t kXgFireFang = 213, kXgIceFang = 282, kXgFlareBlitz = 25, kXgBugBite = 40, kXgHeadSmash = 131, kXgDrainingKiss = 167,
+                   kXgStompingTantrum = 175, kXgHurricane = 239, kXgKnockOff = 48, kXgThunder = 87;
+constexpr XgFix kXgFixes[] = {{kXgFireFang, 4, 10},  {kXgIceFang, 5, 15},          {kXgFlareBlitz, 198, 10},
+                              {kXgBugBite, 0, 6},    {kXgHeadSmash, 198, 5},       {kXgDrainingKiss, 3, 9},
+                              {kXgStompingTantrum, 0, 4}, {kXgHurricane, 76, 2},   {kXgKnockOff, 188, 17},
+                              {kXgThunder, kXgThunderSeq, 13}};
+int XgExtraPercent();
+bool XgIs(uint16_t used, uint16_t id) {
+  if (used != id) return false;
+  for (const XgFix& f : kXgFixes) {
+    if (f.id == id) return wazaDB_GetSeqId(id) == f.seq && wazaDB_GetZokuseiDataId(id) == f.type;
+  }
+  return false;
+}
+struct XgMoveResult {
+  void* mon = nullptr;
+  bool failed = false;
+};
+XgMoveResult sXgResults[8];
+void* sXgPendingMon = nullptr;
+void XgTick() {
+  const int turn = fightFloor_GetTurnCount(nullptr);
+  if (turn < sXgLastTurn) {
+    sXgRoostMon = nullptr, sXgRoostTurn = -1, sXgPendingMon = nullptr;
+    for (auto& r : sXgResults) r = XgMoveResult();
+  }
+  sXgLastTurn = turn;
+}
+bool XgLastFailed(void* mon) {
+  for (const auto& r : sXgResults) {
+    if (r.mon == mon && mon != nullptr) return r.failed;
+  }
+  return false;
+}
+void XgSetResult(void* mon, bool failed) {
+  XgMoveResult* free = nullptr;
+  for (auto& r : sXgResults) {
+    if (r.mon == mon) {
+      r.failed = failed;
+      return;
+    }
+    if (r.mon == nullptr && free == nullptr) free = &r;
+  }
+  if (free == nullptr) free = &sXgResults[0];
+  free->mon = mon;
+  free->failed = failed;
+}
+
 uint16_t PowerOverride(uint16_t waza, void* attacker, void* defender);
 bool GravityActive();
 bool MagnetRiseActive(void* fop);
@@ -181,6 +240,19 @@ int32_t fightSeqWazaDamageCalc(void* attacker, void* defender, void* attackSide,
   xd::modbattle::DamageGuard modStages(attacker, defender, waza);
   if (xd::modbattle::Active() && attacker != nullptr && defender != nullptr) {
     if (const uint16_t p = xd::modbattle::PowerOf(waza, iryoku, attacker, defender)) iryoku = p;
+  }
+  if (XgFixesOn() && attacker != nullptr && defender != nullptr) {
+    XgTick();
+    const uint16_t base = iryoku != 0 ? iryoku : wazaDB_GetIryoku(waza);
+    static int told = 0;
+    if (XgIs(waza, kXgStompingTantrum) && XgLastFailed(attacker)) {
+      iryoku = static_cast<uint16_t>(base * 2);
+      if (told++ < 40) std::fprintf(stderr, "[xg fixes] turn %d: Stomping Tantrum after a failed move: power %u -> %u\n", fightFloor_GetTurnCount(nullptr), base, iryoku);
+    } else if (XgIs(waza, kXgKnockOff) && fightOutPokemonGetSoubiItemDataId(defender) != 0) {
+      iryoku = static_cast<uint16_t>(base * 3 / 2);
+      if (told++ < 40) std::fprintf(stderr, "[xg fixes] turn %d: Knock Off against a held item (%u): power %u -> %u\n", fightFloor_GetTurnCount(nullptr),
+                                    fightOutPokemonGetSoubiItemDataId(defender), base, iryoku);
+    }
   }
   if (Gen4On() && attacker != nullptr && defender != nullptr) {
     if (const uint16_t p = PowerOverride(waza, attacker, defender)) iryoku = p;
@@ -254,6 +326,14 @@ int32_t fightSeqWazaDamageCalc(void* attacker, void* defender, void* attackSide,
 uint16_t PortXD_Gen4TypeJoutai(uint16_t wazaType, uint16_t defenderType) {
   uint16_t r = zokuseiGetWazaJoutai(wazaType, defenderType);
   if (xd::modbattle::Active()) r = xd::modbattle::MoveTypeAnswer(wazaType, defenderType, r);
+  if (xd::xg::On()) {
+    static const bool all = std::getenv("XD_XG_FIX_LOG") != nullptr;
+    static int logged = 0;
+    const bool roosting = sXgRoostMon != nullptr && XgFixesOn() && fightTargetGetPtrAsNowFightType(0x12, 0) == sXgRoostMon;
+    if ((roosting || all) && logged++ < 400)
+      std::fprintf(stderr, "[xg fixes] turn %d: a type %u move against type %u%s: answer 0x%X\n", fightFloor_GetTurnCount(nullptr), wazaType,
+                   defenderType, roosting ? " (the Roosting Pokemon)" : "", r);
+  }
   if (Gen4On() && (wazaType == 4 || wazaType == 17)) {
     void* defender = fightTargetGetPtrAsNowFightType(0x12, 0);
     if (defender != nullptr) {
@@ -274,9 +354,26 @@ uint16_t PortXD_Gen4TypeJoutai(uint16_t wazaType, uint16_t defenderType) {
   return r;
 }
 
+uint8_t PortXD_XgAddKoukaAvg(uint16_t waza) {
+  const uint8_t chance = wazaDB_GetAddFightKoukaAvg(waza);
+  if (chance == 0 && XgFixesOn() && XgIs(waza, kXgIceFang)) {
+    const int p = XgExtraPercent();
+    static int told = 0;
+    if (told++ < 20) std::fprintf(stderr, "[xg fixes] turn %d: Ice Fang: freeze chance 0 -> %d\n", fightFloor_GetTurnCount(nullptr), p > 99 ? 99 : p);
+    return static_cast<uint8_t>(p > 99 ? 99 : p < 0 ? 0 : p);
+  }
+  return chance;
+}
+
 uint8_t PortXD_Gen4GetAvg(uint16_t waza) {
   uint8_t avg = wazaDB_GetAvg(waza);
   avg = xd::modbattle::Accuracy(waza, avg);
+  if (XgFixesOn() && (XgIs(waza, kXgHurricane) || XgIs(waza, kXgThunder)) && avg > 50 && fightFloorGetNowTenkouDataId(nullptr, 1) == 1) {
+    static int told = 0;
+    if (told++ < 20) std::fprintf(stderr, "[xg fixes] turn %d: %s in sun: accuracy %u -> 50\n", fightFloor_GetTurnCount(nullptr),
+                                  waza == kXgThunder ? "Thunder" : "Hurricane", avg);
+    return 50;
+  }
   if (Gen4On()) {
     if (GravityActive() && avg != 0 && avg < 100) avg = static_cast<uint8_t>(avg * 5 / 3 > 100 ? 100 : avg * 5 / 3);
     void* attacker = fightTargetGetPtrAsNowFightType(0x11, 0);
@@ -1143,6 +1240,91 @@ bool CopyMove(uint16_t move, void* atk, void* def) {
   return true;
 }
 
+constexpr uint32_t kXgScriptBase = 0x8F008000u;
+constexpr uint8_t kXgMark = 0xF2;
+constexpr uint32_t kXgHitOffset = 0, kXgHealOffset = 0xA0;
+enum : uint8_t { kXgCmdSetup = 1, kXgCmdExtra = 2 };
+uint8_t sXgScripts[0x100];
+bool sXgInstalled = false, sXgHitBuilt = false, sXgHealBuilt = false;
+
+void PutXg(uint8_t*& o, uint8_t id) {
+  for (uint8_t b : {kPortOp, kXgMark, id, uint8_t(0), uint8_t(0)}) *o++ = b;
+}
+void XgInstall() {
+  if (sXgInstalled) return;
+  sXgInstalled = true;
+  uint8_t* o = sXgScripts + kXgHitOffset;
+  PutXg(o, kXgCmdSetup);
+  if (CopyPlainHit(o, kXgScriptBase + kXgHitOffset + 5)) {
+    o += 0x7F;
+    PutXg(o, kXgCmdExtra);
+    *o++ = 0x29;
+    PutBe32(o, kWazaEnd);
+    sXgHitBuilt = true;
+  }
+  sXgHealBuilt = BuildHealScript(sXgScripts + kXgHealOffset, kMsgBerryHeal) != 0;
+  PortXD_AddScriptBlock(kXgScriptBase, sXgScripts, sizeof sXgScripts);
+  std::fprintf(stderr, "[xg fixes] scripts: hit with a second effect %s, berry heal %s\n", sXgHitBuilt ? "built" : "NOT built (XG's bytes differ)",
+               sXgHealBuilt ? "built" : "NOT built");
+}
+int XgExtraPercent() {
+  static const int percent = [] { const char* e = std::getenv("XD_XG_EXTRA_PERCENT"); return e != nullptr ? std::atoi(e) : 10; }();
+  return percent;
+}
+void XgEatBerry(void* user, void* target) {
+  const uint16_t item = fightOutPokemonGetSoubiItemDataId(target);
+  if (!IsBerry(item)) return;
+  fightOutPokemonDoItemSoubi(target, 0, 0, 0);
+  const uint8_t code = StatusCode(user);
+  uint32_t heal = 0;
+  if (item == 139) heal = 10;
+  else if (item == 142) heal = fightOutPokemonMaxHpWaruValue(user, 4);
+  const bool cures = (item == 141 && code != 0) || (item == 133 && code == 5) || (item == 134 && code == 1) ||
+                     (item == 135 && (code == 2 || code == 6)) || (item == 136 && code == 3) || (item == 137 && code == 4);
+  std::fprintf(stderr, "[xg fixes] Bug Bite: berry %u eaten by the user (heal %u, cure %d)\n", item, heal, cures ? 1 : 0);
+  if (heal != 0 && sXgHealBuilt && fightOutPokemonIsHpMantan(user) == 0) {
+    const uint32_t cur = fightOutPokemonNowHpWaruValue(user, 1), max = fightOutPokemonMaxHpWaruValue(user, 1);
+    if (cur + heal > max) heal = max - cur;
+    fightFloor_SetAttackPokemonPtr(0, user);
+    fightWaza_SetDamage(fightOutPokemon_GetFightWazaPtr(user), -static_cast<int32_t>(heal));
+    fightSeq_CallWazaSeq(PortXD_GameAddress(kXgScriptBase + kXgHealOffset));
+  } else {
+    Say(kMsgBerryAte, user);
+    if (cures) CureStatus(user, code);
+  }
+}
+bool XgCommand(uint8_t id) {
+  void* atk = Target(0x11);
+  void* def = Target(0x12);
+  const uint16_t move = atk != nullptr ? fightOutPokemon_GetUseWazaDataId(atk) : 0;
+  if (id == kXgCmdSetup) {
+    ServerWork[3] = move == kXgFireFang ? 3 : move == kXgIceFang ? 4 : move == kXgFlareBlitz ? 0xE6 : 0;
+    return false;
+  }
+  if (id != kXgCmdExtra || atk == nullptr) return false;
+  const bool alive = def != nullptr && fightOutPokemonCheckFightOut(def) != 0;
+  const bool hit = fightWazaIsHit(fightOutPokemon_GetFightWazaPtr(atk)) != 0;
+  if (!alive || !hit) return false;
+  if (move == kXgFireFang || move == kXgIceFang) {
+    if (move == kXgIceFang && fightOutPokemonIsJoutaiDataId(def, 7) != 0) {
+      static int told = 0;
+      if (told++ < 20) std::fprintf(stderr, "[xg fixes] turn %d: Ice Fang: the target is frozen\n", Turn());
+    }
+    if (static_cast<int>(HSD_Rand() % 100) < XgExtraPercent()) {
+      std::fprintf(stderr, "[xg fixes] turn %d: %s: the target flinches\n", Turn(), move == kXgFireFang ? "Fire Fang" : "Ice Fang");
+      ApplyEffect(8, false);
+    }
+  } else if (move == kXgFlareBlitz) {
+    if (static_cast<int>(HSD_Rand() % 100) < XgExtraPercent()) {
+      std::fprintf(stderr, "[xg fixes] turn %d: Flare Blitz: a burn for the target\n", Turn());
+      ApplyEffect(3, false);
+    }
+  } else if (move == kXgBugBite) {
+    XgEatBerry(atk, def);
+  }
+  return false;
+}
+
 uint16_t PowerOverride(uint16_t waza, void* attacker, void* defender) { return PowerOf(waza, attacker, defender); }
 bool GravityActive() { Tick(); return Gen4On() && GravityOn(); }
 bool MagnetRiseActive(void* fop) { Tick(); return Gen4On() && InWindow(MonOf(fop).magnetTurn, 5); }
@@ -1388,6 +1570,28 @@ void PortXD_Gen4CallWazaSeq(void* floor, void* script, uint32_t flag) {
     xd::modbattle::EnsureInstalled();
     if (void* mover = fightTargetGetPtrAsNowFightType(0x11, 0)) xd::modbattle::MoveStarting(mover, fightOutPokemon_GetUseWazaDataId(mover));
   }
+  if (XgFixesOn()) {
+    XgTick();
+    void* mover = fightTargetGetPtrAsNowFightType(0x11, 0);
+    if (mover != nullptr && fightOutPokemon_GetUseWazaDataId(mover) == kXgRoost && wazaDB_GetSeqId(kXgRoost) == kRecoverSlot &&
+        wazaDB_GetZokuseiDataId(kXgRoost) == 2 && fightOutPokemonIsHpMantan(mover) == 0) {
+      sXgRoostMon = mover;
+      sXgRoostTurn = fightFloor_GetTurnCount(nullptr);
+      std::fprintf(stderr, "[xg fixes] Roost at turn %d: no Flying type until the turn ends (types %u/%u)\n", sXgRoostTurn,
+                   fightOutPokemonGetZokuseiDataId(mover, 0), fightOutPokemonGetZokuseiDataId(mover, 1));
+    }
+    if (mover != nullptr) {
+      sXgPendingMon = mover;
+      const uint16_t used = fightOutPokemon_GetUseWazaDataId(mover);
+      if (XgIs(used, kXgFireFang) || XgIs(used, kXgIceFang) || XgIs(used, kXgFlareBlitz) || XgIs(used, kXgBugBite)) {
+        const auto* entry = static_cast<const uint8_t*>(PortXD_GameAddress(kWazaEffectTbl + 4 * wazaDB_GetSeqId(used)));
+        if (entry != nullptr && script == PortXD_GameAddress(GetBe32(entry))) {
+          XgInstall();
+          if (sXgHitBuilt) script = PortXD_GameAddress(kXgScriptBase + kXgHitOffset);
+        }
+      }
+    }
+  }
   if (Gen4On()) {
     EnsureInstalled();
     Tick();
@@ -1446,7 +1650,25 @@ void PortXD_Gen4CallWazaSeq(void* floor, void* script, uint32_t flag) {
 uint16_t PortXD_Gen4GetType(void* fop, uint8_t index) {
   uint16_t t = fightOutPokemonGetZokuseiDataId(fop, index);
   if (xd::modbattle::Active()) t = xd::modbattle::TypeOf(fop, index, t);
-  if (t == 2 && fop == sRoostMon && fop != nullptr && Gen4On() && fightFloor_GetTurnCount(nullptr) == sRoostTurn) return 9;
+  static int sRoostLogged = 0;
+  static const bool sRoostLog = std::getenv("XD_GEN4_ROOST_LOG") != nullptr;
+  if (sRoostLog && fop != nullptr && sRoostLogged++ < 300)
+    std::fprintf(stderr, "[gen4] Roost log: turn %d (Roost at %d), %p%s slot %u reads %u\n", fightFloor_GetTurnCount(nullptr), sRoostTurn, fop,
+                 fop == sRoostMon ? " (Roosting)" : "", index, t);
+  if (t == 2 && fop == sRoostMon && fop != nullptr && Gen4On() && fightFloor_GetTurnCount(nullptr) == sRoostTurn) {
+    const bool pure = fightOutPokemonGetZokuseiDataId(fop, index == 0 ? 1 : 0) == 2;
+    const uint16_t r = pure && xd::rulegen::AtLeast(5) ? 0 : 9;
+    static int told = 0;
+    if (told++ < 20) std::fprintf(stderr, "[gen4] Roost: the Flying type slot %u reads as %u (%s, gen %d rules)\n", index, r, pure ? "pure Flying" : "two types", xd::rulegen::Gen());
+    return r;
+  }
+  if (t == 2 && fop != nullptr && fop == sXgRoostMon && XgFixesOn()) {
+    XgTick();
+    if (fightFloor_GetTurnCount(nullptr) == sXgRoostTurn) {
+      const uint16_t other = fightOutPokemonGetZokuseiDataId(fop, index == 0 ? 1 : 0);
+      return other != 2 ? other : 0;
+    }
+  }
   return t;
 }
 
@@ -1455,6 +1677,13 @@ void PortXD_Gen4ReshuffleEnd(void) {
     const auto* modCmd = static_cast<const uint8_t*>(fightSeq_GetWazaSeq());
     if (modCmd != nullptr && modCmd[1] == 0xF1 && xd::modbattle::Active()) {
       if (!xd::modbattle::PortCommand(modCmd[2])) fightSeq_NextWazaSeq(5);
+      return;
+    }
+  }
+  if (xd::xg::On()) {
+    const auto* cmd = static_cast<const uint8_t*>(fightSeq_GetWazaSeq());
+    if (cmd != nullptr && cmd[1] == kXgMark) {
+      if (!XgCommand(cmd[2])) fightSeq_NextWazaSeq(5);
       return;
     }
   }
@@ -1477,6 +1706,7 @@ void PortXD_Gen4ReshuffleEnd(void) {
 void PortXD_Gen4TurnEnd(void) {
   if (Gen4On()) xd::rulegen::AbilityWeatherTimed();
   fightSeqFloorJoutaiCheck();
+  if (sXgRoostMon != nullptr) sXgRoostMon = nullptr, sXgRoostTurn = -1;
   if (Gen4On()) {
     EndOfTurn();
     wazaSequenceSysFreeAllWaza();
@@ -1556,7 +1786,36 @@ uint16_t PortXD_Gen4PhyDef(void* pokemon) {
 int32_t PortXD_Gen4GetHitDamage(void* fw) {
   const int32_t v = fightWaza_GetHitDamage(fw);
   if (Gen4On() && (ServerWork[3] & 0x3F) == 0x26 && fightWaza_GetUseWazaDataId(fw) == kHeadSmash) return v * 3 / 2;
+  if (XgFixesOn() && (ServerWork[3] & 0x3F) == 0x26 && XgIs(fightWaza_GetUseWazaDataId(fw), kXgHeadSmash)) {
+    static int told = 0;
+    if (told++ < 20) std::fprintf(stderr, "[xg fixes] Head Smash: recoil from %d damage: %d (half) instead of %d (a third)\n", v, v * 3 / 2 / 3, v / 3);
+    return v * 3 / 2;
+  }
   return v;
+}
+
+int32_t PortXD_XgDrainHitDamage(void* fw) {
+  const int32_t v = fightWaza_GetHitDamage(fw);
+  if (XgFixesOn() && XgIs(fightWaza_GetUseWazaDataId(fw), kXgDrainingKiss)) {
+    static int told = 0;
+    if (told++ < 20) std::fprintf(stderr, "[xg fixes] Draining Kiss: heal from %d damage: %d (3/4) instead of %d (half)\n", v, v * 3 / 2 / 2, v / 2);
+    return v * 3 / 2;
+  }
+  return v;
+}
+
+void PortXD_XgFixWazaEnd(void) {
+  if (!XgFixesOn()) return;
+  XgTick();
+  void* atk = fightTargetGetPtrAsNowFightType(0x11, 0);
+  if (atk == nullptr || atk != sXgPendingMon) return;
+  sXgPendingMon = nullptr;
+  const bool failed = fightWazaIsHit(fightOutPokemon_GetFightWazaPtr(atk)) == 0;
+  XgSetResult(atk, failed);
+  static const bool all = std::getenv("XD_XG_FIX_LOG") != nullptr;
+  static int told = 0;
+  if (all && told++ < 200)
+    std::fprintf(stderr, "[xg fixes] turn %d: move %u ended: %s\n", fightFloor_GetTurnCount(nullptr), fightOutPokemon_GetUseWazaDataId(atk), failed ? "failed" : "worked");
 }
 
 void PortXD_Gen4Counter(void) {
@@ -1577,7 +1836,14 @@ void PortXD_Gen4Counter(void) {
 }
 
 void PortXD_Gen4MoveTexts(void (*add)(void* ctx, uint32_t id, const char* text), void* ctx) {
-  if (xd::xg::On()) return;
+  if (xd::xg::On()) {
+    for (const MoveText& t : kMoveTexts) {
+      if (t.id != kMsgBerryAte && t.id != kMsgBerryHeal) continue;
+      const char* m = xd::gen4::LangText("message", t.text);
+      add(ctx, t.id, m != nullptr ? m : t.text);
+    }
+    return;
+  }
   if (!Gen4On() && !xd::gen4::Loaded()) return;
   for (const MoveText& t : kMoveTexts) {
     const char* m = xd::gen4::LangText("message", t.text);

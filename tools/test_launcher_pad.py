@@ -18,6 +18,7 @@ Scenarios:
              setting holds it; B goes up; X cancels
   editsave   Save page: the D-pad reaches "Edit save...", A opens the save editor, the rows take the focus, B closes it (asks first
              when changes wait); on a COPY of a library save
+  looks      Save page: "Change looks..." (style, order of the model sources, pins) by script and by pad; the setup file read back
   names      the prompt bar for an Xbox, a PlayStation and a Switch pad (screenshots; the Switch's A is the right-hand
              button: padtype only changes the names, the logical Confirm stays)
 """
@@ -243,6 +244,108 @@ def scenario_editsave(r):
     check(re.search(r'makeshadow=1.*?pad focus: window "[^"]*editbody', r.log, re.S) is not None, 'the Make Shadow panel rows take the pad focus (the D-pad reaches the heart gauge row, A opens its list, B closes it)')
     check(r.count(r'edit: opened') >= 3, 'the page was opened again for the Shadow panel')
     check(not r.has(r'Exception|crash'), 'no crash')
+
+
+def scenario_looks(r):
+
+
+
+
+
+    sys.path.insert(0, os.path.join(ROOT, 'tools'))
+    try:
+        import savepoints
+        entry = savepoints.find_entry('100_Krane_got_kidnapped')
+    except ImportError:
+        savepoints, entry = None, None
+    if savepoints is None or entry is None or not os.path.exists(DISC):
+        print('SKIPPED looks: needs tools/savepoints.py, the save point library 100_Krane_got_kidnapped and a disc image at %s (private working tree only)' % DISC, flush=True)
+        return
+    user = os.path.join(r.dir, 'appdata', 'Pokemon XD')
+    card = os.path.join(user, 'USA', 'Card A')
+    setupdir = os.path.join(user, 'playthroughs', 'Card A')
+    os.makedirs(card, exist_ok=True)
+    os.makedirs(setupdir, exist_ok=True)
+    shutil.copy2(os.path.join(entry, 'Card A', '01-GXXE-PokemonXD.gci'), card)
+    setup = os.path.join(setupdir, 'pt_99ef5d12_f05efd02.json')
+    shutil.copy2(os.path.join(ROOT, 'tests', 'checks', 'data', 'looks_mid_setup.json'), setup)
+
+    for layer in ('pbr', 'usum'):
+        os.makedirs(os.path.join(r.dir, 'settings', 'extra_assets', layer, 'fsys'), exist_ok=True)
+
+    def looks():
+        import json
+        d = json.load(open(setup, encoding='utf-8'))
+        return d.get('looks', {}), d
+    before = open(setup, encoding='utf-8').read()
+    r.run('|'.join(['size:1280x1000', 'update:no', 'disc:' + DISC.replace(chr(92), '/'), 'wait:disc', 'page:save', 'wait:save',
+                    'savelooks:most_modern', shot('looks_style'),
+                    'savelooks:order:br,usum', shot('looks_order'),
+                    'savelooks:order:toggle:br',
+                    'savelooks:pin:25:usum', 'savelooks:pin:6:br', shot('looks_pins'),
+                    'savelooks:unpin:6', 'savelooks:close', 'quit']), timeout=300)
+    first_log = r.log
+    lk, d = looks()
+    check(lk.get('sources') == ['usum', 'xd'], 'the order buttons wrote the list (usum, then the game itself): %s' % lk)
+    check(lk.get('pins') == {'25': 'usum'}, 'one pin was added and one removed: %s' % lk.get('pins'))
+    check(os.path.exists(setup + '.looks.bak'), 'the old setup file was kept first (.looks.bak)')
+    check(d.get('trainer') is None or d.get('save', {}).get('trainer') == 'MICHAEL', 'the rest of the setup file is as it was (the trainer)')
+    check(re.search(r'looks: order', first_log) is not None, 'the launcher logs each change')
+    if not OK:
+        print(chr(10).join(l for l in first_log.splitlines() if 'looks' in l.lower() or 'step' in l)[-3000:], flush=True)
+    check(re.search(r'Exception|crash', first_log) is None, 'no crash')
+
+    r.run('|'.join(['size:1280x1000', 'padmode:on', 'update:no', 'disc:' + DISC.replace(chr(92), '/'), 'wait:disc', 'page:save', 'wait:save',
+                    'savelooks', 'pad:down', 'padwhere', 'pad:down:3', 'padwhere', 'pad:a', shot('looks_pad'), 'pad:b', 'padwhere', 'quit']), timeout=300)
+    where = re.findall(r'pad focus: window "([^"]*)"', r.log)
+    check(any('looks' in w.lower() for w in where), 'the D-pad moves inside the Change looks popup: %s' % where[:6])
+    check(not r.has(r'not NavFlattened'), 'no child window the pad cannot reach')
+    check(not r.has(r'Exception|crash'), 'no crash (pad)')
+
+
+def scenario_herolook(r):
+
+
+
+
+    sys.path.insert(0, os.path.join(ROOT, 'tools'))
+    try:
+        import savepoints
+        entry = savepoints.find_entry('100_Krane_got_kidnapped')
+    except ImportError:
+        savepoints, entry = None, None
+    fixture = os.path.join(ROOT, 'build', 'test_fixtures', 'hero_looks_mod', 'hero-looks')
+    if savepoints is None or entry is None or not os.path.exists(DISC) or not os.path.isdir(fixture):
+        print('SKIPPED herolook: needs tools/savepoints.py, the save point library 100_Krane_got_kidnapped, a disc image at %s and build/test_fixtures/hero_looks_mod (private working tree only)' % DISC, flush=True)
+        return
+    import json
+    user = os.path.join(r.dir, 'appdata', 'Pokemon XD')
+    card = os.path.join(user, 'USA', 'Card A')
+    setupdir = os.path.join(user, 'playthroughs', 'Card A')
+    os.makedirs(card, exist_ok=True)
+    os.makedirs(setupdir, exist_ok=True)
+    shutil.copy2(os.path.join(entry, 'Card A', '01-GXXE-PokemonXD.gci'), card)
+    setup = os.path.join(setupdir, 'pt_99ef5d12_f05efd02.json')
+    d = json.load(open(os.path.join(ROOT, 'tests', 'checks', 'data', 'looks_mid_setup.json'), encoding='utf-8'))
+    d['mods'] = [{'id': 'hero-looks', 'name': 'Hero looks', 'version': '1.4.0', 'applies': 'restart', 'choices': {'hero': 'wes'}}]
+    json.dump(d, open(setup, 'w', encoding='utf-8'), indent=1)
+    shutil.copytree(fixture, os.path.join(r.dir, 'settings', 'mods', 'hero-looks'))
+    with open(os.path.join(r.dir, 'settings', 'mods.ini'), 'w', encoding='utf-8') as f:
+        f.write('[profile default]' + chr(10) + 'hero-looks = on' + chr(10))
+
+    def hero():
+        return json.load(open(setup, encoding='utf-8'))['mods'][0]['choices'].get('hero')
+    before = json.load(open(setup, encoding='utf-8'))
+    r.run('|'.join(['size:1100x2000', 'update:no', 'disc:' + DISC.replace(chr(92), '/'), 'wait:disc', 'page:save', 'wait:save',
+                    shot('hero_before'), 'modchoice:hero-looks/hero=may', 'modchoice:', shot('hero_popup'), 'modchoice:hero-looks/hero=rui', shot('hero_after'),
+                    'quit']), timeout=300)
+    check(hero() == 'rui', 'the Hero buttons wrote the choice into the setup file: %s' % hero())
+    check(os.path.exists(setup + '.choice.bak'), 'the old setup file was kept first (.choice.bak)')
+    after = json.load(open(setup, encoding='utf-8'))
+    check(after.get('save') == before.get('save') and after.get('engine') == before.get('engine'), 'the rest of the setup file is as it was')
+    check(any('hero-looks hero' in x for x in after.get('setup_changed', [])), 'the change is in the setup history: %s' % after.get('setup_changed'))
+    check(re.search(r'modchoice: hero-looks/hero = rui', r.log) is not None, 'the launcher logs each change')
+    check(re.search(r'Exception|crash', r.log) is None, 'no crash')
 
 
 def scenario_quit(r):
@@ -546,7 +649,7 @@ def scenario_modgames(r):
 
 
 PAD_DOWN_TO_REMOVE = 6
-PAD_DOWN_TO_ALLOW = 4
+PAD_DOWN_TO_ALLOW = 5
 
 def scenario_extrausum(r):
 
@@ -646,7 +749,7 @@ def scenario_modtools(r):
     check(r.has(r'Checked "A Good Mod" before switching it on: nothing wrong found'), 'a good mod is checked and goes on with one line, no window')
 
 
-PAD_DOWN_TO_CHECK = 4
+PAD_DOWN_TO_CHECK = 5
 PAD_DOWN_NEXT_MOD = 2
 
 SCENARIOS = {
@@ -673,6 +776,8 @@ SCENARIOS = {
     'preset': scenario_preset,
     'quit': scenario_quit,
     'editsave': scenario_editsave,
+    'looks': scenario_looks,
+    'herolook': scenario_herolook,
     'datafolder': scenario_datafolder,
     'keyboard': scenario_keyboard,
     'browser': scenario_browser,

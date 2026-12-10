@@ -1,0 +1,619 @@
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <vector>
+
+#include "xd_pokedex.h"
+#include "xd_locomotion.h"
+#include "xd_pack_motions.h"
+
+struct GSvec {
+  float x, y, z;
+};
+struct _GSmodel;
+struct GSthread;
+struct GSbound;
+
+extern "C" {
+void* Sequence_LoadPokemon(uint16_t id, uint32_t variant, bool rare);
+_GSmodel* Sequence_GetGSmodel(void* seq);
+void Sequence_SetVisibility(void* seq, bool visible);
+void Sequence_DoAnimation(void* seq, int index);
+void Sequence_Free(void* seq);
+void GSfsysFreeCache(int32_t group);
+uintptr_t pokemonGetStatus(void* pokemon, uint16_t id, uint16_t kind, uint16_t index);
+GSthread* GSthreadCreate(uint8_t affinity, uint32_t group, uint32_t stackSize, uint8_t usesFPU, uint8_t autoStart, void* entry);
+int32_t GSfloorGetCurrentFloorGroupID(void);
+void GSmodelSetPosition(_GSmodel* model, GSvec* pos);
+void GSmodelSetRotation(_GSmodel* model, GSvec* rot);
+void GSmodelSetScale(_GSmodel* model, GSvec* scale);
+void GSmodelSetVisibility(_GSmodel* model, uint8_t visible);
+void GSmodelSetBoundCheck(_GSmodel* model, uint8_t enable);
+uint32_t GSmodelCanAnimate(_GSmodel* model);
+void GSmodelSetAnimIndex(_GSmodel* model, uint32_t index);
+void GSmodelSetAnimFrame(_GSmodel* model, float frame);
+void GSmodelSetAnimRate(_GSmodel* model, float rate);
+void GSmodelStartAnimation(_GSmodel* model);
+float GSmodelGetAnimFrameCount(_GSmodel* model, uint32_t index);
+float GSmodelGetAnimRate(_GSmodel* model);
+float GSmodelGetAnimFrame(_GSmodel* model);
+GSbound* GSmodelGetBound(_GSmodel* model);
+void GSboundGetMinMax(GSbound* b, GSvec* min, GSvec* max, bool scale, bool rot, bool trans, bool ignoreRoot);
+void* GSresGetResource(uint32_t group, uint32_t id);
+void peopleGetPos(uint32_t group, uint32_t id, GSvec* pos);
+uint32_t PortVI_GetFlipCount(void);
+bool GScolsys2HitCollision(GSvec* start, GSvec* end, float radius, GSvec* hitOut);
+void* Sequence_LoadWaza(void* seq, uint16_t id, uint8_t kind, uint8_t variation);
+void* Sequence_GetWaza(void* seq, uint16_t id, uint16_t kind);
+void Sequence_SetDefaultFlags(void* seq);
+void WazaSequence_Start(void* waza, bool camera);
+bool WazaSequence_IsActive(void* waza);
+void WazaSequence_Free(void* waza);
+uint32_t itemBallDB_GetInWzxDataId(uint16_t ball);
+uint32_t itemBallDB_GetOutWzxDataId(uint16_t ball);
+bool wazaSequenceSysLastWazaIsImpactPoint(uint8_t flag);
+void GSmodelGetPosition(_GSmodel* model, GSvec* pos);
+void GSparticleSetGeneratorPosition(void* gen, GSvec* pos);
+struct IconPkxEntry { uint32_t a, b; };
+extern IconPkxEntry pokemon_pkx_data[];
+extern uint32_t pokemon_pkx_data_number;
+}
+
+namespace {
+void* sSeq = nullptr;
+_GSmodel* sModel = nullptr;
+GSthread* sLoader = nullptr;
+int sSpecies = 0;
+int sLoadedModelId = 0;
+uint32_t sFileGroup = 0;
+float sScale = 1.0f;
+float sHoverLift = 0.0f;
+bool sHover = false;
+bool sUpright = false;
+float sYaw = 0.0f;
+bool sHaveYaw = false;
+float sBank = 0.0f;
+float sPush = 0.0f;
+bool sLying = false;
+float sLyingLift = 0.0f, sLyingMid = 0.0f;
+float sRoomK = 1.0f;
+int sReact = 0;
+int sIdle = 0;
+GSvec sReactTo{0, 0, 0};
+GSvec sLast{0, 0, 0};
+bool sHaveLast = false;
+float sHero = 17.0f, sLong = 6.0f;
+float sHeight = 6.0f;
+int sBall = 0;
+int sBallT = 0;
+GSvec sBallHero{0, 0, 0};
+bool sAppearOnLoad = false;
+bool sAway = false;
+constexpr int kRecallFrames = 14, kSendFrames = 16;
+uint16_t sBallItem = 0;
+uint16_t sFxId = 0;
+void* sFx = nullptr;
+GSthread* sFxLoader = nullptr;
+int sFxPhase = 0;
+int sFxFrames = 0;
+int sCry = 0;
+bool FxOff() {
+  static const bool off = [] { const char* e = std::getenv("XD_FOLLOWER_BALL_FX"); return e != nullptr && e[0] == '0'; }();
+  return off;
+}
+GSvec sFxAt{0, 0, 0}, sFxRot{0, 0, 0};
+std::vector<void*> sFxMoved;
+int sFxEase = 0;
+void FxReset() { sFx = nullptr, sFxId = 0, sFxPhase = 0, sFxFrames = 0, sFxMoved.clear(); }
+void FxFree() {
+  if (sFx != nullptr && sSeq != nullptr) WazaSequence_Free(sFx);
+  FxReset();
+}
+int32_t FxLoadThread() {
+  if (sSeq != nullptr && sFxId != 0) sFx = Sequence_LoadWaza(sSeq, sFxId, 4, 0);
+  sFxPhase = sFx != nullptr ? 2 : 0;
+  if (sFx == nullptr) std::fprintf(stderr, "[puppet] ball effect 0x%X did not load: the shrink / grow instead\n", sFxId), sFxId = 0;
+  sFxLoader = nullptr;
+  return 1;
+}
+bool FxBegin(bool in, bool here) {
+  FxFree();
+  if (FxOff() || sBallItem == 0 || sSeq == nullptr || sFxLoader != nullptr) return false;
+  const uint32_t id = in ? itemBallDB_GetInWzxDataId(sBallItem) : itemBallDB_GetOutWzxDataId(sBallItem);
+  if (id == 0 || id > 0xFFFF) return false;
+  sFxId = static_cast<uint16_t>(id), sFxPhase = 1;
+  if (here) {
+    sFxLoader = reinterpret_cast<GSthread*>(1);
+    FxLoadThread();
+  } else {
+    sFxLoader = GSthreadCreate(1, static_cast<uint32_t>(GSfloorGetCurrentFloorGroupID()), 0x4000, 1, 1, reinterpret_cast<void*>(&FxLoadThread));
+    if (sFxLoader == nullptr) { FxReset(); return false; }
+  }
+  std::fprintf(stderr, "[puppet] ball %u: %s effect 0x%X\n", sBallItem, in ? "back (in)" : "out", sFxId);
+  return sFxId != 0;
+}
+xd::locomotion::Walker sWalker;
+
+constexpr float kHeroMetres = 1.6f;
+float SizeRule(float r) {
+  if (r < 0.6f) return 0.6f * std::sqrt(r / 0.6f);
+  if (r <= 1.5f) return r;
+  return 1.5f + (1.0f - std::exp(-(r - 1.5f) / 1.5f));
+}
+constexpr float kMaxSide = 3.0f;
+constexpr float kFloatShare = 0.65f;
+constexpr float kFloatMax = 1.2f;
+bool OldRule() {
+  static const bool old = [] { const char* e = std::getenv("XD_PUPPET_SIZE"); return e != nullptr && std::strcmp(e, "r3") == 0; }();
+  return old;
+}
+float HeroHeight() {
+  void* hero = GSresGetResource(0, 0x64);
+  if (hero == nullptr) return 17.0f;
+  GSvec lo{0, 0, 0}, hi{0, 0, 0};
+  GSboundGetMinMax(GSmodelGetBound(static_cast<_GSmodel*>(hero)), &lo, &hi, false, false, false, false);
+  const float h = hi.y - lo.y;
+  return h > 5.0f && h < 60.0f ? h : 17.0f;
+}
+float Metres(int species) { return static_cast<float>(static_cast<uint16_t>(pokemonGetStatus(nullptr, static_cast<uint16_t>(species), 0x5e, 0))) / 10.0f; }
+bool LongBody(int species) {
+  static const int kLong[] = {23, 24, 95, 147, 148, 206, 208, 336, 350, 367, 368, 384, 497, 718};
+  for (const engine::pokedex::Species& sp : xd::pokedex::All()) {
+    if (static_cast<int>(sp.index) != species) continue;
+    for (int n : kLong) if (sp.national == n) return true;
+    return false;
+  }
+  return false;
+}
+float ScaleFor(int species, float hero, float h, float len, float wide, bool hover) {
+  if (h <= 0.001f) return 1.0f;
+  const float m = Metres(species);
+  if (OldRule()) {
+    float drawn = hero * (m > 0.0f ? std::fmin(0.9f, std::pow(m / kHeroMetres, 0.6f)) : 0.37f);
+    if (hover) drawn = std::fmin(0.5f * hero, drawn * 0.55f);
+    float sc = drawn / h;
+    if (wide * sc > 1.1f * hero) sc = 1.1f * hero / wide;
+    return sc;
+  }
+  float drawn = hero * (m > 0.0f ? SizeRule(m / kHeroMetres) : 0.37f);
+  if (hover) drawn = std::fmin(kFloatMax * hero, drawn * kFloatShare);
+  const bool longBody = !hover && LongBody(species);
+  float sc = drawn / (longBody ? len : h);
+  const float side = std::fmax(h, wide);
+  if (side * sc > kMaxSide * hero) sc = kMaxSide * hero / side;
+  return sc;
+}
+
+int ModelIdOf(int species) { return species > 0 ? static_cast<int>(pokemonGetStatus(nullptr, static_cast<uint16_t>(species), 0x66, 0)) : 0; }
+
+float SitDirection() {
+  static const float d = [] { const char* e = std::getenv("XD_FOLLOWER_SIT"); return e == nullptr ? 1.0f : static_cast<float>(std::atof(e)); }();
+  return d;
+}
+bool LyingBody(int species) {
+  static const int kLying[] = {143};
+  for (const engine::pokedex::Species& sp : xd::pokedex::All()) {
+    if (static_cast<int>(sp.index) != species) continue;
+    for (int n : kLying) if (sp.national == n) return true;
+    return false;
+  }
+  return false;
+}
+
+bool LoadOnce() {
+  const int id = sLoadedModelId;
+  uint32_t group = 0;
+  if (id > 0 && static_cast<uint32_t>(id) < pokemon_pkx_data_number) sFileGroup = group = pokemon_pkx_data[id].a;
+  void* seq = Sequence_LoadPokemon(static_cast<uint16_t>(id), 0, false);
+  if (seq != nullptr && (sSpecies == 0 || sLoadedModelId != id)) {
+    if (_GSmodel* old = Sequence_GetGSmodel(seq); old != nullptr) GSmodelSetVisibility(old, 0);
+    Sequence_Free(seq);
+    if (group != 0) GSfsysFreeCache(static_cast<int32_t>(group));
+    std::fprintf(stderr, "[puppet] model %d was replaced while it loaded: given back unseen\n", id);
+    sFileGroup = 0;
+    return sSpecies != 0 && sLoadedModelId > 0;
+  }
+  if (seq != nullptr) {
+    _GSmodel* m = Sequence_GetGSmodel(seq);
+    if (m != nullptr) {
+      Sequence_SetVisibility(seq, true);
+      Sequence_DoAnimation(seq, 0);
+      if (const char* e = std::getenv("XD_PUPPET_ANIM"); e != nullptr && e[0] != 0 && GSmodelCanAnimate(m) != 0) {
+        const unsigned idx = static_cast<unsigned>(std::atoi(e));
+        const char* colon = std::strchr(e, ':');
+        const float rate = colon != nullptr ? static_cast<float>(std::atof(colon + 1)) : 0.5f;
+        GSmodelSetAnimIndex(m, idx);
+        GSmodelSetAnimFrame(m, 0.f);
+        GSmodelSetAnimRate(m, rate);
+        GSmodelStartAnimation(m);
+        std::fprintf(stderr, "[puppet] test motion %u (%.1f frames) rate %.2f\n", idx, GSmodelGetAnimFrameCount(m, idx), rate);
+      }
+      GSmodelSetBoundCheck(m, 0);
+      GSvec lo{0, 0, 0}, hi{0, 0, 0};
+      GSboundGetMinMax(GSmodelGetBound(m), &lo, &hi, false, false, false, false);
+      float h = hi.y - lo.y;
+      float zext = hi.z - lo.z;
+      sLying = SitDirection() != 0.0f && LyingBody(sSpecies) && zext > 1.4f * h && !xd::motions::Has(m, "walk") && !xd::motions::Has(m, "run");
+      if (sLying) {
+        sLyingLift = SitDirection() > 0 ? hi.z : -lo.z, sLyingMid = 0.5f * (hi.y + lo.y);
+        std::swap(h, zext);
+      }
+      const float hero = HeroHeight();
+      const bool fixed = std::getenv("XD_PUPPET_HEIGHT") != nullptr;
+      sHover = !sLying && h > 0.001f && lo.y > 0.15f * h;
+      const float wide = std::fmax(hi.x - lo.x, zext);
+      sScale = fixed ? static_cast<float>(std::atof(std::getenv("XD_PUPPET_HEIGHT"))) / std::fmax(h, 0.001f) : ScaleFor(sSpecies, hero, h, zext, wide, sHover);
+      if (sScale > 8.0f) sScale = 8.0f;
+      sHeight = h * sScale;
+      sHero = hero, sLong = std::fmax(wide, h) * sScale;
+      sUpright = h > 1.15f * zext;
+      sHoverLift = sHover ? 0.2f * hero - lo.y * sScale : 0.0f;
+      std::fprintf(stderr, "[puppet] species %d: model %d loaded, model height %.2f, long %.2f, hero %.2f, drawn %.2f = %.2f heroes (scale %.3f, %.1f m), lowest %.2f%s%s%s%s\n", sSpecies, id, h, wide,
+                   hero, sHeight, sHeight / hero, sScale, Metres(sSpecies), lo.y, sHover ? ", floats" : "", sUpright ? ", upright" : "", sLying ? ", sits up (lies on its back)" : "", OldRule() ? " (round-3 rule)" : "");
+      sSeq = seq, sModel = m;
+      int national = 0;
+      for (const engine::pokedex::Species& sp : xd::pokedex::All())
+        if (static_cast<int>(sp.index) == sSpecies) national = sp.national;
+      sWalker.Attach(m, sSpecies, national, sScale, sHeight, sHero, sUpright, sHover, "puppet");
+      if (sAppearOnLoad) sAppearOnLoad = false, sBall = 2, sBallT = 0, FxBegin(false, true);
+    }
+  }
+  if (sSeq == nullptr) std::fprintf(stderr, "[puppet] species %d: the model could not be loaded\n", sSpecies);
+  return false;
+}
+int32_t LoadThread() {
+  while (LoadOnce()) {}
+  sLoader = nullptr;
+  return 1;
+}
+struct Cycle { bool on = false; uint32_t start = 0, every = 0; std::vector<int> list; size_t next = 0; };
+Cycle& TheCycle() {
+  static Cycle c = [] {
+    Cycle c;
+    const char* e = std::getenv("XD_PUPPET_CYCLE");
+    if (e == nullptr || e[0] == 0) return c;
+    char* q = nullptr;
+    c.start = static_cast<uint32_t>(std::strtoul(e, &q, 10));
+    if (q == nullptr || *q != ':') return c;
+    c.every = static_cast<uint32_t>(std::strtoul(q + 1, &q, 10));
+    if (q == nullptr || *q != ':' || c.every == 0) return c;
+    for (q++; *q != 0;) {
+      const long v = std::strtol(q, &q, 10);
+      for (const engine::pokedex::Species& sp : xd::pokedex::All()) {
+        if (v > 0 && sp.formOf == 0 && sp.national == v) { c.list.push_back(static_cast<int>(sp.index)); break; }
+      }
+      if (*q == ',') q++; else if (*q != 0) break;
+    }
+    c.on = !c.list.empty();
+    return c;
+  }();
+  return c;
+}
+bool CycleOn() { return TheCycle().on; }
+}
+
+namespace xd::puppet {
+void Start(int species);
+void Stop();
+
+void Start(int species) {
+  if (species <= 0 || species == sSpecies) return;
+  sWalker.Detach();
+  sSpecies = species;
+  sSeq = nullptr, sModel = nullptr;
+  sLoadedModelId = ModelIdOf(species);
+  if (sLoadedModelId <= 0) {
+    std::fprintf(stderr, "[puppet] species %d has no model\n", species);
+    sSpecies = 0;
+    return;
+  }
+  if (sLoader == nullptr) sLoader = GSthreadCreate(1, static_cast<uint32_t>(GSfloorGetCurrentFloorGroupID()), 0x4000, 1, 1, reinterpret_cast<void*>(&LoadThread));
+  sHaveLast = false;
+}
+
+void Stop() {
+  sWalker.Detach();
+  if (sLoader == nullptr) FxFree();
+  if (sSeq != nullptr && sLoader == nullptr) {
+    _GSmodel* m = sModel;
+    if (m != nullptr) GSmodelSetVisibility(m, 0);
+    Sequence_Free(sSeq);
+    if (sFileGroup != 0) GSfsysFreeCache(static_cast<int32_t>(sFileGroup));
+  }
+  sRoomK = 1.0f, sSeq = nullptr, sModel = nullptr, sSpecies = 0, sFileGroup = 0, sHaveLast = false;
+  if (sBall != 3) sBall = 0;
+}
+
+void RoomChanged() {
+  const int s = sSpecies;
+  sWalker.Detach();
+  sRoomK = 1.0f, sSeq = nullptr, sModel = nullptr, sSpecies = 0, sFileGroup = 0, sHaveLast = false, sHaveYaw = false;
+  sBall = 0, sAppearOnLoad = false;
+  FxReset();
+  if (s > 0) Start(s);
+}
+
+bool Wanted() { return sSpecies != 0; }
+int Species() { return sModel != nullptr ? sSpecies : 0; }
+float DrawnHeight() { return sHeight; }
+
+void React(const GSvec& hero) { sReact = 24, sReactTo = hero; }
+
+void Recall() {
+  if (sModel != nullptr && sBall != 3) sBall = 1, sBallT = 0, FxBegin(true, false);
+  else sBall = 3;
+  sAppearOnLoad = false;
+}
+void SetBallItem(int ball) {
+  static const int test = [] { const char* e = std::getenv("XD_FOLLOWER_BALL"); return e != nullptr ? std::atoi(e) : 0; }();
+  if (test > 0) ball = test;
+  sBallItem = static_cast<uint16_t>(ball > 0 && ball < 0x100 ? ball : 0);
+}
+bool RecallDone() { return sBall == 3 || (sModel == nullptr && sLoader == nullptr); }
+void SendOut(bool cry) {
+  sHaveLast = false;
+  sCry = cry ? 1 : 0;
+  if (sModel != nullptr) sBall = 2, sBallT = 0, sAppearOnLoad = false, FxBegin(false, false);
+  else sBall = 0, sAppearOnLoad = true;
+}
+bool BallBusy() { return sBall == 1 || sBall == 2 || sAppearOnLoad; }
+bool OutSpot(GSvec* at) {
+  static const bool hold = [] { const char* e = std::getenv("XD_FOLLOWER_FX_HOLD"); return e == nullptr || e[0] != '0'; }();
+  if (!hold || sBall != 2 || sFxPhase != 3 || sModel == nullptr) return false;
+  *at = sFxAt;
+  return true;
+}
+bool TakeCry() {
+  if (sCry != 2) return false;
+  sCry = 0;
+  return true;
+}
+
+struct FxEntryView {
+  void* vtable;
+  uint8_t unk04, unk05, unk06, unk07, unk08, unk09;
+  uint16_t unk0A;
+  int32_t type;
+  uint8_t unk10, unk11;
+  uint16_t unk12;
+  uint8_t* params;
+  int32_t state;
+  float start, nextTime;
+  FxEntryView* next;
+  int32_t unk28;
+  void* seq;
+  union {
+    struct { int32_t unk30, unk34, unk38, unk3C, unk40, unk44; int16_t unk48; int8_t unk4A, unk4B; _GSmodel* model; } m;
+    struct { int32_t unk30, unk34; void* bank; void* generator; int32_t unk40; } p;
+  };
+};
+struct FxWazaView {
+  float time, duration;
+  uint32_t flags;
+  uint16_t wazaID;
+  uint8_t kind, error;
+  uint16_t resID;
+  uint8_t numEntries, section, active, started, partKind, finished;
+  float distortion;
+  uint32_t camera;
+  FxEntryView* entries;
+};
+void FxLog(const GSvec& drawnBefore, const GSvec& person) {
+  static const bool on = std::getenv("XD_FOLLOWER_FX_LOG") != nullptr;
+  if (!on || sFx == nullptr) return;
+  auto* w = static_cast<FxWazaView*>(sFx);
+  GSvec h{0, 0, 0};
+  peopleGetPos(0, 0x64, &h);
+  std::fprintf(stderr, "[fxlog] flip %u fx 0x%X t %.2f/%.2f model at %.2f %.2f %.2f (person %.2f %.2f %.2f, hero %.2f %.2f %.2f)\n", PortVI_GetFlipCount(), sFxId,
+               w->time, w->duration, drawnBefore.x, drawnBefore.y, drawnBefore.z, person.x, person.y, person.z, h.x, h.y, h.z);
+  static uint16_t listed = 0;
+  int i = 0;
+  for (FxEntryView* e = w->entries; e != nullptr && i < 64; e = e->next, i++) {
+    char extra[160] = "";
+    if (e->type == 2 && e->m.model != nullptr) {
+      GSvec mp{0, 0, 0};
+      GSmodelGetPosition(e->m.model, &mp);
+      std::snprintf(extra, sizeof extra, " model joint %d u48 0x%X u4A %d u4B %d at %.2f %.2f %.2f", e->m.unk44, static_cast<uint16_t>(e->m.unk48), e->m.unk4A, e->m.unk4B, mp.x, mp.y, mp.z);
+    } else if (e->type == 3) {
+      std::snprintf(extra, sizeof extra, " particle gen %s u34 0x%X attached %d", e->p.generator != nullptr ? "yes" : "no", static_cast<uint32_t>(e->p.unk34), e->p.unk40);
+    }
+    if (listed != sFxId || e->state == 1)
+      std::fprintf(stderr, "[fxlog]   entry %d id %u type %d state %d start %.2f u05 %u u0A 0x%X u10 %u u11 %u u12 %u%s\n", i, e->unk04, e->type, e->state, e->start, e->unk05,
+                   e->unk0A, e->unk10, e->unk11, e->unk12, extra);
+  }
+  listed = sFxId;
+}
+
+void Frame(const GSvec& pos, const GSvec& rot, bool shown) {
+  if (Cycle& c = TheCycle(); c.on && c.next < c.list.size() && sLoader == nullptr && PortVI_GetFlipCount() >= c.start + static_cast<uint32_t>(c.next) * c.every) {
+    std::fprintf(stderr, "[puppet] size sheet: species %d at flip %u\n", c.list[c.next], PortVI_GetFlipCount());
+    Stop();
+    Start(c.list[c.next++]);
+    return;
+  }
+  if (sModel == nullptr) return;
+  if (sFxPhase == 3) {
+    GSvec before{0, 0, 0};
+    GSmodelGetPosition(sModel, &before);
+    FxLog(before, pos);
+  }
+  float d = 0.0f;
+  if (sHaveLast) {
+    const float dx = pos.x - sLast.x, dz = pos.z - sLast.z;
+    d = std::sqrt(dx * dx + dz * dz);
+  }
+  const bool moving = d > 0.05f;
+  const bool first = !sHaveLast;
+  sLast = pos, sHaveLast = true;
+  GSvec p = pos;
+  GSvec r = rot;
+  float want = rot.y;
+  if (sReact > 0) want = std::atan2(sReactTo.x - pos.x, sReactTo.z - pos.z);
+  static const bool life = [] { const char* e = std::getenv("XD_FOLLOWER_LIFE"); return e == nullptr || e[0] != '0'; }();
+  sIdle = moving ? 0 : sIdle + 1;
+  if (life && sReact <= 0 && sIdle > 30 && sBall == 0) {
+    GSvec h{0, 0, 0};
+    peopleGetPos(0, 0x64, &h);
+    if ((h.x - pos.x) * (h.x - pos.x) + (h.z - pos.z) * (h.z - pos.z) > 1.0f) want = std::atan2(h.x - pos.x, h.z - pos.z);
+    const int t = (sIdle - 360) % 1200;
+    if (sIdle >= 360 && t < 120) want += 0.7f * std::sin(6.2831853f * static_cast<float>(t) / 120.0f);
+  }
+  float turn = 0.0f;
+  if (first || !sHaveYaw) sYaw = want, sHaveYaw = true;
+  else {
+    float diff = std::remainder(want - sYaw, 6.2831853f);
+    turn = diff * 0.33f;
+    sYaw += turn;
+    sYaw = std::remainder(sYaw, 6.2831853f);
+  }
+  r.y = sYaw;
+  sBank += (OldRule() ? -sBank : (std::fmax(-0.14f, std::fmin(0.14f, -turn * 1.2f)) * sWalker.Move() - sBank) * 0.15f);
+  r.z += sBank;
+  GSvec s{sScale, sScale, sScale};
+  sWalker.Step(d, reinterpret_cast<xd::locomotion::Vec3&>(p), reinterpret_cast<xd::locomotion::Vec3&>(r), reinterpret_cast<xd::locomotion::Vec3&>(s), OldRule());
+  if (sLying) {
+    r.x += SitDirection() * 1.5707963f;
+    p.y += sLyingLift * sScale * sRoomK;
+    p.x -= std::sin(r.y) * sLyingMid * sScale * sRoomK, p.z -= std::cos(r.y) * sLyingMid * sScale * sRoomK;
+  }
+  if (sReact > 0) {
+    const int t = 24 - sReact;
+    if (t >= 0 && t < 14) p.y += 0.12f * std::fmin(sHeight, sHero) * std::sin(3.14159265f * static_cast<float>(t) / 14.0f);
+    sReact--;
+  }
+  if (!OldRule() && !CycleOn()) {
+    static const bool roomOff = [] { const char* e = std::getenv("XD_FOLLOWER_ROOM"); return e != nullptr && e[0] == '0'; }();
+    GSvec h{0, 0, 0};
+    peopleGetPos(0, 0x64, &h);
+    const float dx = p.x - h.x, dz = p.z - h.z;
+    const float dist = std::sqrt(dx * dx + dz * dz);
+    if (roomOff) {
+      const float need = 0.5f * sLong + 0.35f * sHero;
+      sPush += (std::fmax(0.0f, need - dist) - sPush) * 0.2f;
+      if (dist > 0.01f && sPush > 0.01f) p.x += dx / dist * sPush, p.z += dz / dist * sPush;
+    } else if (dist > 0.01f) {
+      const float ux = dx / dist, uz = dz / dist;
+      const float extra = 0.6f * std::fmax(0.0f, sHeight - 0.5f * sHero);
+      const float fullNeed = 0.5f * sLong + 0.35f * sHero + extra;
+      const float reach = std::fmax(0.0f, fullNeed - dist) + 0.5f * sLong;
+      const float radius = 0.2f * sHero;
+      GSvec from{p.x, p.y + 0.6f * sHero, p.z};
+      GSvec to{p.x + ux * (reach + radius), from.y, p.z + uz * (reach + radius)};
+      GSvec hit{0, 0, 0};
+      float free = reach;
+      bool wall = false;
+      if (reach > 0.5f && GScolsys2HitCollision(&from, &to, radius, &hit)) {
+        free = std::fmax(0.0f, std::sqrt((hit.x - p.x) * (hit.x - p.x) + (hit.z - p.z) * (hit.z - p.z)) - radius);
+        wall = true;
+      }
+      const float avail = dist + free - 0.35f * sHero;
+      const float kWant = wall ? std::fmax(0.45f, std::fmin(1.0f, avail / std::fmax(sLong + extra, 0.001f))) : 1.0f;
+      sRoomK += (kWant - sRoomK) * (kWant < sRoomK ? 0.15f : 0.05f);
+      const float need = 0.5f * sLong * sRoomK + 0.35f * sHero + extra * sRoomK;
+      const float pushMax = wall ? std::fmax(0.0f, free - 0.5f * sLong * sRoomK) : 1e9f;
+      sPush += (std::fmin(std::fmax(0.0f, need - dist), pushMax) - sPush) * 0.2f;
+      if (sPush > 0.01f) p.x += ux * sPush, p.z += uz * sPush;
+      static const bool log = std::getenv("XD_FOLLOWER_ROOM_LOG") != nullptr;
+      static int logN = 0;
+      if (log && ++logN % 20 == 0)
+        std::fprintf(stderr, "[puppet] room: dist %.1f free %.1f%s -> fit %.2f (want %.2f), push %.1f\n", dist, free, wall ? " (wall)" : "", sRoomK, kWant, sPush);
+    }
+    s.x *= sRoomK, s.y *= sRoomK, s.z *= sRoomK;
+  }
+  if (CycleOn()) {
+    GSvec h{0, 0, 0};
+    peopleGetPos(0, 0x64, &h);
+    p.x = h.x + 0.35f * sHero + 0.5f * sLong, p.z = h.z, p.y = h.y + (p.y - pos.y);
+    r.y = 1.5707963f, r.x = 0.0f, r.z = 0.0f;
+  }
+  if (sHover) p.y += sHoverLift;
+  if ((sBall == 1 || sBall == 2) && sFxId != 0) {
+    sFxFrames++;
+    if (sFxPhase == 2) {
+      GSmodelSetPosition(sModel, &p);
+      GSmodelSetRotation(sModel, &r);
+      GSmodelSetScale(sModel, &s);
+      sFxAt = p, sFxRot = r;
+      Sequence_SetDefaultFlags(sSeq);
+      WazaSequence_Start(sFx, false);
+      sFxPhase = 3, sFxFrames = 0;
+      std::fprintf(stderr, "[puppet] ball effect 0x%X started (flip %u)\n", sFxId, PortVI_GetFlipCount());
+    } else if (sFxPhase == 3 && sBall == 2 && sCry == 1 && (wazaSequenceSysLastWazaIsImpactPoint(0) || !WazaSequence_IsActive(sFx))) {
+      sCry = 2;
+      std::fprintf(stderr, "[puppet] ball effect 0x%X impact point after %d frames: the cry\n", sFxId, sFxFrames);
+    }
+    if (sFxPhase == 3 && (!WazaSequence_IsActive(sFx) || sFxFrames > 300)) {
+      std::fprintf(stderr, "[puppet] ball effect 0x%X ended after %d frames\n", sFxId, sFxFrames);
+      FxFree();
+      if (sBall == 2) sFxEase = 10;
+      sBall = sBall == 1 ? 3 : 0, sBallT = 0;
+    } else if (sFxPhase == 1 && sFxFrames > 120) {
+      std::fprintf(stderr, "[puppet] ball effect 0x%X still loading after 2 s: the shrink / grow instead\n", sFxId);
+      sFxId = 0;
+    }
+  }
+  if ((sBall == 1 || sBall == 2) && sFxId == 0) {
+    if (sBall == 2 && sCry == 1) sCry = 2;
+    const int len = sBall == 1 ? kRecallFrames : kSendFrames;
+    const float t = std::fmin(1.0f, static_cast<float>(++sBallT) / static_cast<float>(len));
+    const auto smooth = [](float x) { return x * x * (3.0f - 2.0f * x); };
+    float k = 1.0f;
+    if (sBall == 1) {
+      GSvec h{0, 0, 0};
+      peopleGetPos(0, 0x64, &h);
+      const float e = smooth(t);
+      k = 1.0f - e;
+      p.x += (h.x - p.x) * 0.45f * e, p.z += (h.z - p.z) * 0.45f * e, p.y += 0.4f * sHero * e;
+      r.y += 6.2831853f * e * e;
+    } else {
+      k = t < 0.7f ? 1.12f * smooth(t / 0.7f) : 1.12f - 0.12f * smooth((t - 0.7f) / 0.3f);
+      p.y += 0.15f * std::fmin(sHeight, sHero) * std::sin(3.14159265f * t);
+    }
+    k = std::fmax(k, 0.001f);
+    s.x *= k, s.y *= k, s.z *= k;
+    if (t >= 1.0f) sBall = sBall == 1 ? 3 : 0, sBallT = 0;
+  }
+  static const bool hold = [] { const char* e = std::getenv("XD_FOLLOWER_FX_HOLD"); return e == nullptr || e[0] != '0'; }();
+  bool fxOwns = hold && sFxPhase == 3;
+  if (fxOwns && sFx != nullptr) {
+    bool held = false, turnHeld = false;
+    for (auto* e = static_cast<FxWazaView*>(sFx)->entries; e != nullptr; e = e->next)
+      if (e->type == 2 && e->m.unk4A != 0 && e->m.unk4B != 0) {
+        held = true;
+        if (e->unk11 != 1 && e->unk11 != 3 && e->unk11 != 6) turnHeld = true;
+      }
+    if (held && !turnHeld) GSmodelSetRotation(sModel, &sFxRot);
+    if (!held) {
+      GSmodelSetPosition(sModel, &sFxAt);
+      GSmodelSetRotation(sModel, &sFxRot);
+      GSmodelSetScale(sModel, &s);
+    }
+  }
+  if (!fxOwns && sFxEase > 0) {
+    const float k = static_cast<float>(sFxEase--) / 11.0f;
+    p.x += (sFxAt.x - p.x) * k, p.y += (sFxAt.y - p.y) * k, p.z += (sFxAt.z - p.z) * k;
+  }
+  if (!fxOwns) {
+    GSmodelSetPosition(sModel, &p);
+    GSmodelSetRotation(sModel, &r);
+    GSmodelSetScale(sModel, &s);
+    sFxAt = p, sFxRot = r;
+  } else if (sFx != nullptr) {
+    for (auto* e = static_cast<FxWazaView*>(sFx)->entries; e != nullptr; e = e->next) {
+      if (e->type != 3 || (e->unk0A & 4) == 0 || e->p.generator == nullptr) continue;
+      if (std::find(sFxMoved.begin(), sFxMoved.end(), e->p.generator) != sFxMoved.end()) continue;
+      sFxMoved.push_back(e->p.generator);
+      GSparticleSetGeneratorPosition(e->p.generator, &sFxAt);
+      static const bool log = std::getenv("XD_FOLLOWER_FX_LOG") != nullptr;
+      if (log) std::fprintf(stderr, "[fxlog] flip %u: entry id %u (a field-middle piece) moved to the follower %.2f %.2f %.2f\n", PortVI_GetFlipCount(), e->unk04, sFxAt.x, sFxAt.y, sFxAt.z);
+    }
+  }
+  const bool waitingToComeOut = sBall == 2 && sFxId != 0 && sFxPhase != 3;
+  GSmodelSetVisibility(sModel, shown && sBall != 3 && !waitingToComeOut ? 1 : 0);
+}
+
+}

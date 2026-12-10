@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+namespace engine::rulesets { struct Format; }
+
 namespace xd::online {
 
 constexpr int kExtrasProtocol = 3;
@@ -37,7 +39,27 @@ struct RoomRules {
   int pick = 0;
   int previewSeconds = 0;
   int bankSeconds = 0;
+  std::string customFormat;
+  std::string reg;
+  std::string arena;
+  std::string watch;
+  std::string pool;
+  int group = 0;
 };
+
+constexpr const char* kCustomFormat = "custom";
+constexpr uint32_t kArenaFloors[6] = {0x24, 0x26, 0x25, 0x3C, 0x3D, 0x3E};
+constexpr uint32_t kDefaultArenaFloor = 0x24;
+uint32_t ArenaFloor(const RoomRules& r, uint32_t battleSeed);
+std::string ResolveArena(const RoomRules& r, uint32_t battleSeed);
+constexpr const char* kThisVersionFeatures = "arena,custom,group,pool,record,watch";
+std::vector<std::string> RoomNeedsFeatures(const RoomRules& r);
+engine::rulesets::Format CustomFormatOf(const RoomRules& r);
+bool CustomIsBlank(const engine::rulesets::Format& f);
+void SetCustom(RoomRules& r, const engine::rulesets::Format& f);
+void FormatExtrasInto(RoomRules& r, const engine::rulesets::Format& f);
+std::string EscapeFormatText(const std::string& text);
+std::string UnescapeFormatText(const std::string& text);
 
 inline bool RoomGen4Pokemon(const std::string& ruleSet) { return ruleSet != "classic"; }
 inline bool RoomGen4Rules(const std::string& ruleSet) { return ruleSet == "gen4" || ruleSet == "gen4mt"; }
@@ -57,6 +79,12 @@ std::string WireRuleSet(const std::string& rs);
 std::string FromWireRuleSet(const std::string& rs, bool* older);
 int RoomMaxGen(const RoomRules& r);
 void SetRoomGen57(RoomRules& r, bool on);
+std::vector<int> PoolImplied(const RoomRules& r);
+std::vector<int> PoolGens(const RoomRules& r);
+bool PoolAllows(const RoomRules& r, int gen);
+void SetPool(RoomRules& r, std::vector<int> gens);
+int SpeciesGenOf(int national, bool alolaForm);
+std::string PoolText(const std::vector<int>& gens);
 std::string RoomOldRuleSet(const RoomRules& r);
 
 struct Capabilities {
@@ -76,6 +104,7 @@ struct Capabilities {
   uint64_t tables = 0;
   bool cheats = false;
   std::string formatsDigest;
+  std::string features = kThisVersionFeatures;
   std::string knownRuleSets = "xd,gen4,gen5,gen6,gen7";
   int knownMaxGen = 7;
   std::string knownFormats;
@@ -94,6 +123,8 @@ std::string RulesText(const RoomRules& r, const std::string& edition = "xd");
 std::string RulesKeyText(const RoomRules& r);
 
 std::vector<uint8_t> Encode(const Fingerprint& f);
+bool EncodeFits(const Fingerprint& f);
+std::vector<uint8_t> EncodeChecked(const Fingerprint& f, bool* fits);
 bool Decode(const std::vector<uint8_t>& blob, Fingerprint& out);
 
 struct Verdict {

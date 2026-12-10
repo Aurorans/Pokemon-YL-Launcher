@@ -5,6 +5,7 @@
 #include "../src/data/xd_objects.h"
 #include "../src/dol_tables.h"
 #include "../src/xd_playthrough_files.h"
+#include "../src/xd_script_effects.h"
 #include "../src/xd_xg.h"
 
 #include <audio_codec.h>
@@ -33,9 +34,10 @@ mc::GameRules Rules() {
   r.gameIds = {"GXXE01", "GXXP01", "GXXJ01"};
   r.scriptHooks = {"battle.damage", "battle.damage_predict", "battle.move_used", "battle.turn_start", "battle.turn_end", "battle.end",
                   "field.room_ready", "field.battle_start", "field.battle_end", "field.item_use", "field.step", "field.flag_changed", "field.money_changed", "field.pokemon_caught",
-                  "field.menu_open", "battle.ability", "battle.ai_switch", "battle.ai_item", "field.replay_kept"};
+                  "field.menu_open", "battle.ability", "battle.ai_switch", "battle.ai_item", "field.replay_kept", "battle.controller"};
   r.gameOnlyLua = {"story_function", "position", "room", "in_zone", "FLAG", "STORY", "set_trainer_team", "lend_team", "battle_tables"};
   r.checkMessageText = [](const std::string& text, std::string& why) { return xd::data::CheckMessageText(text, why); };
+  xd::scripteffects::Install();
   r.looksOrSound = xd::playthrough::LooksOrSound;
   r.extraFolders = {{"rooms", "entry"}, {"objects", "json"}, {"texts", "json"}, {"common_script", "entry"}, {"battle", "json"}};
   r.checkEntryFile = [](const std::string& path, const std::vector<uint8_t>& data, mc::Report& report) {

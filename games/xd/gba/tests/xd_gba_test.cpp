@@ -219,6 +219,20 @@ void TestConvert(ByteOrder order) {
   check(jm.Text(0x4E).size() == 5 && jm.Text(0x64).size() == 10 && jm.Text(0x4E)[0] == 0x3042,
         "GBA -> XD: Japanese table; nickname cut to 5 (game quirk), original name kept" + tag);
   check(FromGba(g3::PlainMon{}, kRules, order).raw == EmptyMon(order).raw, "GBA -> XD: an empty slot stays empty" + tag);
+
+  struct MovedRules : FakeRules {
+    bool SpeciesValid(uint16_t s) const override { return s == 416 || (s != 152 && FakeRules::SpeciesValid(s)); }
+    uint16_t SpeciesFromGba(uint16_t s) const override { return s == 152 ? 416 : s; }
+    uint16_t SpeciesToGba(uint16_t s) const override { return s == 416 ? 152 : s; }
+  };
+  const MovedRules moved;
+  const XdMon arrived = FromGba(g2, moved, order);
+  check(arrived.Species() == 416, "GBA -> XD: a moved species arrives at the game's number" + tag);
+  const g3::PlainMon back = ToGba(arrived, moved);
+  check(back.Species() == 152 && back.Pid() == g2.Pid(), "XD -> GBA: a moved species leaves with the GBA's number" + tag);
+  g3::PlainMon other = g2;
+  other.Set16(0x20, 150);
+  check(FromGba(other, moved, order).Species() == 150, "GBA -> XD: other species keep their number" + tag);
 }
 
 void TestStates() {

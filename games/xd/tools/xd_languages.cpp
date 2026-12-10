@@ -905,7 +905,7 @@ int MakeJapanese(const std::string& jpDisc, const std::string& xdDisc, const std
   WriteFile(outTmp / xd::languages::kPackFile, json.data(), json.size());
   const std::string mod = std::string("{\n  \"id\": \"") + xd::languages::kJpManifestId +
                           "\",\n  \"name\": \"Japanese\",\n  \"version\": \"" + kJpVersion +
-                          "\",\n  \"description\": \"The Japanese text of the Japanese disc.\",\n  \"game\": [\"GXXE01\"],\n"
+                          "\",\n  \"description\": \"The Japanese text of the Japanese disc.\",\n  \"game\": [\"GXXE01\"],\n  \"applies\": \"restart\",\n"
                           "  \"count\": 1,\n  \"unit\": \"language\",\n  \"units\": \"languages\",\n  \"detail\": \"Japanese\"\n}\n";
   WriteFile(outTmp / "mod.json", mod.data(), mod.size());
   fs::remove_all(outFinal, ec);
@@ -1268,7 +1268,7 @@ int main(int argc, char** argv) {
   WriteFile(outTmp / xd::languages::kPackFile, json.data(), json.size());
   const std::string mod = std::string("{\n  \"id\": \"") + xd::languages::kManifestId +
                           "\",\n  \"name\": \"Languages\",\n  \"version\": \"" + kVersion +
-                          "\",\n  \"description\": \"The other languages of the European disc.\",\n  \"game\": [\"GXXE01\"],\n"
+                          "\",\n  \"description\": \"The other languages of the European disc.\",\n  \"game\": [\"GXXE01\"],\n  \"applies\": \"restart\",\n"
                           "  \"count\": " + std::to_string(ordered.size()) + ",\n  \"unit\": \"language\",\n  \"units\": \"languages\",\n"
                           "  \"detail\": \"" + names + "\"\n}\n";
   WriteFile(outTmp / "mod.json", mod.data(), mod.size());

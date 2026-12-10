@@ -197,6 +197,7 @@ fs::path ConverterPath(const Source& source, const fs::path& programFolder) {
   const std::string stem = source.converterStem;
   fs::path folder = programFolder;
   if (!source.converterFolder.empty()) folder /= source.converterFolder;
+  if (!source.converterDir.empty()) folder = source.converterDir;
 #if defined(__APPLE__)
   {
     std::error_code ec;

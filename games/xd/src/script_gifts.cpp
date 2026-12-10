@@ -62,6 +62,11 @@ u16 pokemonDB_GetGrowDataId(u16);
 u32 pokemonGrowDataBiosGetExp(void*, u32);
 uintptr_t pokemonGetStatus(Pokemon*, u32, u32, u32);
 extern u32 darkPokemonList_number;
+void pokemon_SetRnd(Pokemon* pokemon, u32 rnd);
+u32 pokemon_GetCatchTrainerRnd(Pokemon* pokemon);
+void pokemonResetBasisStatus(Pokemon* pokemon);
+int pokemonCheckRareRnd(u32 trainerRnd, u32 rnd);
+uintptr_t heroGetStatus(void* hero, u32 selector, u16 index);
 extern u32* pokemon_data_number;
 u16 esabaGetPokemonID(s32 index);
 u32 esabaGetPokemonRnd(s32 index);
@@ -77,6 +82,7 @@ struct Wild {
     bool armed = false;
     u16 species = 0;
     u8 level = 5;
+    s8 shiny = -1;
 } sWild;
 }
 
@@ -146,8 +152,10 @@ int PortXD_WildArm(s32 species, s32 level) {
     sWild.armed = true;
     sWild.species = static_cast<u16>(species);
     sWild.level = static_cast<u8>(level);
+    sWild.shiny = -1;
     return 1;
 }
+void PortXD_WildArmShiny(s32 shiny) { sWild.shiny = static_cast<s8>(shiny > 0 ? 1 : (shiny == 0 ? 0 : -1)); }
 void PortXD_WildDisarm(void) { sWild.armed = false; }
 
 u16 PortXD_WildEsabaSpecies(s32 index) {
@@ -162,9 +170,12 @@ u32 PortXD_WildEsabaRnd(s32 index) {
 }
 u16 fightFloor_GetFightFloorDataId(void* side);
 void PortXD_WildPokemonCreate(void* pokemon, u16 id, u8 level, u32 trainer) {
+    s8 shiny = -1;
     if (sWild.armed && id == sWild.species) {
         level = sWild.level;
+        shiny = sWild.shiny;
         sWild.armed = false;
+        sWild.shiny = -1;
     } else if (sSpotNext) {
         const int cap = xd::challenges::SpotLevelCap();
         const u16 floor = cap > 0 ? fightFloor_GetFightFloorDataId(nullptr) : 0;
@@ -175,6 +186,20 @@ void PortXD_WildPokemonCreate(void* pokemon, u16 id, u8 level, u32 trainer) {
         }
     }
     pokemonCreate(pokemon, id, level, trainer);
+    if (shiny >= 0 && pokemon != nullptr) {
+        Pokemon* pk = static_cast<Pokemon*>(pokemon);
+        const u32 tr = static_cast<u32>(heroGetStatus(nullptr, 2, 0)), was = pk->getRnd();
+        u32 rnd = was;
+        if ((pokemonCheckRareRnd(tr, rnd) != 0) != (shiny == 1)) {
+            const u32 lo = rnd & 0xFFFF, a = (tr >> 16) ^ (tr & 0xFFFF);
+            rnd = shiny == 1 ? ((((a ^ lo ^ ((rnd >> 16) & 7)) & 0xFFFF) << 16) | lo) : (rnd ^ 0x01000000u);
+            pokemon_SetRnd(pk, rnd);
+            pokemonResetBasisStatus(pk);
+        }
+        std::fprintf(stderr, "[wild] species %u: %s (PID %08X -> %08X, the game's test says %s; trainer numbers %08X / %08X)\n", static_cast<unsigned>(id),
+                     shiny == 1 ? "shiny as the mod decided" : "not shiny as the mod decided", was, rnd, pokemonCheckRareRnd(tr, rnd) != 0 ? "shiny" : "not shiny",
+                     tr, pokemon_GetCatchTrainerRnd(pk));
+    }
     if (sSpotNext) {
         sSpotNext = false;
         xd::hidden::MaybeGive(pokemon);

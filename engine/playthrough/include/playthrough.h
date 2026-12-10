@@ -22,6 +22,7 @@ bool ParseEngine(std::string_view text, Engine& out);
 struct ModUse {
   std::string id, name, version;
   mods::Applies applies = mods::Applies::NewPlaythrough;
+  std::vector<std::pair<std::string, std::string>> choices;
 };
 
 struct AddedRowRef {
@@ -91,6 +92,7 @@ struct Setup {
   bool cheatWarned = false;
   std::vector<std::string> setupChanged;
   std::vector<std::string> randomizerChanged;
+  std::vector<std::string> placesChanged;
   std::vector<std::string> challengeLog;
   std::vector<std::string> challengeState;
   std::vector<mods::ModValueSet> modData;
@@ -104,7 +106,8 @@ struct Setup {
   uint32_t trainerId = 0, secretId = 0;
 
   std::vector<const ModUse*> WorldMods() const;
-  bool Vanilla() const { return WorldMods().empty() && randomizer.empty() && challenges.empty() && options.empty() && moreShadows.empty() && pcBoxes <= 8 && editorShadows.empty(); }
+  std::vector<const ModUse*> PlaceMods() const;
+  bool Vanilla() const { return WorldMods().empty() && PlaceMods().empty() && randomizer.empty() && challenges.empty() && options.empty() && moreShadows.empty() && pcBoxes <= 8 && editorShadows.empty(); }
 };
 
 std::string Label(const Setup& setup);
@@ -131,6 +134,14 @@ struct BoundCheck {
   mods::RemapPlan plan;
 };
 BoundCheck CheckBound(const Setup& setup, const std::vector<AddedRowRef>& now);
+
+bool AddPlace(Setup& setup, const ModUse& place, const std::vector<AddedRowRef>& rows,
+              const std::vector<std::pair<std::string, std::string>>& rooms, const std::string& when);
+bool RemovePlace(Setup& setup, const std::string& modId, const std::vector<std::string>& roomNames, const std::string& when);
+std::vector<const ModUse*> PlacesMissing(const Setup& setup, const std::vector<std::string>& loaded);
+
+bool SetModChoice(Setup& setup, const ModUse& use, const std::string& choiceId, const std::string& value, const std::string& when);
+std::string ModChoiceOf(const Setup& setup, const std::string& modId, const std::string& choiceId);
 
 std::vector<std::string> WorldModIds(const Setup& setup);
 

@@ -1,6 +1,8 @@
 #include "hd_maker.h"
 
+#include "hd_manifest.h"
 #include "hd_textures.h"
+#include "sharp_text.h"
 #include "update.h"
 
 #include <png.h>
@@ -13,6 +15,7 @@
 #include <deque>
 #include <fstream>
 #include <thread>
+#include <unordered_map>
 #include <unordered_set>
 
 #ifdef _WIN32
@@ -481,9 +484,180 @@ std::string U8(const fs::path& p) {
 struct Item {
   std::string stem;
   uint32_t w, h;
+  uint32_t inW, inH;
   bool hasAlpha, wrap;
   std::vector<uint8_t> original;
+  std::string cls, source, recipe;
 };
+
+std::string Hex16(uint64_t v) {
+  char b[17];
+  std::snprintf(b, sizeof b, "%016llx", (unsigned long long)v);
+  return b;
+}
+}
+
+bool IsFlatArt(const std::vector<uint8_t>& px, uint32_t w, uint32_t h) {
+  uint64_t visible = 0, same = 0;
+  for (uint32_t y = 0; y < h; y++)
+    for (uint32_t x = 0; x < w; x++) {
+      const uint8_t* c = &px[((size_t)y * w + x) * 4];
+      if (c[3] == 0) continue;
+      visible++;
+      bool all = true;
+      for (int dy = -1; dy <= 1 && all; dy++)
+        for (int dx = -1; dx <= 1 && all; dx++) {
+          const int nx = std::clamp((int)x + dx, 0, (int)w - 1), ny = std::clamp((int)y + dy, 0, (int)h - 1);
+          all = std::memcmp(c, &px[((size_t)ny * w + nx) * 4], 4) == 0;
+        }
+      if (all) same++;
+    }
+  return visible > 0 && same * 10 >= visible * 4;
+}
+
+std::string SourceHash(const std::vector<uint8_t>& rgba, uint32_t w, uint32_t h) {
+  std::vector<uint8_t> buf(rgba);
+  for (int i = 0; i < 4; i++) { buf.push_back((uint8_t)(w >> (i * 8))); }
+  for (int i = 0; i < 4; i++) { buf.push_back((uint8_t)(h >> (i * 8))); }
+  return Hex16(Xxh64(buf.data(), buf.size()));
+}
+
+std::string RecipeFor(TexClass cls, uint32_t w, uint32_t h, const MakerOptions& o) {
+  (void)cls; (void)w; (void)h;
+  const uint32_t S = o.scale == 4 ? 4 : 2;
+  return std::string("esrgan1/") + o.model + "/s" + std::to_string(S) + "/cm" + (o.colourMatch ? "1" : "0");
+}
+
+std::string RecipeForLarger(TexClass cls, uint32_t w, uint32_t h, uint32_t lw, uint32_t lh, const MakerOptions& o) {
+  const uint32_t S = o.scale == 4 ? 4 : 2;
+  if (w == 0 || h == 0 || lw % w != 0 || lh % h != 0 || lw / w != lh / h || lw / w < 2) return {};
+  if (lw == w * S) return std::string("src1/s") + std::to_string(S) + "/cm" + (o.colourMatch ? "1" : "0");
+  if ((lw * 4) % (w * S) != 0) return {};
+  return RecipeFor(cls, w, h, o) + "/src" + std::to_string(lw) + "x" + std::to_string(lh);
+}
+
+namespace {
+constexpr const char* kSharpStem = "sharp_text";
+struct SharpSource {
+  uint64_t key;
+  uint32_t w, h;
+  std::vector<uint8_t> cov;
+  uint32_t ink = 15;
+};
+uint32_t InkLevel(const std::vector<uint8_t>& cov) {
+  uint32_t m = 0;
+  for (uint8_t v : cov) m = std::max<uint32_t>(m, v / 17);
+  return m >= 12 && m <= 15 ? m : 15;
+}
+struct SharpPlan {
+  std::vector<SharpSource> letters;
+  std::string source, recipe;
+  bool needed = false;
+};
+
+SharpPlan PlanSharpText(const MakerOptions& o, const Manifest& m, uint32_t S) {
+  SharpPlan plan;
+  std::unordered_set<uint64_t> seen;
+  for (const std::vector<uint8_t>& table : o.fontTables) {
+    ForEachFontGlyph(table.data(), table.size(), [&](uint16_t, uint32_t w, uint32_t h, int, const uint8_t* rows) {
+      const uint64_t key = GlyphKey(w, h, rows);
+      if (!seen.insert(key).second) return;
+      SharpSource g{key, w, h, std::vector<uint8_t>(static_cast<size_t>(w) * h)};
+      const uint32_t rb = GlyphRowBytes(w);
+      for (uint32_t y = 0; y < h; y++)
+        for (uint32_t x = 0; x < w; x++) {
+          const uint8_t b = rows[y * rb + x / 2];
+          g.cov[static_cast<size_t>(y) * w + x] = static_cast<uint8_t>(((x & 1) ? (b & 15) : (b >> 4)) * 17);
+        }
+      g.ink = InkLevel(g.cov);
+      plan.letters.push_back(std::move(g));
+    });
+  }
+  if (plan.letters.empty()) return plan;
+  std::sort(plan.letters.begin(), plan.letters.end(), [](const SharpSource& a, const SharpSource& b) { return a.key < b.key; });
+  std::vector<uint8_t> keys;
+  for (const SharpSource& g : plan.letters)
+    for (int i = 0; i < 8; i++) keys.push_back(static_cast<uint8_t>(g.key >> (8 * i)));
+  plan.source = Hex16(Xxh64(keys.data(), keys.size()));
+  plan.recipe = std::string("glyph2/") + o.model + "/s" + std::to_string(S);
+  const auto it = m.entries.find(kSharpStem);
+  std::error_code ec;
+  plan.needed = !(it != m.entries.end() && it->second.source == plan.source && it->second.recipe == plan.recipe &&
+                  fs::exists(o.pack / it->second.file, ec) && fs::file_size(o.pack / it->second.file, ec) == it->second.bytes);
+  return plan;
+}
+
+bool MakeSharpText(const MakerOptions& o, const SharpPlan& plan, uint32_t S, Manifest& manifest,
+                   const std::function<bool()>& tick, std::string& error) {
+  std::error_code ec;
+  const fs::path in = o.work / "text_in", out = o.work / "text_out";
+  fs::remove_all(in, ec); fs::remove_all(out, ec);
+  fs::create_directories(in, ec); fs::create_directories(out, ec);
+  uint32_t cw = 0, ch = 0;
+  for (const SharpSource& g : plan.letters) { cw = std::max(cw, g.w); ch = std::max(ch, g.h); }
+  cw += kPad; ch += kPad;
+  const uint32_t cols = std::max<uint32_t>(1, 1024 / cw), rows = std::max<uint32_t>(1, 1024 / ch), perSheet = cols * rows;
+  const size_t sheets = (plan.letters.size() + perSheet - 1) / perSheet;
+  const uint32_t sw = cols * cw + kPad, sh = rows * ch + kPad;
+  for (size_t s = 0; s < sheets; s++) {
+    std::vector<uint8_t> rgba(static_cast<size_t>(sw) * sh * 4, 0);
+    for (size_t i = 3; i < rgba.size(); i += 4) rgba[i] = 255;
+    for (uint32_t k = 0; k < perSheet && s * perSheet + k < plan.letters.size(); k++) {
+      const SharpSource& g = plan.letters[s * perSheet + k];
+      const uint32_t x0 = kPad + (k % cols) * cw, y0 = kPad + (k / cols) * ch;
+      for (uint32_t y = 0; y < g.h; y++)
+        for (uint32_t x = 0; x < g.w; x++) {
+          uint8_t* d = &rgba[(static_cast<size_t>(y0 + y) * sw + x0 + x) * 4];
+          d[0] = d[1] = d[2] = static_cast<uint8_t>(std::min<uint32_t>(255, (g.cov[static_cast<size_t>(y) * g.w + x] * 15u + g.ink / 2) / g.ink));
+        }
+    }
+    char name[32];
+    std::snprintf(name, sizeof name, "letters_%03zu.png", s);
+    if (!WritePng(in / name, sw, sh, rgba.data(), false, 1)) { error = "could not write the letter sheets"; return false; }
+  }
+  std::vector<std::string> args = {"-i", U8(in), "-o", U8(out), "-n", o.model, "-m", U8(o.models), "-s", "4", "-f", "png"};
+  if (!o.gpu.empty()) { args.push_back("-g"); args.push_back(o.gpu); }
+  std::string log;
+  if (RunProgram(o.toolExe, args, tick, log) != 0) { error = "the upscaler failed on the letters"; return false; }
+  std::vector<SharpGlyph> made;
+  made.reserve(plan.letters.size());
+  for (size_t s = 0; s < sheets; s++) {
+    char name[32];
+    std::snprintf(name, sizeof name, "letters_%03zu.png", s);
+    Image big;
+    if (!ReadPng(out / name, big) || big.w != sw * 4 || big.h != sh * 4) { error = "the upscaler's letter sheet is missing"; return false; }
+    for (uint32_t k = 0; k < perSheet && s * perSheet + k < plan.letters.size(); k++) {
+      const SharpSource& g = plan.letters[s * perSheet + k];
+      const uint32_t x0 = (kPad + (k % cols) * cw) * 4, y0 = (kPad + (k / cols) * ch) * 4;
+      SharpGlyph sg;
+      sg.key = g.key; sg.w = static_cast<uint16_t>(g.w); sg.h = static_cast<uint16_t>(g.h);
+      const uint32_t W = g.w * S, H = g.h * S, f = 4 / S;
+      sg.coverage.resize(static_cast<size_t>(W) * H);
+      for (uint32_t y = 0; y < H; y++)
+        for (uint32_t x = 0; x < W; x++) {
+          uint32_t sum = 0;
+          for (uint32_t j = 0; j < f; j++)
+            for (uint32_t i = 0; i < f; i++) {
+              const uint8_t* p = &big.rgba[(static_cast<size_t>(y0 + y * f + j) * big.w + x0 + x * f + i) * 4];
+              sum += (uint32_t(p[0]) + p[1] + p[2]) / 3;
+            }
+          uint32_t v = (sum + f * f / 2) / (f * f);
+          if (v < 6) v = 0;
+          if (v > 249) v = 255;
+          sg.coverage[static_cast<size_t>(y) * W + x] = static_cast<uint8_t>((v * g.ink + 7) / 15);
+        }
+      made.push_back(std::move(sg));
+    }
+  }
+  if (!WriteSharpText(o.pack / kSharpTextFile, S, made)) { error = "could not write the sharp text file"; return false; }
+  ManifestEntry e;
+  e.cls = "text"; e.source = plan.source; e.recipe = plan.recipe; e.file = kSharpTextFile;
+  e.bytes = fs::file_size(o.pack / kSharpTextFile, ec);
+  AppendManifest(o.pack, kSharpStem, e);
+  manifest.entries[kSharpStem] = e;
+  fs::remove_all(in, ec); fs::remove_all(out, ec);
+  return true;
+}
 }
 
 MakerResult MakePack(const FileSource& source, const MakerOptions& options, const std::function<bool(const MakerProgress&)>& progress) {
@@ -498,12 +672,14 @@ MakerResult MakePack(const FileSource& source, const MakerOptions& options, cons
   MakerResult res;
   const auto t0 = std::chrono::steady_clock::now();
   std::error_code ec;
-  fs::create_directories(o.pack, ec);
-  fs::remove_all(o.work, ec);
-  fs::create_directories(o.work / "in_rgb", ec);
-  fs::create_directories(o.work / "in_a", ec);
-  fs::create_directories(o.work / "out_rgb", ec);
-  fs::create_directories(o.work / "out_a", ec);
+  if (!o.planOnly) fs::create_directories(o.pack, ec);
+  if (!o.planOnly) fs::remove_all(o.work, ec);
+  if (!o.planOnly) {
+    fs::create_directories(o.work / "in_rgb", ec);
+    fs::create_directories(o.work / "in_a", ec);
+    fs::create_directories(o.work / "out_rgb", ec);
+    fs::create_directories(o.work / "out_a", ec);
+  }
   const uint32_t S = o.scale == 4 ? 4 : 2;
   auto report = [&](const char* phase, uint64_t done, uint64_t total, const std::string& detail) {
     MakerProgress p;
@@ -528,36 +704,144 @@ MakerResult MakePack(const FileSource& source, const MakerOptions& options, cons
     return false;
   };
 
+  Manifest manifest = ReadManifest(o.pack);
+  const std::string legacy = LegacyRecipe(o.pack);
+  const PackFiles packFiles = PackFiles::OnDisk(o.pack);
+  std::unordered_set<std::string> work;
+  uint64_t adoptedKept = 0;
+
+  auto largerOf = [&](size_t extra, const DiscTexture& t) -> const Image* {
+    if (extra == 0) return nullptr;
+    const auto& m = o.extras[extra - 1].larger;
+    const auto it = m.find(t.member);
+    if (it == m.end() || it->second.rgba.size() != (size_t)it->second.w * it->second.h * 4) return nullptr;
+    return RecipeForLarger(t.cls, t.width, t.height, it->second.w, it->second.h, o).empty() ? nullptr : &it->second;
+  };
+  std::unordered_set<std::string> discStems;
+  std::unordered_set<std::string> extraStems;
+
   {
-    std::ofstream skip(o.pack / "maker_skiplist.tsv", std::ios::binary);
-    skip << "name\tclass\tsource\tarchive\tentry\tsize\tformat\tupscaled\n";
+    std::ofstream skip;
+    if (!o.planOnly) {
+      skip.open(o.pack / "maker_skiplist.tsv", std::ios::binary);
+      skip << "name\tclass\tsource\tarchive\tentry\tsize\tformat\tupscaled\n";
+    }
     bool stopped = false;
-    const bool walked = ForEachDiscTexture(
-        source,
-        [&](DiscTexture& t) {
+    uint64_t seen = 0;
+    size_t extra = 0;
+    const auto planOne = [&](DiscTexture& t) {
+          if (extra == 0) discStems.insert(t.stem);
+          else if (discStems.count(t.stem) || !extraStems.insert(t.stem).second) return;
+          const Image* larger = largerOf(extra, t);
           const bool small = std::min(t.width, t.height) < o.minSide;
-          const bool want = wanted(t.cls) && !small && onlyOk(t.stem);
-          skip << t.stem << '\t' << ClassName(t.cls) << '\t' << SourceName(t.source) << '\t' << t.fsys << '\t' << t.member << '\t'
-               << t.width << 'x' << t.height << '\t' << t.format << '\t' << (want ? "yes" : (small ? "no(too small)" : "no")) << '\n';
+          bool want = wanted(t.cls) && !small && onlyOk(t.stem);
+          std::vector<uint8_t> px;
+          bool decoded = false, flat = false;
+          if (want && t.cls == TexClass::Interface && extra == 0) {
+            decoded = DecodeRgba(t, px);
+            flat = decoded && IsFlatArt(px, t.width, t.height) &&
+                   std::find(o.flatArtUpscaled.begin(), o.flatArtUpscaled.end(), t.fsys + "/" + t.member) == o.flatArtUpscaled.end();
+            if (flat) want = false;
+          }
+          if (skip.is_open())
+            skip << t.stem << '\t' << ClassName(t.cls) << '\t' << SourceName(t.source) << '\t' << t.fsys << '\t' << t.member << '\t'
+                 << t.width << 'x' << t.height << '\t' << t.format << '\t'
+                 << (want ? "yes" : flat ? "no(flat art)" : (small ? "no(too small)" : "no")) << '\n';
           if (want) res.candidates++;
+          else if (flat) res.flatArt++;
           else if (small && wanted(t.cls)) res.tooSmall++;
           else res.skippedByClass[(int)t.cls]++;
-        },
-        [&](uint32_t d, uint32_t n) {
-          if (!report("counting", d, n, "")) { stopped = true; return false; }
-          return true;
-        },
-        nullptr);
+          if (!want || (o.limit && seen >= o.limit)) return;
+          seen++;
+          if (!decoded && !DecodeRgba(t, px)) { res.failed++; return; }
+          if (extra) { res.extraCandidates++; if (larger) res.extraLarger++; }
+          PlanInput in;
+          in.stem = t.stem; in.cls = ClassName(t.cls);
+          in.source = larger ? SourceHash(larger->rgba, larger->w, larger->h) : SourceHash(px, t.width, t.height);
+          in.recipe = larger ? RecipeForLarger(t.cls, t.width, t.height, larger->w, larger->h, o) : RecipeFor(t.cls, t.width, t.height, o);
+          in.outW = t.width * S; in.outH = t.height * S;
+          const PlanDecision d = PlanPicture(in, manifest, legacy, packFiles);
+          switch (d.action) {
+            case PlanAction::UpToDate: res.upToDate++; break;
+            case PlanAction::Adopt: res.adopted++; if (d.needsWork) res.toRemake++; break;
+            case PlanAction::Make: res.toMake++; break;
+            case PlanAction::Remake: res.toRemake++; break;
+          }
+          bool brokenBefore = false;
+          if (!d.needsWork && !larger && (d.action == PlanAction::UpToDate || d.action == PlanAction::Adopt)) {
+            std::vector<uint8_t> origPx = px;
+            Image old;
+            std::string why;
+            if (ReadPng(o.pack / (t.stem + ".png"), old) && old.w == t.width * S && old.h == t.height * S &&
+                (BleedColour(origPx, t.width, t.height), UpscaleLooksBroken(old.rgba, origPx, t.width, t.height, S, &why))) {
+              brokenBefore = true;
+              if (res.redone < 20) std::fprintf(stderr, "[hd maker] %s: an earlier picture is made again: %s\n", t.stem.c_str(), why.c_str());
+            }
+          }
+          if (brokenBefore) {
+            if (d.action == PlanAction::UpToDate) res.upToDate--; else res.adopted--;
+            res.toRemake++;
+            res.redone++;
+            work.insert(t.stem);
+          } else if (d.needsWork) work.insert(t.stem);
+          else {
+            manifest.entries[t.stem] = d.entry;
+            if (d.action == PlanAction::Adopt) adoptedKept++;
+          }
+    };
+    const auto counting = [&](uint32_t d, uint32_t n) {
+      if (!report("counting", d, n, "")) { stopped = true; return false; }
+      return true;
+    };
+    const bool walked = ForEachDiscTexture(source, planOne, counting, nullptr);
     if (stopped) { res.cancelled = true; res.error = "stopped"; return res; }
     if (!walked) { res.error = "The disc has no game archives I can read."; return res; }
+    if (o.includeInterface) {
+      for (extra = 1; extra <= o.extras.size() && !stopped; extra++) ForEachDiscTexture(o.extras[extra - 1].files, planOne, counting, nullptr);
+      if (stopped) { res.cancelled = true; res.error = "stopped"; return res; }
+    }
   }
-  const uint64_t total = o.limit ? std::min<uint64_t>(o.limit, res.candidates) : res.candidates;
+  res.resumed = res.upToDate + adoptedKept;
+  const SharpPlan sharp = PlanSharpText(o, manifest, S);
+  if (!sharp.letters.empty()) {
+    res.candidates++;
+    if (sharp.needed) {
+      if (manifest.entries.count(kSharpStem)) res.toRemake++;
+      else res.toMake++;
+    } else {
+      res.upToDate++;
+      res.resumed++;
+      res.sharpLetters = sharp.letters.size();
+    }
+  }
+  if (o.planOnly) {
+    res.ok = true;
+    res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    return res;
+  }
+  if (adoptedKept) WriteManifest(o.pack, manifest);
+  const uint64_t total = work.size();
 
   std::vector<Item> batch;
   uint64_t processed = 0;
   bool stop = false;
   int failedBatches = 0;
   std::string lastDetail;
+
+  auto finish = [&](Item& it, std::vector<uint8_t>& out) {
+    const uint32_t cw = it.w * S, ch = it.h * S;
+    if (o.colourMatch) res.colourChange += ColourMatch(out, it.original, it.w, it.h, S, it.wrap);
+    const fs::path file = o.pack / (it.stem + ".png"), tmp = o.pack / (it.stem + ".png.tmp");
+    if (!WritePng(tmp, cw, ch, out.data(), it.hasAlpha, 6)) { res.failed++; return; }
+    fs::rename(tmp, file, ec);
+    if (ec) { fs::remove(tmp, ec); res.failed++; return; }
+    ManifestEntry e;
+    e.cls = it.cls; e.source = it.source; e.recipe = it.recipe; e.file = it.stem + ".png";
+    e.bytes = fs::file_size(file, ec);
+    AppendManifest(o.pack, it.stem, e);
+    manifest.entries[it.stem] = e;
+    res.made++;
+  };
 
   auto flush = [&]() -> bool {
     if (batch.empty()) return true;
@@ -588,28 +872,23 @@ MakerResult MakePack(const FileSource& source, const MakerOptions& options, cons
       failedBatches = 0;
       for (Item& it : batch) {
         Image rgbOut, aOut;
-        if (!ReadPng(o.work / "out_rgb" / (it.stem + ".png"), rgbOut) || rgbOut.w != (it.w + 2 * kPad) * 4 || rgbOut.h != (it.h + 2 * kPad) * 4) { res.failed++; continue; }
+        if (!ReadPng(o.work / "out_rgb" / (it.stem + ".png"), rgbOut) || rgbOut.w != (it.inW + 2 * kPad) * 4 || rgbOut.h != (it.inH + 2 * kPad) * 4) { res.failed++; continue; }
         if (it.hasAlpha && (!ReadPng(o.work / "out_a" / (it.stem + ".png"), aOut) || aOut.w != rgbOut.w)) { res.failed++; continue; }
-        const uint32_t cw = it.w * S, ch = it.h * S;
+        const uint32_t cw = it.w * S, ch = it.h * S, F = it.inW * 4 / cw;
         std::vector<uint8_t> out((size_t)cw * ch * 4, 255);
         for (uint32_t y = 0; y < ch; y++)
           for (uint32_t x = 0; x < cw; x++) {
             uint8_t* d = &out[((size_t)y * cw + x) * 4];
-            if (S == 4) {
-              const size_t si = ((size_t)(y + kPad * 4) * rgbOut.w + x + kPad * 4) * 4;
-              d[0] = rgbOut.rgba[si]; d[1] = rgbOut.rgba[si + 1]; d[2] = rgbOut.rgba[si + 2];
-              if (it.hasAlpha) d[3] = aOut.rgba[si];
-            } else {
-              uint32_t sum[4] = {0, 0, 0, 0};
-              for (uint32_t j = 0; j < 2; j++)
-                for (uint32_t i = 0; i < 2; i++) {
-                  const size_t si = ((size_t)(y * 2 + j + kPad * 4) * rgbOut.w + x * 2 + i + kPad * 4) * 4;
-                  sum[0] += rgbOut.rgba[si]; sum[1] += rgbOut.rgba[si + 1]; sum[2] += rgbOut.rgba[si + 2];
-                  if (it.hasAlpha) sum[3] += aOut.rgba[si];
-                }
-              d[0] = (uint8_t)((sum[0] + 2) / 4); d[1] = (uint8_t)((sum[1] + 2) / 4); d[2] = (uint8_t)((sum[2] + 2) / 4);
-              if (it.hasAlpha) d[3] = (uint8_t)((sum[3] + 2) / 4);
-            }
+            uint32_t sum[4] = {0, 0, 0, 0};
+            for (uint32_t j = 0; j < F; j++)
+              for (uint32_t i = 0; i < F; i++) {
+                const size_t si = ((size_t)(y * F + j + kPad * 4) * rgbOut.w + x * F + i + kPad * 4) * 4;
+                sum[0] += rgbOut.rgba[si]; sum[1] += rgbOut.rgba[si + 1]; sum[2] += rgbOut.rgba[si + 2];
+                if (it.hasAlpha) sum[3] += aOut.rgba[si];
+              }
+            const uint32_t n = F * F, half = n / 2;
+            d[0] = (uint8_t)((sum[0] + half) / n); d[1] = (uint8_t)((sum[1] + half) / n); d[2] = (uint8_t)((sum[2] + half) / n);
+            if (it.hasAlpha) d[3] = (uint8_t)((sum[3] + half) / n);
           }
         {
           std::string why;
@@ -620,9 +899,7 @@ MakerResult MakePack(const FileSource& source, const MakerOptions& options, cons
             continue;
           }
         }
-        if (o.colourMatch) res.colourChange += ColourMatch(out, it.original, it.w, it.h, S, it.wrap);
-        if (WritePng(o.pack / (it.stem + ".png"), cw, ch, out.data(), it.hasAlpha, 6)) res.made++;
-        else res.failed++;
+        finish(it, out);
       }
     }
     processed += batch.size();
@@ -632,49 +909,49 @@ MakerResult MakePack(const FileSource& source, const MakerOptions& options, cons
     return report("making", processed, total, lastDetail) && failedBatches < 3;
   };
 
-  uint64_t seenCandidates = 0;
-  const bool walked = ForEachDiscTexture(
-      source,
-      [&](DiscTexture& t) {
+  size_t extra = 0;
+  const auto makeOne = [&](DiscTexture& t) {
         if (stop || failedBatches >= 3) return;
-        if (!wanted(t.cls) || std::min(t.width, t.height) < o.minSide || !onlyOk(t.stem)) return;
-        if (o.limit && seenCandidates >= o.limit) return;
-        seenCandidates++;
-        if (fs::exists(o.pack / (t.stem + ".png"), ec)) {
-          bool bad = false;
-          {
-            std::vector<uint8_t> origPx;
-            Image old;
-            std::string why;
-            if (DecodeRgba(t, origPx) && ReadPng(o.pack / (t.stem + ".png"), old) && old.w == t.width * S && old.h == t.height * S &&
-                (BleedColour(origPx, t.width, t.height), UpscaleLooksBroken(old.rgba, origPx, t.width, t.height, S, &why))) {
-              bad = true;
-              if (res.redone < 20) std::fprintf(stderr, "[hd maker] %s: an earlier picture is deleted and made again: %s\n", t.stem.c_str(), why.c_str());
-            }
-          }
-          if (!bad) { res.resumed++; processed++; return; }
-          fs::remove(o.pack / (t.stem + ".png"), ec);
-          res.redone++;
-        }
-        std::vector<uint8_t> px;
-        if (!DecodeRgba(t, px)) { res.failed++; processed++; return; }
+        if (!work.count(t.stem)) return;
+        if (extra && discStems.count(t.stem)) return;
+        work.erase(t.stem);
+        std::vector<uint8_t> tex;
+        if (!DecodeRgba(t, tex)) { res.failed++; processed++; return; }
+        const Image* larger = largerOf(extra, t);
+        std::vector<uint8_t> px = larger ? larger->rgba : tex;
+        const uint32_t iw = larger ? larger->w : t.width, ih = larger ? larger->h : t.height;
+        const std::string sourceHash = SourceHash(px, iw, ih);
         bool hasAlpha = false;
         for (size_t i = 3; i < px.size(); i += 4) if (px[i] != 255) { hasAlpha = true; break; }
         std::vector<uint8_t> alphaOf(px.size() / 4);
         for (size_t i = 0; i < alphaOf.size(); i++) alphaOf[i] = px[i * 4 + 3];
-        BleedColour(px, t.width, t.height);
-        const bool wrap = LooksTiling(px, t.width, t.height);
-        const uint32_t pw = t.width + 2 * kPad, ph = t.height + 2 * kPad;
+        BleedColour(px, iw, ih);
+        if (larger) BleedColour(tex, t.width, t.height);
+        const bool wrap = LooksTiling(larger ? tex : px, t.width, t.height);
+        Item it;
+        it.stem = t.stem; it.w = t.width; it.h = t.height; it.inW = iw; it.inH = ih; it.hasAlpha = hasAlpha; it.wrap = wrap;
+        it.original = larger ? tex : px;
+        it.cls = ClassName(t.cls); it.source = sourceHash;
+        it.recipe = larger ? RecipeForLarger(t.cls, t.width, t.height, iw, ih, o) : RecipeFor(t.cls, t.width, t.height, o);
+        lastDetail = t.stem;
+        if (iw == t.width * S) {
+          std::vector<uint8_t> out = larger->rgba;
+          if (!hasAlpha) for (size_t i = 3; i < out.size(); i += 4) out[i] = 255;
+          finish(it, out);
+          processed++;
+          return;
+        }
+        const uint32_t pw = iw + 2 * kPad, ph = ih + 2 * kPad;
         auto padded = [&](bool alphaPlane) {
           std::vector<uint8_t> out((size_t)pw * ph * 3);
           for (uint32_t y = 0; y < ph; y++)
             for (uint32_t x = 0; x < pw; x++) {
               int sx = (int)x - (int)kPad, sy = (int)y - (int)kPad;
-              if (wrap) { sx = ((sx % (int)t.width) + (int)t.width) % (int)t.width; sy = ((sy % (int)t.height) + (int)t.height) % (int)t.height; }
-              else { sx = std::clamp(sx, 0, (int)t.width - 1); sy = std::clamp(sy, 0, (int)t.height - 1); }
-              const uint8_t* s = &px[((size_t)sy * t.width + sx) * 4];
+              if (wrap) { sx = ((sx % (int)iw) + (int)iw) % (int)iw; sy = ((sy % (int)ih) + (int)ih) % (int)ih; }
+              else { sx = std::clamp(sx, 0, (int)iw - 1); sy = std::clamp(sy, 0, (int)ih - 1); }
+              const uint8_t* s = &px[((size_t)sy * iw + sx) * 4];
               uint8_t* d = &out[((size_t)y * pw + x) * 3];
-              if (alphaPlane) d[0] = d[1] = d[2] = alphaOf[(size_t)sy * t.width + sx];
+              if (alphaPlane) d[0] = d[1] = d[2] = alphaOf[(size_t)sy * iw + sx];
               else { d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; }
             }
           return out;
@@ -688,16 +965,24 @@ MakerResult MakePack(const FileSource& source, const MakerOptions& options, cons
         bool okw = WritePng(o.work / "in_rgb" / (t.stem + ".png"), pw, ph, expand(rgbIn).data(), false, 1);
         if (okw && hasAlpha) okw = WritePng(o.work / "in_a" / (t.stem + ".png"), pw, ph, expand(padded(true)).data(), false, 1);
         if (!okw) { res.failed++; processed++; return; }
-        Item it;
-        it.stem = t.stem; it.w = t.width; it.h = t.height; it.hasAlpha = hasAlpha; it.wrap = wrap;
-        it.original = px;
-        lastDetail = t.stem;
         batch.push_back(std::move(it));
         if (batch.size() >= o.batch && !flush()) stop = true;
-      },
-      [&](uint32_t, uint32_t) { return !stop; }, nullptr);
+  };
+  const auto going = [&](uint32_t, uint32_t) { return !stop; };
+  ForEachDiscTexture(source, makeOne, going, nullptr);
+  if (o.includeInterface)
+    for (extra = 1; extra <= o.extras.size() && !stop && failedBatches < 3; extra++) ForEachDiscTexture(o.extras[extra - 1].files, makeOne, going, nullptr);
   if (!stop && failedBatches < 3) flush();
-  (void)walked;
+  if (!stop && failedBatches < 3 && sharp.needed && !sharp.letters.empty()) {
+    report("making", processed, total + 1, "letters");
+    std::string err;
+    const bool ok = MakeSharpText(o, sharp, S, manifest, [&]() {
+      if (!report("making", processed, total + 1, "letters")) { stop = true; return false; }
+      return true;
+    }, err);
+    if (ok) { res.made++; res.sharpMade = true; res.sharpLetters = sharp.letters.size(); }
+    else if (!stop) { res.failed++; std::fprintf(stderr, "[hd maker] sharp text: %s\n", err.c_str()); }
+  }
   fs::remove_all(o.work, ec);
   res.cancelled = stop;
   if (failedBatches >= 3) res.error = "The upscaler failed three times in a row (is Vulkan available on this PC?).";
@@ -708,10 +993,13 @@ MakerResult MakePack(const FileSource& source, const MakerOptions& options, cons
     std::error_code e2;
     if (it->is_regular_file(e2)) res.packBytes += it->file_size(e2);
   }
+  WriteManifest(o.pack, manifest);
   res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   std::ofstream st(o.pack / "maker_state.txt", std::ios::binary);
-  st << "scale " << S << "\nmodel " << o.model << "\nmade " << res.made << "\nresumed " << res.resumed << "\nfailed " << res.failed << "\nrejected " << res.rejected << "\nredone " << res.redone
-     << "\ncandidates " << res.candidates << "\ncomplete " << (res.ok && res.failed == 0 ? 1 : 0) << "\nseconds " << res.seconds << "\n";
+  st << "scale " << S << "\nmodel " << o.model << "\nmade " << res.made << "\nresumed " << res.resumed << "\nfailed " << res.failed
+     << "\nrejected " << res.rejected << "\nredone " << res.redone
+     << "\ncandidates " << res.candidates << "\nup_to_date " << res.upToDate << "\nadopted " << res.adopted
+     << "\nnew " << res.toMake << "\nchanged " << res.toRemake << "\ncomplete " << (res.ok && res.failed == 0 ? 1 : 0) << "\nseconds " << res.seconds << "\n";
   return res;
 }
 

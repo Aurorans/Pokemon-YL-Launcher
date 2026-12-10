@@ -12,7 +12,7 @@ add_library(launcher_imgui STATIC
 target_include_directories(launcher_imgui PUBLIC ${_imgui_dir})
 target_link_libraries(launcher_imgui PUBLIC ${AURORA_SDL3_TARGET})
 
-add_library(launcher_ui STATIC launcher_app.cpp launcher_data.cpp launcher_modupdate.cpp launcher_modtools.cpp launcher_icon.cpp launcher_reports.cpp launcher_extra.cpp launcher_pad.cpp launcher_text_check.cpp)
+add_library(launcher_ui STATIC launcher_app.cpp launcher_browse.cpp launcher_data.cpp launcher_modupdate.cpp launcher_modtools.cpp launcher_icon.cpp launcher_reports.cpp launcher_extra.cpp launcher_pad.cpp launcher_text_check.cpp)
 if (WIN32)
   target_sources(launcher_ui PRIVATE launcher_sys_win.cpp)
 elseif (ANDROID)
@@ -21,7 +21,7 @@ else ()
   target_sources(launcher_ui PRIVATE launcher_sys_posix.cpp)
 endif ()
 target_include_directories(launcher_ui PUBLIC include)
-target_link_libraries(launcher_ui PUBLIC engine_hdmaker engine_presence engine_settings engine_controls engine_settings_ui engine_mods engine_update engine_modupdate
+target_link_libraries(launcher_ui PUBLIC engine_hdmaker engine_presence engine_settings engine_controls engine_settings_ui engine_mods engine_update engine_modupdate engine_modbrowse
   engine_memcard # the Save page's backups (save_backups.h)
   engine_save_slots # the Save page's "Saves" list (save_slots.h)
   launcher_imgui platform_os
@@ -67,3 +67,8 @@ add_dependencies(launcher_extra_test pbr_models_standin)
 target_link_libraries(launcher_extra_test PRIVATE launcher_ui)
 target_compile_options(launcher_extra_test PRIVATE ${XD_FLAG_UTF8})
 aurora_copy_runtime_dlls(launcher_extra_test)
+
+add_executable(launcher_browse_test tests/browse_test.cpp)
+target_link_libraries(launcher_browse_test PRIVATE launcher_ui)
+target_compile_options(launcher_browse_test PRIVATE ${XD_FLAG_UTF8})
+aurora_copy_runtime_dlls(launcher_browse_test)

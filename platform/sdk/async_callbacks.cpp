@@ -17,6 +17,7 @@
 #include <cstring>
 #include <deque>
 #include <mutex>
+#include <thread>
 #include <unordered_map>
 #include <map>
 #include <vector>
@@ -424,6 +425,7 @@ CardOp sCardOp[2];
 bool sCardHaveResult[2] = {false, false};
 s32 sCardResult[2] = {0, 0};
 int sCardInstant = -1;
+std::atomic<int> sCardForceInstant{0};
 std::atomic<bool> sCardUnplugged{false};
 
 bool card_instant() {
@@ -439,7 +441,7 @@ s32 card_timed(s32 chan, uint64_t cycles, CARDCallback callback, const char* wha
   if (sCardUnplugged) {
     return CARD_RESULT_NOCARD;
   }
-  if (chan < 0 || chan >= 2 || card_instant()) {
+  if (chan < 0 || chan >= 2 || card_instant() || sCardForceInstant.load() != 0) {
     return run(card_track(chan, callback));
   }
   const s32 result = run(nullptr);
@@ -593,6 +595,12 @@ void arq_interrupt(void*, void*) {
 }
 
 extern "C" void PortDVD_WaitWorkerIdle(void) { WaitWorkerIdleImpl(); }
+extern "C" int PortDVD_WorkerBusyCount(void) {
+  std::lock_guard<std::mutex> guard(sLock);
+  int n = 0;
+  for (const auto& op : sDvdPending) n += op.second.workerDone ? 0 : 1;
+  return n;
+}
 
 extern "C" {
 
@@ -651,6 +659,18 @@ BOOL PortDVD_ReadAsyncPrio(DVDFileInfo* fileInfo, void* addr, s32 length, s32 of
     cmd->length = static_cast<uint32_t>(length > 0 ? length : 0);
     drive_request(cmd);
     return ok;
+  }
+  static const int writeDelayMs = [] {
+    const char* v = std::getenv("XD_TEST_DISC_WRITE_DELAY");
+    return v != nullptr ? std::atoi(v) : 0;
+  }();
+  if (writeDelayMs > 0) {
+    const DVDCallback done = dvd_track(fileInfo, callback, length, offset, false);
+    std::thread([=] {
+      std::this_thread::sleep_for(std::chrono::milliseconds(writeDelayMs));
+      if (!DVDReadAsyncPrio(fileInfo, addr, length, offset, done, prio)) done(DVD_RESULT_FATAL_ERROR, fileInfo);
+    }).detach();
+    return TRUE;
   }
   const BOOL ok =
       DVDReadAsyncPrio(fileInfo, addr, length, offset, dvd_track(fileInfo, callback, length, offset, false), prio);
@@ -880,6 +900,7 @@ s32 PortCARD_SetStatusAsync(s32 chan, s32 fileNo, const CARDStat* stat, CARDCall
                     [&](CARDCallback c) { return CARDSetStatusAsync(chan, fileNo, stat, c); });
 }
 void PortCardBackup_BeforeWrite(s32 chan, s32 fileNo);
+void PortCARD_SetForceInstant(int on) { sCardForceInstant.store(on != 0 ? 1 : 0); }
 s32 PortCARD_WriteAsync(const CARDFileInfo* fi, const void* addr, s32 length, s32 offset, CARDCallback cb) {
   if (fi != nullptr) PortCardBackup_BeforeWrite(fi->chan, fi->fileNo);
   return card_timed(fi->chan, card_write_cycles(length), cb, "write", [&](CARDCallback c) {

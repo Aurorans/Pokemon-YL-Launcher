@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <thread>
 
 namespace engine::audio {
 
@@ -130,21 +131,35 @@ std::vector<float> Resample(const std::vector<float>& in, double ratio, size_t o
   const int half = 24;
   const double span = half / cutoff;
   const double pi = 3.14159265358979323846;
-  for (size_t j = 0; j < n; j++) {
-    const double x = static_cast<double>(j) / ratio;
-    const long long lo = static_cast<long long>(std::ceil(x - span)), hi = static_cast<long long>(std::floor(x + span));
-    double acc = 0, wsum = 0;
-    for (long long i = lo; i <= hi; i++) {
-      const double d = x - static_cast<double>(i);
-      const double t = d * cutoff;
-      const double sinc = std::fabs(t) < 1e-12 ? 1.0 : std::sin(pi * t) / (pi * t);
-      const double u = d / span;
-      const double w = 0.42 + 0.5 * std::cos(pi * u) + 0.08 * std::cos(2 * pi * u);
-      const double k = sinc * w * cutoff;
-      wsum += k;
-      if (i >= 0 && i < static_cast<long long>(in.size())) acc += k * in[static_cast<size_t>(i)];
+  const long long inSize = static_cast<long long>(in.size());
+  const auto work = [&](size_t from, size_t to) {
+    for (size_t j = from; j < to; j++) {
+      const double x = static_cast<double>(j) / ratio;
+      const long long lo = static_cast<long long>(std::ceil(x - span)), hi = static_cast<long long>(std::floor(x + span));
+      double acc = 0, wsum = 0;
+      for (long long i = lo; i <= hi; i++) {
+        const double d = x - static_cast<double>(i);
+        const double t = d * cutoff;
+        const double sinc = std::fabs(t) < 1e-12 ? 1.0 : std::sin(pi * t) / (pi * t);
+        const double u = d / span;
+        const double w = 0.42 + 0.5 * std::cos(pi * u) + 0.08 * std::cos(2 * pi * u);
+        const double k = sinc * w * cutoff;
+        wsum += k;
+        if (i >= 0 && i < inSize) acc += k * in[static_cast<size_t>(i)];
+      }
+      out[j] = static_cast<float>(wsum != 0 ? acc / wsum : 0);
     }
-    out[j] = static_cast<float>(wsum != 0 ? acc / wsum : 0);
+  };
+  size_t threads = std::min<size_t>(std::max(1u, std::thread::hardware_concurrency()), 8);
+  if (n < 50000) threads = 1;
+  if (threads <= 1) {
+    work(0, n);
+  } else {
+    std::vector<std::thread> pool;
+    const size_t piece = (n + threads - 1) / threads;
+    for (size_t t = 1; t < threads && t * piece < n; t++) pool.emplace_back(work, t * piece, std::min(n, (t + 1) * piece));
+    work(0, std::min(n, piece));
+    for (std::thread& th : pool) th.join();
   }
   return out;
 }

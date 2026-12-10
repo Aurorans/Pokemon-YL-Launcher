@@ -32,7 +32,7 @@ FOLDER_NAME = 'Pokemon XD PC'
 USUM_CPP_DATA = ('usum_gen4_plan.json', 'gen57_forms.json', 'gen57_model_numbers.json', 'gen57_cry_waves.json', 'gen57_speed_numbers.json', 'usum_dex_map.json', 'gen57_tables.json', 'gen4_tables.json')
 
 
-PROGRAMS = ['xd_launcher.exe', 'xd.exe', 'xd_hd_make.exe']
+PROGRAMS = ['xd_launcher.exe', 'xd.exe', 'xd_hd_make.exe', 'mod_make_script.exe']
 
 
 PIPELINE_LIST = 'initial_pipeline_cache.db'
@@ -371,6 +371,8 @@ def main():
         f.write(read_me(version))
 
 
+
+
     for folder in (out, game):
         with open(os.path.join(folder, 'Randomizer guide.txt'), 'w', encoding='ascii', newline='\r\n') as f:
             f.write(readme_text.guide_text())
@@ -385,7 +387,7 @@ def main():
 
     allowed_top = {'Pokemon XD Launcher.exe', 'Read me.txt', 'Randomizer guide.txt', 'recomplauncher.json', 'game'}
     allowed_ext = {'.exe', '.dll', '.ttf', '.txt'}
-    allowed_exe = {'Pokemon XD Launcher.exe', 'xd.exe', 'xd_launcher.exe', 'xd_hd_make.exe'}
+    allowed_exe = {'Pokemon XD Launcher.exe', 'xd.exe', 'xd_launcher.exe', 'xd_hd_make.exe', 'mod_make_script.exe'}
     bad = [n for n in os.listdir(out) if n not in allowed_top]
     total = 0
     for dirpath, _, files in os.walk(out):

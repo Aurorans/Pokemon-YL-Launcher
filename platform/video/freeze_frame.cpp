@@ -13,6 +13,7 @@
 
 #include <SDL3/SDL_timer.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -25,6 +26,7 @@ extern "C" {
 void PortGX_ReplayBegin(void);
 void PortGX_ReplayWrite(const void* data, uint32_t size);
 void PortGX_ReplayEnd(void);
+const void* PortGX_FeedSource(void);
 }
 
 namespace {
@@ -35,6 +37,11 @@ std::vector<uint8_t> sLast;
 uint32_t sPictures = 0;
 std::atomic<bool> sReplaying{false};
 bool sTapOn = false;
+struct Seg {
+  size_t offset;
+  const void* source;
+};
+std::vector<Seg> sCurrentSegs, sLastSegs, sFrameSegs;
 
 struct ListCopies {
   struct Entry {
@@ -89,10 +96,14 @@ void Tap(const void* data, u32 size, GXBool displayCopy) {
   }
   std::lock_guard<std::mutex> lock(sTapLock);
   const auto* bytes = static_cast<const uint8_t*>(data);
+  const void* source = PortGX_FeedSource();
+  if (sCurrentSegs.empty() || sCurrentSegs.back().source != source) sCurrentSegs.push_back({sCurrent.size(), source});
   sCurrent.insert(sCurrent.end(), bytes, bytes + size);
   if (displayCopy) {
     sLast.swap(sCurrent);
     sCurrent.clear();
+    sLastSegs.swap(sCurrentSegs);
+    sCurrentSegs.clear();
     std::swap(sLastLists, sCurrentLists);
     sCurrentLists.clear();
     sPictures++;
@@ -146,6 +157,7 @@ bool PortFreeze_Begin(void) {
     std::lock_guard<std::mutex> lock(sTapLock);
     sFrame = sLast;
     sFrameLists = sLastLists;
+    sFrameSegs = sLastSegs;
     sPartial = sCurrent;
     sPartialLists = sCurrentLists;
   }
@@ -219,6 +231,32 @@ void PortFreeze_End(void) {
 }
 
 bool PortFreeze_Active(void) { return sActive; }
+
+void PortFreeze_DrawPictureWith(const void* const* skip, size_t skipCount, const uint8_t* extra, size_t extraSize) {
+  if (sFrame.size() < 5) return;
+  const size_t end = sFrame.size() - 5;
+  for (size_t i = 0; i < sFrameSegs.size(); i++) {
+    const size_t from = std::min(sFrameSegs[i].offset, end);
+    const size_t to = std::min(i + 1 < sFrameSegs.size() ? sFrameSegs[i + 1].offset : sFrame.size(), end);
+    bool skipped = false;
+    for (size_t k = 0; k < skipCount; k++) skipped = skipped || skip[k] == sFrameSegs[i].source;
+    if (!skipped && to > from) PortFreeze_Write(sFrame.data() + from, to - from);
+    if (skipped && extra != nullptr && extraSize > 0) PortFreeze_Write(extra, extraSize), extra = nullptr;
+  }
+  if (sFrameSegs.empty()) PortFreeze_Write(sFrame.data(), end);
+  if (extra != nullptr && extraSize > 0) PortFreeze_Write(extra, extraSize);
+  PortFreeze_Write(sFrame.data() + end, 5);
+}
+
+size_t PortFreeze_PictureSources(const void** sources, size_t* bytes, size_t max) {
+  size_t n = 0;
+  for (size_t i = 0; i < sFrameSegs.size() && n < max; i++) {
+    sources[n] = sFrameSegs[i].source;
+    bytes[n] = (i + 1 < sFrameSegs.size() ? sFrameSegs[i + 1].offset : sFrame.size()) - sFrameSegs[i].offset;
+    n++;
+  }
+  return n;
+}
 
 uint32_t PortFreeze_PictureCount(size_t* partial) {
   std::lock_guard<std::mutex> lock(sTapLock);

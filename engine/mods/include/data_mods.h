@@ -44,8 +44,10 @@ struct DataTable {
   std::vector<DataPlace> places;
   std::vector<DataField> fields;
   std::string entryNames;
+  std::string keyNames;
   bool addable = false;
   bool addableBuiltIn = false;
+  bool addOnly = false;
   uint32_t addFirstId = 0;
   uint32_t addMax = 0;
   std::string idList;

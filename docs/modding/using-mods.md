@@ -16,6 +16,11 @@ Each mod is one folder inside the **mods folder**:
 
 To find it, open the launcher, go to the **Mods** page and press **Open the mods folder**.
 
+You do not have to copy a mod there yourself: on the **Mods** page press **Add a mod (.zip)...** and choose the mod's zip file, or drop the zip on the launcher
+window. The launcher checks it, adds it **switched off** and, if the mod has a make step (a part made from your own disc), makes it right away
+("Installing ...", then "Installed ... Tick it in the list to use it"). The **Browse** tab (Windows, Linux, Mac) lists the mods of the port's
+community on Thunderstore and installs them the same way; it asks before it goes online. See [sharing.md](sharing.md#publishing-on-thunderstore-the-launchers-browse-tab).
+
 Texture packs live in a separate folder, `textures\GXXE01\<pack name>`, in the same data folder (see [textures.md](textures.md)).
 
 ## Switch a mod on
@@ -38,7 +43,28 @@ Every mod says how it works with saves in the `applies` field of `mod.json`:
 |---|---|
 | `any_time` | Looks and sound only (textures, fonts). Can be switched at any time |
 | `restart` | Read when the game starts and not kept in the save (for example text). Switch it on the title menu; the game restarts. Saves are not touched |
+| `place` | A mod that only adds a place (Safari Zone, Battle Tower). Can be added to a game that is already going. Taking it out again asks first (it can break that save) and makes a copy of the save. The Save page's "Places" line and the Continue question say when a place a save uses is missing |
 | `new_playthrough` | Anything that changes the world, the rules or what is stored in a save (stats, trainers, new Pokémon, scripts). Chosen on the New Game setup screen; the save then remembers which mods it was made with. This is the default and the safe choice |
+
+The port does not just believe the claim: it looks at what the mod really changes, and a mod that claims less than it does is treated
+by what it does (the mod's row says why).
+
+## Choices at New Game
+
+A mod can offer its own rows on the New Game setup screen (for example More Player Models' **Hero**, or Co-op: Player 2's **Player 2** look).
+They show under the mod's row while the mod is on there, and the choice is kept with the playthrough. Some can be changed later on the
+game's MODS page or the launcher's Save page.
+
+## Mods that need something of yours
+
+- **Extra assets:** a mod can need (or only like to have) something you make on the launcher's Extra assets page from your own discs:
+  the Battle Revolution or Ultra Sun / Ultra Moon models, the Gen 4 or the Gen 5-7 pack. Until it is made, the mod is not used, and the
+  Mods page says what to make.
+- **A newer port:** a mod can name the oldest version of the port it works with; an older port says so and leaves the mod off.
+- **A make step:** some mods build their pieces from your own disc when you add them (Battle Tower, Safari Zone, More Player Models). A mod
+  never contains programs; the port's own `mod_make_script` runs the mod's make script in a sandbox.
+
+## Saves
 
 A save made with new Pokémon, moves or items belongs to the mods that added them. If it is loaded without those mods, the game refuses to read the
 memory card instead of damaging it. See [change-data.md](change-data.md#saves-and-mods) and [troubleshooting.md](troubleshooting.md).

@@ -33,6 +33,7 @@ struct Settings {
   bool finalStage = false;
   bool noLegend = false;
   int offerCount = 3;
+  std::vector<int> pool;
 };
 
 bool ParseSettings(const std::string& mode, const std::string& text, Settings& out, std::string* error);

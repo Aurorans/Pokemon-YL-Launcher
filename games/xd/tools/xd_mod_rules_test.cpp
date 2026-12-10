@@ -15,6 +15,8 @@
 #include <set>
 #include <string>
 
+#include "../src/xd_script_effects.h"
+
 namespace fs = std::filesystem;
 namespace mc = engine::modcheck;
 
@@ -157,6 +159,31 @@ int main() {
     std::ofstream(d / "fsys" / "pkx_x.fsys" / "#0.bin", std::ios::binary).write(big.data(), static_cast<std::streamsize>(big.size()));
     check(run(d).Has("model-too-big"), "a model bigger than the game's model memory is warned about");
     fs::remove_all(d);
+  }
+
+  {
+    namespace em = engine::mods;
+    const auto read = [](const fs::path& f) {
+      std::ifstream in(f, std::ios::binary);
+      return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    };
+    const fs::path repo = XD_REPO_ROOT;
+    const auto judge = [](const std::string& text) { return xd::scripteffects::Judge("scripts/x.luau", text); };
+    const em::ScriptVerdict follows = judge(read(repo / "tools/mods/lead-follows/scripts/main.luau") + read(repo / "tools/mods/lead-follows/scripts/no_follower.luau"));
+    check(follows.effect == em::ScriptEffect::LooksOnly, "script judge: lead-follows (a Pokemon walking behind the hero) only reads and draws: " + follows.why);
+    const em::ScriptVerdict coop = judge(read(repo / "tools/mods/coop-player2/scripts/main.luau"));
+    check(coop.effect == em::ScriptEffect::World, "script judge: the co-op second player changes who answers: a rule (" + coop.why + ")");
+    check(judge("on_step(function() follower_set(1, {pokemon = 25}) end)").effect == em::ScriptEffect::LooksOnly, "script judge: field hooks and the follower: looks only");
+    check(judge("give_item(1, 1) on_flag_changed(function() end)").effect == em::ScriptEffect::Place, "script judge: giving an item is a place's doing");
+    em::ScriptVerdict v = judge("on(\"battle.damage\", function(e) return 1 end)");
+    check(v.effect == em::ScriptEffect::World && v.why.find("battle.damage") != std::string::npos, "script judge: a battle hook is a rule, named: " + v.why);
+    v = judge("battle_rules(\"x\")");
+    check(v.effect == em::ScriptEffect::World && v.why.find("battle_rules") != std::string::npos, "script judge: battle_rules() is a rule, named");
+    check(judge("-- battle_rules(\"x\") is not called here\nlocal s = \"battle_rules(1)\" --[[ battle_rules() ]]\n").effect == em::ScriptEffect::LooksOnly,
+          "script judge: a comment or a message that says battle_rules() is not a call");
+    check(judge("_G[\"battle\" .. \"_rules\"](\"x\")").effect == em::ScriptEffect::World, "script judge: a function reached by a name it builds is a rule change");
+    check(judge("on(\"field.item_use\", function() return 1 end)").effect == em::ScriptEffect::World, "script judge: an item-use answer changes the game");
+    check(judge("local t = {} t.pay = 1 local r = t.battle_rules").effect == em::ScriptEffect::LooksOnly, "script judge: a field named like a function is not a call");
   }
 
   std::printf(sOk ? "xd_mod_rules_test: all passed\n" : "xd_mod_rules_test: FAILED\n");

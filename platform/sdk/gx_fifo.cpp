@@ -1,5 +1,6 @@
 #include <dolphin/gx.h>
 #include <gx/fifo.hpp>
+#include <dolphin/gx/__gx.h>
 
 #include "port_savestate.h"
 #include "include/port_addr_window.h"
@@ -90,6 +91,11 @@ std::map<const u8*, u16> sRingTokens;
 
 GXFifoObj* sInitFifo = nullptr;
 bool linked() { return sCpu != nullptr && sCpu == sGp; }
+bool sCapturing = false;
+std::vector<u8> sCaptured;
+std::vector<const void*> sCaptureRings;
+u32 sCaptureFrom = 0;
+std::atomic<const void*> sFeedSource{nullptr};
 }
 extern "C" uint32_t PortVI_GetFlipCount(void);
 namespace {
@@ -239,9 +245,10 @@ void gp_feed(u8* from, u8* to) {
 }
 
 void gp_run() {
-  if (sGp == nullptr || sGpBase == nullptr) {
+  if (sGp == nullptr || sGpBase == nullptr || sCapturing) {
     return;
   }
+  sFeedSource.store(sGpBase, std::memory_order_release);
   u8* const end = sGpBase + sGpSize;
   bool fed = false;
   while (!sAtBreakPt && sGpRead != sGpWrite && !(sBreakPtEnabled && sGpRead == sBreakPt)) {
@@ -281,6 +288,15 @@ void ring_write(const u8* src, u32 n) {
 
 void syncStaged() {
   if (!sRecording) {
+    return;
+  }
+  if (sCapturing) {
+    const u32 used = af::detail::sDlWritePos;
+    if (used > sCaptureFrom) sCaptured.insert(sCaptured.end(), sStaging.data() + sCaptureFrom, sStaging.data() + used);
+    if (used > sCaptureFrom && sCpu != nullptr && std::find(sCaptureRings.begin(), sCaptureRings.end(), sCpu->base) == sCaptureRings.end()) {
+      sCaptureRings.push_back(sCpu->base);
+    }
+    af::detail::sDlWritePos = sCaptureFrom;
     return;
   }
   const u32 used = af::detail::sDlWritePos;
@@ -742,6 +758,71 @@ void PortGX_ReplayEnd(void) {
   af::drain();
   GXSetDrawDoneCallback(aurora_draw_done);
 }
+
+namespace {
+struct CaptureSaved {
+  Fifo* cpu;
+  u8* cpuWrite;
+  bool cpuWrap;
+  Fifo* gp;
+  u8 *gpBase, *gpRead, *gpWrite, *breakPt;
+  u32 gpSize;
+  bool breakPtEnabled, atBreakPt, recording;
+  u16 peToken;
+  std::vector<std::pair<u32, u16>> stagedTokens;
+  std::map<const u8*, u16> ringTokens;
+  std::vector<u8> pending;
+  __GXData_struct shadow;
+} sCaptureSaved;
+}
+
+void PortGX_CaptureBegin(void) {
+  if (sCapturing) return;
+  CaptureSaved& c = sCaptureSaved;
+  c.cpu = sCpu, c.cpuWrite = sCpuWrite, c.cpuWrap = sCpuWrap, c.gp = sGp, c.gpBase = sGpBase, c.gpRead = sGpRead, c.gpWrite = sGpWrite;
+  c.breakPt = sBreakPt, c.gpSize = sGpSize, c.breakPtEnabled = sBreakPtEnabled, c.atBreakPt = sAtBreakPt, c.recording = sRecording;
+  c.peToken = sPeToken, c.stagedTokens = sStagedTokens, c.ringTokens = sRingTokens;
+  c.pending.assign(sStaging.begin(), sStaging.begin() + (sRecording ? af::detail::sDlWritePos : 0));
+  c.shadow = *__gx;
+  if (sRecording) af::detail::sDlWritePos = 0;
+  else start_recording();
+  sCaptured.clear();
+  sCaptureRings.clear();
+  sCaptureFrom = 0;
+  sCapturing = true;
+}
+
+size_t PortGX_CaptureEnd(const uint8_t** data) {
+  if (!sCapturing) {
+    if (data != nullptr) *data = nullptr;
+    return 0;
+  }
+  GXFlush();
+  syncStaged();
+  sCapturing = false;
+  CaptureSaved& c = sCaptureSaved;
+  if (sRecording && !af::in_display_list()) af::end_display_list();
+  sRecording = false;
+  sCpu = c.cpu, sCpuWrite = c.cpuWrite, sCpuWrap = c.cpuWrap, sGp = c.gp, sGpBase = c.gpBase, sGpRead = c.gpRead, sGpWrite = c.gpWrite;
+  sBreakPt = c.breakPt, sGpSize = c.gpSize, sBreakPtEnabled = c.breakPtEnabled, sAtBreakPt = c.atBreakPt, sPeToken = c.peToken;
+  sStagedTokens = c.stagedTokens, sRingTokens = c.ringTokens;
+  if (c.recording) {
+    start_recording();
+    std::memcpy(sStaging.data(), c.pending.data(), c.pending.size());
+    af::detail::sDlWritePos = static_cast<u32>(c.pending.size());
+  }
+  *__gx = c.shadow;
+  if (data != nullptr) *data = sCaptured.data();
+  return sCaptured.size();
+}
+
+size_t PortGX_CaptureRings(const void** out, size_t max) {
+  size_t n = 0;
+  for (; n < sCaptureRings.size() && n < max; n++) out[n] = sCaptureRings[n];
+  return n;
+}
+
+const void* PortGX_FeedSource(void) { return sFeedSource.load(std::memory_order_acquire); }
 
 void PortGX_SetArrayLE(u32 attr, const void* data, u32 size, u8 stride, u8 le) {
   GXSetArray(static_cast<GXAttr>(attr), data, size != 0 ? size : GX_ARRAY_SIZE_UNKNOWN, stride, le != 0);

@@ -1,10 +1,14 @@
+#include "xd_pokedex.h"
 #include "i18n.h"
+#include "xd_font_extra.h"
+#include "xd_bag_look.h"
 #include "xd_mod_assets.h"
 #if defined(XD_ADDR_WINDOW) && defined(XD_WINDOW_STANDIN)
 #include "port_addr_window.h"
 #endif
 #include "xd_battle_models.h"
 #include "xd_playthrough.h"
+#include "xd_playthrough_files.h"
 #include "xd_shadow_capacity.h"
 #include "xd_rulesets.h"
 #include "xd_savestate_ui.h"
@@ -23,11 +27,15 @@
 #include "xd_forms.h"
 #include "xd_user_folder.h"
 #include "xd_xg.h"
+#include "xd_real_windows.h"
+#include "xd_title_job.h"
+#include "xd_port_window.h"
 #include "xd_test_run.h"
 #include "online_commit.h"
 #include "online_battle.h"
 #include "battle_replay.h"
 #include "online_lobby.h"
+#include "online_setups.h"
 #include "online_team.h"
 #include "online_draft.h"
 #include "online_draft_game.h"
@@ -48,9 +56,12 @@
 #include "xd_pc_trade.h"
 #include "xd_ui.h"
 #include "ui_kit2.h"
+#include <gs_formats.h>
+#include "xd_auto_save.h"
 #include "script_ext.h"
 
 #include <SDL3/SDL_clipboard.h>
+#include <SDL3/SDL_misc.h>
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_stdinc.h>
@@ -59,6 +70,8 @@
 #include <controls.h>
 #include <port_audio.h>
 #include <port_disc.h>
+#include <port_controls.h>
+#include <port_freeze.h>
 #include <port_menu.h>
 #include <port_user_folder.h>
 #include <port_sfx.h>
@@ -82,6 +95,7 @@
 #include <cctype>
 #include <climits>
 #include <chrono>
+#include <mutex>
 #include <random>
 #include <cmath>
 #include <cstdarg>
@@ -109,8 +123,16 @@ void* menuItemBiosGetPtr(s32 menuID, u32 index);
 void* menuDataBiosGetPtr(s32 menuID);
 s32 menuIsCheck(s32 id);
 s32 menuCloseCustom(s32 id, u32 flags, u8 wait);
+void menuSetDisp(s32 id, u8 enable);
+s32 menuOpenCustom(s32 menu_id, s32 parent_id, s32* cursor_out, u32 close_flags, u8 check_cursor, s32 open_param, ...);
+void menuTitleCloseSelectAnime(void);
+void menuTitleOpenSelectAnime(void);
+int32_t menuNameEntryOpen(int32_t mode, intptr_t param);
+extern uint32_t menuNameEntryPortTitle;
+extern int32_t menuNameEntryPortMaxLen;
 void PortVideo_Notice(const char* text, double seconds);
 void PortVideo_SetNoticeDrawer(bool (*draw)(const char* text));
+void PortVideo_SetFrameDrawer(void (*draw)());
 }
 uint32_t PortXD_HintButtonStyle();
 bool PortXD_HintButtonPicture(int gcInput, int w, int h, std::vector<uint8_t>& rgba, uint32_t& style);
@@ -225,6 +247,7 @@ bool sTitleSelected = false;
 bool sTitleMods = false;
 bool sTitleOnline = false;
 bool sPageFromTitle = false;
+bool sModsOnly = false;
 enum MenuSound { kSoundMove = 1, kSoundChoose = 2, kSoundBack = 3 };
 void PlayMenuSound(s32 menuId, int event);
 
@@ -1006,12 +1029,19 @@ const Row kRows[] = {
     {"video.resolution_scale", [] { return Tr("Resolution"); }, 1, false, ""},
     {"video.performance", [] { return Tr("Performance mode"); }, 0, false, ""},
     {"video.widescreen", [] { return Tr("Widescreen"); }, 0, false, ""},
+    {"video.widescreen_shape", [] { return Tr("Widescreen shape"); }, 0, false, ""},
+    {"video.widescreen_edge_menus", [] { return Tr("Menus at the edges"); }, 0, false, ""},
     {"video.fullscreen", [] { return Tr("Full screen"); }, 0, false, ""},
     {"video.borderless_window", [] { return Tr("Borderless window"); }, 0, false, ""},
     {"video.frame_rate", [] { return Tr("Frame rate"); }, 0, false, ""},
+    {"video.frame_pacing", [] { return Tr("Frame pacing"); }, 0, false, ""},
     {"video.anti_aliasing", [] { return Tr("Anti-aliasing"); }, 0, false, ""},
     {"video.texture_filtering", [] { return Tr("Texture filtering"); }, 0, false, ""},
+    {"video.hd_textures", [] { return Tr("HD textures"); }, 0, true, ""},
     {"video.fps_counter", [] { return Tr("Frame rate counter"); }, 0, false, ""},
+    {"video.photo_mode", [] { return Tr("Photo mode"); }, 0, true, ""},
+    {"video.mega_effect", [] { return Tr("Mega light show"); }, 0, true, ""},
+    {"x.looks", [] { return Tr("Looks"); }, 0, false, ""},
     {"x.mods", [] { return Tr("MODS"); }, 0, false, ""},
     {"x.speedrun_timer", [] { return Tr("Speedrun timer"); }, 0, false, ""},
     {"x.speedrun_category", [] { return Tr("Timer category"); }, 0, false, ""},
@@ -1042,18 +1072,30 @@ const Row kRows[] = {
     {"gameplay.fast_forward_mode", [] { return Tr("Fast-forward key"); }, 0, true, ""},
     {"gameplay.fast_forward_speed", [] { return Tr("Fast-forward speed"); }, 1, true, "x"},
     {"gameplay.fast_battle_animations", [] { return Tr("Fast animations"); }, 0, true, ""},
+    {"gameplay.exp_share_all", [] { return Tr("Exp. Share for all"); }, 0, true, ""},
     {"audio.ff_music", [] { return Tr("Music while fast-forwarding"); }, 0, true, ""},
     {"audio.ff_effects", [] { return Tr("Effects while fast-forwarding"); }, 0, true, ""},
     {"gameplay.physical_special_split", [] { return Tr("Physical/special split"); }, 0, true, ""},
     {"gameplay.tm_move_names", [] { return Tr("TMs show their move"); }, 0, true, ""},
     {"gameplay.random_forms", [] { return Tr("Random looks"); }, 0, true, ""},
+    {"gameplay.skip_intro_movies", [] { return Tr("Skip the logo movies"); }, 0, true, ""},
+    {"gameplay.pokedex", [] { return Tr("Pokédex"); }, 0, true, ""},
+    {"gameplay.pokedex_show_all", [] { return Tr("Pokédex shows all"); }, 0, false, ""},
+    {"gameplay.pokedex_moon_entries", [] { return Tr("Pokédex Moon entries"); }, 0, false, ""},
     {"video.battle_revolution_models", [] { return Tr("Battle Revolution models"); }, 0, true, ""},
     {"system.pause_on_focus_loss", [] { return Tr("Pause in the background"); }, 0, true, ""},
+    {"gameplay.keep_battle_replays", [] { return Tr("Keep battle replays"); }, 0, false, ""},
+    {"gameplay.battle_replays_kept", [] { return Tr("Battle replays kept"); }, 10, false, ""},
     {"system.background_controller", [] { return Tr("Controller in the background"); }, 0, false, ""},
     {"system.discord_presence", [] { return Tr("Discord presence"); }, 0, false, ""},
     {"system.stream_overlay", [] { return Tr("Stream overlay"); }, 0, false, ""},
     {"system.stream_overlay_moving", [] { return Tr("Moving pictures"); }, 0, false, ""},
     {"system.stream_overlay_look", [] { return Tr("Stream overlay look"); }, 0, false, ""},
+    {"gameplay.auto_save", [] { return Tr("Auto save"); }, 0, true, ""},
+    {"gameplay.auto_save_new_place", [] { return Tr("Save at a new place"); }, 1, true, ""},
+    {"gameplay.auto_save_every", [] { return Tr("Save every"); }, 5, true, ""},
+    {"gameplay.auto_save_catch", [] { return Tr("Save after a catch"); }, 1, true, ""},
+    {"gameplay.auto_save_battles", [] { return Tr("Save after battles"); }, 0, true, ""},
     {"system.save_states", [] { return Tr("Save states"); }, 0, true, ""},
     {"cheats.enabled", [] { return Tr("Enable cheats"); }, 0, true, ""},
     {nullptr, [] { return Tr("Back"); }, 0, false, ""},
@@ -1089,8 +1131,10 @@ const char* SectionName(int i) {
 int SectionOf(const Row& r) {
   if (r.id == nullptr) return 4;
   const std::string id = r.id;
+  if (id == "x.looks") return 0;
   if (id == "video.speedrun_timer_position" || id == "video.speedrun_timer_size" || id == "video.speedrun_timer_splits") return 4;
   if (id.rfind("video.", 0) == 0) return 0;
+  if (id.rfind("gameplay.auto_save", 0) == 0) return 4;
   if (id.rfind("audio.ff_", 0) == 0) return 2;
   if (id.rfind("audio.", 0) == 0) return 1;
   if (id.rfind("gameplay.", 0) == 0) return 2;
@@ -1196,7 +1240,17 @@ int TimerWhich(const Row& r) {
 bool IsTimerRow(const Row& r) { return TimerWhich(r) >= 0; }
 bool IsStatsRow(const Row& r) { return r.id != nullptr && std::strcmp(r.id, "x.play_stats") == 0; }
 bool IsModsRow(const Row& r) { return r.id != nullptr && std::strcmp(r.id, "x.mods") == 0; }
-bool IsSpecialRow(const Row& r) { return IsTimerRow(r) || IsStatsRow(r) || IsModsRow(r); }
+bool IsLooksRow(const Row& r) { return r.id != nullptr && std::strcmp(r.id, "x.looks") == 0; }
+bool IsSpecialRow(const Row& r) { return IsTimerRow(r) || IsStatsRow(r) || IsModsRow(r) || IsLooksRow(r); }
+std::string LooksNowId() {
+  const std::vector<std::string> sources = xd::pt::CurrentLooks().sources;
+  for (const engine::rulesets::LooksPreset& p : xd::rulesets::Registry().Presets()) {
+    if (engine::rulesets::Ranked({p.id, p.sources, {}}, xd::rulesets::Registry()) == engine::rulesets::Ranked({"", sources, {}}, xd::rulesets::Registry())) return p.id;
+  }
+  return "custom";
+}
+std::string LooksNowText() { return xd::rulesets::text::StyleName(LooksNowId()); }
+std::string LooksNowShort() { return xd::rulesets::text::StyleShort(LooksNowId()); }
 const char* const kTimerModes[] = {"Off", "Real time", "Without loads"};
 
 bool IsLanguageRow(const char* id) { return id != nullptr && std::strcmp(id, xd::languages::kSetting) == 0; }
@@ -1229,8 +1283,13 @@ bool RowShown(const Row& r) {
   if (r.id == nullptr) return true;
   if (IsTimerRow(r)) return true;
   if (IsModsRow(r)) return !sPageFromTitle && xd::scriptext::HasMenuEntries();
+  if (IsLooksRow(r)) return !sPageFromTitle && xd::pt::LooksChangeAvailable(nullptr);
   if (IsStatsRow(r)) return xd::speedrun::PlaythroughChosen();
   if (IsActionRow(r.id)) return LanguagePending() && !sLangAck;
+  if (std::strncmp(r.id, "gameplay.auto_save_", 19) == 0) {
+    const size_t m = es::Global().Find("gameplay.auto_save");
+    if (m == es::kNoSetting || es::Global().ValueOf(m).i == 0) return false;
+  }
   if (std::strcmp(r.id, "audio.ff_effects") == 0) {
     const size_t m = es::Global().Find("audio.ff_music");
     if (m != es::kNoSetting && es::Global().ValueText(m) != "realtime") return false;
@@ -1252,6 +1311,7 @@ bool RowShown(const Row& r) {
 std::string ShortOf(const char* english);
 std::string ValueShortAt(const Row& r, int32_t value) {
   if (r.id == nullptr) return "";
+  if (IsLooksRow(r)) return LooksNowShort();
   if (IsTimerRow(r)) return ShortOf(xd::speedrun::RowName(TimerWhich(r), value));
   if (IsModsRow(r) || IsStatsRow(r) || IsActionRow(r.id)) return "";
   const es::Registry& reg = es::Global();
@@ -1286,6 +1346,7 @@ std::string ValueTextAt(const Row& r, const es::Value& v) {
 
 std::string ValueShort(const Row& r) {
   if (r.id == nullptr || IsModsRow(r) || IsStatsRow(r) || IsActionRow(r.id)) return "";
+  if (IsLooksRow(r)) return LooksNowShort();
   if (IsTimerRow(r)) return ValueShortAt(r, xd::speedrun::RowValue(TimerWhich(r)));
   const es::Registry& reg = es::Global();
   return ValueShortAt(r, reg.ValueOf(reg.Find(r.id)).i);
@@ -1295,6 +1356,7 @@ std::string ValueText(const Row& r) {
   if (r.id == nullptr) return "";
   if (IsTimerRow(r)) return Tr(xd::speedrun::RowName(TimerWhich(r), xd::speedrun::RowValue(TimerWhich(r))));
   if (IsModsRow(r)) return "";
+  if (IsLooksRow(r)) return LooksNowText();
   if (IsStatsRow(r)) return Tr("See below");
   if (IsActionRow(r.id)) return std::strcmp(r.id, "language.restart_now") == 0 && sLangConfirm ? Tr("Press A again") : "";
   const es::Registry& reg = es::Global();
@@ -1309,6 +1371,11 @@ std::vector<std::pair<std::string, std::string>> RowValueForms(const Row& r) {
     return v;
   }
   if (IsModsRow(r)) return {{"", ""}};
+  if (IsLooksRow(r)) {
+    std::vector<std::pair<std::string, std::string>> forms;
+    for (const char* id : {"original_xd", "most_modern", "br_first", "custom"}) forms.emplace_back(xd::rulesets::text::StyleName(id), xd::rulesets::text::StyleShort(id));
+    return forms;
+  }
   if (IsStatsRow(r)) return {{Tr("See below"), ""}};
   if (IsActionRow(r.id)) return {{"", ""}, {Tr("Press A again"), ""}};
   const es::Registry& reg = es::Global();
@@ -1351,6 +1418,9 @@ bool Active();
 bool Input(const PortMenuInput* in, bool& changed, int& sound);
 void Draw(ImDrawList* dl, const Screen& sc);
 std::string KeyName();
+std::string Text(int step);
+void SwitchOn();
+void Dismiss();
 }
 
 void RebuildRows() {
@@ -1372,7 +1442,7 @@ void Change(const Row& r, int dir) {
     sPage.changed = true;
     return;
   }
-  if (IsStatsRow(r) || IsModsRow(r)) return;
+  if (IsStatsRow(r) || IsModsRow(r) || IsLooksRow(r)) return;
   if (IsActionRow(r.id)) return;
   es::Registry& reg = es::Global();
   const size_t i = reg.Find(r.id);
@@ -1421,6 +1491,8 @@ void Change(const Row& r, int dir) {
   }
 }
 
+void OpenModsList();
+void CloseModsList();
 void PageOpen(void*) {
   sFrozenValid = sShown.any;
   sFrozenShift = sShown.button.shift;
@@ -1436,9 +1508,17 @@ void PageOpen(void*) {
   sPage.age = 0.f;
   sPage.titleTimer = 0.f;
   sPage.lastRefresh = {};
+  if (sModsOnly) OpenModsList();
 }
 
+namespace ng { bool OpenPlaythroughLooks(); }
+bool sLooksAfter = false;
 void PageClose(void*) {
+  if (sLooksAfter) {
+    sLooksAfter = false;
+    std::fprintf(stderr, "[settings menu] Looks: the playthrough's looks page opens%s\n", ng::OpenPlaythroughLooks() ? "" : " (refused)");
+  }
+  if (sModsOnly) sModsOnly = false, CloseModsList();
   sClosedFlip = PortVI_GetFlipCount();
   if (sShown.any) sShown.flip = sClosedFlip;
   if (sPage.changed) {
@@ -1560,6 +1640,7 @@ std::string Description(const Row& r) {
   if (r.id == nullptr) return Tr("Save any changes and leave the settings.");
   if (IsTimerRow(r)) return xd::speedrun::TimerRowInfo(TimerWhich(r));
   if (IsModsRow(r)) return Tr("The things mods let you do from here. Choose one and press A.");
+  if (IsLooksRow(r)) return Tr("Which models this playthrough shows: the order of Ultra Sun / Ultra Moon, Battle Revolution and XD's own, and a pick for single Pokemon. Press A. Only pictures change, never a battle. The models are read when the game starts: a soft reset or CONTINUE shows a change.");
   if (IsStatsRow(r)) return xd::speedrun::StatsText();
   if (cw::IsRow(r.id)) {
     return sPageFromTitle ? Fmt(Tr("Cheats for this save. Once on, %s opens the cheat menu while you play."), cw::KeyName().c_str())
@@ -2005,6 +2086,7 @@ void DrawMods(ImDrawList* dl) {
 void PlayMenuSound(s32 menuId, int event);
 s32 PageSoundMenu();
 
+void CloseModsList() { bag::sMods.up = false; }
 void OpenModsList() {
   bag::sMods = bag::ModsList();
   bag::sMods.up = true;
@@ -2028,7 +2110,7 @@ bool ModsListFrame(const PortMenuInput* in) {
     bag::sMods.up = false;
     PlayMenuSound(PageSoundMenu(), kSoundBack);
     PortInput_LatchHeld();
-    return true;
+    return !sModsOnly;
   }
   if (event != 0) PlayMenuSound(PageSoundMenu(), event);
   bag::DrawMods(port_imgui::Foreground());
@@ -2105,7 +2187,11 @@ bool PageFrame(void*, const PortMenuInput* in) {
       }
     } else if (in->pressed & PAD_BUTTON_A) {
       if (IsModsRow(row)) OpenModsList();
-      else Change(row, +1);
+      else if (IsLooksRow(row)) {
+        sLooksAfter = true;
+        sound.event = kSoundChoose;
+        return false;
+      } else Change(row, +1);
     }
   } else if (in->pressed & PAD_BUTTON_A) {
     sPage.changed = changedBefore;
@@ -2204,6 +2290,9 @@ bool PageFrame(void*, const PortMenuInput* in) {
   return true;
 }
 
+extern const PortMenuPage kPage;
+#include "settings_real.inc"
+
 const PortMenuPage kPage{"settings", PageOpen, PageFrame, PageClose, nullptr};
 
 namespace ls {
@@ -2217,7 +2306,7 @@ namespace ng {
 
 constexpr int kShadowPcts[] = {10, 25, 50, 75, 100};
 
-enum class Kind { Original, RuleSet, Pokemon, Looks, Engine, Timer, Setting, Mod, Randomizer, RandomizerSwitch, RandomizerCode, RandomizerPaste, MoreShadows, Challenges, ShinyOdds, ShinyShadow, ShinyGift, ShinySpot, Starter, StarterTwo, ExpShare, ShadowLines, PcBoxes, Start };
+enum class Kind { Original, RuleSet, Pokemon, Looks, Engine, Timer, Setting, Mod, Randomizer, RandomizerSwitch, RandomizerCode, RandomizerPaste, MoreShadows, Challenges, ShinyOdds, ShinyShadow, ShinyGift, ShinySpot, Starter, StarterTwo, ExpShare, ShadowLines, PcBoxes, ModChoice, Start };
 struct SRow {
   Kind kind;
   const Row* setting = nullptr;
@@ -2297,6 +2386,40 @@ void SetRule(int rule, bool on) {
 }
 
 #include "rulesets_pages.inc"
+
+namespace lk {
+engine::rulesets::Looks sBefore;
+void Open(void*) {
+  s = State{};
+  s.choice = xd::pt::CurrentChoice();
+  sBefore = s.choice.looks;
+  s.view = rp::kLooks;
+  rp::vCur = 0;
+  rp::sInGame = true;
+  rp::sPinNote.clear();
+  s.age = 0.f;
+}
+void Close(void*) {
+  rp::sInGame = false;
+  const engine::rulesets::Looks now = s.choice.looks;
+  if (now.sources == sBefore.sources && now.overrides == sBefore.overrides) return;
+  std::string error;
+  if (!xd::pt::ChangeLooks(now.sources, now.overrides, error)) {
+    PortXD_ShowNote(Fmt(Tr("The looks could not be changed: %s"), error.c_str()), 5.f);
+    return;
+  }
+  if (xd::pt::LooksNeedRestart()) PortXD_ShowNote(Tr("Looks kept. The pictures change the next time the game starts (a soft reset or CONTINUE)."), 6.f);
+}
+bool Frame(void*, const PortMenuInput* in) {
+  kit::DescInput(in, true);
+  const int ev = rp::FrameView(in);
+  if (ev != 0) PlayMenuSound(PageSoundMenu(), ev);
+  if (s.view == rp::kMain) return false;
+  rp::DrawView(port_imgui::Foreground());
+  return true;
+}
+}
+const PortMenuPage kLooksPage{"playthrough looks", lk::Open, lk::Frame, lk::Close, nullptr};
 
 const char* RandomizerStyleName(int style) {
   switch (style) {
@@ -2712,7 +2835,11 @@ void BuildRows() {
     s.rows.push_back({Kind::ShinyGift});
     s.rows.push_back({Kind::ShinySpot});
   }
-  for (int m = 0; m < static_cast<int>(s.defaults.mods.size()); m++) s.rows.push_back({Kind::Mod, nullptr, m});
+  for (int m = 0; m < static_cast<int>(s.defaults.mods.size()); m++) {
+    s.rows.push_back({Kind::Mod, nullptr, m});
+    if (!s.defaults.mods[m].on) continue;
+    for (int c = 0; c < static_cast<int>(s.defaults.mods[m].choices.size()); c++) s.rows.push_back({Kind::ModChoice, nullptr, m, c});
+  }
   s.rows.push_back({Kind::Randomizer});
   if (s.rStyle != 0) {
     const auto& schema = xd::randomizer::GetSchema();
@@ -2748,7 +2875,9 @@ void BuildRows() {
   if (s.starterChoose != 0) s.rows.push_back({Kind::StarterTwo});
   if (s.engine == engine::playthrough::Engine::Enhanced && xd::xg::Off(xd::xg::Feature::Randomizer) == nullptr) s.rows.push_back({Kind::ShadowLines});
   if (s.engine == engine::playthrough::Engine::Enhanced) s.rows.push_back({Kind::PcBoxes});
-  if (s.engine == engine::playthrough::Engine::Enhanced) s.rows.push_back({Kind::ExpShare});
+  if (xd::xg::On()) {
+    if (const int fix = RuleIndex(xd::xg::kMoveFixesRule); fix >= 0) s.rows.push_back({Kind::Challenges, nullptr, -1, fix});
+  }
   for (int i = 0; i < static_cast<int>(xd::challenges::Rules().size()); i++) {
     if (xd::rulesets::IsOwnedId(xd::challenges::Rules()[i].id)) continue;
     if (!xd::xg::On() && std::strcmp(xd::challenges::Rules()[i].id, "level_cap_solo") == 0) continue;
@@ -2756,6 +2885,7 @@ void BuildRows() {
       const int cap = RuleIndex("level_cap");
       if (cap < 0 || !s.rules[cap]) continue;
     }
+    if (std::strcmp(xd::challenges::Rules()[i].id, xd::xg::kMoveFixesRule) == 0) continue;
     s.rows.push_back({Kind::Challenges, nullptr, -1, i});
   }
   s.rows.push_back({Kind::Start});
@@ -2868,6 +2998,7 @@ std::string RowLabel(const SRow& r) {
   case Kind::Mod:
     return xd::xg::Off(xd::xg::Feature::Mods) != nullptr ? Fmt(Tr("%s (not available)"), s.defaults.mods[r.mod].name.c_str())
                                                           : s.defaults.mods[r.mod].name;
+  case Kind::ModChoice: return s.defaults.mods[r.mod].choices[r.sw].def.label;
   case Kind::Randomizer:
     return xd::xg::Off(xd::xg::Feature::Randomizer) != nullptr ? std::string(Tr("Randomizer (not available)")) : std::string(Tr("Randomizer"));
   case Kind::RandomizerSwitch: {
@@ -2959,6 +3090,12 @@ std::string RowInfo(const SRow& r) {
     std::string t = Fmt(Tr("%s mod, version %s."), engine::mods::AppliesName(m.applies), m.version.c_str());
     if (!m.reason.empty()) t += " " + Fmt(Tr("Counted as new playthrough only: %s."), m.reason.c_str());
     if (!m.description.empty()) t += " " + m.description;
+    return t;
+  }
+  case Kind::ModChoice: {
+    const xd::pt::ChoiceState& c = s.defaults.mods[r.mod].choices[r.sw];
+    std::string t = c.def.help;
+    if (const engine::mods::ChoiceOption* o = c.def.Find(c.value); o != nullptr && !o->help.empty()) t += (t.empty() ? "" : " ") + o->help;
     return t;
   }
   case Kind::Randomizer:
@@ -3137,6 +3274,9 @@ void Close(void*) {
   }
   const engine::playthrough::Setup setup = Chosen();
   std::fprintf(stderr, "[new game setup] %s\n", engine::playthrough::Label(setup).c_str());
+  if (const char* dump = std::getenv("XD_NEWGAME_SETUP_DUMP"); dump != nullptr && *dump != 0) {
+    std::fprintf(stderr, "[new game setup] setup written to %s: %s\n", dump, engine::playthrough::WriteFile(dump, setup) ? "ok" : "FAILED");
+  }
   xd::speedrun::NewGameStartPressed();
   ls::CoverNewGame(engine::playthrough::DisplayLabel(setup), "the New Game setup's START");
   xd::pt::Begin(setup, changed);
@@ -3157,6 +3297,10 @@ void RowValues(const SRow& r, std::string& left, std::string& right, std::string
   } else if (r.kind == Kind::Mod) {
     left = Tr("On"), right = Tr("Off");
     set = s.defaults.mods[r.mod].on ? 0 : 1;
+  } else if (r.kind == Kind::ModChoice) {
+    const xd::pt::ChoiceState& c = s.defaults.mods[r.mod].choices[r.sw];
+    const engine::mods::ChoiceOption* o = c.def.Find(c.value);
+    value = o != nullptr ? o->label : c.value;
   } else if (r.kind == Kind::Challenges) {
     left = Tr("On"), right = Tr("Off");
     set = s.rules[r.sw] ? 0 : 1;
@@ -3258,7 +3402,7 @@ void Draw(ImDrawList* dl, float dt) {
     }
     const float labelW = static_cast<float>(TextWidth(label.c_str())), room = 321.f - 8.f - 74.f;
     const float indent =
-        r.kind == Kind::RandomizerSwitch && SwitchParent(r.sw) >= 0 ? 16.f : 0.f;
+        (r.kind == Kind::RandomizerSwitch && SwitchParent(r.sw) >= 0) || r.kind == Kind::ModChoice ? 16.f : 0.f;
     const bool dim = (r.kind == Kind::Challenges && (NeededOff(r.sw) != nullptr || !RuleBlockedWhy(xd::challenges::Rules()[r.sw].id).empty())) ||
                      ((r.kind == Kind::Starter || r.kind == Kind::StarterTwo) && !StarterBlockedWhy().empty());
     const uint8_t* ink = dim ? grey : white;
@@ -3326,7 +3470,7 @@ kit::NRow MakeNRow(const SRow& r) {
                             r.kind != Kind::RandomizerPaste && r.kind != Kind::RandomizerCode);
     n.action = r.kind == Kind::Start || r.kind == Kind::Original;
     n.grey = r.kind == Kind::Challenges && (NeededOff(r.sw) != nullptr || !RuleBlockedWhy(xd::challenges::Rules()[r.sw].id).empty());
-    n.indent = r.kind == Kind::RandomizerSwitch ? (SwitchParent(r.sw) >= 0 ? 32.f : 16.f) : r.kind == Kind::RandomizerCode || r.kind == Kind::RandomizerPaste ? 16.f : 0.f;
+    n.indent = r.kind == Kind::RandomizerSwitch ? (SwitchParent(r.sw) >= 0 ? 32.f : 16.f) : r.kind == Kind::RandomizerCode || r.kind == Kind::RandomizerPaste || r.kind == Kind::ModChoice ? 16.f : 0.f;
   return n;
 }
 
@@ -3512,6 +3656,9 @@ void Audit(const AuditRun& run, ImDrawList* dl, const Screen& sc) {
     case Kind::ShinyOdds:
       for (int k = 0; k < xd::shiny::kOddsCount; k++) add(xd::shiny::kOdds[k].name);
       break;
+    case Kind::ModChoice:
+      for (const engine::mods::ChoiceOption& o : s.defaults.mods[r.mod].choices[r.sw].def.options) add(o.label);
+      break;
     default:
       variants.push_back(base);
       break;
@@ -3558,37 +3705,8 @@ void Audit(const AuditRun& run, ImDrawList* dl, const Screen& sc) {
   }
 }
 
-bool Frame(void*, const PortMenuInput* in) {
-  kit::DescInput(in, true);
-  if (s.view != 0) {
-    const int ev = rp::FrameView(in);
-    if (ev != 0) PlayMenuSound(kTitleMenu, ev);
-    const auto now2 = std::chrono::steady_clock::now();
-    float dt2 = s.last.time_since_epoch().count() == 0 ? 1.f / 60.f : std::chrono::duration<float>(now2 - s.last).count();
-    s.last = now2;
-    s.age += std::clamp(dt2, 0.f, 0.1f);
-    if (PreviewOn()) DrawNative(port_imgui::Foreground(), std::clamp(dt2, 0.f, 0.1f));
-    else rp::DrawView(port_imgui::Foreground());
-    return true;
-  }
-  const int n = static_cast<int>(s.rows.size());
+int ActRow(SRow r, bool left, bool right, bool a, bool& close) {
   int event = 0;
-  const int before = s.cursor;
-  if (in->repeat & PAD_BUTTON_UP) s.cursor = (s.cursor + n - 1) % n;
-  if (in->repeat & PAD_BUTTON_DOWN) s.cursor = (s.cursor + 1) % n;
-  if (s.cursor != before) event = kSoundMove;
-  SRow& r = s.rows[s.cursor];
-  const bool left = (in->repeat & PAD_BUTTON_LEFT) != 0, right = (in->repeat & PAD_BUTTON_RIGHT) != 0;
-  const bool a = (in->pressed & PAD_BUTTON_A) != 0;
-  bool close = false;
-  auto rowText = [](const SRow& row) {
-    std::string l, rt, v;
-    int set = -1;
-    RowValues(row, l, rt, v, set);
-    return set >= 0 ? (set == 0 ? "[" + l + "] " + rt : l + " [" + rt + "]") : v;
-  };
-  static const bool rowLog = std::getenv("XD_NEWGAME_ROW_LOG") != nullptr;
-  const std::string rowBefore = rowLog && (left || right || a) ? rowText(r) : std::string(), rowName = rowLog ? RowLabel(r) : std::string();
   switch (r.kind) {
   case Kind::Engine:
     if (left || right || a) {
@@ -3644,6 +3762,23 @@ bool Frame(void*, const PortMenuInput* in) {
     if ((left || right || a) && xd::xg::Off(xd::xg::Feature::Mods) == nullptr) {
       bool& on = s.defaults.mods[r.mod].on;
       on = !on;
+      if (!s.defaults.mods[r.mod].choices.empty()) BuildRows();
+      event = kSoundMove;
+    }
+    break;
+  case Kind::ModChoice:
+    if (left || right || a) {
+      xd::pt::ChoiceState& c = s.defaults.mods[r.mod].choices[r.sw];
+      const int n = static_cast<int>(c.def.options.size());
+      int at = 0;
+      for (int k = 0; k < n; k++) {
+        if (c.def.options[k].value == c.value) at = k;
+      }
+      for (int step = 0; step < n; step++) {
+        at = (at + (left ? n - 1 : 1)) % n;
+        if (c.offered[at]) break;
+      }
+      c.value = c.def.options[at].value;
       event = kSoundMove;
     }
     break;
@@ -3762,6 +3897,41 @@ bool Frame(void*, const PortMenuInput* in) {
     break;
   default: break;
   }
+  return event;
+}
+
+bool Frame(void*, const PortMenuInput* in) {
+  kit::DescInput(in, true);
+  if (s.view != 0) {
+    const int ev = rp::FrameView(in);
+    if (ev != 0) PlayMenuSound(kTitleMenu, ev);
+    const auto now2 = std::chrono::steady_clock::now();
+    float dt2 = s.last.time_since_epoch().count() == 0 ? 1.f / 60.f : std::chrono::duration<float>(now2 - s.last).count();
+    s.last = now2;
+    s.age += std::clamp(dt2, 0.f, 0.1f);
+    if (PreviewOn()) DrawNative(port_imgui::Foreground(), std::clamp(dt2, 0.f, 0.1f));
+    else rp::DrawView(port_imgui::Foreground());
+    return true;
+  }
+  const int n = static_cast<int>(s.rows.size());
+  int event = 0;
+  const int before = s.cursor;
+  if (in->repeat & PAD_BUTTON_UP) s.cursor = (s.cursor + n - 1) % n;
+  if (in->repeat & PAD_BUTTON_DOWN) s.cursor = (s.cursor + 1) % n;
+  if (s.cursor != before) event = kSoundMove;
+  SRow& r = s.rows[s.cursor];
+  const bool left = (in->repeat & PAD_BUTTON_LEFT) != 0, right = (in->repeat & PAD_BUTTON_RIGHT) != 0;
+  const bool a = (in->pressed & PAD_BUTTON_A) != 0;
+  bool close = false;
+  auto rowText = [](const SRow& row) {
+    std::string l, rt, v;
+    int set = -1;
+    RowValues(row, l, rt, v, set);
+    return set >= 0 ? (set == 0 ? "[" + l + "] " + rt : l + " [" + rt + "]") : v;
+  };
+  static const bool rowLog = std::getenv("XD_NEWGAME_ROW_LOG") != nullptr;
+  const std::string rowBefore = rowLog && (left || right || a) ? rowText(r) : std::string(), rowName = rowLog ? RowLabel(r) : std::string();
+  if (const int ev = ActRow(r, left, right, a, close); ev != 0) event = ev;
   if (rowLog && (left || right || a)) {
     const std::string after = rowText(s.rows[std::min<size_t>(s.cursor, s.rows.size() - 1)]);
     std::fprintf(stderr, "[newgame row] %s %s: \"%s\" -> \"%s\"%s\n", rowName.c_str(), a ? "A" : left ? "left" : "right", rowBefore.c_str(), after.c_str(), rowBefore == after ? " (UNCHANGED)" : "");
@@ -3792,6 +3962,8 @@ bool Frame(void*, const PortMenuInput* in) {
 }
 
 const PortMenuPage kSetupPage{"new game setup", Open, Frame, Close, nullptr};
+
+#include "newgame_real.inc"
 
 constexpr s32 kMsgMenu = 0x33, kYesNoMenu = 0x35;
 constexpr int kMsgFrameFirst = 36, kMsgFrameLast = 44, kYesNoFrameFirst = 66, kYesNoFrameLast = 74;
@@ -3900,38 +4072,17 @@ const char* kEngineChoices[2] = {"Keep Faithful", "Switch to Enhanced"};
 
 void EOpen(void*) {
   ePage = 0, eCursor = 0, eAnswer = 0, eAge = 0.f, eLast = {};
-  std::string held;
-  const std::vector<std::string> names = xd::pt::EngineQuestionSettings();
-  for (size_t i = 0; i < names.size(); i++) {
-    if (i == 0) held = names[i];
-    else if (i + 1 == names.size()) held = Fmt(Tr("%s and %s"), held.c_str(), names[i].c_str());
-    else held += ", " + names[i];
-  }
   if (xd::pt::EngineQuestionSave() == engine::playthrough::Engine::Faithful) {
     kEngineChoices[0] = Tr("Keep Faithful"), kEngineChoices[1] = Tr("Switch to Enhanced");
     ePages = {
-        Tr("This playthrough is marked Faithful: it plays exactly like the GameCube game."),
-        Tr("For a Faithful playthrough some settings stay as on the GameCube, whatever you have set."),
-        Fmt(Tr("They are: %s."), held.c_str()),
-        Tr("Your settings are Enhanced now. You can keep this playthrough Faithful, or switch it to Enhanced so that those "
-           "settings work in it."),
-        Tr("Warning: you can switch back later, but a playthrough that was Enhanced for a while no longer counts as "
-           "Faithful from the start."),
-        Tr("Its label will always show that it was switched. Picture, sound and controls settings are yours either way."),
-        Tr("Keep this playthrough Faithful, or switch it to Enhanced?"),
+        Tr("This save is Faithful, but your settings are Enhanced."),
+        Tr("Keep it Faithful, or switch it to Enhanced?"),
     };
   } else {
     kEngineChoices[0] = Tr("Keep Enhanced"), kEngineChoices[1] = Tr("Switch to Faithful");
     ePages = {
-        Tr("This playthrough is marked Enhanced: it plays with your own gameplay settings."),
-        Fmt(Tr("They are: %s."), held.c_str()),
-        Tr("Your settings are the Original ones now, so it plays like the GameCube game anyway. But it stays marked "
-           "Enhanced."),
-        Tr("You can keep it Enhanced, or switch it to Faithful. Faithful holds those settings as on the GameCube, whatever "
-           "you set later."),
-        Tr("Its label will always show that it was Enhanced for a while: it does not count as Faithful from the start. "
-           "You can switch again later."),
-        Tr("Keep this playthrough Enhanced, or switch it to Faithful?"),
+        Tr("This save is Enhanced, but your settings are Original."),
+        Tr("Keep it Enhanced, or switch it to Faithful?"),
     };
   }
 }
@@ -4151,16 +4302,102 @@ const PortMenuPage kNotePage{"continue note", nullptr, NoteFrame, nullptr, nullp
 
 }
 
+namespace pn {
+std::mutex lock;
+std::string title, sub;
+int style = 0;
+uint32_t startFlip = 0, holdFrames = 0;
+bool on = false;
+constexpr uint32_t kIn = 9, kOut = 12;
+
+void Show(const std::string& t, const std::string& s2, int st, float seconds, float delay) {
+  std::lock_guard<std::mutex> g(lock);
+  title = t, sub = s2, style = st;
+  startFlip = PortVI_GetFlipCount() + static_cast<uint32_t>(std::max(0.f, delay) * 30.f);
+  holdFrames = static_cast<uint32_t>(std::clamp(seconds, 0.5f, 20.f) * 30.f);
+  on = true;
+}
+
+void Draw() {
+  std::string t, s2;
+  int st;
+  uint32_t start, hold;
+  {
+    std::lock_guard<std::mutex> g(lock);
+    if (!on) return;
+    t = title, s2 = sub, st = style, start = startFlip, hold = holdFrames;
+  }
+  const uint32_t now = PortVI_GetFlipCount();
+  if (now < start) return;
+  const uint32_t k = now - start;
+  if (k >= kIn + hold + kOut) {
+    std::lock_guard<std::mutex> g(lock);
+    if (startFlip == start) on = false;
+    return;
+  }
+  float in = k < kIn ? static_cast<float>(k) / kIn : 1.f;
+  in = 1.f - (1.f - in) * (1.f - in);
+  const float out = k < kIn + hold ? 1.f : 1.f - static_cast<float>(k - kIn - hold) / kOut;
+  const float f = std::clamp(in * out, 0.f, 1.f);
+  const uint8_t a = static_cast<uint8_t>(255.f * f);
+  const float slide = -18.f * (1.f - in);
+  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  const Screen sc = ScreenNow();
+  const uint8_t white[4] = {kit::kText[0], kit::kText[1], kit::kText[2], a};
+  const uint8_t gold[4] = {kit::kGold[0], kit::kGold[1], kit::kGold[2], a};
+  if (st == 2) {
+    float l, r;
+    kit::WideSpan(sc, l, r);
+    const float tw = kit::Width(t, 1.f, 1), sw = s2.empty() ? 0.f : kit::Width(s2, 1.f, 1);
+    const float x0 = 44.f + slide, y = 30.f, h = 36.f;
+    const float x1 = x0 + tw + (s2.empty() ? 0.f : 28.f + sw) + 54.f;
+    const float l0 = l - 4.f;
+    if (ItemPicture(kOptMenu, kOptHeader).ok) {
+      DrawItem(dl, sc, kOptHeader, l0, y, x1 - l0, h, a);
+    } else {
+      dl->AddRectFilled(sc.At(l0, y), sc.At(x1, y + h), IM_COL32(0, 0, 0, a));
+      dl->AddLine(sc.At(l0, y + 2.f), sc.At(x1, y + 2.f), IM_COL32(0xD0, 0xD0, 0xD0, a), 1.f * sc.s);
+      dl->AddLine(sc.At(l0, y + h - 3.f), sc.At(x1, y + h - 3.f), IM_COL32(0xD0, 0xD0, 0xD0, a), 1.f * sc.s);
+    }
+    float ty;
+    {
+      const UseFont uf(1);
+      ty = y + 8.f + std::floor((22.f - static_cast<float>(sFontW + 1)) / 2.f);
+    }
+    kit::Text(dl, sc, x0, ty, t, white, 1.f, 0.f, 1);
+    if (!s2.empty()) kit::Text(dl, sc, x0 + tw + 28.f, ty, s2, gold, 1.f, 0.f, 1);
+    return;
+  }
+  const float tw = kit::Width(t, 1.f, 1), sw = s2.empty() ? 0.f : kit::Width(s2, st == 1 ? 0.9f : 0.85f, st == 1 ? 0 : 1);
+  const float x0 = 30.f + slide, y0 = 28.f;
+  if (st == 1) {
+    const float x1 = x0 + std::max(tw, sw) + 2.f * kit::kInset + 14.f, y1 = y0 + (s2.empty() ? 40.f : 66.f);
+    kit::Window(dl, sc, x0, y0, x1, y1, false, a);
+    kit::Text(dl, sc, x0 + kit::kInset + 6.f, y0 + 10.f, t, gold, 1.f, 0.f, 1);
+    if (!s2.empty()) {
+      dl->AddLine(sc.At(x0 + kit::kInset, y0 + 35.f), sc.At(x1 - kit::kInset, y0 + 35.f), IM_COL32(0x70, 0x70, 0x74, a), 1.f * sc.s);
+      kit::Text(dl, sc, x0 + kit::kInset + 6.f, y0 + 40.f, s2, white, 0.9f, 0.f, 0);
+    }
+    return;
+  }
+  const float x1 = x0 + std::max(tw, sw) + 70.f, y1 = y0 + (s2.empty() ? 38.f : 62.f);
+  if (!kit::Nine(dl, sc, kit::kMsgMenu, kit::kMsgFirst, kit::kMsgLast, x0, y0, x1, y1, a, 120)) kit::Window(dl, sc, x0, y0, x1, y1, false, a);
+  kit::Text(dl, sc, x0 + 30.f, y0 + 9.f, t, white, 1.f, 0.f, 1);
+  if (!s2.empty()) kit::Text(dl, sc, x0 + 30.f, y0 + 34.f, s2, gold, 0.85f, 0.f, 1);
+}
+}
+
 namespace mm {
 
 namespace em = engine::mods;
 
-enum class Kind { Mod, Broken, Apply, Reload, Exit };
+enum class Kind { Mod, Broken, Choice, Apply, Reload, Exit };
 extern "C" const char* PortXD_ModReloadMenu(void);
 extern "C" bool PortXD_ModReloadEnabled(void);
 struct PRow {
   Kind kind;
   int index = -1;
+  int sub = -1;
 };
 
 struct State {
@@ -4180,6 +4417,9 @@ struct State {
   float titleTimer = 0.f, age = 0.f;
   std::chrono::steady_clock::time_point last{};
   std::string notice;
+  bool haveSetup = false;
+  std::map<std::string, std::string> values;
+  bool placesWarned = false;
   std::vector<std::pair<std::string, bool>> hidden;
 } s;
 
@@ -4195,13 +4435,84 @@ bool InIds(const std::vector<std::string>& ids, const std::string& id) {
   return std::any_of(ids.begin(), ids.end(), [&](const std::string& x) { return LowerOf(x) == LowerOf(id); });
 }
 
+bool ChoiceMod(const em::ReviewRow& row) {
+  if (row.mod == nullptr || !row.on || !row.Usable() || row.mod->manifest.choices.empty()) return false;
+  const em::Applies a = xd::pt::ModApplies(*row.mod).effective;
+  return a == em::Applies::AnyTime || a == em::Applies::Restart;
+}
+bool ChoiceRow(const em::ReviewRow& row, int c) {
+  if (row.mod == nullptr || !row.on || !row.Usable() || c >= static_cast<int>(row.mod->manifest.choices.size())) return false;
+  return ChoiceMod(row) || em::ChoiceChangeableLater(row.mod->folder, row.mod->manifest.choices[c]);
+}
+const em::ChoiceDef& ChoiceOf(const PRow& r) { return s.review.rows[r.index].mod->manifest.choices[r.sub]; }
+std::string ChoiceValue(const PRow& r) {
+  const em::ChoiceDef& def = ChoiceOf(r);
+  const std::string key = LowerOf(s.review.rows[r.index].mod->manifest.id) + "/" + def.id;
+  auto it = s.values.find(key);
+  if (it == s.values.end()) {
+    std::string v = xd::pt::ModChoiceNow(s.review.rows[r.index].mod->manifest.id, def.id);
+    if (def.Find(v) == nullptr) v = def.defaultValue;
+    it = s.values.emplace(key, v).first;
+  }
+  return it->second;
+}
+std::string ChoiceLabel(const PRow& r) {
+  const em::ChoiceOption* o = ChoiceOf(r).Find(ChoiceValue(r));
+  return o != nullptr ? o->label : ChoiceValue(r);
+}
+bool ChangeChoice(const PRow& r, int dir) {
+  const em::ModFolder& mod = *s.review.rows[r.index].mod;
+  const em::ChoiceDef& def = ChoiceOf(r);
+  const int n = static_cast<int>(def.options.size());
+  int at = 0;
+  for (int i = 0; i < n; i++) {
+    if (def.options[i].value == ChoiceValue(r)) at = i;
+  }
+  int pick = -1;
+  for (int step = 1; step < n; step++) {
+    const int k = ((at + dir * step) % n + n) % n;
+    if (em::ChoiceOffered(mod.folder, def, def.options[k])) {
+      pick = k;
+      break;
+    }
+  }
+  if (pick < 0) {
+    s.notice = Tr("There is no other choice to switch to: the files of the others are not on this PC yet (make them with the mod's Make button in the launcher).");
+    return false;
+  }
+  if (xd::PlayerFilesReadOnly()) {
+    s.notice = Fmt(Tr("This test run can't change the playthrough: %s"), xd::kPlayerFilesReadOnlyNote);
+    return false;
+  }
+  const em::Manifest& m = mod.manifest;
+  std::string error;
+  if (!xd::pt::ChangeModChoice({m.id, m.name, m.version, xd::pt::ModApplies(mod).effective, {}}, def.id, def.options[pick].value, error)) {
+    s.notice = Fmt(Tr("The choice could not be changed: %s"), error.c_str());
+    std::fprintf(stderr, "[mods menu] choice %s/%s not changed: %s\n", m.id.c_str(), def.id.c_str(), error.c_str());
+    return false;
+  }
+  s.values[LowerOf(m.id) + "/" + def.id] = def.options[pick].value;
+  s.notice = Fmt(Tr("%s: %s. It is kept with your save now and shows the next time the game starts (CONTINUE or a soft reset)."), def.label.c_str(),
+                 def.options[pick].label.c_str());
+  std::fprintf(stderr, "[mods menu] %s: choice %s = %s (kept with the save; shows at the next start)\n", m.id.c_str(), def.id.c_str(), def.options[pick].value.c_str());
+  return true;
+}
+
 void Rebuild() {
+  s.placesWarned = false;
   xd::modassets::Context assets;
   assets.assets = xd::SettingsFolder() / L"extra_assets";
   s.review = em::ReviewList(s.list.Active(), s.found, s.gameId, xd::modassets::Checker(assets));
   s.rows.clear();
   for (int i = 0; i < static_cast<int>(s.review.rows.size()); i++) s.rows.push_back({Kind::Mod, i});
   for (int i = 0; i < static_cast<int>(s.broken.size()); i++) s.rows.push_back({Kind::Broken, i});
+  if (s.haveSetup) {
+    for (int i = 0; i < static_cast<int>(s.review.rows.size()); i++) {
+      if (s.review.rows[i].mod == nullptr) continue;
+      for (int c = 0; c < static_cast<int>(s.review.rows[i].mod->manifest.choices.size()); c++)
+        if (ChoiceRow(s.review.rows[i], c)) s.rows.push_back({Kind::Choice, i, c});
+    }
+  }
   s.rows.push_back({Kind::Reload});
   s.rows.push_back({Kind::Apply});
   s.rows.push_back({Kind::Exit});
@@ -4228,7 +4539,14 @@ void Open(void*) {
   s.gameId = em::MakeTarget(id != nullptr ? id : "", xd::xg::Edition());
   s.worldFixed = xd::pt::WorldModsFixed(s.worldIds);
   s.loaded = xd::pt::LoadedModIds();
+  s.haveSetup = xd::pt::ModChoiceChangeAvailable();
   Rebuild();
+  for (const em::ReviewRow& row : s.review.rows) {
+    if (row.mod == nullptr || row.mod->manifest.choices.empty()) continue;
+    std::fprintf(stderr, "[mods menu] %s has %zu choice(s): playthrough setup %s, kind %s, on %d, usable %d -> %s\n", row.id.c_str(), row.mod->manifest.choices.size(),
+                 s.haveSetup ? "there" : "none", em::AppliesId(xd::pt::ModApplies(*row.mod).effective), row.on ? 1 : 0, row.Usable() ? 1 : 0,
+                 ChoiceMod(row) ? "choice rows shown" : "no choice rows");
+  }
   s.rowAlpha.clear();
   std::fprintf(stderr, "[mods menu] %zu mod(s) in the list \"%s\", %zu folder(s) that can't be used; %zu in use now\n",
                s.list.Active().mods.size(), s.list.active.c_str(), s.broken.size(), s.loaded.size());
@@ -4264,6 +4582,9 @@ void Details(const PRow& r, std::string& summary, std::string& text) {
     switch (v.effective) {
     case em::Applies::AnyTime: add(Tr("Looks and sound only.")); break;
     case em::Applies::Restart: add(Tr("Read when the game starts.")); break;
+    case em::Applies::Place:
+      add(Tr("Adds a place. You can put it into a game that is already going, and take it out again (that asks first, because it can break that save)."));
+      break;
     default:
       if (s.worldFixed && InIds(s.worldIds, row.id)) {
         add(Tr("New playthrough only: your save is set up with it, so it stays on for that save whatever is chosen here."));
@@ -4281,6 +4602,17 @@ void Details(const PRow& r, std::string& summary, std::string& text) {
                   : Tr("Runs scripts (Luau): skipped. The rest of the mod is still used. Press Z to allow them."));
     }
     if (InIds(s.loaded, row.id)) add(Tr("In use now."));
+    return;
+  }
+  case Kind::Choice: {
+    const em::ChoiceDef& def = ChoiceOf(r);
+    summary = s.review.rows[r.index].mod->manifest.name + ": " + def.label;
+    const em::ChoiceOption* o = def.Find(ChoiceValue(r));
+    text = def.help;
+    if (o != nullptr && !o->help.empty()) text += (text.empty() ? "" : " ") + o->help;
+    text += (text.empty() ? "" : " ");
+    text += s.notice.empty() ? Tr("Left / right changes it for this playthrough. It is kept with your save at once and shows the next time the game starts (CONTINUE or a soft reset); the game that is open keeps its old look until then.")
+                             : s.notice;
     return;
   }
   case Kind::Broken: {
@@ -4327,6 +4659,41 @@ bool Apply() {
     s.notice = Fmt(Tr("This test run can't save the mod list: %s"), xd::kPlayerFilesReadOnlyNote);
     std::fprintf(stderr, "[mods menu] %s (mods.ini)\n", xd::kPlayerFilesReadOnlyNote);
     return false;
+  }
+  {
+    std::vector<xd::playthrough::PlaceInfo> going = xd::playthrough::PlacesInActiveSave();
+    std::vector<std::string> taking;
+    std::string names;
+    for (const xd::playthrough::PlaceInfo& p : going) {
+      const bool stays = std::any_of(s.review.rows.begin(), s.review.rows.end(),
+                                     [&](const em::ReviewRow& row) { return row.on && row.Usable() && row.mod != nullptr && LowerOf(row.mod->manifest.id) == LowerOf(p.id); });
+      if (stays) continue;
+      taking.push_back(p.id);
+      names += (names.empty() ? "" : ", ") + p.name;
+    }
+    if (!taking.empty() && !s.placesWarned) {
+      s.placesWarned = true;
+      s.notice = Fmt(Tr("Careful: your save was played with %s. Taking it out can break that save (the place's rooms and story flags are gone, and a hero standing in it has nowhere to be). "
+                        "A copy of the save is made first. Press APPLY again to take it out, or change the list to keep it."),
+                     names.c_str());
+      std::fprintf(stderr, "[mods menu] APPLY would take out the place(s) %s: warned, waiting for the second APPLY\n", names.c_str());
+      return false;
+    }
+    if (!taking.empty()) {
+      std::string error;
+      const auto roomsOf = [&](const std::string& id) {
+        for (const em::ModFolder& f : s.found) {
+          if (LowerOf(f.manifest.id) == LowerOf(id)) return em::AddedRooms(f);
+        }
+        return std::vector<std::string>();
+      };
+      if (!xd::playthrough::TakePlacesOut(taking, roomsOf, error)) {
+        s.notice = Fmt(Tr("The place could not be taken out of your save, so nothing was changed: %s"), error.c_str());
+        std::fprintf(stderr, "[mods menu] taking out %s failed: %s\n", names.c_str(), error.c_str());
+        return false;
+      }
+      std::fprintf(stderr, "[mods menu] the place(s) %s taken out of the save's setup (the save was backed up first)\n", names.c_str());
+    }
   }
   std::error_code ec;
   std::filesystem::create_directories(ListFile().parent_path(), ec);
@@ -4423,6 +4790,7 @@ void Draw(ImDrawList* dl, float dt) {
     std::string label, value;
     const uint8_t* labelColour = s.held && !held ? dimgrey : white;
     int set = -1;
+    bool isChoice = false;
     if (r.kind == Kind::Mod) {
       const em::ReviewRow& row = s.review.rows[r.index];
       label = row.mod != nullptr ? row.mod->manifest.name : row.id;
@@ -4439,6 +4807,10 @@ void Draw(ImDrawList* dl, float dt) {
       const std::string num = std::to_string(r.index + 1);
       DrawText(dl, sc, 57.f - static_cast<float>(TextWidth(num.c_str())) / 2.f, std::floor(mid - static_cast<float>(sFontW + 1) / 2.f), num.c_str(),
                s.held && !held ? dimgrey : white);
+    } else if (r.kind == Kind::Choice) {
+      label = s.review.rows[r.index].mod->manifest.name + ": " + ChoiceOf(r).label;
+      value = ChoiceLabel(r);
+      isChoice = true;
     } else {
       label = s.broken[r.index].folderName;
       value = Tr("Can't load");
@@ -4460,6 +4832,13 @@ void Draw(ImDrawList* dl, float dt) {
       DrawItem(dl, sc, set == 0 ? kOptChoice : kOptChoice2, set == 0 ? 321.f : 449.f, boxY, -1.f, -1.f, sel && !s.held ? pulse : a);
       DrawTextCentred(dl, sc, 321.f, boxY, 121.f, 24.f, Tr("On"), s.held && !held ? dimgrey : white);
       DrawTextCentred(dl, sc, 449.f, boxY, 121.f, 24.f, Tr("Off"), s.held && !held ? dimgrey : white);
+      if (sel && !s.held) {
+        kit::Spr(dl, sc, kBagArrows, 2, 15, 10, 17, 304.f, mid - 8.5f, 10, 17);
+        kit::Spr(dl, sc, kBagArrows, 2, 15, 10, 17, 584.f, mid - 8.5f, -10, 17);
+      }
+    } else if (isChoice) {
+      DrawItem(dl, sc, kOptChoice, 321.f, boxY, 249.f, -1.f, sel && !s.held ? pulse : others, 14.f);
+      DrawTextCentred(dl, sc, 321.f, boxY, 249.f, 24.f, value.c_str(), s.held ? dimgrey : white);
       if (sel && !s.held) {
         kit::Spr(dl, sc, kBagArrows, 2, 15, 10, 17, 304.f, mid - 8.5f, 10, 17);
         kit::Spr(dl, sc, kBagArrows, 2, 15, 10, 17, 584.f, mid - 8.5f, -10, 17);
@@ -4594,6 +4973,11 @@ bool Frame(void*, const PortMenuInput* in) {
         Rebuild();
         event = kSoundMove;
       }
+    } else if (r.kind == Kind::Choice) {
+      if (left || right || a) {
+        s.notice.clear();
+        event = ChangeChoice(r, left ? -1 : 1) ? kSoundMove : kSoundBack;
+      }
     } else if (r.kind == Kind::Apply && a) {
       if (Apply()) close = true;
       else event = kSoundBack;
@@ -4629,6 +5013,8 @@ bool Frame(void*, const PortMenuInput* in) {
       if (row.kind == Kind::Mod) {
         const em::ReviewRow& rr = s.review.rows[row.index];
         label += std::to_string(row.index + 1) + (rr.on ? " [on]  " : " [off] ") + (rr.mod != nullptr ? rr.mod->manifest.name : rr.id);
+      } else if (row.kind == Kind::Choice) {
+        label += s.review.rows[row.index].mod->manifest.name + ": " + ChoiceOf(row).label + " = " + ChoiceLabel(row);
       } else if (row.kind == Kind::Broken) {
         label += Fmt(Tr("(can't load) %s"), s.broken[row.index].folderName.c_str());
       } else {
@@ -4651,6 +5037,8 @@ int sOnlineKind = 0;
 void Neutral(PADStatus& s);
 void Filter(PADStatus* status);
 #include "online_lobby_page.inc"
+#include "online_group_page.inc"
+#include "lobby_real.inc"
 #include "save_picker_page.inc"
 #include "savestate_page.inc"
 #include "cheat_menu.inc"
@@ -4665,11 +5053,33 @@ const PortMenuPage* sub = nullptr;
 const PortMenuPage* sBattle = &ol::kPage;
 
 kit::Age age;
+constexpr const char* kDiscordUrl = "https://discord.gg/XVbDVXH4Pn";
+bool asking = false;
+int askCursor = 1;
 void Open(void*) {
   level = Level::Top;
   cursor = 0;
   sub = nullptr;
+  asking = false;
   age.Reset();
+}
+void OpenDiscord() {
+  if (xd::TestRun()) {
+    std::fprintf(stderr, "[discord] would open %s\n", kDiscordUrl);
+    return;
+  }
+  if (!SDL_OpenURL(kDiscordUrl)) std::fprintf(stderr, "[discord] could not open the browser: %s\n", SDL_GetError());
+  else std::fprintf(stderr, "[discord] opened %s\n", kDiscordUrl);
+}
+void DrawAsk(ImDrawList* dl, const Screen& sc) {
+  if (sTitleShown.any) {
+    TitleCapture cap = sTitleShown;
+    cap.info.seen = false;
+    DrawTitleEntry(dl, cap, true);
+  }
+  kit::MessageWindow(dl, sc);
+  kit::Para(dl, sc, 52.f, 307.f, 520.f, Tr("Join the Pokemon XD PC Port Discord? This opens the invite in your web browser."), kit::kText, 1.f, 33.f, 3);
+  kit::ChoiceBox(dl, sc, {Tr("YES"), Tr("NO")}, askCursor, 0);
 }
 
 void RunSub(const PortMenuPage* page) {
@@ -4686,14 +5096,14 @@ bool PreviewBox(ImDrawList* dl, const Screen& sc, int cursor, float age) {
   const float by = static_cast<float>(cap.box.offY + cap.box.sp.y);
   const float bw = static_cast<float>(std::abs(cap.box.sp.w)), bh = static_cast<float>(std::abs(cap.box.sp.h));
   const bool below = std::getenv("XD_PREVIEW_EXTRAS") != nullptr && std::strcmp(std::getenv("XD_PREVIEW_EXTRAS"), "below") == 0;
-  const char* names[3] = {Tr("ONLINE"), Tr("MODS"), Tr("SETTINGS")};
-  const float pitch = below ? 26.f : 31.f, full = 14.f + 3.f * pitch;
+  const char* names[4] = {Tr("ONLINE"), Tr("MODS"), Tr("SETTINGS"), Tr("DISCORD")};
+  const float pitch = below ? 24.f : 28.f, full = 14.f + 4.f * pitch;
   const float grow = std::min(1.f, age / 0.16f), t = 1.f - (1.f - grow) * (1.f - grow);
   const float x0 = below ? bx - 6.f : bx - 30.f, x1 = std::max(x0 + 190.f, below ? bx + bw + 6.f : bx + bw + 22.f);
   const float y0 = below ? by + bh + 3.f : by - 2.f, y1 = y0 + 14.f + (full - 14.f) * t + (below ? 0.f : 0.f);
   kit::Nine(dl, sc, kit::kYesNoMenu, kit::kYesNoFirst, kit::kYesNoLast, x0, y0, x1, y1);
   if (t < 0.7f) return true;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     const float y = y0 + 7.f + pitch * static_cast<float>(i);
     if (i == cursor) kit::ListPill(dl, sc, x0 + 14.f, x1 - 14.f, y, false);
     const bool grey = (i == 0 && xd::xg::Off(xd::xg::Feature::Online) != nullptr) || (i == 1 && xd::xg::Off(xd::xg::Feature::Mods) != nullptr);
@@ -4713,9 +5123,24 @@ bool Frame(void*, const PortMenuInput* in) {
     }
     return true;
   }
+  if (asking) {
+    if (in->repeat & (PAD_BUTTON_UP | PAD_BUTTON_DOWN | PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT)) askCursor = 1 - askCursor, PlayMenuSound(kTitleMenu, kSoundMove);
+    if (in->pressed & PAD_BUTTON_B) askCursor = 1;
+    if (in->pressed & (PAD_BUTTON_A | PAD_BUTTON_B)) {
+      const bool yes = askCursor == 0 && (in->pressed & PAD_BUTTON_A);
+      PlayMenuSound(kTitleMenu, yes ? kSoundChoose : kSoundBack);
+      asking = false;
+      if (yes) OpenDiscord();
+      else std::fprintf(stderr, "[discord] answered NO: nothing opened\n");
+      PortInput_LatchHeld();
+      return true;
+    }
+    DrawAsk(dl, sc);
+    return true;
+  }
   const bool top = level == Level::Top;
   const bool preview = top && PreviewOn();
-  const int n = preview ? 3 : 4;
+  const int n = preview ? 4 : 4;
   if (in->repeat & PAD_BUTTON_UP) cursor = (cursor + n - 1) % n, PlayMenuSound(kTitleMenu, kSoundMove);
   if (in->repeat & PAD_BUTTON_DOWN) cursor = (cursor + 1) % n, PlayMenuSound(kTitleMenu, kSoundMove);
   if (in->pressed & PAD_BUTTON_B) {
@@ -4735,14 +5160,20 @@ bool Frame(void*, const PortMenuInput* in) {
       PlayMenuSound(kTitleMenu, kSoundChoose);
       if (cursor == 0) level = Level::Online, cursor = 0;
       else if (cursor == 1) sPageFromTitle = true, RunSub(&mm::kModsPage);
-      else if (cursor == 2) sPageFromTitle = true, RunSub(&kPage);
+      else if (cursor == 2) {
+        sPageFromTitle = true;
+        const PortMenuPage* realPage = real::TitleSub();
+        RunSub(realPage != nullptr ? realPage : &kPage);
+      }
+      else if (cursor == 3 && preview) asking = true, askCursor = 1;
       else return false;
     } else if (cursor == 0) {
       PlayMenuSound(kTitleMenu, kSoundChoose);
       RunSub(&ot::kPage);
     } else if (cursor == 1 && sBattle != nullptr) {
       PlayMenuSound(kTitleMenu, kSoundChoose);
-      RunSub(sBattle);
+      const PortMenuPage* realLobby = sBattle == &ol::kPage ? ol::lr::Page() : nullptr;
+      RunSub(realLobby != nullptr ? realLobby : sBattle);
     } else if (cursor == 2) {
       PlayMenuSound(kTitleMenu, kSoundChoose);
       RunSub(PortXD_TrainerCardPage());
@@ -4782,7 +5213,15 @@ bool Frame(void*, const PortMenuInput* in) {
   kit::FadeIn(dl, age.Tick());
   return true;
 }
-const PortMenuPage kPage{"extras", Open, Frame, nullptr, nullptr};
+void DrawPicture(void*) {
+  if (sub != nullptr && sub->draw_picture != nullptr) sub->draw_picture(sub->ctx);
+  else PortFreeze_DrawPicture();
+}
+void Close(void*) {
+  if (sub != nullptr && sub->close != nullptr) sub->close(sub->ctx);
+  sub = nullptr;
+}
+const PortMenuPage kPage{"extras", Open, Frame, Close, nullptr, DrawPicture};
 
 }
 
@@ -4858,10 +5297,11 @@ struct DropPressGuard {
   }
 };
 void Filter(PADStatus* status) {
+  xd::online::LocalPadPoll(status);
   const DropPressGuard dropPress{status};
   ls::CoverMute(status);
   xd::pt::PadPoll(status);
-  if (PortXD_PcTradeSwallowInput()) {
+  if (PortXD_PcTradeSwallowInput() || xd::realwin::SwallowInput()) {
     for (int i = 0; i < PAD_MAX_CONTROLLERS; i++) {
       if (status[i].err == PAD_ERR_NONE) status[i].button = 0;
     }
@@ -4871,7 +5311,17 @@ void Filter(PADStatus* status) {
   const auto* w = static_cast<const WinWorkLayout*>(windowSearchID(windowGetActiveID()));
   if (ol::D.on) ol::Drive(status, w);
   if (xd::replay::Watching() || xd::replay::KeysScripted()) xd::replay::PadPoll(status, IsTitleMenu(w) && w->state == 2 && w->pad_a4 == 0);
-  if (ol::ResumeDue(w)) { sPageFromTitle = true; PortMenu_Open(&ol::kPage); }
+  ol::lr::PcBoxTick();
+  ol::GroupTick();
+  {
+    const bool titleOpen = IsTitleMenu(w) && w->state == 2 && w->pad_a4 == 0 && w->cursor >= 0 && w->cursor < 5 && !PortMenu_Active() && !PortMenu_Pending();
+    if (titleOpen) xd::titlepc::TestDue();
+    xd::titlejob::Drive(status, titleOpen, titleOpen ? menuTitleGetSelect(w->cursor) : -1);
+  }
+  if (ol::lr::KeyboardResumeDue(w)) { sPageFromTitle = true; const PortMenuPage* rl = ol::lr::Page(); PortMenu_Open(rl != nullptr ? rl : &ol::kPage); }
+  if (ol::GroupResumeDue(w)) { sPageFromTitle = true; const PortMenuPage* rl = ol::lr::Page(); PortMenu_Open(rl != nullptr ? rl : &ol::kPage); }
+  if (ol::ResumeDue(w)) { sPageFromTitle = true; const PortMenuPage* rl = ol::lr::Page(); PortMenu_Open(rl != nullptr ? rl : &ol::kPage); }
+  ol::LocalTestDue(w);
   if (xd::picker::Current() != xd::picker::Intent::None) {
     const bool open = IsTitleMenu(w) && w->state == 2 && w->pad_a4 == 0 && w->cursor >= 0 && w->cursor < 5;
     xd::picker::Drive(status, w != nullptr ? w->menuID : 0, open, open ? menuTitleGetSelect(w->cursor) : -1);
@@ -4973,7 +5423,7 @@ void EntryFilter(PADStatus* status) {
     sPageFromTitle = false;
     if (sSel == 2) {
       if (PortMenu_Open(&ss::kPage)) PlayMenuSound(w->menuID, kSoundChoose);
-    } else if (PortMenu_Open(&kPage)) {
+    } else if (real::Open() || PortMenu_Open(&kPage)) {
       PlayMenuSound(w->menuID, kSoundChoose);
     }
   }
@@ -5014,6 +5464,15 @@ void PlayMenuSound(s32 menuId, int event) {
   }
 }
 
+}
+extern "C" void PortXD_PlayGameSoundId(uint32_t snd) {
+  if (snd == 0 || snd_data == nullptr || snd_data_number == nullptr || snd >= *snd_data_number) return;
+  const SndData& d = static_cast<const SndData*>(snd_data)[snd];
+  if (d.se != 1) return;
+  PortSfx_Play(d.fxid, 0x7F, 0x40);
+}
+extern "C" void PortXD_PlayMenuSound(int event) { PlayMenuSound(0x57, event); }
+namespace {
 s32 PageSoundMenu() { return sPageFromTitle ? kTitleMenu : 0x57; }
 
 bool MenuLayerMissing(void* window, void* sprite) {
@@ -5037,6 +5496,55 @@ bool MenuLayerMissing(void* window, void* sprite) {
   return true;
 }
 
+}
+
+namespace xd::baglook {
+int ShopRowsShown() { return static_cast<int>(bag::kRowsShown); }
+
+static void BagBox(ImDrawList* dl, const Screen& sc, float x0, float y0, float x1, float y1) {
+  using kit::Spr;
+  constexpr uint32_t S = bag::kSheet;
+  Spr(dl, sc, S, 152, 166, 8, 8, x0 + 14.f, y0 + 6.f, x1 - x0 - 28.f, y1 - y0 - 12.f);
+  Spr(dl, sc, S, 187, 36, 24, 16, x0, y0, 24, 16);
+  Spr(dl, sc, S, 187, 36, 24, 16, x1 - 24.f, y0, -24, 16);
+  Spr(dl, sc, S, 187, 36, 24, 16, x0, y1 - 16.f, 24, -16);
+  Spr(dl, sc, S, 187, 36, 24, 16, x1 - 24.f, y1 - 16.f, -24, -16);
+  Spr(dl, sc, S, 128, 166, 14, 6, x0, y0 + 16.f, 14, y1 - y0 - 31.f);
+  Spr(dl, sc, S, 128, 166, 14, 6, x1 - 14.f, y0 + 16.f, 14, y1 - y0 - 31.f);
+  Spr(dl, sc, S, 144, 166, 6, 6, x0 + 24.f, y0, x1 - x0 - 48.f, 6);
+  Spr(dl, sc, S, 144, 166, 6, 6, x0 + 24.f, y1 - 6.f, x1 - x0 - 48.f, 6);
+}
+
+void DrawShop(ImDrawList* dl, const Shop& shop, int& first) {
+  const Screen sc = ScreenNow();
+  const uint8_t white[4] = {0xF0, 0xF0, 0xF0, 0xFF};
+  const uint8_t gold[4] = {0xF8, 0xD8, 0x58, 0xFF};
+  FillWindow(dl, IM_COL32(0, 0, 0, 128));
+  bag::Frame(dl, sc, 0, nullptr);
+  {
+    const UseFont font(1);
+    kit::TextC(dl, sc, 62.f, 56.f - std::floor(static_cast<float>(sFontW + 1) / 2.f) + 2.f, 248.f, shop.title, white, 1.f, 1);
+  }
+  kit::Prompt(dl, sc, 380.f, 44.f, {"A"}, Tr("EXCHANGE"));
+  const int n = static_cast<int>(shop.rows.size()), shown = std::min(n, ShopRowsShown());
+  first = std::clamp(first, std::max(0, shop.cursor - shown + 1), shop.cursor);
+  first = std::clamp(first, 0, std::max(0, n - shown));
+  for (int i = first; i < first + shown; i++) {
+    const ShopRow& r = shop.rows[static_cast<size_t>(i)];
+    bag::DrawRow(dl, sc, bag::kRowTop + bag::kPitch * static_cast<float>(i - first), r.label.c_str(), r.value, r.value, i == shop.cursor, false);
+  }
+  if (first > 0) kit::Spr(dl, sc, bag::kArrows, 23, 1, 13, 8, 180.f, 128.f, 13, 8);
+  if (first + shown < n) kit::Spr(dl, sc, bag::kArrows, 23, 48, 13, 8, 180.f, 414.f, 13, 8);
+  BagBox(dl, sc, 366.f, 96.f, 628.f, 196.f);
+  {
+    const UseFont font(1);
+    DrawText(dl, sc, 391.f, 108.f, shop.currency.c_str(), gold);
+    const float bw = static_cast<float>(TextWidth(shop.balance.c_str()));
+    DrawText(dl, sc, 604.f - bw, 136.f, shop.balance.c_str(), white);
+    if (!shop.inBag.empty()) DrawText(dl, sc, 391.f, 164.f, shop.inBag.c_str(), white);
+  }
+  bag::DrawDescription(dl, sc, shop.description, shop.descAge);
+}
 }
 
 namespace xd::ui {
@@ -5072,23 +5580,33 @@ float Prompt(ImDrawList* dl, float x, float cy, std::initializer_list<const char
 int NpcPages(const std::string& title, const std::string& text) { return kit::NpcPages(title, text); }
 bool NpcMessage(ImDrawList* dl, const std::string& title, const std::string& text, int page) { return kit::NpcMessage(dl, ScreenNow(), title, text, page); }
 int ChoiceRowsFit() { return kit::ChoiceRowsFit(); }
+void NpcMessageNote(ImDrawList* dl, const std::string& text) { kit::NpcMessageNote(dl, ScreenNow(), text); }
+bool HasGlyph(uint32_t cp) { return kit::HasGlyph(cp); }
 void ChoiceBox(ImDrawList* dl, const std::vector<std::string>& rows, int cursor, int top) { kit::ChoiceBox(dl, ScreenNow(), rows, cursor, top); }
+void ShowPlaceName(const std::string& title, const std::string& sub, int style, float seconds, float delay) { pn::Show(title, sub, style, seconds, delay); }
+}
+
+namespace {
+#include "auto_save_badge.inc"
+void AutoSaveBadge() { asb::Draw(); }
 }
 
 void PortXD_TextFitAudit(const char* path);
 
 extern "C" {
 
+const PortMenuPage* pw_script_page() { static const PortMenuPage* p = xd::portwin::ScriptPage(real::MakePage()); return p; }
 void PortXD_SettingsMenuInit(void) {
   if (fit::On()) std::atexit(fit::Finish);
   const es::Registry& reg = es::Global();
   PortAudio_SetVolume(static_cast<float>(reg.Int("audio.master_volume").Get()) / 100.f);
   PortXD_AudioCategoriesInit();
   ApplyMenuSoundVolume();
-  PortMenu_SetScriptPage(EnvIs("XD_MENU_SCRIPT_PAGE", "online") ? &ot::kPage : EnvIs("XD_MENU_SCRIPT_PAGE", "battle") ? &ol::kPage : EnvIs("XD_MENU_SCRIPT_PAGE", "mods") ? &mm::kModsPage : EnvIs("XD_MENU_SCRIPT_PAGE", "refusal") ? &ng::kRefusalPage : EnvIs("XD_MENU_SCRIPT_PAGE", "note") ? &ng::kNotePage : EnvIs("XD_MENU_SCRIPT_PAGE", "cheats") ? &cm::kPage : &kPage);
+  PortMenu_SetScriptPage(EnvIs("XD_MENU_SCRIPT_PAGE", "online") ? &ot::kPage : EnvIs("XD_MENU_SCRIPT_PAGE", "battle") ? &ol::kPage : EnvIs("XD_MENU_SCRIPT_PAGE", "battle_real") && ol::lr::Page() != nullptr ? ol::lr::Page() : EnvIs("XD_MENU_SCRIPT_PAGE", "mods") ? &mm::kModsPage : EnvIs("XD_MENU_SCRIPT_PAGE", "refusal") ? &ng::kRefusalPage : EnvIs("XD_MENU_SCRIPT_PAGE", "note") ? &ng::kNotePage : EnvIs("XD_MENU_SCRIPT_PAGE", "cheats") ? &cm::kPage : real::Wanted() && pw_script_page() != nullptr ? pw_script_page() : &kPage);
   PortXD_TrainerCardScriptPage();
   if (std::getenv("XD_LOADSCREEN_TEST") != nullptr) PortMenu_SetScriptPage(&ls::kPage);
   PortVideo_SetNoticeDrawer(&kit::Notice);
+  PortVideo_SetFrameDrawer(&AutoSaveBadge);
   xd::replay::HookBattles();
   if (xd::picker::Current() == xd::picker::Intent::NewGame) ls::CoverStart(ls::Cover::NewGame, xd::pt::RestartLabel(), "started again for the New Game");
   if (xd::picker::Current() == xd::picker::Intent::Continue) ls::CoverStart(ls::Cover::Continue, "", "started again for the chosen save");
@@ -5115,7 +5633,7 @@ void PortXD_SettingsMenuInit(void) {
     sOn = true;
   }
   if (sOn || xd::pt::ScreenEnabled() || xd::pt::ChallengesPossible() || xd::pt::EngineQuestionPossible() || xd::pt::TimerWatch() || xd::pt::PickerPossible() || xd::pt::ContinueWatch() || std::getenv("XD_ONLINE_ROOM_RESUME") != nullptr ||
-      xd::picker::Current() != xd::picker::Intent::None || xd::replay::Watching() || xd::replay::KeysScripted()) {
+      xd::picker::Current() != xd::picker::Intent::None || xd::replay::Watching() || xd::replay::KeysScripted() || std::getenv("XD_LOCAL_BATTLE_TEST") != nullptr) {
     PortInput_SetPadFilter(Filter);
   }
   if (sOn) {
@@ -5232,12 +5750,14 @@ void PortXD_TitleMenuPrint2(s32 layer, s32 x, s32 y, s32 color, s32 msg) {
   GSmsgPrint2(layer, x, y, static_cast<u32>(color), static_cast<u32>(msg));
 }
 
+void DrawCoopTag(ImDrawList* dl);
 void PortXD_SettingsMenuOverlay(void) {
   static const auto envCopy = [](const char* name) { const char* v = std::getenv(name); return v != nullptr ? new std::string(v) : nullptr; };
   static const std::string* const textFitAudit = envCopy("XD_TEXT_FIT_AUDIT");
   static const std::string* const sfxGameTest = envCopy("XD_SFX_GAME_TEST");
   static const std::string* const noticeTest = envCopy("XD_NOTICE_TEST");
   static const std::string* const noteTest = envCopy("XD_NOTE_TEST");
+  static const std::string* const placeNameTest = envCopy("XD_PLACE_NAME_TEST");
   if (const char* a = textFitAudit != nullptr ? textFitAudit->c_str() : nullptr) {
     static bool done = false;
     if (!done && a[0] != '\0' && ImGui::GetCurrentContext() != nullptr) {
@@ -5247,6 +5767,7 @@ void PortXD_SettingsMenuOverlay(void) {
   }
   ProbeItems();
   xd::scriptext::DrawPage();
+  ol::DrawLocalCover();
   if (const char* t = sfxGameTest != nullptr ? sfxGameTest->c_str() : nullptr) {
     static bool done = false;
     unsigned frame = 0, snd = 0;
@@ -5278,7 +5799,20 @@ void PortXD_SettingsMenuOverlay(void) {
   }
   xd::replay::BarFrame();
   if (xd::replay::BarView bar; xd::replay::BarGet(&bar)) xd::replay::DrawBar(bar);
+  DrawCoopTag(port_imgui::Background());
   if (!PortMenu_Active()) ng::DrawNote();
+  if (const char* t = placeNameTest != nullptr ? placeNameTest->c_str() : nullptr) {
+    static bool done = false;
+    unsigned frame = 0;
+    int st = 0, at = 0;
+    if (!done && std::sscanf(t, "%u:%d:%n", &frame, &st, &at) == 2 && at > 0 && PortVI_GetFlipCount() >= frame) {
+      done = true;
+      const std::string all = t + at;
+      const size_t bar = all.find('|');
+      pn::Show(all.substr(0, bar), bar == std::string::npos ? std::string() : all.substr(bar + 1), st, 3.f, 0.f);
+    }
+  }
+  pn::Draw();
   if (!PortMenu_Active()) ls::CoverDraw();
   if (!sOn || PortMenu_Active()) return;
   const uint32_t flip = PortVI_GetFlipCount();
@@ -5308,7 +5842,7 @@ void PortXD_SettingsMenuOverlay(void) {
 void PortXD_RegisterOnlineBattlePage(const PortMenuPage* page) { ex::sBattle = page; }
 namespace xd::online {
 void SpectatorDriveVsMenus() { ::ol::D = ::ol::Driver(); ::ol::D.on = true; PortInput_SetPadFilter(Filter); }
-void LobbyBattleOver() { PortMenu_Open(&::ol::kResultPage); }
+void LobbyBattleOver() { if (!::ol::lr::OpenResultPage()) PortMenu_Open(&::ol::kResultPage); }
 }
 int PortXD_OnlineScreenKind() { return sOnlineKind; }
 bool PortXD_OpenOnlineTrade() { ot::sLive = false; return PortMenu_Open(&ot::kPage); }
@@ -5318,7 +5852,10 @@ bool PortXD_OpenOnlineTradeLive() {
   return true;
 }
 bool PortXD_PcTradeAvailable() { return sOn; }
-bool PortXD_OpenNewGameSetup() { return PortMenu_Open(&ng::kSetupPage); }
+bool PortXD_OpenNewGameSetup() {
+  if (ng::nr::Wanted() && xd::portwin::OpenPage(ng::nr::MakePage())) return true;
+  return PortMenu_Open(&ng::kSetupPage);
+}
 bool PortXD_OpenSavePicker() { return sp::Open() && PortMenu_Open(&sp::kPage); }
 extern "C" {
 bool PortXD_VsRowEnabled(void) { return sOn && ex::sBattle != nullptr; }
@@ -5337,12 +5874,93 @@ extern "C" int PortXD_ActiveWindowState(int* id) {
   *id = w->menuID;
   return static_cast<int>(w->state) + 256 * static_cast<int>(w->pad_a4);
 }
-bool PortXD_OpenContinueQuestion() { return PortMenu_Open(&ng::kQuestionPage); }
+extern "C" void PortInput_SettingsNote(const char* list);
+namespace realq {
+using xd::realwin::Win;
+bool TitleUp() {
+  const auto* w = static_cast<const WinWorkLayout*>(windowSearchID(windowGetActiveID()));
+  return IsTitleMenu(w) && w->state == 2 && w->pad_a4 == 0;
+}
+bool Real() { return xd::realwin::Ready() && !ls::CoverActive(); }
+bool HideTitleOn() {
+  static const bool on = [] { const char* e = std::getenv("XD_REALWIN_TITLE_HIDE"); return e == nullptr || e[0] != '0'; }();
+  return on;
+}
+void HideTitle(bool hide, bool goOn = false) {
+  if (!HideTitleOn()) return;
+  if (!hide && goOn) {
+    std::fprintf(stderr, "[real windows] title menu buttons left hidden: CONTINUE goes on\n");
+    return;
+  }
+  if (hide) {
+    menuSetDisp(kTitleMenu, 0);
+    menuTitleCloseSelectAnime();
+  } else {
+    menuTitleOpenSelectAnime();
+    menuSetDisp(kTitleMenu, 1);
+  }
+  std::fprintf(stderr, "[real windows] title menu buttons %s\n", hide ? "hidden" : "shown again");
+}
+std::string MissingText() {
+  std::string list;
+  for (const std::string& p : xd::pt::ContinueProblems()) list += (list.empty() ? "" : "; ") + p;
+  return Fmt(Tr("This save was started with mods that are missing or changed: %s. Carry on without them? (It can change the game.)"), list.c_str());
+}
+}
+bool PortXD_OpenContinueQuestion() {
+  if (realq::Real()) {
+    xd::realwin::Queue("continue question (mods)", realq::TitleUp, [] {
+      realq::HideTitle(true);
+      const int r = xd::realwin::YesNo(realq::Win::Menu, realq::MissingText(), true, true);
+      realq::HideTitle(false, r == 0);
+      if (r < 0) std::fprintf(stderr, "[playthrough] the CONTINUE question could not be shown: not carried on\n");
+      xd::pt::ContinueAnswer(r == 0);
+    }, true);
+    return true;
+  }
+  return PortMenu_Open(&ng::kQuestionPage);
+}
 bool PortXD_OpenContinueRefusal(const std::string& head, const std::string& red, const std::string& soft, const std::string& who) {
+  if (realq::Real()) {
+    const std::string text = head + "\f" + red + "\f" + soft;
+    xd::realwin::Queue("continue refusal", realq::TitleUp, [text] {
+      realq::HideTitle(true);
+      xd::realwin::Say(realq::Win::Menu, text);
+      realq::HideTitle(false);
+    }, true);
+    return true;
+  }
   ng::sRefusal = {head, red, soft, who};
   return PortMenu_Open(&ng::kRefusalPage);
 }
-bool PortXD_OpenEngineQuestion() { return PortMenu_Open(&ng::kEnginePage); }
+bool PortXD_OpenEngineQuestion() {
+  if (realq::Real()) {
+    xd::realwin::Queue("continue question (Faithful or Enhanced)", realq::TitleUp, [] {
+      ng::EOpen(nullptr);
+      std::string text;
+      for (const std::string& page : ng::ePages) text += (text.empty() ? "" : "\f") + page;
+      realq::HideTitle(true);
+      const int r = xd::realwin::Choose(realq::Win::Menu, text, {ng::kEngineChoices[0], ng::kEngineChoices[1]}, 0, true, true);
+      realq::HideTitle(false, r == 0 || r == 1);
+      ng::eAnswer = r == 0 ? 1 : r == 1 ? 2 : 0;
+      const std::string before = es::Global().ReplayText();
+      ng::EClose(nullptr);
+      if (const std::string after = es::Global().ReplayText(); after != before) PortInput_SettingsNote(after.c_str());
+    }, true);
+    return true;
+  }
+  return PortMenu_Open(&ng::kEnginePage);
+}
+bool PortXD_ContinueNoteReal(const std::string& text) {
+  if (!realq::Real()) return false;
+  xd::realwin::Queue("continue note", realq::TitleUp, [text] {
+    realq::HideTitle(true);
+    xd::realwin::Say(realq::Win::Menu, text);
+    realq::HideTitle(false, true);
+    xd::pt::ContinueGoOn();
+  }, true);
+  return true;
+}
 bool PortXD_OpenStarterPick() { return PortMenu_Open(&ng::sk::kPage); }
 bool PortXD_OpenStarterChoose(int two) {
   ng::sch::two = two != 0;
@@ -5350,6 +5968,7 @@ bool PortXD_OpenStarterChoose(int two) {
 }
 bool PortXD_ShowRuleMessage(const std::string& text) {
   if (PortMenu_Active() || PortMenu_Pending()) return false;
+  if (const int r = xd::realwin::Rule(text); r >= 0) return r == 1;
   ng::ruleText = text;
   return PortMenu_Open(&ng::kRulePage);
 }
@@ -5477,6 +6096,23 @@ void DrawBarOn(ImDrawList* dl, const xd::replay::BarView& v) {
   const float hx = x1 - 34.f - hw;
   kit::Key(dl, sc, hx + 11.f, cy, "Y", 1.f);
   kit::Text(dl, sc, hx + 29.f, cy - 10.f, Tr("HIDE"), kit::kText, 0.85f, 0.f, 1);
+}
+
+extern "C" int PortXD_CoopTag(void);
+extern "C" int PortXD_CoopTagShift(void);
+void DrawCoopTag(ImDrawList* dl) {
+  const int who = PortXD_CoopTag();
+  if (who == 0) return;
+  const Screen sc = ScreenNow();
+  const float dx = static_cast<float>(PortXD_CoopTagShift());
+  const uint8_t base[2][3] = {{52, 118, 232}, {226, 62, 62}};
+  const uint8_t* c = base[who - 1];
+  const uint8_t light[4] = {static_cast<uint8_t>(std::min(255, c[0] * 5 / 4 + 40)), static_cast<uint8_t>(std::min(255, c[1] * 5 / 4 + 40)),
+                            static_cast<uint8_t>(std::min(255, c[2] * 5 / 4 + 40)), 0xFF};
+  dl->AddRect(sc.At(dx + 17.f, 324.f), sc.At(dx + 404.f, 360.f), IM_COL32(c[0], c[1], c[2], 0xE6), 18.f * sc.s, 0, 3.f * sc.s);
+  const std::string t = Fmt(Tr("PLAYER %d"), who);
+  const float w = kit::Width(t, 0.8f, 1);
+  kit::Text(dl, sc, dx + 385.f - 8.f - w, 334.f, t, light, 0.8f, 0.f, 1);
 }
 
 void PortXD_TextFitAudit(const char* path) {

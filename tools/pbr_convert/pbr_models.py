@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'pbr_survey'))
 
-CONVERTER_VERSION = '1.2.1'
+CONVERTER_VERSION = '1.4.0'
 MOD_ID = 'battle-revolution-models'
 PBR_ID = 'RPBE01'
 PBR_IDS = ('RPBE01', 'RPBP01')

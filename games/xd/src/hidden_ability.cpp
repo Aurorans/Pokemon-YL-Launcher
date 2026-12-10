@@ -148,6 +148,8 @@ int32_t UseAbilityPatch(uint16_t item, int* consume) {
 }
 
 extern "C" int32_t (*PortXD_HiddenItemUse(uint32_t item))(uint16_t, int*) {
+  if (auto* catalog = xd::forms::CatalogUse(item)) return catalog;
+  if (auto* glass = xd::forms::GlassUse(item)) return glass;
   if (item == 0 || item != xd::forms::PatchItem() || !xd::hidden::Enabled()) return nullptr;
   return UseAbilityPatch;
 }

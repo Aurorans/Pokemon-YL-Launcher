@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <thread>
 
 namespace engine::audio {
 
@@ -188,10 +189,18 @@ bool BuildStream(const Pcm& input, const BuildOptions& o, BuildResult& r, std::s
   const size_t blocks = (frames * kAdpcmFrameBytes + kStreamBlockBytes - 1) / kStreamBlockBytes;
   AdpcmChannel ac[2];
   std::vector<uint8_t> data[2];
-  for (int c = 0; c < 2; c++) {
+  const auto encode = [&](int c) {
     std::vector<int16_t> pcm(streamSamples);
     for (size_t i = 0; i < streamSamples; i++) pcm[i] = ToS16(in.ch[static_cast<size_t>(c)][i]);
     AdpcmEncode(pcm, o.loop ? static_cast<long long>(loopStartStream) : -1, ac[c], data[c]);
+  };
+  if (streamSamples >= 50000 && std::thread::hardware_concurrency() > 1) {
+    std::thread second(encode, 1);
+    encode(0);
+    second.join();
+  } else {
+    encode(0);
+    encode(1);
   }
   r.body.assign(blocks * 2 * kStreamBlockBytes, 0);
   for (size_t b = 0; b < blocks; b++) {

@@ -1035,6 +1035,8 @@ int kernel_fuzz(const std::vector<uint8_t>& program, int cases) {
   auto host_irq = [](void* user) { static_cast<Out*>(user)->interrupts++; };
   std::vector<uint8_t> sa(0x8000), sb(0x8000);
   FuzzRng r{0x9E3779B97F4A7C15ull};
+  std::vector<uint8_t> aramBytes(0x2000);
+  for (auto& byte : aramBytes) byte = static_cast<uint8_t>(r.next());
   std::vector<uint64_t> usesBefore;
   for (int k = 0; k < GcDsp_KernelCount(); k++) usesBefore.push_back(GcDsp_KernelUses(k));
   long long failures = 0, applied = 0, total = 0;
@@ -1043,6 +1045,8 @@ int kernel_fuzz(const std::vector<uint8_t>& program, int cases) {
       Out oa, ob;
       GcDspHost host{};
       host.interruptCpu = host_irq;
+      host.aram = aramBytes.data();
+      host.aramSize = static_cast<uint32_t>(aramBytes.size());
       host.user = &oa;
       GcDsp* a = GcDsp_Create(&host);
       host.user = &ob;
@@ -1081,6 +1085,34 @@ int kernel_fuzz(const std::vector<uint8_t>& program, int cases) {
         wr(reg, ar);
         wr(4 + reg, r.one_in(2) ? static_cast<uint16_t>(static_cast<int16_t>(r.below(9)) - 4) : static_cast<uint16_t>(r.next()));
         wr(8 + reg, !friendly && r.one_in(3) ? (r.one_in(2) ? 0 : static_cast<uint16_t>((1u << r.below(12)) - 1)) : 0xFFFF);
+      }
+      {
+        uint64_t kh;
+        int kn;
+        const std::string kname = GcDsp_KernelName(site.kernel, &kh, &kn);
+        if (kname.find("read") != std::string::npos && (friendly || r.one_in(2))) {
+          wr(1, 0xFFDD);
+          auto hw = [&](uint16_t reg, uint16_t v) {
+            const uint16_t at = static_cast<uint16_t>(reg < 0x100 ? 0xFF00 | reg : reg);
+            GcDsp_WriteDmem(a, at, v);
+            RefDsp_WriteDmem(b, at, v);
+          };
+          const uint32_t start = r.below(0x800), cur = start + r.below(0x400);
+          const uint32_t end = r.one_in(3) ? cur + r.below(60 + 4 * rounds * 4) : (r.one_in(4) ? r.below(0x800) : cur + 0x100 + r.below(0x600));
+          hw(0xD1, static_cast<uint16_t>(r.one_in(2) ? r.below(4) * 16 : r.below(64)));
+          hw(0xD4, 0);
+          hw(0xD5, static_cast<uint16_t>(start));
+          hw(0xD6, 0);
+          hw(0xD7, static_cast<uint16_t>(end));
+          hw(0xD8, 0);
+          hw(0xD9, static_cast<uint16_t>(cur));
+          hw(0xDA, static_cast<uint16_t>(r.next()));
+          hw(0xDB, static_cast<uint16_t>(r.next()));
+          hw(0xDC, static_cast<uint16_t>(r.next()));
+          hw(0xDE, static_cast<uint16_t>(r.next()));
+          hw(0xDF, static_cast<uint16_t>(r.next()));
+          for (int k = 0; k < 16; k++) hw(static_cast<uint16_t>(0xFFA0 + k), static_cast<uint16_t>(r.below(0x4000)));
+        }
       }
       wr(18, r.one_in(2) ? 0xFF : static_cast<uint16_t>(r.next()));
       uint16_t sr = static_cast<uint16_t>(r.next());

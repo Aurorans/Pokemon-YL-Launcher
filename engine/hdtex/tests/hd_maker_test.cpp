@@ -102,6 +102,48 @@ int main() {
   CHECK(h::ReadPng(dir / "b.png", im) && im.w == w && im.rgba == orig);
   std::filesystem::remove_all(dir);
 
+
+  {
+    std::vector<uint8_t> flat(32 * 32 * 4, 0), grad(32 * 32 * 4, 255);
+    for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) {
+      uint8_t* p = &flat[(y * 32 + x) * 4];
+      const bool frame = x < 2 || y < 2 || x > 29 || y > 29;
+      p[0] = frame ? 0 : 90; p[1] = frame ? 0 : 90; p[2] = frame ? 0 : 90; p[3] = 255;
+      uint8_t* q = &grad[(y * 32 + x) * 4];
+      q[0] = (uint8_t)(x * 8); q[1] = (uint8_t)(y * 8); q[2] = 40;
+    }
+    CHECK(h::IsFlatArt(flat, 32, 32));
+    CHECK(!h::IsFlatArt(grad, 32, 32));
+    std::vector<uint8_t> clear(16 * 16 * 4, 0);
+    CHECK(!h::IsFlatArt(clear, 16, 16));
+  }
+
+  {
+    h::MakerOptions a, b;
+    b.scale = 4;
+    CHECK(h::RecipeFor(h::TexClass::Surface3D, 64, 64, a) == "esrgan1/realesrgan-x4plus/s2/cm1");
+    CHECK(h::RecipeFor(h::TexClass::Surface3D, 64, 64, a) != h::RecipeFor(h::TexClass::Surface3D, 64, 64, b));
+    b = a; b.colourMatch = false;
+    CHECK(h::RecipeFor(h::TexClass::Interface, 64, 64, a) != h::RecipeFor(h::TexClass::Interface, 64, 64, b));
+    std::vector<uint8_t> one(8 * 8 * 4, 7), two = one;
+    two[5] = 8;
+    CHECK(h::SourceHash(one, 8, 8) != h::SourceHash(two, 8, 8) && h::SourceHash(one, 8, 8).size() == 16);
+    CHECK(h::SourceHash(one, 8, 8) != h::SourceHash(one, 16, 4));
+  }
+
+
+  {
+    h::MakerOptions two, four;
+    four.scale = 4;
+    CHECK(h::RecipeForLarger(h::TexClass::Interface, 42, 84, 84, 168, two) == "src1/s2/cm1");
+    CHECK(h::RecipeForLarger(h::TexClass::Interface, 42, 84, 84, 168, four) == "esrgan1/realesrgan-x4plus/s4/cm1/src84x168");
+    CHECK(h::RecipeForLarger(h::TexClass::Interface, 42, 84, 100, 200, two).empty());
+    CHECK(h::RecipeForLarger(h::TexClass::Interface, 42, 84, 84, 84, two).empty());
+    CHECK(h::RecipeForLarger(h::TexClass::Interface, 42, 84, 42, 84, two).empty());
+    CHECK(h::RecipeForLarger(h::TexClass::Interface, 42, 84, 126, 252, four) == "esrgan1/realesrgan-x4plus/s4/cm1/src126x252");
+    CHECK(h::RecipeForLarger(h::TexClass::Interface, 42, 84, 126, 252, two) == "esrgan1/realesrgan-x4plus/s2/cm1/src126x252");
+  }
+
   CHECK(h::OfficialTool().sha256.size() == 64 && !h::OfficialTool().url.empty());
   std::printf(sFailed ? "FAILED\n" : "all ok\n");
   return sFailed ? 1 : 0;

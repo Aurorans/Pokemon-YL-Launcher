@@ -212,7 +212,7 @@ void run_models(const RunArgs& a, const pbr::DiscOpener& open_disc, const std::f
     std::string j = "{\n  \"id\": \"" + std::string(MOD_ID) + "\",\n  \"name\": \"Colosseum characters\",\n  \"version\": \"" + CONVERTER_VERSION +
                     "\",\n  \"author\": \"made on your PC from your own disc\",\n  \"description\": \"Pokemon Colosseum's trainer models "
                     "(Wes, Rui and the others) in Pokemon XD's model format, converted from your own Colosseum disc.\",\n  \"game\": \"" +
-                    XD_ID + "\",\n  \"generated_from\": \"" + id + "\",\n  \"applies\": \"restart\",\n  \"format\": 1\n}";
+                    XD_ID + "\",\n  \"generated_from\": \"" + id + "\",\n  \"applies\": \"any_time\",\n  \"format\": 1\n}";
     write_file(tmp / "mod.json", j.data(), j.size());
   }
   {

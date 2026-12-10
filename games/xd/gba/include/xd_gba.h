@@ -24,6 +24,8 @@ public:
   virtual std::array<uint16_t, 6> BaseStats(uint16_t species) const = 0;
   virtual uint16_t NationalDex(uint16_t species) const = 0;
   virtual uint16_t TradeEvolution(uint16_t species, uint16_t heldItem) const = 0;
+  virtual uint16_t SpeciesFromGba(uint16_t gbaSpecies) const { return gbaSpecies; }
+  virtual uint16_t SpeciesToGba(uint16_t xdSpecies) const { return xdSpecies; }
   virtual bool GrowthKnown(uint8_t group) const = 0;
   virtual uint32_t ExpForLevel(uint8_t group, uint8_t level) const = 0;
   virtual bool NatureRate(uint8_t nature, int stat, uint8_t& mul, uint8_t& div) const = 0;

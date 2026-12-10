@@ -16,6 +16,7 @@ uint32_t PortSpeedups_ReplayBarPresses(void);
 
 uint32_t PortSpeedups_CheatMenuPresses(void);
 uint32_t PortSpeedups_SaveStatesPresses(void);
+uint32_t PortSpeedups_FollowerPresses(void);
 bool PortSpeedups_CheatChordModifiersHeld(void);
 
 void PortSpeedups_Frame(bool gameWants);
