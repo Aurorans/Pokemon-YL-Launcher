@@ -264,7 +264,7 @@ uint32_t PortFreeze_PictureCount(size_t* partial) {
   return sPictures;
 }
 
-bool PortFreeze_RedrawBegin(void) {
+/* bool PortFreeze_RedrawBegin(void) {
   if (sActive || sRedrawing) return false;
   {
     std::lock_guard<std::mutex> lock(sTapLock);
@@ -288,6 +288,43 @@ void PortFreeze_RedrawEnd(void) {
   AuroraRestoreGXState(sSavedState);
   sSavedState = nullptr;
   sRedrawing = false;
+} */ //Original
+
+bool PortFreeze_RedrawBegin(void) {
+  if (sActive || sRedrawing) return false;
+  {
+    std::lock_guard<std::mutex> lock(sTapLock);
+    sFrame = sLast;
+    sFrameLists = sLastLists;
+    sPartial = sCurrent;
+    sPartialLists = sCurrentLists;
+  }
+  if (sFrame.empty()) return false;
+  sRedrawing = true;
+  sSavedState = AuroraSaveGXState();
+  sReplaying.store(true, std::memory_order_release);
+  PortGX_ReplayBegin();
+  BeginListReplay();
+  return true;
 }
+//BEGIN: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.2 - Screen Flicker
+void PortFreeze_RedrawEnd(void) {
+  if (!sRedrawing) return;
+  if (!sPartial.empty()) {
+    EndListReplay();
+    sFrameLists = std::move(sPartialLists);
+    sPartialLists.clear();
+    BeginListReplay();
+    PortGX_ReplayWrite(sPartial.data(), static_cast<uint32_t>(sPartial.size()));
+    sPartial.clear();
+  }
+  PortGX_ReplayEnd();
+  EndListReplay();
+  sReplaying.store(false, std::memory_order_release);
+  AuroraRestoreGXState(sSavedState);
+  sSavedState = nullptr;
+  sRedrawing = false;
+}
+//END
 
 }

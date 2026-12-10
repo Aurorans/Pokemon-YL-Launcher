@@ -26,6 +26,12 @@ bool PortPhoto_LiveActive(void);
 bool PortPhoto_LiveBefore(void);
 bool PortPhoto_LiveAfter(void);
 
+//BEGIN: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.1
+void PortPhoto_LiveBeginSubframes(uint32_t total);
+void PortPhoto_LiveApplySubframe(void);
+void PortPhoto_LiveClearOverride(void);
+//END
+
 #ifdef __cplusplus
 }
 #endif

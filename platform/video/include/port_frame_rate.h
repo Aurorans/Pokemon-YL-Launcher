@@ -18,6 +18,8 @@ void PortFrameRate_AfterBegin(void);
 
 bool PortFrameRate_ShowingBetween(void);
 
+bool PortFrameRate_HandledField(void); // NEW: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.1
+
 uint32_t PortFrameRate_BetweenCount(void);
 
 #ifdef __cplusplus

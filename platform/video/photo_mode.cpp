@@ -134,6 +134,12 @@ bool sPadAResumes = false;
 bool sRequested = false;
 bool sActive = false;
 bool sLive = false;
+//BEGIN: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.1
+float sSubDt = 0.f;
+float sSubMouseDx = 0.f;
+float sSubMouseDy = 0.f;
+bool sSubOverrideActive = false;
+// END
 bool sExitLiveAfterPause = false;
 bool sLiveShown = false;
 AuroraViewOverride sLiveOverride{};
@@ -942,7 +948,7 @@ bool PortPhoto_LiveBefore(void) {
   const bool fresh = pictures != lastPictures;
   lastPictures = pictures;
   if (calls < 60 && std::getenv("XD_LIVE_CAMERA_LOG")) std::fprintf(stderr, "[photo] live field %u: pictures %u, next picture so far %zu bytes, fresh %d\n", calls, pictures, partial, fresh ? 1 : 0);
-  if (partial > kLiveBegun) { begun++; return false; }
+//  if (partial > kLiveBegun) { begun++; return false; } //original
   if (!PortFreeze_RedrawBegin()) { busy++; return false; }
   const uint64_t now = SDL_GetTicksNS();
   const float dt = std::min(static_cast<float>(now - sLiveLast) * 1e-9f, 0.1f);
@@ -970,6 +976,7 @@ bool PortPhoto_LiveBefore(void) {
   o.sceneFirst = GX_TRUE;
   sLiveOverride = o;
   AuroraSetViewOverride(&o);
+  AuroraInterpSetMode(AURORA_INTERP_REPLAY, 1.f); //FreeCam+Slomode
   PortFreeze_DrawPicture();
   AuroraInterpGetInfo(&info);
   sLiveShown = true;
@@ -983,7 +990,7 @@ bool PortPhoto_LiveBefore(void) {
   return true;
 }
 
-bool PortPhoto_LiveAfter(void) {
+/* bool PortPhoto_LiveAfter(void) {
   if (!sLiveShown) return false;
   sLiveShown = false;
   AuroraViewOverride o{};
@@ -1001,6 +1008,66 @@ bool PortPhoto_LiveAfter(void) {
   PortFreeze_RedrawEnd();
   return true;
 }
+ */ //Original
+//BEGIN: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.2 - Screen Flicker 
+ bool PortPhoto_LiveAfter(void) {
+  if (!sLiveShown) return false;
+  sLiveShown = false;
+  AuroraInterpSetMode(AURORA_INTERP_RECORD, 1.f); //Slomode+Freecam Fix
+  AuroraViewOverride off{};
+  off.active = GX_FALSE;
+  AuroraSetViewOverride(&off);
+  PortFreeze_RedrawEnd();
+  return true;
+}
+//END
+ 
+//BEGIN: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.1
+void PortPhoto_LiveBeginSubframes(uint32_t total) {
+  if (!PortPhoto_LiveActive() || total == 0) return;
+  const uint64_t now = SDL_GetTicksNS();
+  const float dt = std::min(static_cast<float>(now - sLiveLast) * 1e-9f, 0.25f);
+  sLiveLast = now;
+  const float inv = 1.f / static_cast<float>(total);
+  sSubDt = dt * inv;
+  sSubMouseDx = sMouseDx * inv;
+  sSubMouseDy = sMouseDy * inv;
+  sMouseDx = 0.f;
+  sMouseDy = 0.f;
+}
+
+void PortPhoto_LiveApplySubframe(void) {
+  if (!PortPhoto_LiveActive()) return;
+  sMouseDx = sSubMouseDx;
+  sMouseDy = sSubMouseDy;
+  ApplyInput(sSubDt);
+  if (sWantReset) {
+    sCam = Camera{};
+    sWantReset = false;
+  }
+  AuroraViewOverride o{};
+  o.active = GX_TRUE;
+  o.hide2D = sHide2D || std::getenv("XD_LIVE_CAMERA_HIDE2D") != nullptr ? GX_TRUE : GX_FALSE;
+  ViewMatrix(sCam, o.view);
+  o.zoom = 1.f;
+  o.targetFovY = sCam.fov > 0.f ? sCam.fov : 0.f;
+  o.minViewportWidth = 600.f;
+  o.sceneOnly = GX_TRUE;
+  o.sceneFirst = GX_TRUE;
+  sLiveOverride = o;
+  AuroraSetViewOverride(&o);
+  sSubOverrideActive = true;
+}
+
+void PortPhoto_LiveClearOverride(void) {
+  if (!sSubOverrideActive) return;
+  sSubOverrideActive = false;
+  AuroraViewOverride off{};
+  off.active = GX_FALSE;
+  AuroraSetViewOverride(&off);
+}
+
+//END
 
 // Version 0: Photomode, pause only
 

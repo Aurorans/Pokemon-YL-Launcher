@@ -360,9 +360,15 @@ static void frame_hook(void) {
   PortSpeedrun_Draw();
   const bool overlayHold = overlay_hold_wanted();
   if (overlayHold) aurora_hold_overlay(true);
-  if (!PortPhoto_LiveBefore()) {
+/*   if (!PortPhoto_LiveBefore()) {
     PortFrameRate_BeforePresent();
+  } */ // Original
+  //BEGIN: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.1
+  PortFrameRate_BeforePresent();
+  if (!PortFrameRate_HandledField()) {
+    PortPhoto_LiveBefore();
   }
+  //END
   aurora_end_frame();
   if (overlayHold) aurora_hold_overlay(false);
   PortCapture_Field();

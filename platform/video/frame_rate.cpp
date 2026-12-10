@@ -1,3 +1,4 @@
+#include <port_photo.h>
 #include <port_frame_rate.h>
 
 #include <port_audio.h>
@@ -32,6 +33,7 @@ double sPerField = 1.0;
 double sCarry = 0.0;
 int sHighHz = 0;
 bool sExactNext = false;
+bool sHandledField = false; //NEW: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.1
 double sSlowIntervalMs = 0.0; // NEW: Slomo Implementation Version 1.4
 uint32_t (*sField)(void) = nullptr;
 float sBlend = 0.5f;
@@ -74,7 +76,7 @@ Switch sSwitches[8];
 int sSwitchCount = 0;
 bool sFastToo = false;
 
-constexpr uint32_t kSoundPauseMax = 1800, kSoundAgainPictures = 600;
+/* constexpr uint32_t kSoundPauseMax = 1800, kSoundAgainPictures = 600;
 uint32_t sTroubleSeen = 0, sSoundPauseLen = 0, sSinceSoundPause = ~0u;
 bool sTroubleInit = false;
 int sSoundRule = -1;
@@ -100,6 +102,47 @@ void SoundCheck(uint32_t fresh) {
   std::fprintf(stderr, "[frame rate] the sound broke: in-between pictures left out for %u game pictures (about %u s)\n", sSoundPauseLen,
                sSoundPauseLen / 30);
 }
+ */ //Original
+ 
+//BEGIN: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.2 - Screen Flicker
+ 
+constexpr uint32_t kSoundPauseMax = 1800, kSoundAgainPictures = 600;
+uint32_t sTroubleSeen = 0, sSoundPauseLen = 0, sSinceSoundPause = ~0u;
+bool sTroubleInit = false;
+int sSoundRule = -1;
+void SoundCheck(uint32_t fresh) {
+  if (sSoundRule < 0) {
+    const char* e = std::getenv("XD_FRAME_RATE_SOUND");
+    sSoundRule = e != nullptr && e[0] == '0' ? 0 : 1;
+  }
+  if (sSinceSoundPause != ~0u) sSinceSoundPause += fresh;
+  static float sLastScale = 1.0f;
+  static uint32_t sScaleGrace = 0;
+  const float scale = aurora::time::scale();
+  if (scale != sLastScale) {
+    sLastScale = scale;
+    sScaleGrace = 10;
+  } else if (sScaleGrace > 0) {
+    sScaleGrace = fresh >= sScaleGrace ? 0 : sScaleGrace - fresh;
+  }
+  const uint32_t trouble = PortAudio_TroubleCount();
+  if (!sTroubleInit || sSoundRule == 0 || sFastToo || scale < 0.99f || sScaleGrace > 0) {
+    sTroubleInit = true;
+    sTroubleSeen = trouble;
+    return;
+  }
+  if (trouble == sTroubleSeen) return;
+  sTroubleSeen = trouble;
+  if (sPause > 0 && sSoundPauseLen > 0 && sSinceSoundPause < sSoundPauseLen) return;
+  const bool again = sSinceSoundPause != ~0u && sSinceSoundPause < sSoundPauseLen + kSoundAgainPictures;
+  sSoundPauseLen = again ? std::min<uint32_t>(sSoundPauseLen * 2, kSoundPauseMax) : kPausePictures;
+  sSinceSoundPause = 0;
+  sPause = std::max(sPause, sSoundPauseLen);
+  std::fprintf(stderr, "[frame rate] the sound broke: in-between pictures left out for %u game pictures (about %u s)\n", sSoundPauseLen,
+               sSoundPauseLen / 30);
+}
+
+//END
 
 struct Counts {
   uint32_t fields = 0, pictures = 0, between = 0;
@@ -275,10 +318,13 @@ bool PortFrameRate_Init(uint32_t (*field)(void)) {
 
 bool PortFrameRate_ShowingBetween(void) { return sBetweenShown; }
 
+bool PortFrameRate_HandledField(void) { return sHandledField; } // NEW: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.1
+
 uint32_t PortFrameRate_BetweenCount(void) { return sBetweenTotal; }
 
 void PortFrameRate_BeforePresent(void) {
   sBetweenShown = false;
+	sHandledField = false; //NEW: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.1
   FollowSetting();
   if (!sOn) return;
   const uint32_t field = sField();
@@ -302,7 +348,7 @@ void PortFrameRate_BeforePresent(void) {
     sExactNext = false;
     return;
   } */
-// BEGIN: Slomo Implementation Version 1.4
+/* // BEGIN: Slomo Implementation Version 1.4
 if (fresh == 0) {
     if (sExactNext) {
       if (sSlowIntervalMs > 0.0) {
@@ -314,7 +360,22 @@ if (fresh == 0) {
     sExactNext = false;
     return;
   }
-//END
+	//END */
+
+	//BEGIN: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.1
+	if (fresh == 0) {
+	  if (sExactNext) {
+		sHandledField = true;
+		if (sSlowIntervalMs > 0.0) {
+		  PortVideo_PresentsComingInterval(1, sSlowIntervalMs);
+		} else if (sPerField > 1.0) {
+		  PortVideo_PresentsComing(1, false);
+		}
+	  }
+	  sExactNext = false;
+	  return;
+	}
+	// END
   sExactNext = false;
   sCounts.pictures += fresh;
   const uint32_t gap = field - sPictureField;
@@ -453,6 +514,7 @@ if (fresh == 0) {
   const double hookStart = NowMs();
   const bool testSlow = sTestCostMs > 0.0 && (++sTestCostHook % sTestCostEvery) == 0;
   sSlowIntervalMs = (high && slowMul > 1.0) ? ((2000.0 / kGameHz) * slowMul / static_cast<double>(total)) : 0.0; //NEW: Slomo Implementation Version 1.4
+	PortPhoto_LiveBeginSubframes(total); // NEW: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.1
   for (uint32_t j = 1; j <= count; j++) {
     if (j > 1) {
       if (high && sCut && hookBudget > 0.0 && NowMs() - hookStart > hookBudget) {
@@ -480,6 +542,7 @@ if (fresh == 0) {
 		}
 	//END
     AuroraInterpSetMode(AURORA_INTERP_REPLAY, high ? static_cast<float>(j) / static_cast<float>(total) : sBlend);
+	PortPhoto_LiveApplySubframe(); //NEW: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.1
     PortFreeze_DrawPicture();
     if (testSlow) {
       const double until = start + sTestCostMs;
@@ -497,6 +560,7 @@ if (fresh == 0) {
   }
   sBetween = true;
   sBetweenShown = true;
+  sHandledField = true; //NEW: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.1
   sLastHadBetween = true;
   if (high && drawn > 0) sPerPictureMs = sPerPictureMs == 0.0 ? spent / drawn : sPerPictureMs * 0.7 + (spent / drawn) * 0.3;
   sBetweenStart = spent;
@@ -512,9 +576,16 @@ void PortFrameRate_AfterBegin(void) {
   const double start = NowMs();
   AuroraInterpSetMode(AURORA_INTERP_REPLAY, 1.f);
   u32 blended = 0, plain = 0;
-  AuroraInterpGetReplayCounts(&blended, &plain);
-  PortFreeze_DrawPicture();
-  AuroraInterpSetMode(AURORA_INTERP_RECORD, 1.f);
+/*   AuroraInterpGetReplayCounts(&blended, &plain);
+	PortPhoto_LiveApplySubframe(); //NEW: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.1
+	PortFreeze_DrawPicture();
+	PortPhoto_LiveClearOverride(); //NEW: Fix Combining Slomo and Unpause Photo-Camera Conflict Version 0.1
+	AuroraInterpSetMode(AURORA_INTERP_RECORD, 1.f); */ //Old
+//SWAP for FreeCamera+SloMode
+	PortPhoto_LiveApplySubframe();
+	PortFreeze_DrawPicture();
+	AuroraInterpSetMode(AURORA_INTERP_RECORD, 1.f);
+	PortPhoto_LiveClearOverride();
   PortFreeze_RedrawEnd();
   const double took = NowMs() - start;
   sCounts.ms += took;
