@@ -3188,6 +3188,13 @@ void Open(void*) {
   s.choice = s.defaults.rules;
   s.view = 0;
   for (int w = 0; w < 4; w++) s.timer[w] = xd::speedrun::RowValue(w);
+  if (s.defaults.hasSpeedrun) {
+    const engine::playthrough::Speedrun& t = s.defaults.speedrun;
+    s.timer[0] = t.on ? (t.withoutLoads ? 2 : 1) : 0;
+    if (t.on) s.timer[1] = t.start, s.timer[2] = t.end, s.timer[3] = t.category;
+    for (int w = 0; w < 4; w++) s.timer[w] = std::clamp(s.timer[w], 0, std::max(0, xd::speedrun::RowCount(w) - 1));
+  }
+  if (s.defaults.pcBoxes > 8) s.pcBoxes = xd::pcboxes::Clamp(s.defaults.pcBoxes);
   if (!s.defaults.randomizer.empty()) {
     s.rCode = s.defaults.randomizer;
     s.rStyle = StyleIndexOf(CodeSettings(s.rCode));
@@ -3217,6 +3224,19 @@ void Open(void*) {
     const int at = RuleIndex(need);
     if (at >= 0 && std::strcmp(xd::challenges::Rules()[i].id, "gen4_rules") == 0) s.rules[at] = true;
     else if (at >= 0 && !s.rules[at]) s.rules[i] = false;
+  }
+  if (s.defaults.fromLast) {
+    if (!s.rCode.empty()) NewRandomizerSeed();
+    if (s.moreShadowsSeed != 0) s.moreShadowsSeed = NewSeed() % 1000000000000ull + 1;
+    std::fprintf(stderr, "[playthrough] New Game screen: last time's setup with a new random seed%s\n",
+                 s.rCode.empty() && s.moreShadowsSeed == 0 ? " (no randomizer or More Shadow Pokemon in it)" : "");
+  }
+  if (s.defaults.fromLast) {
+    for (size_t i = 0; i < s.rules.size(); i++) {
+      if (s.rules[i] && !RuleBlockedWhy(xd::challenges::Rules()[i].id).empty()) SetRule(static_cast<int>(i), false);
+    }
+    if (rp::TopGen() >= 5 && !rp::Gen57Ready()) rp::SetGens(rp::Gen4Ready() ? 4 : 3);
+    if (rp::TopGen() >= 4 && !rp::Gen4Ready()) rp::SetGens(3);
   }
   const es::Registry& reg = es::Global();
   s.engineBefore = engine::playthrough::Engine::Faithful;

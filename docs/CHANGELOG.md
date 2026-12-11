@@ -7,6 +7,16 @@ place: [FEATURES.md](FEATURES.md).
 Optional mods (More Player Models, Pokemon Follow, Co-op: Player 2, Battle Tower, Safari Zone and mods by other people) are **not part of
 these updates**. They are separate downloads: add them on the launcher's **Mods** page ("Add a mod (.zip)...", or the **Browse** tab).
 
+## 0.9.2
+
+- **Fix: a crash with the walking Pokemon** (the Lead follows mod): the game no longer crashes when you leave a room while fast-forward is held.
+- **Walking Pokemon sizes**: flat and long Pokemon (Vibrava, Yanma, Mantine, Wingull, Seel, Stunfisk, eels, fish...) are sized by their length as followers instead of looking far too big. A follower made smaller near a wall no longer grows back every time you turn.
+- **Walking Pokemon shadow**: the walking Pokemon casts a shadow on the ground like the game's people.
+- **Fix: a person missing from a room**: the walking Pokemon no longer takes the place of a person of the room (Jovi was invisible in Kaminko's house); it walks in a free place.
+- **Fix: language packs**: with a European language pack (German, French...), the arrow at the end of a message shows again instead of a tiny squashed copy of the whole message after a battle. Battle Bingo arrows, P*DA faces and a battle label use the right pictures too.
+- **New Game: "As last time"** really remembers your last New Game setup between starts (rules, Pokemon, challenges, looks, extras, PC boxes, timer). A randomizer or More Shadow Pokemon setup comes back with a new random seed (type the old code to play the same game again), and a mod you switched on in the mod list since then is offered on.
+- **Fix: SETTINGS > Looks while playing**: for a playthrough that never chose its own Pokemon models, the page opened on "Custom" and the first press to the right changed nothing (since 0.9.1). It shows the right style again.
+
 ## 0.9.1
 
 - **Fix: a freeze in very big battles with the Gen 4-7 packs** (a tester's battle in the Cipher Lab froze while it loaded): the game's

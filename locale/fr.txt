@@ -11464,8 +11464,8 @@
 > Partie Nuzlocke : un Pokémon K.O. est perdu, une capture par zone, et des niveaux maximum.
 = Randomizer Nuzlocke: the randomizer on Classic and the Nuzlocke rules with level caps.
 > Randomizer Nuzlocke : le randomizer en Classique et les règles Nuzlocke avec niveaux maximum.
-= As last time: the setup this screen opened with.
-> Comme la dernière fois : les réglages avec lesquels cet écran s'est ouvert.
+= As last time: the setup you started your last New Game with.
+> Comme la dernière fois : les réglages avec lesquels vous avez lancé votre dernière nouvelle partie.
 = My own: what you set on the pages.
 > Le mien : ce que vous avez réglé sur les pages.
 = %s (changed)
