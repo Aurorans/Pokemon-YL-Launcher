@@ -89,7 +89,9 @@ void Input::Update(const std::vector<PadInfo>& pads, bool live) {
   }
   rawPrev_ = now_;
   stickPrev_ = stick;
+  virtualHeld_ = false;
   for (size_t b = 0; b < kBtnCount; b++) {
+    const bool real = raw[b];
     if (virt_[b] > 0) {
       raw[b] = true;
       virt_[b]--;
@@ -97,9 +99,15 @@ void Input::Update(const std::vector<PadInfo>& pads, bool live) {
     cur_[b] = raw[b];
     repeat_[b] = false;
     if (cur_[b] && !prev_[b]) {
+      virtOnly_[b] = !real;
+    } else if (!cur_[b] || real) {
+      virtOnly_[b] = false;
+    }
+    virtualHeld_ |= cur_[b] && virtOnly_[b];
+    if (cur_[b] && !prev_[b]) {
       since_[b] = last_[b] = now;
       repeat_[b] = true;
-    } else if (cur_[b] && now - since_[b] > 420 && now - last_[b] >= 75) {
+    } else if (cur_[b] && !virtOnly_[b] && now - since_[b] > 420 && now - last_[b] >= 75) {
       last_[b] = now;
       repeat_[b] = true;
     }

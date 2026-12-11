@@ -158,6 +158,8 @@ void PortInput_SetCheckValue(const char* name, uint32_t (*value)(void), uint32_t
 bool PortXD_DevMenuInit(void);
 void PortXD_DevMenuToggle(void);
 void PortXD_DevMenuFrame(void);
+bool PortXD_CtlInit(void);
+void PortXD_CtlFrame(void);
 void PortXD_FollowerKeyFrame(void);
 void PortXD_CheatsFrame(void);
 void PortXD_CheatTopUp(void);
@@ -378,6 +380,7 @@ static void frame_hook(void) {
   PortXD_HeapCheckFrame();
   PortXD_ShadersFrame();
   PortXD_DevMenuFrame();
+  PortXD_CtlFrame();
   PortXD_CheatsFrame();
   PortXD_FollowerKeyFrame();
   PortXD_CheatTopUp();
@@ -800,6 +803,21 @@ int aurora_main(int argc, char** argv) {
             (void*)&before, PortMem_LowAlloc(16, 16));
   }
 #endif
+#ifndef _WIN32
+  {
+    const char* selfTest = getenv("XD_PORTWIN_SELFTEST");
+    if (selfTest != NULL && selfTest[0] != '\0' && strcmp(selfTest, "0") != 0) {
+      extern int PortXD_SandboxSelfTest(void);
+      void* PortMem_LowAlloc(size_t size, size_t align);
+      (void)PortMem_LowAlloc(16, 16);
+      const int result = PortXD_SandboxSelfTest();
+      if (strcmp(selfTest, "exit") == 0) {
+        fflush(stderr);
+        return result == 0 ? 0 : 7;
+      }
+    }
+  }
+#endif
 
 #if defined(__ANDROID__) && !defined(XD_ADDR_WINDOW)
   {
@@ -1220,6 +1238,9 @@ int aurora_main(int argc, char** argv) {
   PortXD_TaskStacksInit();
   PortXD_ParticleCheckInit();
   sInputScript = PortInput_LoadScript(getenv("XD_INPUT_SCRIPT"));
+  if (PortXD_CtlInit()) {
+    sInputScript = true;
+  }
   PortXD_WalkHelperInit();
   {
     const char* reportAt = getenv("XD_BUG_REPORT_AT");

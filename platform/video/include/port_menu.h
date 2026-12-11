@@ -21,6 +21,8 @@ typedef struct PortMenuPage {
   void (*close)(void* ctx);
   void* ctx;
   void (*draw_picture)(void* ctx);
+  bool at_once;
+
 } PortMenuPage;
 
 void PortMenu_Init(const char* appFolder, uint32_t (*progress)(void));
