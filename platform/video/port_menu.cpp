@@ -325,6 +325,9 @@ void PortMenu_Frame(void (*pump)(void)) {
     sWaitHooks = 0;
     return;
   }
+  if (sRequested.at_once && sWaitHooks < 29) {
+    sWaitHooks = 29;
+  }
   if (!PortFreeze_Ready(&sWaitHooks)) {
     return;
   }

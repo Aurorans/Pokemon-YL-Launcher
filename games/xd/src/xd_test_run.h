@@ -16,6 +16,7 @@ inline constexpr TestRunSwitch kTestRunSwitches[] = {
     {"XD_REPLAY", false},
     {"XD_MENU_SCRIPT", false},
     {"XD_DEV_ACTIONS", false},
+    {"XD_CTL", false},
     {"XD_PHOTO_SCRIPT", false},
     {"XD_WARP", false},
     {"XD_LAUNCHER_SCRIPT", false},

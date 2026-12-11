@@ -230,7 +230,7 @@ const Data* GameData(int32_t menuId) {
 const Item* GameItem(int32_t menuId, int index) { return static_cast<const Item*>(PortXD_RealMenuItemPtr(menuId, static_cast<uint32_t>(index))); }
 
 bool Available() {
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__) && defined(__x86_64__))
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__) && defined(__x86_64__)) || (defined(__APPLE__) && (defined(__x86_64__) || defined(__aarch64__)))
   static const bool on = [] { const char* e = std::getenv("XD_PORTWIN"); return e == nullptr || std::strcmp(e, "0") != 0; }();
   return on;
 #else

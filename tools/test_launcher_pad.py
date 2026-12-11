@@ -78,7 +78,7 @@ class Run:
     def _run_once(self, script, extra_env, timeout):
         self.elapsed = 0.0
         env = dict(os.environ)
-        for k in [k for k in env if k.startswith('XD_')]:
+        for k in [k for k in env if k.startswith('XD_') and k not in KEEP_ENV]:
             del env[k]
         env.update({
             'XD_SETTINGS_DIR': os.path.join(self.dir, 'settings'),
@@ -175,6 +175,9 @@ def scenario_tour(r):
     check(r.has(r'controller mode on'), 'controller mode on')
 
 
+
+
+KEEP_ENV = ('XD_LAUNCHER_SLOW_PASS',)
 UPD = ['pad:down', 'pad:right', 'pad:a']
 
 
