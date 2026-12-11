@@ -256,7 +256,9 @@ are the game's art made from the player's own disc: they stay on the player's PC
   grid and triangle number inside the file, no NaN). A recipe that fails is refused **whole**: the room stays a plain copy of its base and the log says why.
 - The same checks refuse a broken `#N.bin` map or collision entry of any mod.
 - A room may not be bigger than the **largest floor archive of the USA disc** (5,059,483 bytes unpacked, S1_shop_1F): the game's memory. (A
-  placeholder rule, not final.)
+  placeholder rule, not final.) The base room counts as the USA disc has it, also with a language pack (whose European rooms carry the texts of
+  five languages: the German D7_out is 58,165 bytes bigger): a room that fits in English fits in every language (0.9.1). `xd_room_build` prints the
+  room's size by the rule and its margin ("size rule: ... margin ...").
 - A mod with a room is a new-playthrough mod (it adds table rows the save has to agree with).
 
 ## The tools (the same code the game uses)

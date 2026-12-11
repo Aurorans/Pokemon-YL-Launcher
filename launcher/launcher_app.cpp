@@ -12585,6 +12585,10 @@ int App::Run() {
     if (padIn_.Activity() && !controllerFixed_) {
       SetController(true);
     }
+    if (!script_.empty()) {
+      static const int slowPass = [] { const char* e = std::getenv("XD_LAUNCHER_SLOW_PASS"); return e != nullptr ? std::atoi(e) : 0; }();
+      if (slowPass > 0) SDL_Delay(static_cast<Uint32>(slowPass));
+    }
     if (!padQueue_.empty() && !padIn_.AnyDown() && ++padGap_ >= 3) {
       padIn_.Virtual(padQueue_.front(), 2);
       padQueue_.pop_front();
@@ -12749,6 +12753,9 @@ int App::Run() {
 #endif
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
+    if (padIn_.VirtualHeld()) {
+      io.DeltaTime = std::min(io.DeltaTime, 1.0f / 60.0f);
+    }
     osk_.Update(padIn_, io, controller_ && io.WantTextInput && !controls_.Listening(), SDL_GetTicks());
     padIn_.Feed(io, osk_.Open() || controls_.Listening(), ImGui::IsAnyItemActive() && !io.WantTextInput);
     if (controller_ && (padIn_.Activity() || padIn_.AnyDown())) {

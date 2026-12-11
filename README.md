@@ -11,7 +11,7 @@ numbers, same quirks), and every enhancement is an option you turn on yourself.
 program. You need your own legally obtained copy of the game (USA, `GXXE01`) as a disc image; the port reads everything from it
 while it runs.
 
-## Status: public beta — version 0.9.0
+## Status: public beta — version 0.9.1
 
 **Playable from New Game into the story, with known bugs.** It is not finished: expect crashes, stalls and graphics differences,
 and keep backups of saves you care about.

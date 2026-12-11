@@ -34,8 +34,14 @@ struct BuiltRoom {
   engine::rooms::RoomOutputs out;
   std::vector<uint8_t> baseArchive;
   std::vector<uint8_t> archive;
+  uint32_t sizeBaseBytes = 0;
+  uint64_t sizeTotalBytes = 0;
+  bool sizeMeasuredElsewhere = false;
 };
 constexpr uint32_t kLargestFloorArchiveBytes = 5059483;
+
+using SizeMeasure = std::function<bool(const std::string& file, const std::vector<uint8_t>& archiveRead, std::vector<uint8_t>& measure)>;
+void SetSizeMeasure(SizeMeasure measure);
 
 void NoteRoomHash(const std::string& room, const std::string& sha1);
 void ClearEffectsFloors();

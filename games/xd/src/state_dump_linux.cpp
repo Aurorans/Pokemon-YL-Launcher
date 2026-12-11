@@ -904,3 +904,49 @@ extern "C" const void* PortXD_FindVariable(const char* path) {
   resolve(p, false);
   return locate(p);
 }
+
+extern "C" int PortXD_ProbeRead(const char* path, const char* type, uint32_t count, uint32_t* out, int max) {
+  static std::vector<Probe> cache;
+  if (path == nullptr || type == nullptr || path[0] == '@') return -1;
+  std::string t = type;
+  if (t.rfind("rec:", 0) == 0) t = "rec:" + expand_fields(t.substr(4));
+  if (count == 0) count = 1;
+  const Probe* found = nullptr;
+  for (const Probe& c : cache) {
+    if (c.path == path && c.type == t && c.count == count) found = &c;
+  }
+  if (found == nullptr) {
+    Probe p;
+    p.label = path;
+    p.path = path;
+    p.type = t;
+    p.count = count;
+    p.size = type_size(t);
+    if (t.rfind("rec:", 0) == 0) p.fields = t.substr(4);
+    resolve(p, true);
+    cache.push_back(p);
+    found = &cache.back();
+  }
+  const uint8_t* address = locate(*found);
+  if (address == nullptr) return -1;
+  std::vector<uint8_t> bytes(static_cast<size_t>(found->size) * found->count);
+  if (!safe_copy(bytes.data(), reinterpret_cast<uintptr_t>(address), bytes.size())) return -1;
+  int n = 0;
+  for (uint32_t i = 0; i < found->count; i++) {
+    const uint8_t* a = bytes.data() + static_cast<size_t>(i) * found->size;
+    if (!found->fields.empty()) {
+      for (char c : found->fields) {
+        uint32_t v = 0;
+        const uint32_t w = c == 'H' ? 2 : c == 'I' ? 4 : 1;
+        std::memcpy(&v, a, w);
+        a += w;
+        if (c != 'x' && n < max) out[n++] = v;
+      }
+      continue;
+    }
+    uint32_t v = 0;
+    std::memcpy(&v, a, found->size);
+    if (n < max) out[n++] = v;
+  }
+  return n;
+}

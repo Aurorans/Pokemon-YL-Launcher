@@ -54,8 +54,8 @@ void GSmodelGetRotation(void* model, GSvec* rot);
 void GSmodelSetVisibility(void* model, uint8_t visible);
 uint32_t GSmodelGetVisibility(void* model);
 void peopleSetDisp(uint32_t group, uint32_t id, uint8_t disp);
-uint32_t GSinputButtonsPressed(int32_t pad);
-uint32_t GSinputButtonsChanged(int32_t pad);
+uint32_t PortTick_GSinputButtonsPressed(int32_t pad);
+uint32_t PortTick_GSinputButtonsChanged(int32_t pad);
 void* peopleTalkCheck(uint32_t group, uint32_t id, float unused, float range);
 int32_t heroMoveCheckEvent(void* out);
 int32_t heroMoveGetLeader(void);
@@ -317,7 +317,7 @@ void TalkFrame(const GSvec& pokemonPos) {
     if (!faced) std::fprintf(stderr, "[follower] test: the hero turns to face the Pokemon\n");
     faced = true;
   }
-  if ((GSinputButtonsPressed(1) & GSinputButtonsChanged(1) & 0x100) == 0) return;
+  if ((PortTick_GSinputButtonsPressed(1) & PortTick_GSinputButtonsChanged(1) & 0x100) == 0) return;
   const int species = xd::puppet::Species();
   if (species <= 0) return;
   const float dx = pokemonPos.x - h.x, dz = pokemonPos.z - h.z;

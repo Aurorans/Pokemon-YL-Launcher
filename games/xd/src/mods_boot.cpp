@@ -1,6 +1,7 @@
 #include "data/xd_data_mods.h"
 #include "data/common_rel.h"
 #include "data/xd_flag_scan.h"
+#include "data/xd_room_lib.h"
 #include "disc_verify.h"
 #include "data/xd_faces.h"
 #include "data/xd_species.h"
@@ -58,6 +59,7 @@
 
 void xd_heap_model_set_bigger_files(const std::vector<std::string>& list);
 void xd_heap_model_pools_outside(bool want, void* (*alloc)(size_t size));
+void xd_fsys_overflow(bool want, void* (*alloc)(size_t size));
 void xd_layers_set_big_models(bool on);
 namespace {
 using engine::i18n::Tr;
@@ -674,6 +676,23 @@ extern "C" bool PortXD_LoadMods(void) {
       std::fprintf(stderr, "[languages] problem: the menu picture table of the pack could not be used\n");
     }
   }
+  if (std::strcmp(xd::languages::Active()->id, "us") != 0) {
+    const std::filesystem::path packFiles = xd::languages::LoadedPack().FolderOf(xd::languages::Active()->id) / "files";
+    xd::rooms::SetSizeMeasure([packFiles](const std::string& file, const std::vector<uint8_t>& read, std::vector<uint8_t>& measure) {
+      std::ifstream in(packFiles / file, std::ios::binary);
+      if (!in) return false;
+      const std::vector<uint8_t> pack((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      if (pack != read) return false;
+      size_t size = 0;
+      uint8_t* disc = PortDisc_ReadOriginalFile(file.c_str(), &size);
+      if (disc == nullptr) return false;
+      measure.assign(disc, disc + size);
+      PortDisc_Free(disc);
+      return true;
+    });
+  } else {
+    xd::rooms::SetSizeMeasure(nullptr);
+  }
   options.catalogForScripts = true;
   options.checkEntry = xd::data::CheckModEntry;
   options.finishRows = xd::data::BuildRooms;
@@ -913,6 +932,7 @@ extern "C" bool PortXD_LoadMods(void) {
   xd_layers_set_big_models(result.biggerAny);
   xd_heap_model_set_bigger_files(result.biggerBuiltIn);
   xd_heap_model_pools_outside(!result.active.empty() || !result.files.empty(), [](size_t size) { return PortMem_LowAlloc(size, 32); });
+  xd_fsys_overflow(!result.active.empty() || !result.files.empty(), [](size_t size) { return PortMem_LowAlloc(size, 32); });
   MergeLanguageToc(result);
   RepairDuplicateTocIds(result);
   AddLooksShinyArchives(result);
