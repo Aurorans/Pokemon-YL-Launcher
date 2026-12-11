@@ -25,6 +25,12 @@ extern "C" bool PortXD_SandboxSave(void) { return false; }
 extern "C" void PortXD_SandboxRestore(void) {}
 extern "C" unsigned long long PortXD_SandboxHash(char*, size_t) { return 0; }
 extern "C" void PortXD_SandboxWriterProbe(const char*, unsigned) {}
+#ifndef _WIN32
+extern "C" int PortXD_SandboxSelfTest(void) {
+  std::fprintf(stderr, "[port window] self-test: not built for this system (no save states, no port windows)\n");
+  return 2;
+}
+#endif
 
 #else
 
@@ -1545,5 +1551,89 @@ extern "C" unsigned long long PortXD_SandboxHash(char* line, size_t size) {
   if (line != nullptr && size > 0) std::snprintf(line, size, " %zu bytes of game memory %016llx, heap model %016llx", total, static_cast<unsigned long long>(memHash), static_cast<unsigned long long>(heapHash));
   return all;
 }
+
+#ifndef _WIN32
+static int sandbox_self_test(void) {
+  std::fprintf(stderr, "[port window] self-test: the copy of the game's memory that a real game window page runs on\n");
+  struct Sum {
+    uint8_t* first = nullptr;
+    uint8_t* last = nullptr;
+    size_t bytes = 0;
+    int pieces = 0;
+  };
+  std::map<std::string, Sum> sums;
+  std::vector<std::string> order;
+  for (const Area& a : collect_areas(false)) {
+    if (a.bytes.empty() || std::strncmp(a.name, "musyx", 5) == 0) continue;
+    if (sums.count(a.name) == 0) order.push_back(a.name);
+    Sum& s = sums[a.name];
+    if (s.first == nullptr || a.address < s.first) s.first = a.address;
+    if (a.address + a.bytes.size() > s.last) s.last = a.address + a.bytes.size();
+    s.bytes += a.bytes.size();
+    s.pieces++;
+  }
+  for (const std::string& n : order) {
+    const Sum& s = sums[n];
+    std::fprintf(stderr, "[port window] self-test: area %-11s %p..%p, %zu KB in %d piece(s)\n", n.c_str(), static_cast<void*>(s.first),
+                 static_cast<void*>(s.last), s.bytes >> 10, s.pieces);
+  }
+  bool ok = true;
+  std::string why;
+  for (const char* must : {"mem1", "low", "gamedata", "gamedata2"}) {
+    if (sums.count(must) == 0) ok = false, why += std::string(" area ") + must + " missing;";
+  }
+  char line[512] = {};
+  const unsigned long long before = PortXD_SandboxHash(line, sizeof line);
+  const auto t0 = std::chrono::steady_clock::now();
+  if (!PortXD_SandboxSave()) {
+    std::fprintf(stderr, "[port window] self-test: FAILED: the copy could not be made\n");
+    return 1;
+  }
+  const double copyMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+  size_t copied = sSandbox.bytes.size();
+  const bool copyLow = reinterpret_cast<uintptr_t>(sSandbox.bytes.data()) + copied <= 0x100000000ull;
+  std::fprintf(stderr, "[port window] self-test: copy made: %zu KB in %zu piece(s), %.1f ms, the copy's own block at %p (%s 4 GB)\n", copied >> 10,
+               sSandbox.pieces.size(), copyMs, static_cast<void*>(sSandbox.bytes.data()), copyLow ? "below" : "above");
+  if (PortXD_SandboxHash(nullptr, 0) != before) ok = false, why += " the memory changed while it was copied;";
+  struct Mark {
+    uint8_t* at;
+    uint8_t was;
+  };
+  std::vector<Mark> marks;
+  for (const std::string& n : order) {
+    for (const Area& a : collect_areas(false)) {
+      if (a.bytes.empty() || n != a.name) continue;
+      for (uint8_t* p : {a.address, a.address + a.bytes.size() / 2, a.address + a.bytes.size() - 1}) {
+        if (std::any_of(marks.begin(), marks.end(), [p](const Mark& m) { return m.at == p; })) continue;
+        marks.push_back({p, *p});
+        *p = static_cast<uint8_t>(*p ^ 0xA5);
+      }
+      break;
+    }
+  }
+  const unsigned long long written = PortXD_SandboxHash(nullptr, 0);
+  if (written == before) ok = false, why += " a write into the copied areas did not change the hash;";
+  PortXD_SandboxRestore();
+  char lineAfter[512] = {};
+  const unsigned long long after = PortXD_SandboxHash(lineAfter, sizeof lineAfter);
+  size_t wrong = 0;
+  for (const Mark& m : marks) wrong += *m.at != m.was ? 1 : 0;
+  for (const Mark& m : marks) *m.at = m.was;
+  if (after != before) ok = false, why += " the hash after the put-back differs;";
+  if (wrong != 0) ok = false, why += " " + std::to_string(wrong) + " written byte(s) not put back;";
+  std::fprintf(stderr, "[port window] self-test: %zu byte(s) written in %zu area(s); hash before %016llx, written %016llx, put back %016llx (%s)\n",
+               marks.size(), order.size(), before, written, after, after == before ? "the same" : "DIFFERENT");
+  std::fprintf(stderr, "[port window] self-test:%s\n", line);
+  std::fprintf(stderr, "[port window] self-test: %s%s\n", ok ? "OK" : "FAILED:", ok ? "" : why.c_str());
+  return ok ? 0 : 1;
+}
+extern "C" int PortXD_SandboxSelfTest(void) {
+  void* const was = MEM1Start;
+  if (was == nullptr) MEM1Start = PortMem_MEM1();
+  const int result = sandbox_self_test();
+  MEM1Start = was;
+  return result;
+}
+#endif
 
 #endif

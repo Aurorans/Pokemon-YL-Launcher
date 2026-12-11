@@ -197,6 +197,24 @@ Saves, settings, mods, logs and bug reports live in one data folder: {p['data']}
 """
 
 
+NEW_091 = """New in 0.9.1
+------------
+- Fix: a freeze in very big battles with the Gen 4-7 packs (a tester's battle in the Cipher Lab froze while it
+  loaded): the game's file loader had no room left for the packs' larger file lists and waited forever. It now gets
+  spare room when packs or mods are in use; the plain game is unchanged.
+- Fix: the Safari Zone with a language pack: with a German, French, Italian or Spanish language pack the Safari Zone's
+  wild area was not built (the game wrongly thought it too big for the game's memory, because the European disc's
+  files hold the texts of five languages). It is now measured as on the USA disc.
+- Mac: real game windows: the SETTINGS page, the New Game setup and the online pages are now made as the game's own
+  windows on the Mac too, as on Windows and Linux since 0.9.0.
+- Fix: replays after talking to your walking Pokemon: a recording (for example in a bug report) no longer stops
+  replaying after you talked to the Pokemon following you. This works for recordings made with 0.9.1 or newer.
+- New Game: the Custom model order can be chosen again after Battle Revolution first.
+- Mac download: fixes to how the Mac version is built, found while building 0.9.0.
+- For developers: a test console that can drive a running test game from outside (never in a normal game).
+"""
+
+
 NEW_090 = """New in 0.9.0
 ------------
 - Online rooms for more people: a room can be for two (as before), up to 4 or up to 8 people. Rooms can have their own
@@ -1119,7 +1137,7 @@ The full history is on the GitHub releases page: """ + RELEASES_URL + """
 
 
 def new_in():
-    return NEW_090 + chr(10) + NEW_0817 + chr(10) + NEW_0816 + chr(10) + NEW_0815 + chr(10) + NEW_0814 + chr(10) + NEW_0813 + chr(10) + NEW_0812 + chr(10) + NEW_0811 + chr(10) + NEW_0810 + chr(10) + NEW_089 + chr(10) + NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
+    return NEW_091 + chr(10) + NEW_090 + chr(10) + NEW_0817 + chr(10) + NEW_0816 + chr(10) + NEW_0815 + chr(10) + NEW_0814 + chr(10) + NEW_0813 + chr(10) + NEW_0812 + chr(10) + NEW_0811 + chr(10) + NEW_0810 + chr(10) + NEW_089 + chr(10) + NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
 
 
 def known_issues(system):

@@ -161,7 +161,14 @@ jobs:
           set -eu
           python3 tools/sync_decomp.py --decomp "$PWD/decomp" --commit "${COMMIT:-HEAD}"
           cat snapshot/CURRENT.txt
+      # 0.9.1: a time limit (a run on 2026-12-09 hung in this step for over an hour: an installer waiting for something);
+      # Homebrew does not update itself first (the slow, network-bound part); Rosetta's installer gets 5 minutes of its own.
       - name: Tools (Ninja, ccache, libclang for the table generator)
+        timeout-minutes: 20
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          PIP_DEFAULT_TIMEOUT: "60"
         run: |
           set -eu
           command -v ninja >/dev/null || brew install ninja
@@ -255,10 +262,17 @@ jobs:
           python3 tools/sync_decomp.py --decomp "$PWD/decomp" --commit "${COMMIT:-HEAD}"
           cat snapshot/CURRENT.txt
 
+      # 0.9.1: a time limit (a run on 2026-12-09 hung in this step for over an hour: an installer waiting for something);
+      # Homebrew does not update itself first (the slow, network-bound part); Rosetta's installer gets 5 minutes of its own.
       - name: Tools (Rosetta 2, Ninja, libclang for the table generator)
+        timeout-minutes: 20
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          PIP_DEFAULT_TIMEOUT: "60"
         run: |
           set -eu
-          softwareupdate --install-rosetta --agree-to-license || true
+          perl -e 'alarm 300; exec @ARGV' softwareupdate --install-rosetta --agree-to-license || true
           command -v ninja >/dev/null || brew install ninja
           command -v ccache >/dev/null || brew install ccache || true
           ccache --version | head -n 1 || echo "no ccache: this run compiles everything"
@@ -408,6 +422,26 @@ jobs:
           if grep -q "^PROBLEM" logs/first_run_report.txt; then
             { echo "### First start: problems listed"; echo '```'; grep "^PROBLEM" logs/first_run_report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # 0.9.1 (macwin091, docs/MAC.md "Real game windows on the Mac"): the SETTINGS page, the New Game setup and the online lobby pages are
+      # real game windows on the Mac too. Such a page runs the game's own menu code on a copy of the game's memory and puts the copy back
+      # when it closes (savestate.cpp PortXD_SandboxSave / Restore). A page itself needs a disc (none here); this start proves the part that
+      # is the Mac's own: the copy finds the game's memory in the program file's reserved ranges (mach_vm_region) and the game's variables
+      # between Apple's section markers, a write into each shows, and the put-back gives every byte back. Expected: exit 0 and
+      # "[port window] self-test: OK" (exit 7 = FAILED, its line says why).
+      - name: Real game window pages, the copy of the game's memory (no disc)
+        id: portwin
+        if: success() && inputs.stage == 'all'
+        continue-on-error: true
+        run: |
+          set +e -u
+          mkdir -p logs "$RUNNER_TEMP/pw/settings" "$RUNNER_TEMP/pw/card" "$RUNNER_TEMP/pw/cache"
+          ( cd "$BIN" && env XD_PORTWIN_SELFTEST=exit XD_TEST_RUN=1 XD_NO_MESSAGE_BOXES=1 XD_CRASH_REPORT=0               XD_SETTINGS_DIR="$RUNNER_TEMP/pw/settings" XD_CARD_DIR="$RUNNER_TEMP/pw/card" XD_CACHE_DIR="$RUNNER_TEMP/pw/cache"               perl -e 'alarm 120; exec @ARGV' ./xd > "$GITHUB_WORKSPACE/logs/portwin_selftest.txt" 2>&1 )
+          RC=$?
+          echo "exit code $RC" >> logs/portwin_selftest.txt
+          grep -E "port window|game memory in place|exit code" logs/portwin_selftest.txt
+          { echo "### Real game window pages (the copy of the game's memory)"; echo '```'; grep -E "\[port window\]|exit code" logs/portwin_selftest.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ $RC -ne 0 ] || ! grep -q "^\[port window\] self-test: OK" logs/portwin_selftest.txt; then echo "the copy's self-test did not pass (exit $RC)"; exit 1; fi
 
       # The helper converters are the C++ programs built with the game (build_mac.sh's pbr_models and usum_models_cpp targets); package_mac.sh
       # takes them from the build. Since 0.7.4 there are no frozen Python converters. This step only proves they start and checks the options.
@@ -860,6 +894,13 @@ jobs:
         continue-on-error: true
         run: |
           set +e -u
+          # 0.9.1: the public copy of the source (which this workflow builds from) has no tools/package_mod_downloads.py and no tools/mods:
+          # the optional mods are packed on the developer's PC then. Said so and skipped, not a failure (the 0.9.0 run failed here).
+          if [ ! -f tools/package_mod_downloads.py ]; then
+            echo "skipped: tools/package_mod_downloads.py is not in this copy of the source (the optional mods are packed elsewhere)" | tee logs/mod_downloads.txt
+            echo "### Optional mod downloads: skipped (no tools/package_mod_downloads.py in this copy of the source)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           mkdir -p dist/mods_mac
           python3 tools/package_mod_downloads.py --system mac --build "$BIN" --out dist/mods_mac > logs/mod_downloads.txt 2>&1
           RC=$?
@@ -908,6 +949,7 @@ jobs:
           O_MODS: ${{ steps.modspkg.outcome }}
           O_MODDL: ${{ steps.moddl.outcome }}
           O_START: ${{ steps.start.outcome }}
+          O_PORTWIN: ${{ steps.portwin.outcome }}
         run: |
           set +e -u
           mkdir -p logs
@@ -926,6 +968,7 @@ jobs:
           grep -q "other targets: FAILED" logs/build.log 2>/dev/null && { say "FAILED    some target outside the list did not build: logs/other_targets.log"; BAD=1; }
           grep -q "own files: ERRORS" logs/build.log 2>/dev/null && { say "FAILED    the port's / game's own files had compile errors: logs/errors.txt"; BAD=1; }
           row "no-disc game start (memory below 4 GB, layout)" "$O_START" "logs/first_run_report.txt, logs/xd_header.txt"
+          row "real game window pages: the copy of the game's memory (no disc)" "$O_PORTWIN" "logs/portwin_selftest.txt"
           row "every unit test that needs no disc" "$O_TESTS" "logs/tests_summary.txt, logs/test_<name>.log"
           row "Python tests of the converters" "$O_PYTESTS" "logs/pytests_summary.txt"
           row "converters (pbr_models, usum_models_cpp)" "$O_PBR" "logs/pbr_models_package.log"
