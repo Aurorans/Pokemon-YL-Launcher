@@ -1,0 +1,17 @@
+diff --git a/lib/dolphin/gx/GXAurora.cpp b/lib/dolphin/gx/GXAurora.cpp
+--- a/lib/dolphin/gx/GXAurora.cpp
++++ b/lib/dolphin/gx/GXAurora.cpp
+@@ -73,7 +73,12 @@
+   aurora::gx::fifo::set_called_list_replay(lists, count);
+ }
+ 
+-void AuroraSetViewOverride(const AuroraViewOverride* override) { aurora::gx::set_view_override(override); }
++// Modified for Freecam/Slomo: drain pending FIFO commands and mark GX state dirty before view override changes.
++void AuroraSetViewOverride(const AuroraViewOverride* override) {
++  aurora::gx::fifo::drain();
++  aurora::gx::set_view_override(override);
++  aurora::gx::g_gxState.dirty = aurora::gx::DirtyAll;
++}
+ 
+ f32 AuroraGetViewOverrideFovY(void) { return aurora::gx::view_override_fov_y(); }
+ 
