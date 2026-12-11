@@ -11464,8 +11464,8 @@
 > Nuzlocke-Run: ein besiegtes Pokémon ist verloren, ein Fang pro Gebiet, dazu Level-Limits.
 = Randomizer Nuzlocke: the randomizer on Classic and the Nuzlocke rules with level caps.
 > Randomizer-Nuzlocke: der Randomizer auf Klassisch und die Nuzlocke-Regeln mit Level-Limits.
-= As last time: the setup this screen opened with.
-> Wie beim letzten Mal: die Einstellungen, mit denen dieser Bildschirm geöffnet wurde.
+= As last time: the setup you started your last New Game with.
+> Wie beim letzten Mal: die Einstellungen, mit denen du dein letztes neues Spiel gestartet hast.
 = My own: what you set on the pages.
 > Eigene: was du auf den Seiten eingestellt hast.
 = %s (changed)
