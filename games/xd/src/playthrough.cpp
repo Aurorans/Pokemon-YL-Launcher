@@ -31,6 +31,7 @@
 #include "xd_rental_box.h"
 #include "xd_pc_boxes.h"
 #include "xd_user_folder.h"
+#include "xd_test_run.h"
 #include "xd_xg.h"
 #include "xd_xg_restore.h"
 #include "tables_file.h"
@@ -65,6 +66,7 @@ static void SetEnvironmentVariableW(const wchar_t* name, const char* value) {
 #endif
 
 #include <algorithm>
+#include <fstream>
 #include <cstdarg>
 #include <map>
 #include <cstdio>
@@ -699,16 +701,91 @@ static std::vector<std::string> TestOptions() {
   return o;
 }
 
+static fs::path LastNewGameFile(bool& forced) {
+  const wchar_t* e = _wgetenv(L"XD_LAST_NEW_GAME");
+  forced = e != nullptr && e[0] != L'\0';
+  if (forced) return fs::path(e);
+  return xd::SettingsFolder() / (xd::xg::On() ? L"last_new_game_xg.json" : L"last_new_game.json");
+}
+static std::string LastNewGameKey(ep::Setup s) {
+  s.started.clear(), s.portVersion.clear(), s.chosenBy.clear();
+  if (!s.seed.empty()) {
+    engine::randomizer::Settings rs;
+    bool seedOnly = false;
+    std::string error;
+    if (engine::randomizer::DecodeCode(xd::randomizer::GetSchema(), s.seed, rs, seedOnly, error) && !seedOnly) {
+      rs.seed = 0;
+      s.seed = engine::randomizer::EncodeCode(xd::randomizer::GetSchema(), rs);
+    }
+  }
+  xd::randomizer::MoreShadowsPlan plan;
+  if (!s.moreShadows.empty() && xd::randomizer::ParseMoreShadows(s.moreShadows, plan))
+    s.moreShadows = xd::randomizer::MoreShadowsText(plan.amount, 0, plan.percent, plan.coverMoves, plan.shadowRules, plan.oneLine);
+  xd::rulesets::Stamp(s);
+  return ep::ToJson(s);
+}
+static void RememberNewGame(const ep::Setup& setup) {
+  bool forced = false;
+  const fs::path file = LastNewGameFile(forced);
+  if (!forced && xd::PlayerFilesReadOnly()) {
+    std::fprintf(stderr, "[playthrough] New Game setup not kept for \"As last time\": %s\n", xd::kPlayerFilesReadOnlyNote);
+    return;
+  }
+  ep::Setup before;
+  std::string error;
+  std::error_code ec;
+  const bool had = fs::is_regular_file(file, ec) && ep::ReadFile(file, before, error);
+  if (had) xd::rulesets::Resolve(before);
+  ep::Setup keep = setup;
+  xd::rulesets::Stamp(keep);
+  fs::create_directories(file.parent_path(), ec);
+  const bool ok = ep::WriteFile(file, keep);
+  {
+    std::ofstream lib(fs::path(file).concat(L".library.txt"), std::ios::binary | std::ios::trunc);
+    for (const std::string& id : sLibraryOn) lib << id << "\n";
+  }
+  std::fprintf(stderr, "[playthrough] New Game setup kept for \"As last time\" (%ls): %s%s\n", file.wstring().c_str(), ok ? "ok" : "FAILED",
+               !had ? "; there was none before" : LastNewGameKey(before) == LastNewGameKey(setup) ? "; the same as last time" : "; not the same as last time");
+}
+
 Defaults NewGameDefaults() {
   Defaults d;
   d.restarted = sRestarted;
-  d.engine = sRestarted ? sRestartSetup.engine : ep::DefaultEngine(es::Global());
-  if (sRestarted) d.randomizer = RandomizerOf(sRestartSetup);
-  if (sRestarted) d.moreShadows = MoreShadowsOf(sRestartSetup);
-  if (sRestarted) d.challenges = sRestartSetup.challenges;
+  ep::Setup last;
+  bool fromLast = false;
+  std::vector<std::string> lastLibrary;
+  bool haveLastLibrary = false;
+  if (!sRestarted) {
+    bool forced = false;
+    const fs::path file = LastNewGameFile(forced);
+    std::error_code ec;
+    std::string error;
+    if (fs::is_regular_file(file, ec)) {
+      if (ep::ReadFile(file, last, error)) {
+        xd::rulesets::Resolve(last);
+        fromLast = true;
+        std::fprintf(stderr, "[playthrough] New Game screen: last time's setup: %s\n", ep::Label(last).c_str());
+        std::ifstream lib(fs::path(file).concat(L".library.txt"), std::ios::binary);
+        haveLastLibrary = lib.is_open();
+        for (std::string line; std::getline(lib, line);) {
+          while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+          if (!line.empty()) lastLibrary.push_back(line);
+        }
+      } else {
+        std::fprintf(stderr, "[playthrough] New Game screen: %ls %s; the defaults instead\n", file.wstring().c_str(), error.c_str());
+      }
+    }
+  }
+  const ep::Setup* from = sRestarted ? &sRestartSetup : fromLast ? &last : nullptr;
+  d.fromLast = fromLast;
+  d.engine = from != nullptr ? from->engine : ep::DefaultEngine(es::Global());
+  if (from != nullptr) d.randomizer = RandomizerOf(*from);
+  if (from != nullptr) d.moreShadows = MoreShadowsOf(*from);
+  if (from != nullptr) d.challenges = from->challenges;
   else if (xd::xg::On() && xd::xg::kMoveFixesDefaultOn) d.challenges.push_back(xd::xg::kMoveFixesRule);
-  d.options = sRestarted ? sRestartSetup.options : TestOptions();
-  d.rules = sRestarted ? xd::rulesets::ChoiceOf(sRestartSetup) : xd::rulesets::LauncherDefaults(xd::gen4::PackPresent());
+  d.options = from != nullptr ? from->options : TestOptions();
+  d.rules = from != nullptr ? xd::rulesets::ChoiceOf(*from) : xd::rulesets::LauncherDefaults(xd::gen4::PackPresent());
+  if (from != nullptr) d.pcBoxes = from->pcBoxes, d.speedrun = from->speedrun, d.hasSpeedrun = true;
   std::vector<std::string> ids = sLibraryOn;
   for (const ep::ModUse& l : sLoaded) {
     if (std::none_of(ids.begin(), ids.end(), [&](const std::string& i) { return Lower(i) == Lower(l.id); })) ids.push_back(l.id);
@@ -735,8 +812,8 @@ Defaults NewGameDefaults() {
       cs.def = def;
       for (const em::ChoiceOption& o : def.options) cs.offered.push_back(em::ChoiceOffered(f->folder, def, o));
       cs.value = def.defaultValue;
-      if (sRestarted) {
-        for (const ep::ModUse& m : sRestartSetup.mods) {
+      if (from != nullptr) {
+        for (const ep::ModUse& m : from->mods) {
           if (Lower(m.id) != Lower(id)) continue;
           for (const auto& [cid, v] : m.choices) {
             for (size_t k = 0; k < def.options.size(); k++) {
@@ -747,8 +824,13 @@ Defaults NewGameDefaults() {
       }
       c.choices.push_back(std::move(cs));
     }
-    if (sRestarted) {
-      c.on = std::any_of(sRestartSetup.mods.begin(), sRestartSetup.mods.end(), [&](const ep::ModUse& m) { return Lower(m.id) == Lower(id); });
+    if (from != nullptr) {
+      c.on = std::any_of(from->mods.begin(), from->mods.end(), [&](const ep::ModUse& m) { return Lower(m.id) == Lower(id); });
+      const auto has = [&](const std::vector<std::string>& v) { return std::any_of(v.begin(), v.end(), [&](const std::string& i) { return Lower(i) == Lower(id); }); };
+      if (!c.on && fromLast && has(sLibraryOn) && !(haveLastLibrary && has(lastLibrary))) {
+        c.on = true;
+        std::fprintf(stderr, "[playthrough] New Game screen: %s switched on in the mod list since last time: offered on\n", id.c_str());
+      }
     } else {
       c.on = std::any_of(sLibraryOn.begin(), sLibraryOn.end(), [&](const std::string& i) { return Lower(i) == Lower(id); });
     }
@@ -1137,6 +1219,7 @@ engine::rulesets::Looks CurrentLooks() {
       l.sources = xd::rulesets::LayerOrderOf(l, b.Valid() && b.Get());
       std::reverse(l.sources.begin(), l.sources.end());
       l.sources.push_back("xd");
+      for (const auto& p : xd::rulesets::Registry().Presets()) if (p.sources == l.sources) l.preset = p.id;
     }
     return l;
   }
@@ -1235,6 +1318,7 @@ static bool RestartAlreadyDone(const ep::Setup& setup) {
 
 void BeginPending(const ep::Setup& setup, const std::string& settingsChanged);
 void Begin(const ep::Setup& setup, const std::string& settingsChanged) {
+  RememberNewGame(setup);
   if (NeedsRestart(setup) && RestartAlreadyDone(setup)) {
     std::fprintf(stderr, "[playthrough] this New Game setup (%s) already started the game again once and still wants packs or mods that are not loaded "
                          "(Gen 4: %d, Gen 5-7: %d, other mods: see [mods] above): NOT starting again, carrying on with what is loaded\n",
