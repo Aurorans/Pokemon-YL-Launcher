@@ -28,6 +28,11 @@ void NoteEffectsFloor(uint32_t floor) {
 bool IsEffectsFloor(uint32_t floor) { return std::find(sEffectsFloors.begin(), sEffectsFloors.end(), floor) != sEffectsFloors.end(); }
 bool AnyEffectsFloor() { return !sEffectsFloors.empty(); }
 
+namespace {
+SizeMeasure sSizeMeasure;
+}
+void SetSizeMeasure(SizeMeasure measure) { sSizeMeasure = std::move(measure); }
+
 namespace er = engine::rooms;
 
 namespace {
@@ -165,11 +170,27 @@ bool BuildRoom(const std::string& json, const std::string& baseOverride, const R
   if (!out.recipe.effects.empty()) particleFilesOf(out.baseArchive, out.base, in.baseParticleFiles);
   in.readPart = readPart;
   in.hashOf = [](const std::vector<uint8_t>& b) { return er::RoomSha1(b.data(), b.size()); };
+  std::string measuredNote;
   if (kLargestFloorArchiveBytes != 0) {
     in.maxArchiveBytes = kLargestFloorArchiveBytes;
     in.baseArchiveBytes = out.base.unpackedBytes - out.base.entries[size_t(out.base.map)].size - (hasCollision ? out.base.entries[size_t(out.base.collision)].size : 0);
+    std::vector<uint8_t> other;
+    FloorArchive ofa;
+    if (sSizeMeasure && sSizeMeasure(out.base.file, out.baseArchive, other) && ListArchive(other, ofa) && ofa.map >= 0) {
+      const uint32_t rest = ofa.unpackedBytes - ofa.entries[size_t(ofa.map)].size - (ofa.collision >= 0 ? ofa.entries[size_t(ofa.collision)].size : 0);
+      measuredNote = "the room's size is measured on the USA disc's " + out.base.file + " (" + std::to_string(rest) + " bytes besides map and collision; the copy read has " +
+                     std::to_string(in.baseArchiveBytes) + ")";
+      in.baseArchiveBytes = rest;
+      out.sizeMeasuredElsewhere = true;
+    }
+    out.sizeBaseBytes = in.baseArchiveBytes;
   }
-  if (!er::ApplyRecipe(out.recipe, in, out.out, out.problems)) return false;
+  if (!er::ApplyRecipe(out.recipe, in, out.out, out.problems)) {
+    if (!measuredNote.empty()) out.problems.push_back("(" + measuredNote + ")");
+    return false;
+  }
+  if (in.maxArchiveBytes != 0) out.sizeTotalBytes = uint64_t(in.baseArchiveBytes) + out.out.map.size() + out.out.collision.size() + out.out.particleBank.size();
+  if (!measuredNote.empty()) out.out.report.push_back(measuredNote);
   out.report = out.out.report;
   const FsysReplacement list[2] = {{out.base.entries[size_t(out.base.map)].index, out.out.map.data(), uint32_t(out.out.map.size())},
                                    {hasCollision ? out.base.entries[size_t(out.base.collision)].index : 0u, out.out.collision.data(), uint32_t(out.out.collision.size())}};

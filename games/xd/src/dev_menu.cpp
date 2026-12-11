@@ -1455,6 +1455,15 @@ bool PortXD_DevCheatAction(const char* action) {
   return true;
 }
 
+bool PortXD_DevMenuRequest(const char* action) {
+  if (!sEnabled || action == nullptr || action[0] == 0) return false;
+  Request(action);
+  return true;
+}
+
+bool PortXD_DevMenuBusy(void) { return !(sThreadDone && sQueue.empty()); }
+const char* PortXD_DevMenuStatus(void) { return sStatus.c_str(); }
+
 void PortXD_DevMenuToggle(void) {
   if (sEnabled) {
     sShown = !sShown;

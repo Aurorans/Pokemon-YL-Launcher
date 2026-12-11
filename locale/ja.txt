@@ -11454,8 +11454,8 @@
 > ナズロックで遊ぶ:ひんしのポケモンは失われ、1エリア1匹、レベル上限あり。
 = Randomizer Nuzlocke: the randomizer on Classic and the Nuzlocke rules with level caps.
 > ランダマイザー+ナズロック:クラシックのランダマイザーとレベル上限付きナズロックルール。
-= As last time: the setup this screen opened with.
-> 前回と同じ:この画面を開いたときの設定。
+= As last time: the setup you started your last New Game with.
+> 前回と同じ:前回のニューゲームを始めたときの設定。
 = My own: what you set on the pages.
 > 自分で設定:各ページで選んだ内容。
 = %s (changed)

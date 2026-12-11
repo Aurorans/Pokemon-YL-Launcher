@@ -11464,8 +11464,8 @@
 > Partita Nuzlocke: un Pokémon esausto è perso, una cattura per zona e limiti di livello.
 = Randomizer Nuzlocke: the randomizer on Classic and the Nuzlocke rules with level caps.
 > Randomizer Nuzlocke: il randomizer su Classico e le regole Nuzlocke con limiti di livello.
-= As last time: the setup this screen opened with.
-> Come l'ultima volta: le impostazioni con cui si è aperta questa schermata.
+= As last time: the setup you started your last New Game with.
+> Come l'ultima volta: le impostazioni con cui hai iniziato la tua ultima nuova partita.
 = My own: what you set on the pages.
 > Personalizzato: ciò che hai impostato nelle pagine.
 = %s (changed)
