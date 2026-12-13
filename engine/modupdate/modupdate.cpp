@@ -605,6 +605,15 @@ InstallResult Install(const Folders& f, const Staged& staged, const std::string&
     r.error = error;
     return r;
   }
+  if (replacing && fs::is_directory(holding / "mod" / em::kMadeFolder, ec) && !fs::exists(dest / em::kMadeFolder, ec)) {
+    ec.clear();
+    fs::copy(holding / "mod" / em::kMadeFolder, dest / em::kMadeFolder, fs::copy_options::recursive, ec);
+    r.keptMade = !ec;
+    if (ec) {
+      std::error_code ignore;
+      fs::remove_all(dest / em::kMadeFolder, ignore);
+    }
+  }
   if (replacing) {
     const std::string version = VersionOfFolder(holding / "mod");
     WriteText(holding / "info.json", "{\"version\": " + JsonEscape(version) + ", \"date\": " + JsonEscape(Today()) + "}\n");

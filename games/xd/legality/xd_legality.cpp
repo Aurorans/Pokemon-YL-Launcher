@@ -246,7 +246,7 @@ Result Check(const Pokemon& p, const Rules& rules, Level level, const Context& c
                                            std::to_string(rules.maxEvTotal) + " is the most).");
     }
   }
-  if (p.shadowId != 0 && p.IsShiny()) {
+  if (p.shadowId != 0 && p.IsShiny() && !(ctx.shinyShadowAllowed && ctx.shadow != nullptr && ctx.shadow->Purified())) {
     c.Add(Level::Legal, "shiny.shadow", who + " is a shiny Shadow Pokemon: Shadow Pokemon can't be shiny.");
   }
   if (p.shadowId == 0) {

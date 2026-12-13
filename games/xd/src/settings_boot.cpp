@@ -64,6 +64,10 @@ extern "C" void PortXD_SaveSettings(void) {
   }
 }
 
+extern "C" const char* PortXD_TestRunSwitch(void) {
+  return xd::TestRunSwitchSet([](const char* n) { return static_cast<const char*>(std::getenv(n)); });
+}
+
 extern "C" void PortXD_SaveReplayBarSetting(void) {
   namespace es = engine::settings;
   const auto get = [](const char* n) { return static_cast<const char*>(std::getenv(n)); };

@@ -13,6 +13,7 @@ struct _GSmodel;
 extern "C" void (*PortXD_ModelAfterAnim)(struct _GSmodel* model);
 #endif
 extern "C" float GSmodelGetAnimFrame(struct _GSmodel* model);
+extern "C" int32_t GSfloorGetCurrent(void);
 
 namespace {
 struct LegJObj {
@@ -127,6 +128,8 @@ struct RigJoint {
 namespace xd::puppet::legs {
 struct Rig {
   _GSmodel* sTarget = nullptr;
+  int32_t sFloor = -1;
+  void* sRoot = nullptr;
   int sSpecies = 0, sNational = 0;
   bool sBuilt = false;
   int sKind = 0;
@@ -693,6 +696,11 @@ void Hook(_GSmodel* model) {
   if (model == nullptr) return;
   for (Rig* r : sRigs) {
     if (r == nullptr || r->sTarget != model) continue;
+    if (GSfloorGetCurrent() != r->sFloor || reinterpret_cast<ModelHead*>(model)->jobj != r->sRoot) {
+      std::fprintf(stderr, "[legs] species %d: its model went with its room: let go\n", r->sSpecies);
+      xd::puppet::legs::Detach(r);
+      return;
+    }
     r->FadeBefore();
     r->Apply(model);
     r->FadeAfter();
@@ -733,6 +741,7 @@ void Attach(Rig* r, _GSmodel* model, int species, int national, bool upright, bo
   if (r == nullptr || r->LegsOff()) return;
   r->sMeasureOnly = measureOnly;
   r->sTarget = model, r->sSpecies = species, r->sNational = national, r->sUprightHint = upright;
+  r->sFloor = GSfloorGetCurrent(), r->sRoot = model != nullptr ? reinterpret_cast<ModelHead*>(model)->jobj : nullptr;
   r->sBuilt = false, r->sKind = 0, r->sCycle = 0.0f, r->sBlend = 0.0f, r->sMotionLen = 0.0f;
   for (int s = 0; s < 2; s++) {
     r->sGroundBack[s] = r->sGroundFrames[s] = 0.0f, r->sGroundSamples[s] = 0;

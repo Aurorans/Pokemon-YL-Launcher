@@ -118,19 +118,22 @@ int main() {
       "Corrosion": { "id": 212, "poison_any_type": true },
       "Infiltrator": { "id": 151, "infiltrator": true },
       "Delta Stream": { "id": 191, "strong_wind": true },
+      "Primordial Sea": { "id": 189, "strong_weather": "rain" },
+      "Desolate Land": { "id": 190, "strong_weather": "sun" },
       "RKS System": { "id": 225, "type_by_item": [ {"item": "Leftovers", "type": "fire"}, {"item": "No Such Memory", "type": "water"} ] }
     },
     "hidden_abilities": { "555": 161, "Hex": "Clear Body", "Bite": 999 }
   })", Resolve, h);
   Finish(h);
   CHECK(h.moves.size() == 1 && h.moves[0].chargeDonor == 381 && h.moves[0].chargeMessage == "{name} is charging!" && h.moves[0].effects.size() == 1);
-  CHECK(h.abilities.size() == 10);
-  CHECK(h.abilities[0].unnerve && h.abilities[1].disableOnHit == 30 && h.abilities[6].poisonAnyType && h.abilities[7].infiltrator && h.abilities[8].strongWind);
+  CHECK(h.abilities.size() == 12);
+  CHECK(h.abilities[0].unnerve && h.abilities[1].disableOnHit == 30 && h.abilities[6].poisonAnyType && h.abilities[7].infiltrator && h.abilities[8].strongWind && h.abilities[8].strongWeather == 6);
+  CHECK(h.abilities[9].strongWeather == 2 && !h.abilities[9].strongWind && h.abilities[10].strongWeather == 1);
   CHECK(h.abilities[2].endOfTurn.size() == 1 && h.abilities[2].endOfTurn[0].kind == BlockKind::RestoreBerry && h.abilities[2].endOfTurn[0].chance == 50);
   CHECK(h.abilities[3].berryEaten.size() == 1 && h.abilities[3].berryEaten[0].permille == 333);
   CHECK(h.abilities[4].switchIn[0].kind == BlockKind::Transform && !h.abilities[4].switchIn[0].onUser);
   CHECK(h.abilities[5].halfHp.size() == 1 && h.abilities[5].halfHp[0].kind == BlockKind::SwitchOut);
-  CHECK(h.abilities[9].typeByItem.size() == 1 && h.abilities[9].typeByItem[0].item == 200 && h.abilities[9].typeByItem[0].type == 10);
+  CHECK(h.abilities[11].typeByItem.size() == 1 && h.abilities[11].typeByItem[0].item == 200 && h.abilities[11].typeByItem[0].type == 10);
   CHECK(h.hiddenNat.size() == 1 && h.hiddenNat.at(555) == 161 && h.hiddenRow.size() == 0);
   CHECK(h.problems.size() >= 1);
   const uint64_t hd = Digest(h);

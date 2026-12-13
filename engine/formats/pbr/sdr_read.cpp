@@ -40,9 +40,9 @@ double Curve::at(double t) const {
     if (t < b.time) {
       double dt = b.time - a.time;
       double p0 = v.at(a.value), p1 = v.at(b.value);
-      if (b.interp == 0 || dt <= 0) return p0;
+      if (a.interp == 0 || dt <= 0) return p0;
       double s = (t - a.time) / dt;
-      if (b.interp == 1) return p0 + (p1 - p0) * s;
+      if (a.interp == 1) return p0 + (p1 - p0) * s;
       double m0 = a.slope_out < (int)slopes.size() ? slopes[a.slope_out] : 0.0;
       double m1 = b.slope_in < (int)slopes.size() ? slopes[b.slope_in] : 0.0;
       double s2 = s * s, s3 = s * s * s;

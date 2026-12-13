@@ -325,7 +325,7 @@ int32_t fightSeqWazaDamageCalc(void* attacker, void* defender, void* attackSide,
 
 uint16_t PortXD_Gen4TypeJoutai(uint16_t wazaType, uint16_t defenderType) {
   uint16_t r = zokuseiGetWazaJoutai(wazaType, defenderType);
-  if (xd::modbattle::Active()) r = xd::modbattle::MoveTypeAnswer(wazaType, defenderType, r);
+  if (xd::modbattle::Active()) r = xd::modbattle::StrongWindAnswer(defenderType, xd::modbattle::MoveTypeAnswer(wazaType, defenderType, r));
   if (xd::xg::On()) {
     static const bool all = std::getenv("XD_XG_FIX_LOG") != nullptr;
     static int logged = 0;
@@ -1864,14 +1864,17 @@ void PortXD_Gen4Renzoku(void) {
   }
 }
 
+uint32_t PortXD_Gen4WazaZokusei(void* fw);
 uint8_t fightSeqFightOutPokemonTokuseiCheckWazaHit(void* attacker, void* defender, uint16_t waza) {
   if (xd::modbattle::Active() && defender != nullptr) {
     uint8_t absorbed = 0;
+    if (attacker != nullptr && xd::modbattle::StrongWeatherStopsMove(attacker, waza, PortXD_Gen4WazaZokusei(fightOutPokemon_GetFightWazaPtr(attacker)), &absorbed)) return absorbed;
     if (xd::modbattle::AbsorbHit(attacker, defender, waza, &absorbed)) return absorbed;
   }
   if (Gen4On() && defender != nullptr) {
     uint8_t motor = 0;
     if (xd::gen4::MotorDriveHit(attacker, defender, waza, &motor)) return motor;
+    if (xd::gen4::RodDrainHit(attacker, defender, waza, &motor)) return motor;
     xd::gen4::MoldScope mold(attacker, defender);
     const uint16_t ab = fightOutPokemonGetTokuseiDataId(defender);
     if (ab == kLevitate && GravityActive()) {

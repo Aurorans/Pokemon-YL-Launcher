@@ -704,23 +704,18 @@ extern "C" bool PortXD_LoadMods(void) {
     if (!xd::data::BuildDataCatalog(read, out, error)) return false;
     if (const char* why = xd::xg::Off(xd::xg::Feature::DataAddRows)) {
       for (em::DataTable& t : out.tables) {
-        if (t.name == "pokemon_data" || t.name == "waza_data" || t.name == "item_data_prime") {
-          t.addableBuiltIn = t.addable;
-          if (t.name == "pokemon_data") {
-            std::vector<std::string> kept;
-            for (const std::string& k : t.assetKeys) {
-              if (k == "face" || k == "icon" || k == "model") kept.push_back(k);
-            }
-            t.assetKeys = std::move(kept);
-          } else {
-            t.assetKeys.clear();
+        t.addableBuiltIn = t.addable;
+        if (t.name == "pokemon_data") {
+          std::vector<std::string> kept;
+          for (const std::string& k : t.assetKeys) {
+            if (k == "face" || k == "icon" || k == "model") kept.push_back(k);
           }
-        } else {
-          t.addableBuiltIn = false;
-          t.addable = false;
+          t.assetKeys = std::move(kept);
+        } else if (t.name == "waza_data" || t.name == "item_data_prime") {
+          t.assetKeys.clear();
         }
       }
-      std::fprintf(stderr, "[mods] data mods: in this edition only new Pokemon, moves and items can be added (%s)\n", why);
+      std::fprintf(stderr, "[mods] data mods: in this edition a new row's own %s\n", why);
     }
     return true;
   };

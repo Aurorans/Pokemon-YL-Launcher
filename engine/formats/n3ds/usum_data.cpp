@@ -374,6 +374,7 @@ MovesBuilt build_all_moves(Usum& u, const Json& tables, const Json& xd_cache, co
     else if (m.power > 0 && (m.hits == 0x22)) { donor = "Double Kick"; blocks.clear(); }
     else if (m.power > 0) donor = "Pound";
     else { const Json* d = plan.find("donor_status"); donor = d ? d->s : jget(mt, "donor_status_default").s; }
+    if (m.power > 0 && (m.accuracy == 0 || m.accuracy == 101) && donor == "Pound") donor = "Swift";
     if (pblocks) { blocks.clear(); for (auto& b : pblocks->a) blocks.push_back(b); }
     if (jtruthy(plan.find("no_blocks"))) blocks.clear();
     std::vector<std::string> missing;

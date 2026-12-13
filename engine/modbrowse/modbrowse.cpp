@@ -2,6 +2,7 @@
 
 #include "json.h"
 
+#include <mods.h>
 #include <modsafety.h>
 #include <update.h>
 
@@ -831,6 +832,92 @@ const FileEntry* NewerFile(const ModEntry& mod, const Origin& installed) {
     if (best == nullptr || f.added > best->added) best = &f;
   }
   return best;
+}
+
+std::string Squash(std::string_view text) {
+  std::string out;
+  for (unsigned char c : text) {
+    if (std::isalnum(c)) out += static_cast<char>(std::tolower(c));
+  }
+  return out;
+}
+
+std::string StoreGame(const ModEntry& m) {
+  bool xd = false, xg = false;
+  std::string_view rest = m.category;
+  while (!rest.empty()) {
+    const size_t comma = rest.find(',');
+    const std::string word = Squash(rest.substr(0, comma));
+    rest = comma == std::string_view::npos ? std::string_view() : rest.substr(comma + 1);
+    xd |= word == "xd" || word == "pokemonxd";
+    xg |= word == "xg" || word == "pokemonxg";
+  }
+  return xd == xg ? std::string() : xd ? std::string("XD") : std::string("XG");
+}
+
+Match MatchInstalled(const ModEntry& m, const Installed& in) {
+  const std::string game = StoreGame(m);
+  if (!game.empty() && !in.gameTag.empty() && in.gameTag.find(game) == std::string::npos) return Match::None;
+  if (!m.key.empty()) {
+    const size_t dash = m.key.find('-');
+    const std::string package = dash == std::string::npos ? m.key : m.key.substr(dash + 1);
+    if (Lower(in.folderName) == Lower(m.key)) return Match::Package;
+    if (!in.storePackage.empty()) return Squash(in.storePackage) == Squash(package) ? Match::Package : Match::None;
+    const std::string p = Squash(package);
+    if (p.size() >= 3 && (p == Squash(in.id) || p == Squash(in.name))) return Match::Name;
+    return Match::None;
+  }
+  const std::string n = Squash(m.name);
+  if (n.size() >= 3 && (n == Squash(in.id) || n == Squash(in.name))) return Match::Name;
+  return Match::None;
+}
+
+std::string NeedsPortOf(const ModEntry& m) {
+  static const std::string kNeeds = "Needs Pokemon XD PC ";
+  for (const std::string* t : {&m.summary, &m.text}) {
+    if (t->compare(0, kNeeds.size(), kNeeds) != 0) continue;
+    size_t end = kNeeds.size();
+    while (end < t->size() && (std::isdigit(static_cast<unsigned char>((*t)[end])) || (*t)[end] == '.')) end++;
+    std::string v = t->substr(kNeeds.size(), end - kNeeds.size());
+    while (!v.empty() && v.back() == '.') v.pop_back();
+    return v;
+  }
+  return std::string();
+}
+
+const FileEntry* NewestModFile(const ModEntry& m) {
+  const FileEntry* best = nullptr;
+  for (const FileEntry& f : m.files) {
+    if (f.verdict != Verdict::PortMod || f.archived) continue;
+    if (best == nullptr || f.added > best->added) best = &f;
+  }
+  return best;
+}
+
+StoreStatus Compare(const ModEntry& m, const Installed& in, std::string_view portVersion) {
+  StoreStatus s;
+  s.file = NewestModFile(m);
+  if (s.file != nullptr && !s.file->version.empty()) s.storeVersion = s.file->version;
+  else s.storeVersion = m.version;
+  if (s.storeVersion.empty() || in.version.empty()) {
+    s.standing = Standing::VersionUnknown;
+    return s;
+  }
+  const int c = engine::mods::CompareVersions(s.storeVersion, in.version);
+  if (c == 0) {
+    s.standing = Standing::UpToDate;
+  } else if (c < 0) {
+    s.standing = Standing::NewerThanStore;
+  } else {
+    const std::string needs = NeedsPortOf(m);
+    if (!needs.empty() && !portVersion.empty() && engine::mods::CompareVersions(needs, portVersion) > 0) {
+      s.standing = Standing::UpdateNeedsPort;
+      s.needsPort = needs;
+    } else {
+      s.standing = s.file != nullptr ? Standing::UpdateAvailable : Standing::VersionUnknown;
+    }
+  }
+  return s;
 }
 
 std::string PlainText(std::string_view html) {

@@ -90,6 +90,7 @@ uint16_t fightFloorCheckFightOutPokemonPtrAryPokemonTokuseiDataId(void* floor, u
 void* fightFloorGetFightOutPokemonPtrAryPokemonTokuseiDataIdFirst(void* floor, uint16_t tokusei, uint8_t useAry, uint8_t mode, void* fop);
 void* PortXD_RealSelectDefense(void* p, uint16_t waza, uint32_t type, void* select, uint8_t random, uint8_t special, int8_t rangeOverride);
 uint8_t PortXD_RealWazaType(void* fop);
+uint8_t PortXD_Gen4WazaType(void* fop);
 void WS_TSUIKA_INDIRECT_ACT(void);
 void WS_TSUIKA_DIRECT_ACT(void);
 void* PortXD_GameAddress(uint32_t gcAddress);
@@ -115,7 +116,8 @@ constexpr uint32_t kBank = 0x7D0u << 20;
 enum Msg : uint32_t { kMsgSolarHurt = 0x9000, kMsgDryHurt, kMsgBadDreams, kMsgAftermath, kMsgDryHeal, kMsgIceHeal, kMsgPoisonHeal,
                       kMsgHydration, kMsgAnticipation, kMsgFrisk, kMsgForewarn, kMsgCount = 11 };
 constexpr uint32_t kMotorOff = 0, kAtkOff = 0x40, kSpaOff = 0x80, kHurtOff = 0x100, kHealOff = 0x200,
-                   kMsgOff = 0x2C0, kHailOff = 0x3C0;
+                   kMsgOff = 0x2C0, kHailOff = 0x3C0, kSpaTakeOff = 0x3D0;
+constexpr uint16_t kLightningRod = 31;
 uint8_t sScripts[0x400];
 bool sInstalled = false;
 
@@ -216,6 +218,8 @@ void Install() {
   MessageScript(sScripts + kMsgOff + 0x80, kMsgFrisk);
   MessageScript(sScripts + kMsgOff + 0xC0, kMsgForewarn);
   HailScript(sScripts + kHailOff);
+  const size_t e = RaiseScript(sScripts + kSpaTakeOff, 0x12, true);
+  if (e == 0) std::fprintf(stderr, "[gen4] ability scripts: Lightning Rod / Storm Drain's Sp. Atk raise NOT built\n");
   PortXD_AddScriptBlock(kBlock, sScripts, sizeof sScripts);
   std::fprintf(stderr, "[gen4] ability scripts: Motor Drive %s, Attack raise %s, Sp. Atk raise %s, hurt %s\n", a ? "built" : "NOT built",
                b ? "built" : "NOT built", c ? "built" : "NOT built", d ? "built" : "NOT built");
@@ -446,6 +450,27 @@ bool MotorDriveHit(void* attacker, void* defender, uint16_t waza, uint8_t* resul
   UserWork[0x160A5] = 0;
   std::fprintf(stderr, "[gen4] ability: Motor Drive absorbed the Electric move, Speed %s\n", raised ? "+1" : "already at +6");
   fightSeq_JumpWazaSeq(Script(kMotorOff + (fightOutPokemon_GetPassPpdecFlag(attacker) ? 1 : 0)));
+  *result = 1;
+  return true;
+}
+
+bool RodDrainHit(void* attacker, void* defender, uint16_t waza, uint8_t* result) {
+  if (!On() || !xd::rulegen::AtLeast(5) || attacker == nullptr || defender == nullptr || attacker == defender) return false;
+  const uint16_t ab = Ab(defender);
+  if (ab != kLightningRod && ab != kStormDrain) return false;
+  if (IsMold(Ab(attacker)) || waza == 0 || waza == 0x176 || !Alive(defender)) return false;
+  if (PortXD_Gen4WazaType(attacker) != (ab == kLightningRod ? 0xD : 0xB)) return false;
+  if (wazaDB_GetIryoku(waza) == 0 && wazaDB_GetRangeId(waza) != 0) return false;
+  Install();
+  const uint8_t* s = static_cast<const uint8_t*>(Script(kSpaTakeOff));
+  if (s == nullptr || s[0] != 0x04) return false;
+  const bool raised = Raise(defender, 4, 1);
+  fightFloor_SetAppointPokemonPtr(nullptr, defender);
+  UserWork[0x160A4] = 0x12;
+  UserWork[0x160A5] = 0;
+  std::fprintf(stderr, "[gen4] ability: %s took the %s move (gen %d rules), Sp. Atk %s\n", ab == kLightningRod ? "Lightning Rod" : "Storm Drain",
+               ab == kLightningRod ? "Electric" : "Water", xd::rulegen::Gen(), raised ? "+1" : "already at +6");
+  fightSeq_JumpWazaSeq(Script(kSpaTakeOff + (fightOutPokemon_GetPassPpdecFlag(attacker) ? 1 : 0)));
   *result = 1;
   return true;
 }

@@ -69,6 +69,20 @@ struct Choices {
 
 std::atomic<float> sWideScale{1.f};
 
+const char* sKeepWindowedWhy = nullptr;
+const char* keep_windowed_why() {
+#ifdef __ANDROID__
+  return nullptr;
+#else
+  if (sKeepWindowedWhy != nullptr) return sKeepWindowedWhy;
+  for (const char* name : {"XD_WINDOW_OFFSCREEN", "XD_WINDOW_HIDDEN"}) {
+    const char* v = std::getenv(name);
+    if (v != nullptr && std::strcmp(v, "1") == 0) return name;
+  }
+  return nullptr;
+#endif
+}
+
 Choices read_settings() {
   const es::Registry& r = es::Global();
   Choices c;
@@ -100,6 +114,15 @@ Choices read_settings() {
   c.performance = r.Bool("video.performance").Get();
   c.fullscreen = r.Bool("video.fullscreen").Get();
   c.borderless = r.Bool("video.borderless_window").Get();
+  if (const char* why = keep_windowed_why(); why != nullptr && (c.fullscreen || c.borderless)) {
+    static bool said = false;
+    if (!said) {
+      said = true;
+      std::fprintf(stderr, "[video] test run (%s): the saved %s%s%s left out, the window stays a plain window\n", why,
+                   c.fullscreen ? "full screen" : "", c.fullscreen && c.borderless ? " and " : "", c.borderless ? "borderless window" : "");
+    }
+    c.fullscreen = c.borderless = false;
+  }
   const int32_t aa = r.Enum("video.anti_aliasing").Get();
   c.fxaa = aa == r.ChoiceIndex("video.anti_aliasing", "fxaa") || aa == r.ChoiceIndex("video.anti_aliasing", "msaa4_fxaa");
   c.msaa = aa == r.ChoiceIndex("video.anti_aliasing", "msaa4") || aa == r.ChoiceIndex("video.anti_aliasing", "msaa4_fxaa");
@@ -338,6 +361,10 @@ void set_bool(const char* id, bool on) {
 void toggle_fullscreen() {
   PortInput_LatchHeld();
   PortMenu_LatchHeld();
+  if (const char* why = keep_windowed_why(); why != nullptr) {
+    std::fprintf(stderr, "[video] Alt+Enter: left out in a test run (%s): the window stays a plain window\n", why);
+    return;
+  }
   const bool on = !es::Global().Bool("video.fullscreen").Get();
   std::fprintf(stderr, "[video] Alt+Enter: full screen %s\n", on ? "on" : "off");
   set_bool("video.fullscreen", on);
@@ -578,6 +605,8 @@ void PortVideo_Configure(AuroraConfig* config) {
 }
 
 void PortVideo_UseWindowResolution(void) { sWindowResolution = true; }
+
+void PortVideo_KeepWindowed(const char* why) { sKeepWindowedWhy = why; }
 
 float PortVideo_ResolutionScale(void) { return resolution_scale(); }
 

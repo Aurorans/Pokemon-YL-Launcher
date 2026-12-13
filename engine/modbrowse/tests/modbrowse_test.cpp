@@ -379,6 +379,87 @@ void testThunderstore() {
         "thunderstore: each source reaches only its own site");
 }
 
+void testInstalledAnyWay() {
+  mb::ModEntry ts;
+  ts.source = "thunderstore";
+  ts.key = "Port_Team-Safari_Zone";
+  ts.name = "Safari Zone";
+  ts.category = "Mods, Maps";
+  mb::FileEntry f1, f2, old;
+  f1.id = 1;
+  f1.version = "1.2.0";
+  f1.added = 300;
+  f1.verdict = mb::Verdict::PortMod;
+  f2.id = 2;
+  f2.version = "1.1.0";
+  f2.added = 200;
+  f2.verdict = mb::Verdict::PortMod;
+  old.id = 3;
+  old.version = "9.0.0";
+  old.added = 400;
+  old.verdict = mb::Verdict::PortMod;
+  old.archived = true;
+  ts.files = {f2, f1, old};
+  check(mb::Squash("Safari_Zone") == "safarizone" && mb::Squash("safari-zone") == "safarizone" && mb::Squash("Co-op: Player 2") == "coopplayer2",
+        "installed: names squashed");
+  mb::Installed in;
+  in.id = "safari-zone";
+  in.name = "Safari Zone";
+  in.version = "1.1.0";
+  in.folderName = "safari-zone";
+  in.gameTag = "XD";
+  check(mb::MatchInstalled(ts, in) == mb::Match::Name, "installed: by id / name (an unzipped xd_mod_pack zip)");
+  in.storePackage = "Safari_Zone";
+  check(mb::MatchInstalled(ts, in) == mb::Match::Package, "installed: by Thunderstore's own manifest.json (a store zip unzipped by hand)");
+  in.storePackage = "Some_Other_Mod";
+  check(mb::MatchInstalled(ts, in) == mb::Match::None, "installed: its own manifest.json names another package: not this one");
+  in.storePackage.clear();
+  in.folderName = "Port_Team-Safari_Zone";
+  in.id = "zone-of-safari";
+  in.name = "Zone";
+  check(mb::MatchInstalled(ts, in) == mb::Match::Package, "installed: a mod manager's folder name Owner-Name");
+  in.folderName = "elsewhere";
+  check(mb::MatchInstalled(ts, in) == mb::Match::None, "installed: nothing in common: no match");
+  in.id = "safari-zone";
+  in.name = "Safari Zone";
+  in.folderName = "safari-zone";
+  mb::ModEntry xg = ts;
+  xg.category = "Mods, XG";
+  check(mb::StoreGame(xg) == "XG" && mb::StoreGame(ts).empty(), "installed: the store's game from its categories");
+  check(mb::MatchInstalled(xg, in) == mb::Match::None, "installed: a store mod for XG is not an XD-only mod's update");
+  in.gameTag = "XD + XG";
+  check(mb::MatchInstalled(xg, in) == mb::Match::Name, "installed: ... but it is for a mod made for both");
+  in.gameTag = "XD";
+  mb::ModEntry gb;
+  gb.name = "Safari Zone";
+  gb.files = ts.files;
+  check(mb::MatchInstalled(gb, in) == mb::Match::Name, "installed: GameBanana by name");
+  gb.name = "SZ";
+  check(mb::MatchInstalled(gb, in) == mb::Match::None, "installed: too short a name never matches");
+
+  check(mb::NewestModFile(ts) != nullptr && mb::NewestModFile(ts)->id == 1, "installed: the newest usable file (archived ones left out)");
+  mb::StoreStatus s = mb::Compare(ts, in, "0.9.3");
+  check(s.standing == mb::Standing::UpdateAvailable && s.file != nullptr && s.file->id == 1 && s.storeVersion == "1.2.0", "status: older installed -> update available");
+  in.version = "1.2";
+  check(mb::Compare(ts, in, "0.9.3").standing == mb::Standing::UpToDate, "status: 1.2 = 1.2.0 -> up to date");
+  in.version = "1.10.0";
+  check(mb::Compare(ts, in, "0.9.3").standing == mb::Standing::NewerThanStore, "status: 1.10.0 > 1.2.0 -> newer than the store");
+  in.version = "";
+  check(mb::Compare(ts, in, "0.9.3").standing == mb::Standing::VersionUnknown, "status: no installed version -> unknown");
+  in.version = "1.1.0";
+  ts.text = "Needs Pokemon XD PC 0.9.5 or newer. A meadow.";
+  check(mb::NeedsPortOf(ts) == "0.9.5", "needs port: read from the description");
+  s = mb::Compare(ts, in, "0.9.3");
+  check(s.standing == mb::Standing::UpdateNeedsPort && s.needsPort == "0.9.5", "status: an update for a newer port -> needs port 0.9.5");
+  check(mb::Compare(ts, in, "0.9.5").standing == mb::Standing::UpdateAvailable, "status: ... available with that port");
+  ts.summary = "Needs Pokemon XD PC 1.0.0.";
+  check(mb::NeedsPortOf(ts) == "1.0.0", "needs port: the summary first, the sentence's dot left out");
+  mb::ModEntry none = ts;
+  none.files.clear();
+  none.version.clear();
+  check(mb::Compare(none, in, "0.9.3").standing == mb::Standing::VersionUnknown, "status: the store says no version -> unknown");
+}
+
 }
 
 int main(int argc, char** argv) {
@@ -394,6 +475,7 @@ int main(int argc, char** argv) {
   testOrigins(tmp);
   testHelpers(tmp);
   testThunderstore();
+  testInstalledAnyWay();
   fs::remove_all(tmp, ec);
   std::printf("%s\n", sOk ? "ALL OK" : "FAILED");
   return sOk ? 0 : 1;

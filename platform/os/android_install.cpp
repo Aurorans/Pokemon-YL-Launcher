@@ -62,7 +62,7 @@ extern "C" bool PortAndroid_InstallApk(const char* apkPath, char* error, size_t 
 }
 
 extern "C" bool PortAndroid_HttpFetch(const char* url, const char* file, unsigned long long maxBytes, int timeoutMs, bool httpsOnly, const char* userAgent,
-                                      char* error, size_t errorSize) {
+                                      unsigned long long id, char* error, size_t errorSize) {
   const auto fail = [&](const std::string& why) {
     if (error != nullptr && errorSize > 0) {
       std::snprintf(error, errorSize, "%s", why.c_str());
@@ -70,40 +70,56 @@ extern "C" bool PortAndroid_HttpFetch(const char* url, const char* file, unsigne
     return false;
   };
   JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
-  jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
-  if (env == nullptr || activity == nullptr) {
+  if (env == nullptr || env->PushLocalFrame(32) != 0) {
     return fail("no Android activity");
   }
-  jclass fetcher = AppClass(env, activity, "net.pokemonxdpc.port.HttpFetch");
-  if (fetcher == nullptr) {
-    return fail("the download class is not in this app");
+  std::string text;
+  std::string why;
+  jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+  jclass fetcher = activity != nullptr ? AppClass(env, activity, "net.pokemonxdpc.port.HttpFetch") : nullptr;
+  if (activity == nullptr) {
+    why = "no Android activity";
+  } else if (fetcher == nullptr) {
+    why = "the download class is not in this app";
+  } else {
+    jmethodID fetch = env->GetStaticMethodID(fetcher, "fetch", "(Ljava/lang/String;Ljava/lang/String;JIZLjava/lang/String;J)Ljava/lang/String;");
+    if (fetch == nullptr || env->ExceptionCheck()) {
+      env->ExceptionClear();
+      why = "the download class is not this app's";
+    } else {
+      jstring u = env->NewStringUTF(url);
+      jstring f = env->NewStringUTF(file);
+      jstring ua = env->NewStringUTF(userAgent != nullptr ? userAgent : "PortUpdater/1");
+      jstring result = static_cast<jstring>(env->CallStaticObjectMethod(fetcher, fetch, u, f, static_cast<jlong>(maxBytes), static_cast<jint>(timeoutMs),
+                                                                        static_cast<jboolean>(httpsOnly), ua, static_cast<jlong>(id)));
+      if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        why = "the download call failed";
+      } else {
+        text = TakeString(env, result);
+      }
+    }
   }
-  jmethodID fetch = env->GetStaticMethodID(fetcher, "fetch", "(Ljava/lang/String;Ljava/lang/String;JIZLjava/lang/String;)Ljava/lang/String;");
-  jstring u = env->NewStringUTF(url);
-  jstring f = env->NewStringUTF(file);
-  jstring ua = env->NewStringUTF(userAgent != nullptr ? userAgent : "PortUpdater/1");
-  jstring result = static_cast<jstring>(env->CallStaticObjectMethod(fetcher, fetch, u, f, static_cast<jlong>(maxBytes), static_cast<jint>(timeoutMs),
-                                                                    static_cast<jboolean>(httpsOnly), ua));
-  if (env->ExceptionCheck()) {
-    env->ExceptionClear();
-    return fail("the download call failed");
-  }
-  const std::string text = TakeString(env, result);
+  env->PopLocalFrame(nullptr);
+  if (!why.empty()) return fail(why);
   return text.empty() ? true : fail(text);
 }
 
-extern "C" void PortAndroid_HttpCancel(void) {
+extern "C" void PortAndroid_HttpCancel(unsigned long long id) {
   JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+  if (env == nullptr || env->PushLocalFrame(16) != 0) {
+    return;
+  }
   jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
-  if (env == nullptr || activity == nullptr) {
-    return;
+  jclass fetcher = activity != nullptr ? AppClass(env, activity, "net.pokemonxdpc.port.HttpFetch") : nullptr;
+  if (fetcher != nullptr) {
+    jmethodID stop = env->GetStaticMethodID(fetcher, "stop", "(J)V");
+    if (stop != nullptr && !env->ExceptionCheck()) {
+      env->CallStaticVoidMethod(fetcher, stop, static_cast<jlong>(id));
+    }
+    env->ExceptionClear();
   }
-  jclass fetcher = AppClass(env, activity, "net.pokemonxdpc.port.HttpFetch");
-  if (fetcher == nullptr) {
-    return;
-  }
-  jfieldID cancel = env->GetStaticFieldID(fetcher, "cancel", "Z");
-  env->SetStaticBooleanField(fetcher, cancel, JNI_TRUE);
+  env->PopLocalFrame(nullptr);
 }
 
 extern "C" bool PortAndroid_DisplayName(const char* uri, char* name, size_t nameSize) {

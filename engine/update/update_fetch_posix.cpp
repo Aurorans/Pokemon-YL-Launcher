@@ -87,16 +87,18 @@ fs::path TempFile() {
 
 #if defined(__ANDROID__)
 extern "C" bool PortAndroid_HttpFetch(const char* url, const char* file, unsigned long long maxBytes, int timeoutMs, bool httpsOnly, const char* userAgent,
-                                      char* error, size_t errorSize);
-extern "C" void PortAndroid_HttpCancel(void);
+                                      unsigned long long id, char* error, size_t errorSize);
+extern "C" void PortAndroid_HttpCancel(unsigned long long id);
 
 bool Curl(const std::string& url, const fs::path& file, const FetchOptions& options, uint64_t limit, std::string& error) {
+  static std::atomic<unsigned long long> nextId{1};
+  const unsigned long long id = nextId++;
   std::atomic<bool> finished{false};
   bool ok = false;
   char why[512] = {};
   const std::string outFile = detail::Utf8(file);
   std::thread worker([&] {
-    ok = PortAndroid_HttpFetch(url.c_str(), outFile.c_str(), limit, options.timeoutMs, options.httpsOnly, options.userAgent.c_str(), why, sizeof why);
+    ok = PortAndroid_HttpFetch(url.c_str(), outFile.c_str(), limit, options.timeoutMs, options.httpsOnly, options.userAgent.c_str(), id, why, sizeof why);
     finished = true;
   });
   bool stopped = false;
@@ -105,7 +107,7 @@ bool Curl(const std::string& url, const fs::path& file, const FetchOptions& opti
     const uint64_t have = fs::exists(file, ec) ? fs::file_size(file, ec) : 0;
     if (!stopped && options.progress && !options.progress(have, 0)) {
       stopped = true;
-      PortAndroid_HttpCancel();
+      PortAndroid_HttpCancel(id);
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(60));
   }

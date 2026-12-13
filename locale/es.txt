@@ -10588,8 +10588,8 @@
 = Your game has mods that this room does not use: %s. A restart keeps your mods: switch them off on the MODS page (EXTRAS), then come back.
 > Tu juego tiene mods que esta sala no usa: %s. Reiniciar mantiene tus mods: desactívalos en la página MODS (EXTRAS) y vuelve después.
 
-= It was made by an older version of the converter. Made again, the models also keep their walking and running animations, for followers, and the eyes are sharper (Jigglypuff's eye ring was dotted). It still works as it is; press Make to make it again.
-> Se crearon con una versión anterior del conversor. Si se vuelven a crear, los modelos también conservan sus animaciones de caminar y correr, para los acompañantes, y los ojos son más nítidos (el aro del ojo de Jigglypuff salía punteado). Siguen funcionando tal como están; pulsa Crear para volver a crearlos.
+= It was made by an older version of the converter. Made again, the models' attacks and faints play smoothly (they held a pose and then jumped: a fainted Pokemon got up again), they keep their walking and running animations for followers, and the eyes are sharper. It still works as it is; press Make to make it again.
+> Se crearon con una versión anterior del conversor. Si se vuelven a crear, los ataques y las derrotas de los modelos se animan con fluidez (mantenían una pose y luego saltaban: un Pokémon debilitado se volvía a levantar), conservan sus animaciones de caminar y correr para los acompañantes, y los ojos son más nítidos. Siguen funcionando tal como están; pulsa Crear para volver a crearlos.
 
 = It was made by an older version of the converter. Made again, the Gen 4 rule set also takes its level-up moves from your Battle Revolution disc. It still works as it is; press Make to make it again.
 > Se creó con una versión anterior del conversor. Si se vuelve a crear, el conjunto de reglas de la 4.ª generación también toma los movimientos por nivel de tu disco de Battle Revolution. Funciona tal como está; pulsa Crear para volver a crearlo.
@@ -10619,8 +10619,8 @@
 = Recommended on Pokemon XG. A boss battle with only one Pokemon sets the cap while it is ahead of you, but once it is beaten it no longer holds the cap up. Without this, Chobin's Robo Groudon (one level 50 Pokemon on XG) keeps the cap at 50 until the Cipher Key Lair, although the bosses in between are at most level 45; with it the cap falls back to 45. With the randomizer's higher trainer levels (+30%) the same happens with Eagun's lone Pikachu (33, while the Cipher Lab's admin is 31) and Robo Groudon (65, the bosses after it 47 to 55). Kept with this playthrough.
 > Recomendado en Pokémon XG. Un combate de jefe con un solo Pokémon fija el límite mientras está por delante, pero una vez vencido ya no mantiene alto el límite. Sin esto, el Robo Groudon de Chobin (un solo Pokémon de nivel 50 en XG) mantiene el límite en 50 hasta la Guarida Cipher, aunque los jefes de en medio son como mucho de nivel 45; con esto el límite vuelve a 45. Con los niveles de entrenador más altos del aleatorizador (+30%) pasa lo mismo con el Pikachu solitario de Eagun (33, mientras el admin del Laboratorio Cipher es 31) y con Robo Groudon (65, los jefes siguientes de 47 a 55). Se guarda con esta partida.
 
-= It was made by an older version of the converter. It still works as it is (the game puts the move tutor's lists right by itself; a very old copy lacks the Gen 4 rule set's level-up moves from your Battle Revolution disc). Press Make to make it again.
-> Se crearon con una versión anterior del convertidor. Siguen funcionando tal como están (el juego corrige por sí mismo las listas del tutor de movimientos; a una copia muy antigua le faltan los movimientos por nivel de las reglas de la 4.ª generación sacados de tu disco de Battle Revolution). Pulsa Crear para volver a crearlos.
+= It was made by an older version of the converter. Made again, the Gen 4 Pokemon's attacks and faints play smoothly (they held a pose and then jumped). It still works as it is; press Make to make it again.
+> Se crearon con una versión anterior del conversor. Si se vuelven a crear, los ataques y las derrotas de los Pokémon de la 4.ª generación se animan con fluidez (mantenían una pose y luego saltaban). Siguen funcionando tal como están; pulsa Crear para volver a crearlos.
 
 = It was made by an older version of the converter. It still works as it is (the game puts the move tutor's lists right by itself; a copy from before 0.8.6 has noise on the cries from the 3DS games). Press Make to make it again.
 > Se crearon con una versión anterior del convertidor. Siguen funcionando tal como están (el juego corrige por sí mismo las listas del tutor de movimientos; una copia de antes de la 0.8.6 tiene ruido en los gritos sacados de los juegos de 3DS). Pulsa Crear para volver a crearlos.
@@ -10911,8 +10911,8 @@
 = %s already presses %s. Swap them?
 > %s ya hace %s. ¿Intercambiarlos?
 
-= Press the new key for %s. Esc keeps the old one.
-> Pulsa la tecla nueva para %s. Esc mantiene la anterior.
+= Press the new key for %s. Esc or B on a controller keeps the old one.
+> Pulsa la tecla nueva para %s. Esc o B en el mando mantiene la anterior.
 
 = Press the new button for %s. Waiting keeps the old one.
 > Pulsa el botón nuevo para %s. Esperar mantiene el anterior.
@@ -11464,8 +11464,8 @@
 > Partida Nuzlocke: un Pokémon debilitado se pierde, una captura por zona y límites de nivel.
 = Randomizer Nuzlocke: the randomizer on Classic and the Nuzlocke rules with level caps.
 > Randomizer Nuzlocke: el randomizer en Clásico y las reglas Nuzlocke con límites de nivel.
-= As last time: the setup this screen opened with.
-> Como la última vez: la configuración con la que se abrió esta pantalla.
+= As last time: the setup you started your last New Game with.
+> Como la última vez: la configuración con la que empezaste tu última partida nueva.
 = My own: what you set on the pages.
 > Personalizado: lo que ajustaste en las páginas.
 = %s (changed)
@@ -12714,3 +12714,105 @@
 
 = Installing it would be refused here.
 > Aquí se rechazaría la instalación.
+
+= 1 mod update available on %s: %s.
+> 1 actualización de mod disponible en %s: %s.
+
+= %d mod updates available on %s: %s.
+> %d actualizaciones de mods disponibles en %s: %s.
+
+= See the updates
+> Ver las actualizaciones
+
+= Looking for updates of your mods on %s...
+> Buscando actualizaciones de tus mods en %s...
+
+= Look for updates on %s when the launcher starts
+> Buscar actualizaciones en %s al iniciar el lanzador
+
+= Look now
+> Buscar ahora
+
+= Update needs port %s
+> La actualización necesita el port %s
+
+= Installed (up to date)
+> Instalado (al día)
+
+= Installed (newer than the store)
+> Instalado (más nuevo que la tienda)
+
+= Installed (not from the store)
+> Instalado (no desde la tienda)
+
+= Check for mod updates when the launcher starts?
+> ¿Buscar actualizaciones de mods al iniciar el lanzador?
+
+= If you say yes, each time the launcher starts it reads the list of mods on %s once and compares it with the mods you have, however you installed them. It only looks: when a newer version is there, the Mods page says so, and nothing is downloaded or installed until you press "Update".
+> Si dices que sí, cada vez que se inicia el lanzador lee una vez la lista de mods de %s y la compara con tus mods, los hayas instalado como los hayas instalado. Solo mira: cuando hay una versión más nueva, la página Mods lo dice, y no se descarga ni se instala nada hasta que pulses "Actualizar".
+
+= What the site sees: an ordinary request for its public mod list, with the launcher's name and version. Nothing about you or your mods is sent. You can change this any time on the Mods page.
+> Lo que ve el sitio: una petición normal de su lista pública de mods, con el nombre y la versión del lanzador. No se envía nada sobre ti ni sobre tus mods. Puedes cambiarlo cuando quieras en la página Mods.
+
+= Update on %s: version %s (you have %s).
+> Actualización en %s: versión %s (tienes la %s).
+
+= Version %s on %s needs Pokemon XD PC %s or newer.
+> La versión %s de %s necesita Pokemon XD PC %s o más reciente.
+
+= On %s: %s.
+> En %s: %s.
+
+= It is not your "%s" (only their names are alike): that one was left as it is.
+> No es tu "%s" (solo sus nombres se parecen): ese se ha quedado como estaba.
+
+= Not installed: this version is signed by another author than the one you have, so it may not be from the same author. Nothing was changed.
+> No instalado: esta versión está firmada por otro autor distinto del de la que tienes, así que puede que no sea del mismo autor. No se ha cambiado nada.
+
+= Not installed: this version is made for %s, the one you have for %s. Nothing was changed.
+> No instalado: esta versión está hecha para %s, la tuya para %s. No se ha cambiado nada.
+
+= What your PC made for it (from your discs) was kept; it is made again by itself if the new version needs that.
+> Lo que tu PC creó para él (a partir de tus discos) se ha conservado; se vuelve a crear solo si la nueva versión lo necesita.
+
+= You have version %s, installed another way (folder "%s"). "Update" replaces it in that folder; the old version is kept for "Roll back", and what your PC made for it stays.
+> Tienes la versión %s, instalada de otra forma (carpeta "%s"). "Actualizar" la reemplaza en esa carpeta; la versión antigua se guarda para "Volver a", y lo que tu PC creó para ella se queda.
+
+= "%s" is picked on the New Game setup screen (EXTRAS, Mods). Once that game is saved, its row shows here to change it.
+> "%s" se elige en la pantalla de preparación de Nueva Partida (EXTRAS, Mods). Una vez guardada la partida, su fila aparece aquí para cambiarlo.
+
+= The sunlight turned extremely harsh!
+> ¡El sol se ha vuelto abrasador!
+
+= The extremely harsh sunlight faded.
+> El sol abrasador se ha desvanecido.
+
+= The extremely harsh sunlight was not lessened at all!
+> ¡El sol abrasador no ha perdido nada de fuerza!
+
+= The Water-type attack evaporated in the harsh sunlight!
+> ¡El ataque de tipo Agua se ha evaporado por el sol abrasador!
+
+= A heavy rain began to fall!
+> ¡Ha empezado a diluviar!
+
+= The heavy rain has lifted!
+> ¡El diluvio ha cesado!
+
+= There is no relief from this heavy rain!
+> ¡El diluvio no amaina!
+
+= The Fire-type attack fizzled out in the heavy rain!
+> ¡El ataque de tipo Fuego se ha apagado por el diluvio!
+
+= Mysterious strong winds are protecting Flying-type Pokémon!
+> ¡Unas misteriosas corrientes de aire protegen a los Pokémon de tipo Volador!
+
+= The mysterious strong winds have dissipated!
+> ¡Las misteriosas corrientes de aire se han disipado!
+
+= The mysterious strong winds blow on regardless!
+> ¡Las misteriosas corrientes de aire siguen soplando!
+
+= The mysterious strong winds weakened the attack!
+> ¡Las misteriosas corrientes de aire han debilitado el ataque!

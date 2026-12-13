@@ -727,6 +727,7 @@ std::vector<xd::save::ItemSlot> sBagItems2, sBagBerries2;
 bool sBagDone[2] = {false, false};
 std::vector<std::string> sSaveShadowHex;
 std::map<int, std::array<uint8_t, 0x48>> sShadowBackup;
+std::vector<uint8_t> sSaveShadowSection;
 std::vector<std::string> sSavedChallenges;
 bool sRulesApplied = false;
 void ApplyRoomRules() {
@@ -805,6 +806,7 @@ bool LoadTeamFromSave(const std::string& path, std::vector<xd::save::Pokemon>& t
   }
   sSaveShadowHex.clear();
   for (const xd::save::ShadowEntry& e : save.shadows) sSaveShadowHex.push_back(xd::online::ToHex(e.raw.data(), e.raw.size()));
+  sSaveShadowSection = xd::online::ShadowSectionBesideSave(path, file->data);
   sBagItems = save.items;
   sBagBerries = save.berries;
   team.clear();
@@ -839,6 +841,7 @@ bool LoadPicksFromSave(const std::string& path, const std::vector<xd::online::Pi
   }
   sBagItems = save.items;
   sBagBerries = save.berries;
+  sSaveShadowSection = xd::online::ShadowSectionBesideSave(path, file->data);
   const std::vector<std::string> editorOrders = xd::online::EditorOrdersBesideSave(path, file->data);
   team.clear();
   for (const xd::online::Pick& p : picks) {
@@ -992,6 +995,9 @@ bool LocalFriendTeam() {
   } else if (!S.p2Save.empty()) {
     if (!LoadPicksFromSave(S.p2Save, S.p2Picks, team, why)) { EndEarly(Fmt(Tr("Player 2's team could not be read: %s"), why.c_str())); return false; }
     edited = S.editedMine;
+    if (const int n = xd::online::ClearPurifiedExtraRows(team, xd::online::PurifiedExtraMask(team, sSaveShadowSection), &edited))
+      Log("on this PC: player 2's team: %d purified Shadow Pokemon of rows past 127 battle as ordinary Pokemon (the row is only in his save's extension)", n);
+    sSaveShadowSection.clear();
   } else if (!S.p2Species.empty()) {
     if (!xd::online::BuildTeamFromSpecies(S.rules, S.p2Species, team, why)) { EndEarly(why); return false; }
   }
@@ -1015,6 +1021,7 @@ bool ExchangeTeams() {
   S.teamMine.clear();
   S.teamFriend.clear();
   S.editedMine = S.editedFriend = 0;
+  sSaveShadowSection.clear();
   if (S.spectator) {
     for (int sideNo = 0; sideNo < 2; sideNo++) {
       std::vector<xd::save::Pokemon>& team = sideNo == 0 ? S.teamMine : S.teamFriend;
@@ -1092,8 +1099,11 @@ bool ExchangeTeams() {
       return false;
     }
     sRules.reset(new xd::legality::DiscRules(rules));
-    const std::vector<std::string> mine = xd::online::CheckTeam(S.teamMine, sRules->rules, S.rules, S.editedMine);
+    const uint32_t purified = xd::online::PurifiedExtraMask(S.teamMine, sSaveShadowSection);
+    const std::vector<std::string> mine = xd::online::CheckTeam(S.teamMine, sRules->rules, S.rules, S.editedMine, purified);
     if (!mine.empty()) { EndEarly(Fmt(Tr("Your team is not allowed in this room: %s"), mine.front().c_str())); return false; }
+    if (const int n = xd::online::ClearPurifiedExtraRows(S.teamMine, purified, &S.editedMine))
+      Log("team: %d purified Shadow Pokemon of rows past 127 battle as ordinary Pokemon (their Shadow row is only in this save's extension)", n);
   }
   Send(xd::online::EncodeTeam(S.teamMine, S.editedMine));
   std::string line;

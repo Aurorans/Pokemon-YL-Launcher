@@ -541,6 +541,34 @@ void Perform(const std::string& action) {
                  static_cast<unsigned>(pokemon_GetPokemonWazaDataId(dst, 0)), static_cast<unsigned>(pokemon_GetPokemonWazaDataId(dst, 1)),
                  static_cast<unsigned>(pokemon_GetPokemonWazaDataId(dst, 2)), static_cast<unsigned>(pokemon_GetPokemonWazaDataId(dst, 3)));
     sStatus = "partyset: slot " + std::to_string(slot) + " species " + std::to_string(species);
+  } else if (k == "shinyset") {
+    const long slot = Num(w, 1, 0);
+    uint8_t* rec = slot >= 1 && slot <= 6 ? reinterpret_cast<uint8_t*>(heroGetStatus(nullptr, 3, static_cast<u16>(slot - 1))) : nullptr;
+    if (rec == nullptr || (rec[0] == 0 && rec[1] == 0)) {
+      sStatus = "shinyset: <party slot 1-6> (a Pokemon there)";
+      return;
+    }
+    uint32_t ot = 0, pid = 0;
+    std::memcpy(&ot, rec + 0x24, 4);
+    std::memcpy(&pid, rec + 0x28, 4);
+    const uint32_t tidsid = (ot >> 16) ^ (ot & 0xFFFF);
+    uint32_t found = 0;
+    bool have = false;
+    for (uint32_t x = 0; x < 8 && !have; x++) {
+      for (uint32_t hiTop = 0; hiTop < 256 && !have; hiTop++) {
+        const uint32_t hi = hiTop << 8 | ((pid & 0xFF) ^ x ^ tidsid) & 0xFF;
+        const uint32_t lo = (hi ^ tidsid ^ x) & 0xFFFF;
+        const uint32_t cand = hi << 16 | lo;
+        if ((cand & 0xFF) == (pid & 0xFF) && cand % 25 == pid % 25) found = cand, have = true;
+      }
+    }
+    if (!have) {
+      sStatus = "shinyset: no shiny PID with the same nature";
+      return;
+    }
+    std::memcpy(rec + 0x28, &found, 4);
+    std::fprintf(stderr, "[devmenu] shinyset: party slot %ld PID %08X -> %08X (shiny: %d)\n", slot, pid, found, pokemonCheckRare(rec) != 0 ? 1 : 0);
+    sStatus = "shinyset: slot " + std::to_string(slot);
   } else if (k == "spawnlooks") {
     const long species = Num(w, 1, 0), count = Num(w, 2, 100);
     const bool force = w.size() > 3 && w[3] == "force";

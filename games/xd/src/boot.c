@@ -114,6 +114,7 @@ void PortPointerAwake_Frame(void);
 void PortXD_ButtonIconsUpdate(void);
 void PortXD_SettingsSwitchesUpdate(void);
 void PortXD_LoadSettings(void);
+const char* PortXD_TestRunSwitch(void);
 bool PortXD_LoadMods(void);
 void PortXD_Gen4MainTables(void);
 void PortXD_ModSpeciesMainTables(void);
@@ -890,7 +891,7 @@ int aurora_main(int argc, char** argv) {
     extern void PortXD_UseXGSaves(int xg);
     PortXD_UseXGSaves(PortXD_IsXG());
     if (PortXD_IsXG()) {
-      fprintf(stderr, "[xg] XG mode: the Pokemon XG romhack disc; its own saves; Gen 4 rules, Fairy types, language packs and data-mod add rows are off; mods, randomizer, challenges and online (XG players only) are on\n");
+      fprintf(stderr, "[xg] XG mode: the Pokemon XG romhack disc; its own saves; Gen 4 rules, Fairy types and language packs are off; mods (also their add rows), randomizer, challenges and online (XG players only) are on\n");
     }
   }
   {
@@ -1147,6 +1148,7 @@ int aurora_main(int argc, char** argv) {
   }
   sRenderDoc = PortXD_RenderDocInit(getenv("XD_RENDERDOC"));
   PortXD_DevMenuInit();
+  PortVideo_KeepWindowed(PortXD_TestRunSwitch());
   PortVideo_Configure(&config);
   if (renderIcon) {
     config.windowWidth = 2560;

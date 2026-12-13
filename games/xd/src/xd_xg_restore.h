@@ -10,6 +10,7 @@ namespace xd::xg::restore {
 
 void Prepare(engine::mods::LoadOptions& options);
 bool Prepared();
+std::string PlainDiscFile(std::string& why);
 std::string LayerText();
 
 bool MakeData(const engine::mods::DataCatalog& catalog, const engine::mods::EntryReader& read, std::vector<engine::mods::DataModFile>& out,

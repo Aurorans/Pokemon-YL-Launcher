@@ -138,6 +138,19 @@ The mysterious air current blows on regardless!
 {name} became cloaked in a freezing light!
 {name} became cloaked in freezing air!
 {name} is absorbing power!
+# 0.9.6 mod_battle.cpp: the strong weathers (Primordial Sea, Desolate Land, Delta Stream; words of Pokemon Showdown's data/text/default.ts)
+The sunlight turned extremely harsh!
+The extremely harsh sunlight faded.
+The extremely harsh sunlight was not lessened at all!
+The Water-type attack evaporated in the harsh sunlight!
+A heavy rain began to fall!
+The heavy rain has lifted!
+There is no relief from this heavy rain!
+The Fire-type attack fizzled out in the heavy rain!
+Mysterious strong winds are protecting Flying-type Pokémon!
+The mysterious strong winds have dissipated!
+The mysterious strong winds blow on regardless!
+The mysterious strong winds weakened the attack!
 # engine/mods/mod_manifest.cpp KnownAssets (drawn with Tr(a->name) / Tr(a->hint))
 Gen 4 pack
 Gen 5-7 pack

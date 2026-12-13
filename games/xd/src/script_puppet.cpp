@@ -19,6 +19,7 @@ struct GSthread;
 struct GSbound;
 
 extern "C" {
+uint32_t PortVI_GetFlipCount(void);
 void* Sequence_LoadPokemon(uint16_t id, uint32_t variant, bool rare);
 _GSmodel* Sequence_GetGSmodel(void* seq);
 void Sequence_SetVisibility(void* seq, bool visible);
@@ -57,6 +58,22 @@ uint32_t itemBallDB_GetInWzxDataId(uint16_t ball);
 uint32_t itemBallDB_GetOutWzxDataId(uint16_t ball);
 bool wazaSequenceSysLastWazaIsImpactPoint(uint8_t flag);
 void GSmodelGetPosition(_GSmodel* model, GSvec* pos);
+struct GSlight;
+struct FloorData;
+void GSmodelSetShadowFlags(_GSmodel* model, uint32_t flags);
+void GSmodelSetShadowLight(_GSmodel* model, GSlight* light);
+void GSmodelSetShadowSurface(_GSmodel* model, int32_t count, void* surfaces);
+GSlight* GSlightCreate(void);
+void GSlightSetActive(GSlight* light, uint8_t active);
+void GSlightSetPosition(GSlight* light, GSvec* position);
+void GSlightSetTarget(GSlight* light, GSvec* target);
+void GSlightSetType(GSlight* light, int32_t type);
+bool GScolsys2WalkGetLayer(GSvec* pos, uint8_t* layer, uint8_t* subLayer);
+FloorData* floorDataBiosGetCurrentPtr(void);
+uint32_t floorGetCurrentGroupID(void);
+void* floorDataBiosGetShadowLightID(FloorData* floor);
+void* floorDataBiosGetShadowReciveID(FloorData* floor, uint32_t idx);
+int32_t floorDataBiosGetShadowReciveNum(FloorData* floor);
 void GSparticleSetGeneratorPosition(void* gen, GSvec* pos);
 struct IconPkxEntry { uint32_t a, b; };
 extern IconPkxEntry pokemon_pkx_data[];
@@ -66,6 +83,8 @@ extern uint32_t pokemon_pkx_data_number;
 namespace {
 void* sSeq = nullptr;
 _GSmodel* sModel = nullptr;
+int sModelFloor = -1;
+void* sModelRoot = nullptr;
 GSthread* sLoader = nullptr;
 int sSpecies = 0;
 int sLoadedModelId = 0;
@@ -87,6 +106,10 @@ GSvec sReactTo{0, 0, 0};
 GSvec sLast{0, 0, 0};
 bool sHaveLast = false;
 float sHero = 17.0f, sLong = 6.0f;
+int sFitHold = 0;
+float sWantHist[30];
+int sWantAt = -1;
+float sRoomV = 0.0f;
 float sHeight = 6.0f;
 int sBall = 0;
 int sBallT = 0;
@@ -160,13 +183,37 @@ float HeroHeight() {
   return h > 5.0f && h < 60.0f ? h : 17.0f;
 }
 float Metres(int species) { return static_cast<float>(static_cast<uint16_t>(pokemonGetStatus(nullptr, static_cast<uint16_t>(species), 0x5e, 0))) / 10.0f; }
+bool FlatRule() {
+  static const bool on = [] { const char* e = std::getenv("XD_PUPPET_FLAT"); return e == nullptr || e[0] != '0'; }();
+  return on;
+}
+int NationalOf(int species) {
+  for (const engine::pokedex::Species& sp : xd::pokedex::All())
+    if (static_cast<int>(sp.index) == species) return sp.national;
+  return 0;
+}
 bool LongBody(int species) {
-  static const int kLong[] = {23, 24, 95, 147, 148, 206, 208, 336, 350, 367, 368, 384, 497, 718};
-  for (const engine::pokedex::Species& sp : xd::pokedex::All()) {
-    if (static_cast<int>(sp.index) != species) continue;
-    for (int n : kLong) if (sp.national == n) return true;
-    return false;
-  }
+  static const int kLong[] = {23, 24, 95, 147, 148, 206, 208, 329, 336, 350, 367, 368, 384, 497, 718};
+  static const int kFlat[] = {
+    86,
+    118,
+    193,
+    226,
+    278,
+    287,
+    339,
+    347,
+    382,
+    469,
+    564,
+    602, 604,
+    618,
+    746,
+  };
+  const int n = NationalOf(species);
+  if (n == 0) return false;
+  for (int k : kLong) if (n == k) return true;
+  if (FlatRule()) for (int k : kFlat) if (n == k) return true;
   return false;
 }
 float ScaleFor(int species, float hero, float h, float len, float wide, bool hover) {
@@ -179,11 +226,17 @@ float ScaleFor(int species, float hero, float h, float len, float wide, bool hov
     if (wide * sc > 1.1f * hero) sc = 1.1f * hero / wide;
     return sc;
   }
-  float drawn = hero * (m > 0.0f ? SizeRule(m / kHeroMetres) : 0.37f);
+  const float size = hero * (m > 0.0f ? SizeRule(m / kHeroMetres) : 0.37f);
+  float drawn = size;
   if (hover) drawn = std::fmin(kFloatMax * hero, drawn * kFloatShare);
-  const bool longBody = !hover && LongBody(species);
-  float sc = drawn / (longBody ? len : h);
+  const bool longBody = LongBody(species) && len > 0.001f;
+  float sc = drawn / (longBody && !hover ? len : h);
+  if (longBody && hover && FlatRule()) sc = std::fmin(sc, size / len);
   const float side = std::fmax(h, wide);
+  if (longBody && FlatRule()) {
+    const int n = NationalOf(species);
+    if (n == 226 || n == 564) sc *= 1.25f;
+  }
   if (side * sc > kMaxSide * hero) sc = kMaxSide * hero / side;
   return sc;
 }
@@ -252,9 +305,11 @@ bool LoadOnce() {
       sHero = hero, sLong = std::fmax(wide, h) * sScale;
       sUpright = h > 1.15f * zext;
       sHoverLift = sHover ? 0.2f * hero - lo.y * sScale : 0.0f;
-      std::fprintf(stderr, "[puppet] species %d: model %d loaded, model height %.2f, long %.2f, hero %.2f, drawn %.2f = %.2f heroes (scale %.3f, %.1f m), lowest %.2f%s%s%s%s\n", sSpecies, id, h, wide,
-                   hero, sHeight, sHeight / hero, sScale, Metres(sSpecies), lo.y, sHover ? ", floats" : "", sUpright ? ", upright" : "", sLying ? ", sits up (lies on its back)" : "", OldRule() ? " (round-3 rule)" : "");
+      std::fprintf(stderr, "[puppet] species %d: model %d loaded, model height %.2f, long %.2f, hero %.2f, drawn %.2f = %.2f heroes (scale %.3f, %.1f m), lowest %.2f%s%s%s%s (front-back %.2f, side to side %.2f)\n", sSpecies, id, h, wide,
+                   hero, sHeight, sHeight / hero, sScale, Metres(sSpecies), lo.y, sHover ? ", floats" : "", sUpright ? ", upright" : "", sLying ? ", sits up (lies on its back)" : "", OldRule() ? " (round-3 rule)" : "",
+                   zext, hi.x - lo.x);
       sSeq = seq, sModel = m;
+      sModelFloor = xd::locomotion::CurrentFloor(), sModelRoot = xd::locomotion::RootJoint(m);
       int national = 0;
       for (const engine::pokedex::Species& sp : xd::pokedex::All())
         if (static_cast<int>(sp.index) == sSpecies) national = sp.national;
@@ -269,6 +324,15 @@ int32_t LoadThread() {
   while (LoadOnce()) {}
   sLoader = nullptr;
   return 1;
+}
+bool ModelGone() {
+  if (sModel == nullptr || xd::locomotion::ModelStillThere(sModel, sModelFloor, sModelRoot)) return false;
+  std::fprintf(stderr, "[puppet] species %d: its model went with its room (room 0x%X, now 0x%X): let go untouched\n", sSpecies,
+               static_cast<unsigned>(sModelFloor), static_cast<unsigned>(xd::locomotion::CurrentFloor()));
+  sWalker.Detach();
+  sSeq = nullptr, sModel = nullptr, sFileGroup = 0, sHaveLast = false, sHaveYaw = false;
+  FxReset();
+  return true;
 }
 struct Cycle { bool on = false; uint32_t start = 0, every = 0; std::vector<int> list; size_t next = 0; };
 Cycle& TheCycle() {
@@ -316,6 +380,7 @@ void Start(int species) {
 }
 
 void Stop() {
+  ModelGone();
   sWalker.Detach();
   if (sLoader == nullptr) FxFree();
   if (sSeq != nullptr && sLoader == nullptr) {
@@ -324,14 +389,14 @@ void Stop() {
     Sequence_Free(sSeq);
     if (sFileGroup != 0) GSfsysFreeCache(static_cast<int32_t>(sFileGroup));
   }
-  sRoomK = 1.0f, sSeq = nullptr, sModel = nullptr, sSpecies = 0, sFileGroup = 0, sHaveLast = false;
+  sRoomK = 1.0f, sRoomV = 0.0f, sWantAt = -1, sFitHold = 0, sSeq = nullptr, sModel = nullptr, sSpecies = 0, sFileGroup = 0, sHaveLast = false;
   if (sBall != 3) sBall = 0;
 }
 
 void RoomChanged() {
   const int s = sSpecies;
   sWalker.Detach();
-  sRoomK = 1.0f, sSeq = nullptr, sModel = nullptr, sSpecies = 0, sFileGroup = 0, sHaveLast = false, sHaveYaw = false;
+  sRoomK = 1.0f, sRoomV = 0.0f, sWantAt = -1, sFitHold = 0, sSeq = nullptr, sModel = nullptr, sSpecies = 0, sFileGroup = 0, sHaveLast = false, sHaveYaw = false;
   sBall = 0, sAppearOnLoad = false;
   FxReset();
   if (s > 0) Start(s);
@@ -344,6 +409,7 @@ float DrawnHeight() { return sHeight; }
 void React(const GSvec& hero) { sReact = 24, sReactTo = hero; }
 
 void Recall() {
+  ModelGone();
   if (sModel != nullptr && sBall != 3) sBall = 1, sBallT = 0, FxBegin(true, false);
   else sBall = 3;
   sAppearOnLoad = false;
@@ -357,6 +423,7 @@ bool RecallDone() { return sBall == 3 || (sModel == nullptr && sLoader == nullpt
 void SendOut(bool cry) {
   sHaveLast = false;
   sCry = cry ? 1 : 0;
+  ModelGone();
   if (sModel != nullptr) sBall = 2, sBallT = 0, sAppearOnLoad = false, FxBegin(false, false);
   else sBall = 0, sAppearOnLoad = true;
 }
@@ -428,14 +495,60 @@ void FxLog(const GSvec& drawnBefore, const GSvec& person) {
   listed = sFxId;
 }
 
+GSlight* sShadowLight = nullptr;
+uint32_t sShadowSaid = 0xFFFFFFFFu;
+void ShadowFrame(const GSvec& at) {
+  static const bool off = [] { const char* e = std::getenv("XD_PUPPET_SHADOW"); return e != nullptr && e[0] == '0'; }();
+  if (off || sModel == nullptr) return;
+  FloorData* floor = floorDataBiosGetCurrentPtr();
+  if (floor == nullptr) return;
+  const uint32_t group = floorGetCurrentGroupID();
+  const bool say = group != sShadowSaid;
+  sShadowSaid = group;
+  GSlight* light = nullptr;
+  if (void* lightId = floorDataBiosGetShadowLightID(floor); lightId != nullptr)
+    light = static_cast<GSlight*>(GSresGetResource(group, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(lightId))));
+  if (light == nullptr) {
+    if (sShadowLight == nullptr) {
+      sShadowLight = GSlightCreate();
+      GSlightSetType(sShadowLight, 2);
+      GSlightSetActive(sShadowLight, 0);
+    }
+    GSvec t{at.x, 0.0f, at.z};
+    GSlightSetTarget(sShadowLight, &t);
+    t.y = 2500.0f;
+    GSlightSetPosition(sShadowLight, &t);
+    light = sShadowLight;
+  }
+  GSvec pos = at;
+  uint8_t layer = 0, subLayer = 0;
+  if (!GScolsys2WalkGetLayer(&pos, &layer, &subLayer)) layer = 0, subLayer = 0;
+  const int32_t num = floorDataBiosGetShadowReciveNum(floor);
+  if (layer >= num || subLayer >= num) {
+    if (say) std::fprintf(stderr, "[puppet] shadow: none, floor 0x%X has %d receiver(s), the Pokemon stands on layer %u/%u\n", group, num, layer, subLayer);
+    return;
+  }
+  void* surfaces[9];
+  int32_t count = 1;
+  surfaces[0] = GSresGetResource(group, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(floorDataBiosGetShadowReciveID(floor, layer))));
+  if (layer != subLayer) {
+    count = 2;
+    surfaces[1] = GSresGetResource(group, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(floorDataBiosGetShadowReciveID(floor, subLayer))));
+  }
+  GSmodelSetShadowFlags(sModel, 1);
+  GSmodelSetShadowLight(sModel, light);
+  GSmodelSetShadowSurface(sModel, count, surfaces);
+  if (say) std::fprintf(stderr, "[puppet] shadow: light %s, %d receiver(s), layer %u/%u, floor 0x%X\n", light == sShadowLight ? "own" : "floor's", count, layer, subLayer, group);
+}
+
 void Frame(const GSvec& pos, const GSvec& rot, bool shown) {
   if (Cycle& c = TheCycle(); c.on && c.next < c.list.size() && sLoader == nullptr && PortVI_GetFlipCount() >= c.start + static_cast<uint32_t>(c.next) * c.every) {
-    std::fprintf(stderr, "[puppet] size sheet: species %d at flip %u\n", c.list[c.next], PortVI_GetFlipCount());
+    std::fprintf(stderr, "[puppet] size sheet: species %d (national %d) at flip %u\n", c.list[c.next], NationalOf(c.list[c.next]), PortVI_GetFlipCount());
     Stop();
     Start(c.list[c.next++]);
     return;
   }
-  if (sModel == nullptr) return;
+  if (sModel == nullptr || ModelGone()) return;
   if (sFxPhase == 3) {
     GSvec before{0, 0, 0};
     GSmodelGetPosition(sModel, &before);
@@ -512,7 +625,50 @@ void Frame(const GSvec& pos, const GSvec& rot, bool shown) {
       }
       const float avail = dist + free - 0.35f * sHero;
       const float kWant = wall ? std::fmax(0.45f, std::fmin(1.0f, avail / std::fmax(sLong + extra, 0.001f))) : 1.0f;
-      sRoomK += (kWant - sRoomK) * (kWant < sRoomK ? 0.15f : 0.05f);
+      const float kFit = wall ? std::fmax(0.45f, std::fmin(1.0f, avail / std::fmax(sLong, 0.001f))) : 1.0f;
+      static const char* fitEnv = std::getenv("XD_FOLLOWER_FIT");
+      static const bool fitR10 = fitEnv != nullptr && std::strcmp(fitEnv, "r10") == 0;
+      static const bool fitR11 = fitEnv != nullptr && std::strcmp(fitEnv, "r11") == 0;
+      constexpr int kPersist = 30;
+      static_assert(sizeof(sWantHist) / sizeof(sWantHist[0]) == kPersist, "sWantHist");
+      if (sWantAt < 0) {
+        for (float& w : sWantHist) w = 1.0f;
+        sWantAt = 0;
+      }
+      sWantHist[sWantAt] = kFit, sWantAt = (sWantAt + 1) % kPersist;
+      float kStay = kFit;
+      for (const float w : sWantHist) kStay = std::fmax(kStay, w);
+      if (kStay > (moving ? 0.95f : 0.85f)) kStay = 1.0f;
+      auto ease = [](float cur, float target, float* vel, float smoothSecs) {
+        constexpr float dt = 1.0f / 30.0f;
+        const float omega = 2.0f / smoothSecs, x = omega * dt;
+        const float k = 1.0f / (1.0f + x + 0.48f * x * x + 0.235f * x * x * x);
+        const float change = cur - target, temp = (*vel + omega * change) * dt;
+        *vel = (*vel - omega * temp) * k;
+        const float out = target + (change + temp) * k;
+        if ((target > cur) == (out > target) || std::fabs(out - target) < 0.002f) return *vel = 0.0f, target;
+        return out;
+      };
+      if (fitR10) sRoomK += (kWant - sRoomK) * (kWant < sRoomK ? 0.15f : 0.05f);
+      else if (fitR11) {
+        if (kWant < sRoomK - 0.001f) sRoomK += (kWant - sRoomK) * 0.15f, sFitHold = 90;
+        else if (kWant > sRoomK + 0.001f) {
+          if (sFitHold > 0) sFitHold--;
+          else if (moving) sRoomK = std::fmin(kWant, sRoomK + 0.01f);
+        }
+      } else if (kStay < sRoomK - 0.001f) {
+        if (sRoomV > 0.0f) sRoomV = 0.0f;
+        sRoomK = ease(sRoomK, kStay, &sRoomV, 0.12f), sFitHold = 45;
+      } else if (kFit > sRoomK + 0.001f) {
+        if (sRoomV < 0.0f) sRoomV = 0.0f;
+        if (sFitHold > 0) sFitHold--, sRoomV = 0.0f;
+        else if (moving) sRoomK = ease(sRoomK, kFit, &sRoomV, 0.3f);
+        else sRoomV *= 0.7f, sRoomK = std::fmin(kFit, sRoomK + sRoomV / 30.0f);
+      } else if (kStay >= sRoomK - 0.001f && sRoomV < 0.0f) sRoomV = 0.0f;
+      static const bool wantLog = std::getenv("XD_FOLLOWER_ROOM_PROBE") != nullptr;
+      if (wantLog)
+        std::fprintf(stderr, "[puppet] fit frame %u fit-want %.2f stay %.2f fit %.3f moving %d free %.1f%s\n", static_cast<unsigned>(PortVI_GetFlipCount()), kFit,
+                     kStay, sRoomK, moving ? 1 : 0, free, wall ? " wall" : "");
       const float need = 0.5f * sLong * sRoomK + 0.35f * sHero + extra * sRoomK;
       const float pushMax = wall ? std::fmax(0.0f, free - 0.5f * sLong * sRoomK) : 1e9f;
       sPush += (std::fmin(std::fmax(0.0f, need - dist), pushMax) - sPush) * 0.2f;
@@ -614,6 +770,7 @@ void Frame(const GSvec& pos, const GSvec& rot, bool shown) {
   }
   const bool waitingToComeOut = sBall == 2 && sFxId != 0 && sFxPhase != 3;
   GSmodelSetVisibility(sModel, shown && sBall != 3 && !waitingToComeOut ? 1 : 0);
+  ShadowFrame(p);
 }
 
 }

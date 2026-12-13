@@ -2,6 +2,7 @@
 #include "xd_languages.h"
 #include "xd_font_extra.h"
 #include "xd_user_folder.h"
+#include "menu_sprite_map.h"
 
 #include <sdk_port.h>
 #include <settings.h>
@@ -208,6 +209,38 @@ struct Register {
 } sRegister;
 }
 
+namespace {
+std::vector<uint16_t> sSpriteRow;
+}
+
+extern "C" uint32_t PortXD_LanguageSpriteId(uint32_t usaId) {
+  return usaId < sSpriteRow.size() ? sSpriteRow[usaId] : usaId;
+}
+
+extern "C" int32_t menuSubGetKaiwaCloseWindowID(void);
+extern "C" int32_t menuSubGetKaiwaCsrID(void);
+extern "C" void windowDrawSprite(int16_t x, int16_t y, void* ctx, uint16_t key, uint32_t flags, int32_t layer);
+extern "C" void windowDrawSprite2(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t color, void* ctx, uint16_t key, uint32_t flags, int32_t layer);
+extern "C" int32_t PortXD_KaiwaCloseWindowID(void) {
+  const uint32_t game = static_cast<uint32_t>(menuSubGetKaiwaCloseWindowID()), id = PortXD_LanguageSpriteId(game);
+  static bool said = false;
+  if (id != game && !said) {
+    said = true;
+    std::fprintf(stderr, "[languages] the message's end mark: picture 0x%X of the European table (the program's number 0x%X)\n", id, game);
+  }
+  return static_cast<int32_t>(id);
+}
+extern "C" int32_t PortXD_KaiwaCsrID(void) {
+  return static_cast<int32_t>(PortXD_LanguageSpriteId(static_cast<uint32_t>(menuSubGetKaiwaCsrID())));
+}
+extern "C" void PortXD_UsDrawSprite(int16_t x, int16_t y, void* ctx, uint16_t key, uint32_t flags, int32_t layer) {
+  windowDrawSprite(x, y, ctx, static_cast<uint16_t>(PortXD_LanguageSpriteId(key)), flags, layer);
+}
+extern "C" void PortXD_UsDrawSprite2(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t color, void* ctx, uint16_t key, uint32_t flags,
+                                     int32_t layer) {
+  windowDrawSprite2(x, y, w, h, color, ctx, static_cast<uint16_t>(PortXD_LanguageSpriteId(key)), flags, layer);
+}
+
 extern "C" bool PortXD_LanguageMenuTable(void) {
   const xd::languages::Language* l = xd::languages::Active();
   if (std::strcmp(l->id, "jp") == 0) {
@@ -220,6 +253,12 @@ extern "C" bool PortXD_LanguageMenuTable(void) {
   uint8_t* mem1 = PortMem_MEM1();
   const uint8_t* table = LoadTable("_menu_sprite");
   if (mem1 == nullptr || table == nullptr) return false;
+  if (std::memcmp(mem1 + (0x803001A8u - 0x80000000u), table, 0x11E98) != 0) {
+    const auto m = xd::menusprite::MatchRows(mem1 + (0x803001A8u - 0x80000000u), table, 0x11E98 / xd::menusprite::kRowBytes);
+    sSpriteRow = m.row;
+    std::fprintf(stderr, "[languages] menu pictures the program names by number: %zu of %zu rows moved in the European table (0x3DF -> 0x%X), %zu without a match\n",
+                 m.moved, m.row.size(), m.row.size() > 0x3DF ? m.row[0x3DF] : 0x3DF, m.unmatched);
+  }
   std::memcpy(mem1 + (0x803001A8u - 0x80000000u), table, 0x11E98);
   static const uint32_t kTable[4] = {0x803C8198u, 0x803123B0u, 0x803C25E0u, 0x803CD508u};
   static const uint32_t kBytes[4] = {0x4F50u, 0xFA28u, 0x32C0u, 0x1228u};

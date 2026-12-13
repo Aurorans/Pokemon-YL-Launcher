@@ -127,12 +127,13 @@ bool Tick(uint16_t held, uint16_t rep, uint16_t pressed, int& sound) {
         if (k) in = *k, came = true, port_controls::CaptureEnd();
       }
     }
-    const bool gaveUp = !came && sMode == 2 && sFrames > kPadWait;
+    const bool padBack = !came && sMode == 1 && sFrames > 1 && (pressed & (PAD_BUTTON_B | PAD_BUTTON_START)) != 0;
+    const bool gaveUp = !came && ((sMode == 2 && sFrames > kPadWait) || padBack);
     if (!came && !gaveUp) return true;
     winMsgClose(false);
     if (gaveUp || (in.kind == ec::Input::Kind::Key && in.code == kEscape)) {
       port_controls::CaptureEnd();
-      std::fprintf(stderr, "[settings menu] %s: kept\n", ec::GcInputId(kOrder[sCursor]));
+      std::fprintf(stderr, "[settings menu] %s: kept%s\n", ec::GcInputId(kOrder[sCursor]), padBack ? " (B on the controller)" : "");
       sStep = 3, sFrames = 0;
       sound = kSoundBack;
       return true;
@@ -187,7 +188,7 @@ bool Tick(uint16_t held, uint16_t rep, uint16_t pressed, int& sound) {
   if (rep & PAD_BUTTON_DOWN) sCursor = (sCursor + 1) % kCount, sound = kSoundMove;
   if (pressed & PAD_BUTTON_A) {
     char text[256];
-    std::snprintf(text, sizeof text, sMode == 1 ? Tr("Press the new key for %s. Esc keeps the old one.") : Tr("Press the new button for %s. Waiting keeps the old one."),
+    std::snprintf(text, sizeof text, sMode == 1 ? Tr("Press the new key for %s. Esc or B on a controller keeps the old one.") : Tr("Press the new button for %s. Waiting keeps the old one."),
                   RowName(sCursor).c_str());
     warn::OpenMessage(text);
     port_controls::CaptureBegin(sMode == 1 ? 0 : 1);

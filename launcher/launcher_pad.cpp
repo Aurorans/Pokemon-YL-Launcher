@@ -87,6 +87,9 @@ void Input::Update(const std::vector<PadInfo>& pads, bool live) {
     }
     activity_ |= stick && !stickPrev_;
   }
+  bool anyRaw = false;
+  for (bool b : now_) anyRaw |= b;
+  for (bool b : raw) anyRaw |= b;
   rawPrev_ = now_;
   stickPrev_ = stick;
   virtualHeld_ = false;
@@ -112,9 +115,27 @@ void Input::Update(const std::vector<PadInfo>& pads, bool live) {
       repeat_[b] = true;
     }
   }
+  activity_ |= virtActivity_;
+  virtActivity_ = false;
+  heldWhileMuted_ = false;
+  if (muted_) {
+    bool any = anyRaw;
+    for (bool b : cur_) any |= b;
+    if (!any) {
+      muted_ = false;
+    } else {
+      heldWhileMuted_ = true;
+      cur_.fill(false);
+      repeat_.fill(false);
+      activity_ = false;
+    }
+  }
 }
 
 bool Input::AnyDown() const {
+  if (heldWhileMuted_) {
+    return true;
+  }
   for (bool b : cur_) {
     if (b) {
       return true;

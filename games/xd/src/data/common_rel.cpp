@@ -1023,6 +1023,16 @@ bool apply_floor_lists(XDCommonTables* out, std::string& problem) {
   return true;
 }
 
+static void never_miss_row(WazaData* w, uint32_t index) {
+  if (w->avg != 0 || w->iryoku == 0) return;
+  if (w->seqId == 0) {
+    w->seqId = 17;
+    std::fprintf(stderr, "[mods] move %u: accuracy 0 on a plain hit = never misses (the always-hit effect 17, as Swift)\n", index);
+  } else if (w->seqId != 17 && w->seqId != 0x4E) {
+    std::fprintf(stderr, "[mods] move %u: accuracy 0 on effect %u, which checks accuracy: this move can never hit\n", index, w->seqId);
+  }
+}
+
 bool apply_added_rows(Loaded* l, XDCommonTables* out, const RelPrologStore* stores, int n, std::string& problem) {
   const auto store_of = [&](const std::string& name) -> const RelPrologStore* {
     for (int i = 0; i < n; i++) {
@@ -1062,6 +1072,7 @@ bool apply_added_rows(Loaded* l, XDCommonTables* out, const RelPrologStore* stor
         problem = std::string("a row added to ") + name + " has " + std::to_string(unresolved) + " address fields that don't convert";
         return false;
       }
+      if (std::strcmp(name, "waza_data") == 0) never_miss_row(reinterpret_cast<WazaData*>(rows + static_cast<size_t>(index) * desc->pcSize), index);
     }
     table->value = rows;
     *static_cast<uint32_t*>(number->value) = newCount;

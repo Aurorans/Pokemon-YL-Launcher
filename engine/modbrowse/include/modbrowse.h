@@ -155,6 +155,34 @@ void PutOrigin(std::vector<Origin>& origins, const Origin& o);
 
 const FileEntry* NewerFile(const ModEntry& mod, const Origin& installed);
 
+struct Installed {
+  std::string id, name, version;
+  std::string folderName;
+  std::string storePackage;
+  std::string gameTag;
+};
+std::string Squash(std::string_view text);
+enum class Match { None, Name, Package };
+Match MatchInstalled(const ModEntry& m, const Installed& in);
+std::string StoreGame(const ModEntry& m);
+std::string NeedsPortOf(const ModEntry& m);
+const FileEntry* NewestModFile(const ModEntry& m);
+
+enum class Standing {
+  UpToDate,
+  UpdateAvailable,
+  UpdateNeedsPort,
+  NewerThanStore,
+  VersionUnknown,
+};
+struct StoreStatus {
+  Standing standing = Standing::VersionUnknown;
+  const FileEntry* file = nullptr;
+  std::string storeVersion;
+  std::string needsPort;
+};
+StoreStatus Compare(const ModEntry& m, const Installed& in, std::string_view portVersion);
+
 std::string PlainText(std::string_view html);
 std::string Md5Hex(const void* data, size_t size);
 bool Md5File(const std::filesystem::path& file, std::string& hex, std::string& error);

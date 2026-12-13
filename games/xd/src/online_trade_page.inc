@@ -414,6 +414,7 @@ void ChooseSlot(int i) {
   std::string err;
   P.slotName = P.slots[static_cast<size_t>(i)].name;
   if (!xd::trade::LoadCardSave(P.slots[static_cast<size_t>(i)].root, P.card, err)) return Fail(err);
+  P.cfg.shinyShadows = (xd::shiny::UnlocksOf(xd::online::GameOptionsOfCardRoot(P.slots[static_cast<size_t>(i)].root, P.card.data)) & xd::shiny::kUnlockShadow) != 0;
   P.trader = std::make_unique<xd::trade::Trader>(P.cfg);
   if (!P.trader->Load(P.card.data, err)) return Fail(F1(Tr("This save can't be traded from: %s"), TrMsg(err)));
   P.step = Step::Menu;

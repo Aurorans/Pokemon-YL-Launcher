@@ -95,17 +95,23 @@ Card Trader::Describe(const xd::save::Pokemon& p) const {
   return c;
 }
 
+uint8_t Trader::Notes(bool fromCheats, bool shinyShadows, const xd::save::Pokemon& p, ShadowState st) {
+  uint8_t n = fromCheats ? kNoteCheats : 0;
+  if (shinyShadows && st == ShadowState::Purified && p.shadowId != 0 && p.IsShiny()) n |= kNoteShinyShadow;
+  return n;
+}
+
 Bytes Trader::Wire(const xd::save::Pokemon& p) const {
   Bytes w(p.raw.begin(), p.raw.end());
   ShadowState st = ShadowState::Never;
   if (const xd::save::ShadowEntry* e = save_.ShadowOf(p)) st = e->Purified() ? ShadowState::Purified : ShadowState::Unpurified;
   w.push_back(static_cast<uint8_t>(st));
-  w.push_back(cfg_.fromCheats ? 1 : 0);
+  w.push_back(Notes(cfg_.fromCheats, cfg_.shinyShadows, p, st));
   return w;
 }
 
 bool Trader::Parse(const Bytes& wire, xd::save::Pokemon& out, ShadowState& shadow) {
-  if (wire.size() != kWireSize || wire[kPokemonSize] > 2 || wire[kPokemonSize + 1] > 1) return false;
+  if (wire.size() != kWireSize || wire[kPokemonSize] > 2 || (wire[kPokemonSize + 1] & ~(kNoteCheats | kNoteShinyShadow)) != 0) return false;
   out = xd::save::ParsePokemon(wire.data(), kOrder);
   shadow = static_cast<ShadowState>(wire[kPokemonSize]);
   return true;
@@ -116,23 +122,28 @@ Card Trader::DescribeWire(const Bytes& wire) const {
   ShadowState sh;
   if (!Parse(wire, p, sh)) return Card{};
   Card c = Describe(p);
-  c.fromCheats = wire[kPokemonSize + 1] != 0;
+  c.fromCheats = (wire[kPokemonSize + 1] & kNoteCheats) != 0;
   return c;
 }
 
-Verdict Trader::Judge(const xd::legality::Rules& rules, const xd::save::Pokemon& p, ShadowState sh) {
+Verdict Trader::Judge(const xd::legality::Rules& rules, const xd::save::Pokemon& p, ShadowState sh, bool shinyShadowOk) {
   if (p.IsEmpty()) return {false, "There is no Pokemon there."};
   if (sh == ShadowState::Unpurified) return {false, "A Shadow Pokemon can't be traded until it is purified."};
-  if (p.shadowId >= xd::save::kShadowEntries) return {false, "An extra Shadow Pokemon of More Shadow Pokemon (a Shadow row past the disc's 127, kept only in its own save's extension) can't be traded yet."};
+  if (p.shadowId >= xd::save::kShadowEntries && sh != ShadowState::Purified) return {false, "An extra Shadow Pokemon of More Shadow Pokemon (a Shadow row past the disc's 127, kept only in its own save's extension) can't be traded yet."};
   if (p.IsEgg()) return {false, "Eggs can't be traded."};
-  const xd::legality::Result r = xd::legality::Check(p, rules, xd::legality::Level::Legal);
+  xd::save::ShadowEntry purified;
+  purified.status = 4;
+  xd::legality::Context ctx;
+  if (sh == ShadowState::Purified) ctx.shadow = &purified;
+  ctx.shinyShadowAllowed = shinyShadowOk;
+  const xd::legality::Result r = xd::legality::Check(p, rules, xd::legality::Level::Legal, ctx);
   if (!r.Ok()) return {false, r.Text()};
   return {true, ""};
 }
 
-Verdict Trader::JudgeFor(const xd::save::Pokemon& p, ShadowState sh) const {
+Verdict Trader::JudgeFor(const xd::save::Pokemon& p, ShadowState sh, bool shinyShadowOk) const {
   const bool strict = cfg_.original && cfg_.originalRules != nullptr;
-  Verdict v = Judge(strict ? *cfg_.originalRules : *cfg_.rules, p, sh);
+  Verdict v = Judge(strict ? *cfg_.originalRules : *cfg_.rules, p, sh, shinyShadowOk && !cfg_.original);
   if (!v.ok && cfg_.original) {
     const bool gen4 = v.text.find("Gen 4") != std::string::npos;
     const bool other = v.text.find("Shadow") != std::string::npos || v.text.find("Eggs") != std::string::npos || v.text.find("no Pokemon") != std::string::npos;
@@ -155,7 +166,7 @@ std::vector<Entry> Trader::List() const {
     e.pokemon = p;
     e.wire = Wire(p);
     e.card = Describe(p);
-    const Verdict v = JudgeFor(p, static_cast<ShadowState>(e.wire[kPokemonSize]));
+    const Verdict v = JudgeFor(p, static_cast<ShadowState>(e.wire[kPokemonSize]), (e.wire[kPokemonSize + 1] & kNoteShinyShadow) != 0);
     e.ok = v.ok;
     e.reason = v.text;
     out.push_back(std::move(e));
@@ -170,7 +181,7 @@ Verdict Trader::CheckIncoming(const Bytes& wire) const {
   xd::save::Pokemon p;
   ShadowState sh;
   if (!cfg_.rules || !Parse(wire, p, sh)) return {false, "Your friend's Pokemon could not be read."};
-  return JudgeFor(p, sh);
+  return JudgeFor(p, sh, (wire[kPokemonSize + 1] & kNoteShinyShadow) != 0);
 }
 
 uint16_t Trader::TradeEvolution(const xd::legality::Rules& rules, const xd::save::Pokemon& p, uint8_t& kind) {
@@ -193,7 +204,7 @@ Verdict Trader::Prepare(const Bytes& give, const Bytes& get) {
   xd::save::Pokemon incoming;
   ShadowState inShadow;
   Parse(get, incoming, inShadow);
-  result_.receivedFromCheats = get[kPokemonSize + 1] != 0;
+  result_.receivedFromCheats = (get[kPokemonSize + 1] & kNoteCheats) != 0;
 
   xd::save::Save work = save_;
   int box = -2, slot = -1;

@@ -177,6 +177,20 @@ double gen4_score(const Gen4Features& g, const Gen4Features& c) {
 
 namespace {
 
+struct FireDonor {
+  int dex;
+  std::vector<std::string> points;
+};
+const FireDonor* fire_donor(const std::string& name) {
+  static const std::map<std::string, FireDonor> T = {
+      {"hikozaru", {4, {"ef_fireHips"}}},
+      {"moukazaru", {5, {"ef_tailFire"}}},
+      {"goukazaru", {6, {"ef_fire1"}}},
+  };
+  auto it = T.find(name);
+  return it == T.end() ? nullptr : &it->second;
+}
+
 double check_percent(const std::vector<std::string>& lines, bool* found) {
   for (auto& l : lines) {
     if (l.rfind("CHECK: converted pose", 0) != 0) continue;
@@ -286,7 +300,14 @@ std::vector<Gen4Result> gen4_run(const std::vector<Gen4Source>& all, const std::
       auto t0 = std::chrono::steady_clock::now();
       std::vector<std::string> lines;
       try {
-        const Gen4Info& g4 = roles.at(p.standin);
+        Gen4Info g4 = roles.at(p.standin);
+        if (const FireDonor* fd = fire_donor(p.name)) {
+          auto dn = by_dex.find(fd->dex);
+          if (dn != by_dex.end() && by_name.count(dn->second) && by_name.at(dn->second)->src->xd_pkx) {
+            g4.fire_donor = by_name.at(dn->second)->src->xd_pkx.get();
+            g4.fire_points = fd->points;
+          }
+        }
         const Gen4Source& me = *by_name.at(p.name)->src;
         const Gen4Source& st = *by_name.at(p.standin)->src;
         lines.push_back("stand-in: " + p.standin);

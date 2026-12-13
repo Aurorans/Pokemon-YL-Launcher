@@ -38,9 +38,10 @@ engine::script::Value ApiGet(const std::string&, const std::vector<engine::scrip
 engine::script::Value ApiToPlayer1(const std::string&, const std::vector<engine::script::Value>&, std::string&);
 engine::script::Value ApiTriggeredBy(const std::string&, const std::vector<engine::script::Value>&, std::string&);
 engine::script::Value ApiBattlePartner(const std::string&, const std::vector<engine::script::Value>&, std::string&);
-void OnRoomReady();
+void OnRoomReady(int32_t mode);
 void BattleOver();
 void Reset();
+int Member();
 }
 
 #include <mods.h>
@@ -62,6 +63,7 @@ void Reset();
 
 extern "C" {
 void PortInput_SetPadSwap(int on);
+int PortInput_Pad2Present(void);
 int PortInput_GetPadSwap(void);
 void PortInput_SetCoopChoice(int on, void (*wrongPadFn)(void));
 void PortVideo_Notice(const char* text, double seconds);
@@ -1023,7 +1025,7 @@ void ReportFailures() {
 
 void FieldRoomReady(uint32_t floorId, int32_t mode) {
   if (!sHost) return;
-  xd::player2::OnRoomReady();
+  xd::player2::OnRoomReady(mode);
   Value e = Value::Table();
   e.Set("floor", static_cast<int64_t>(floorId)).Set("mode", static_cast<int64_t>(mode));
   sHost->CallInt(kHookFieldRoomReady, e, "ignored", 0);
@@ -1575,41 +1577,10 @@ extern "C" int PortXD_CoopTag(void) {
   sShownShift = m.shift;
   return m.player;
 }
-extern "C" void PortXD_ControllerAsk(void* fop) {
-  if (!sHost || fop == nullptr || !sHost->HasHandlers(kHookController)) return;
-  if (xd::online::Active()) return;
-  void* trainer = fightFloorGetFightOutPokemonPtrToFightTrainerPtr(nullptr, fop);
-  if (trainer == nullptr || xd::online::TrainerIsAi(trainer) || xd::online::TrainerSide(trainer) != 0) return;
-  if (fightKind_CheckFightKind(0xA) || fightKind_CheckFightKind(0x11)) return;
-  const uint16_t type = fightFloor_GetFightType(nullptr);
-  void* data = fightTypeDataBiosGetPtr(type);
-  const int num = data ? fightTypeDataBiosGetFightoutPokemonNum(data) : 1;
-  int slot = 0;
-  for (int j = 0; j < num; j++) {
-    if (fightTrainerGetValidFightOutPokemonPtr(trainer, static_cast<uint16_t>(j)) == fop) { slot = j; break; }
-  }
-  using engine::script::Value;
-  Value event = Battler(fop);
-  event.Set("side", static_cast<int64_t>(0));
-  event.Set("slot", static_cast<int64_t>(slot));
-  event.Set("double", Value::Bool(num > 1));
-  event.Set("turn", static_cast<int64_t>(fightFloor_GetTurnCount(nullptr)));
-  event.Set("online", Value::Bool(false));
-  const int64_t answer = sHost->CallInt(kHookController, event, "controller", 1);
-  ReportFailures();
-  const int pad = answer == 2 ? 2 : 1;
-  PortInput_SetCoopChoice(1, WrongControllerPressed);
-  if (answer != 1 && answer != 2) std::fprintf(stderr, "[coop] battle.controller answered %lld: only 1 or 2 count (controller 1 answers)\n", static_cast<long long>(answer));
-  if ((PortInput_GetPadSwap() != 0) != (pad == 2)) {
-    std::fprintf(stderr, "[coop] battle.controller: slot %d (species %u) -> controller %d answers\n", slot, static_cast<unsigned>(figthOutPokemonGetPokemonDataId(fop) & 0xFFFF), pad);
-  }
-  PortInput_SetPadSwap(pad == 2 ? 1 : 0);
-  sTagPlayer = pad;
-  if (PortXD_FightMenuDraw == nullptr) PortXD_FightMenuDraw = TagMenuDraw;
-}
-extern "C" int PortXD_CoopOwnerPad(void* fop) {
-  if (!sHost || fop == nullptr || !sHost->HasHandlers(kHookController)) return 0;
-  if (xd::online::Active()) return 0;
+static int CoopPadFor(void* fop, int* slotOut, int64_t* answerOut) {
+  if (fop == nullptr || xd::online::Active()) return 0;
+  const bool script = sHost && sHost->HasHandlers(kHookController);
+  if (!script && (xd::player2::Member() == 0 || PortInput_Pad2Present() == 0)) return 0;
   void* trainer = fightFloorGetFightOutPokemonPtrToFightTrainerPtr(nullptr, fop);
   if (trainer == nullptr || xd::online::TrainerIsAi(trainer) || xd::online::TrainerSide(trainer) != 0) return 0;
   if (fightKind_CheckFightKind(0xA) || fightKind_CheckFightKind(0x11)) return 0;
@@ -1620,6 +1591,13 @@ extern "C" int PortXD_CoopOwnerPad(void* fop) {
   for (int j = 0; j < num; j++) {
     if (fightTrainerGetValidFightOutPokemonPtr(trainer, static_cast<uint16_t>(j)) == fop) { slot = j; break; }
   }
+  if (slotOut) *slotOut = slot;
+  if (!script) {
+    if (num < 2) return 0;
+    const int pad = slot == 1 ? 2 : 1;
+    if (answerOut) *answerOut = pad;
+    return pad;
+  }
   using engine::script::Value;
   Value event = Battler(fop);
   event.Set("side", static_cast<int64_t>(0));
@@ -1629,7 +1607,30 @@ extern "C" int PortXD_CoopOwnerPad(void* fop) {
   event.Set("online", Value::Bool(false));
   const int64_t answer = sHost->CallInt(kHookController, event, "controller", 1);
   ReportFailures();
+  if (answerOut) *answerOut = answer;
   return answer == 2 ? 2 : 1;
+}
+extern "C" void PortXD_ControllerAsk(void* fop) {
+  int slot = 0;
+  int64_t answer = 1;
+  const int pad = CoopPadFor(fop, &slot, &answer);
+  if (pad == 0) return;
+  static bool saidRule = false;
+  if (!saidRule && !(sHost && sHost->HasHandlers(kHookController))) {
+    saidRule = true;
+    std::fprintf(stderr, "[coop] double battle with Player 2: the left Pokemon is chosen with controller 1, the right one with controller 2\n");
+  }
+  PortInput_SetCoopChoice(1, WrongControllerPressed);
+  if (answer != 1 && answer != 2) std::fprintf(stderr, "[coop] battle.controller answered %lld: only 1 or 2 count (controller 1 answers)\n", static_cast<long long>(answer));
+  if ((PortInput_GetPadSwap() != 0) != (pad == 2)) {
+    std::fprintf(stderr, "[coop] battle.controller: slot %d (species %u) -> controller %d answers\n", slot, static_cast<unsigned>(figthOutPokemonGetPokemonDataId(fop) & 0xFFFF), pad);
+  }
+  PortInput_SetPadSwap(pad == 2 ? 1 : 0);
+  sTagPlayer = pad;
+  if (PortXD_FightMenuDraw == nullptr) PortXD_FightMenuDraw = TagMenuDraw;
+}
+extern "C" int PortXD_CoopOwnerPad(void* fop) {
+  return CoopPadFor(fop, nullptr, nullptr);
 }
 static void WrongControllerPressed(void) {
   static uint32_t last = 0;

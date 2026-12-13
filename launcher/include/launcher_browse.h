@@ -49,6 +49,8 @@ struct Host {
   std::function<SDL_Renderer*()> renderer;
   std::function<std::vector<std::pair<std::string, std::filesystem::path>>()> cardRoots;
   std::function<void()> showInstalled;
+  std::function<bool()> quietMoment;
+  std::function<void(const std::string& id)> installedMakes;
 };
 
 struct Ui {
@@ -67,6 +69,9 @@ struct Ui {
   std::function<void()> endCard;
   std::function<bool(const char* id, std::string* text)> inputText;
   std::function<bool()> hot;
+  bool narrow = false;
+  float maxWidth = 0;
+  float W(float dp) const { return maxWidth > 0 && dp * scale > maxWidth ? maxWidth : dp * scale; }
 };
 
 class Browser {
@@ -82,13 +87,25 @@ class Browser {
   struct Note {
     std::string text;
     int level = 0;
+    uint64_t updateMod = 0, updateFile = 0;
   };
   std::vector<Note> NotesFor(const std::string& localId, bool pack);
+  void UpdateFromInstalled(uint64_t modId, uint64_t fileId) { StartInstall(modId, fileId); }
+  bool InstallRunning() const { return installBusy_ || installOpen_; }
   void OpenMod(uint64_t modId);
   bool InDetails() const { return open_ != 0; }
   bool WantsTab() { const bool w = wantTab_; wantTab_ = false; return w; }
   bool Busy() const;
   void DoStep(const std::string& arg, bool& ok);
+
+  void OnStart(bool scripted);
+  void CheckNow();
+  bool StartCheckOn() const { return startCheck_ == 1; }
+  void SetStartCheck(bool on);
+  bool Checking() const { return quiet_ && !quietReported_; }
+  int64_t CheckedAt() const { return quiet_ ? listTime_ : 0; }
+  std::vector<std::string> UpdatesFound();
+  std::string StoreName() const { return SiteName(); }
 
  private:
   struct Job {
@@ -131,6 +148,9 @@ class Browser {
     std::vector<std::pair<std::string, std::filesystem::path>> roots;
     std::vector<std::string> users;
     std::vector<std::string> changes;
+    std::string expectId, expectKey, expectGames;
+    std::string note;
+    bool makes = false;
   };
   void StartInstall(uint64_t modId, uint64_t fileId);
   void InstallThread();
@@ -159,6 +179,20 @@ class Browser {
   std::string CommunityNow() const { return !block_.thunderstoreCommunity.empty() ? block_.thunderstoreCommunity : host_.thunderstoreCommunity; }
   void ChooseSource(bool thunderstore);
   std::string StatusOf(const engine::modbrowse::ModEntry& m, int& level, const engine::modbrowse::FileEntry** update);
+  struct Standing {
+    std::string text;
+    int level = 0;
+    const engine::modbrowse::FileEntry* update = nullptr;
+    const engine::mods::ModFolder* local = nullptr;
+    bool byOrigin = false;
+    std::string installedVersion, storeVersion, needsPort;
+  };
+  Standing StandingOf(const engine::modbrowse::ModEntry& m);
+  const engine::mods::ModFolder* MatchOf(const engine::modbrowse::ModEntry& m);
+  engine::modbrowse::Installed InstalledOf(const engine::mods::ModFolder& f);
+  void StartQuiet();
+  void DrawStartQuestion(const Ui& ui);
+  void SaveStartCheck();
   void Log(const std::string& text) const { if (host_.log) host_.log("mod browser: " + text); }
   void DropTextures();
 
@@ -217,6 +251,13 @@ class Browser {
   std::string resultMessage_, resultDetail_;
   bool resultOk_ = false;
   int scriptAnswer_ = 0;
+  int startCheck_ = 0;
+  bool askStart_ = false;
+  bool startOpen_ = false;
+  int startAnswer_ = 0;
+  bool quiet_ = false;
+  bool quietReported_ = false;
+  std::map<std::string, std::string> storePackages_;
 };
 
 icon::Image DecodePicture(const std::string& bytes);

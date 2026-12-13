@@ -167,6 +167,10 @@ def build_all(u, cache, langs=('en',)):
             donor = 'Pound'
         else:
             donor = plan.get('donor_status', P.DONOR_STATUS_DEFAULT)
+
+
+        if m.power > 0 and m.accuracy in (0, 101) and donor == 'Pound':
+            donor = 'Swift'
         if 'blocks' in plan:
             blocks = plan['blocks']
         if plan.get('no_blocks'):

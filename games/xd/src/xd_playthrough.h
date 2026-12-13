@@ -38,6 +38,10 @@ struct Defaults {
   std::vector<std::string> challenges;
   std::vector<std::string> options;
   engine::rulesets::Choice rules;
+  bool fromLast = false;
+  int pcBoxes = 0;
+  bool hasSpeedrun = false;
+  engine::playthrough::Speedrun speedrun;
 };
 
 Defaults NewGameDefaults();

@@ -422,6 +422,85 @@ def scenario_controls(r):
                     shot('ctl_1'), 'pad:down:6', shot('ctl_2'), 'pad:a', shot('ctl_listen'), 'padwhere', 'quit']))
 
 
+def ini_value(r, section, key):
+    """One value of the run's settings.ini ([section] key = value), lower case, quotes dropped; None when not there."""
+    at = None
+    for line in r.settings_text().splitlines():
+        line = line.strip()
+        if line.startswith('['):
+            at = line.strip('[]').lower()
+        elif at == section and '=' in line and not line.startswith(';'):
+            k, v = line.split('=', 1)
+            if k.strip().lower() == key:
+                return v.strip().strip('"').lower()
+    return None
+
+
+def scenario_padassign(r):
+    """padassign (a tester, 0.9.5, wireless GameCube controller): on the Controls page, pressing the button being ASSIGNED
+    also acted as the launcher's controller navigation: Z (a right shoulder) turned to the next page, the first press switched
+    controller mode on (the layout "zoomed in"), triggers moved tabs. padcap: presses arrive as a real controller's do ("Change"
+    gets the SDL event first, the navigation then sees the button held; controller mode NOT forced), keyevent: puts real key
+    events into the window's queue."""
+    pairs = [('z', 'z', 'rshoulder'), ('l', 'lb', 'lshoulder'), ('r', 'rt', 'rtrigger'), ('x', 'lt', 'ltrigger'),
+             ('stick_up', 'lsup', 'lstick_up'), ('stick_right', 'lsright', 'lstick_right'), ('start', 'start', 'start'),
+             ('b', 'b', 'east'), ('a', 'a', 'south'), ('dpad_left', 'left', 'dpad_left'), ('y', 'back', 'back')]
+
+    steps = ['size:1280x800'] + UPD + ['padmode:off', 'page:controls', 'listening']
+    for gc, ctl, _tok in pairs:
+        steps += ['change:' + gc, 'listening', 'padcap:' + ctl, 'listening']
+    steps += [shot('padassign_after'), 'mark:control']
+
+    steps += ['padcap:z', 'listening', 'quit']
+    r.run('|'.join(steps))
+    body = r.log.split('step: padmode:off', 1)[-1]
+    capture, control = (body.split('step: mark:control', 1) + [''])[:2]
+    check(r.count(r'padcap: taken by Change; still waiting: no') == len(pairs), 'every press was taken by "Change" (%d)' % len(pairs))
+    check(not re.search(r'pad: (page|controller tab|tab|extra tab|mods tab)', capture), 'no press turned a page or a tab while assigning')
+    check('controller mode on' not in capture, 'controller mode (the bigger layout) did not come on while assigning')
+    waits = re.findall(r'listening: (\w+); page (\w+); controller mode (\w+)', capture)
+    check(len(waits) == 1 + 2 * len(pairs) and all(p == 'controls' and m == 'off' for _w, p, m in waits),
+          'the Controls page stayed open, controller mode off, after every press (%d lines)' % len(waits))
+    check([w for w, _p, _m in waits[1:]] == ['yes', 'no'] * len(pairs), '"Change" waited, then the press ended the wait')
+    for gc, _ctl, tok in pairs:
+        check(ini_value(r, 'gamepad1', gc) == tok, 'assigned: [gamepad1] %s = %s' % (gc, tok))
+    check(re.search(r'pad: page \w+', control) is not None and 'controller mode on' in control,
+          'control: the same press with nothing waiting turns the page and switches controller mode on (a leak would show)')
+
+
+    r2 = Run(r.work, 'padassign2', r.exe)
+    steps = ['size:1280x800', 'padmode:on'] + UPD + ['page:controls', 'pad:b', 'pad:right', 'padwhere', 'mark:capture']
+    for gc, ctl in [('z', 'z'), ('l', 'rb'), ('r', 'rt'), ('x', 'lt'), ('start', 'start'), ('b', 'b')]:
+        steps += ['change:' + gc, 'padcap:' + ctl, 'listening']
+    steps += ['padwhere', 'quit']
+    r2.run('|'.join(steps))
+    capture = r2.log.split('step: mark:capture', 1)[-1]
+    check(r2.count(r'padcap: taken by Change; still waiting: no') == 6, 'controller mode: every press was taken by "Change"')
+    check(not re.search(r'pad: (page|controller tab|tab |extra tab|mods tab)', capture), 'controller mode: no page / tab turned')
+    check(re.findall(r'listening: \w+; page (\w+)', capture) == ['controls'] * 6, 'controller mode: still on the Controls page')
+    focus = re.findall(r'pad focus: (.*?); play button', r2.log)
+    check(len(focus) >= 2 and focus[-1] == focus[-2] and 'Menu' not in focus[-1],
+          'controller mode: the focus did not move and no menu opened (B / Start assigned, not acted on)')
+    check(all(ini_value(r2, 'gamepad1', g) == t for g, t in
+              [('z', 'rshoulder'), ('l', 'rshoulder'), ('r', 'rtrigger'), ('x', 'ltrigger'), ('start', 'start'), ('b', 'east')]),
+          'controller mode: all six assigned')
+
+
+    r3 = Run(r.work, 'padassign3', r.exe)
+    steps = ['size:1280x800'] + UPD + ['padmode:off', 'page:controls', 'padwhere']
+    for code, gc in [(43, 'a'), (40, 'b')]:
+        steps += ['change:key:' + gc, 'keyevent:%d:down' % code, 'listening'] + ['keyevent:%d:repeat' % code] * 4 + \
+                 ['keyevent:%d:up' % code, 'listening', 'padwhere']
+    steps += ['mark:control'] + ['keyevent:43:down', 'keyevent:43:up'] * 2 + ['padwhere', 'quit']
+    r3.run('|'.join(steps))
+    focus = re.findall(r'pad focus: (.*?); play button', r3.log)
+    check(len(focus) == 4 and focus[0] == focus[1] == focus[2], 'keyboard: Tab / Enter taken by "Change" (held, repeating) moved no focus')
+    check(focus[-1] != focus[2] if len(focus) == 4 else False, 'control: Tab with nothing waiting does move the focus (a leak would show)')
+    check(r3.count(r'listening: no; page controls') == 4, 'keyboard: each key ended the wait, Controls page still open')
+    check(ini_value(r3, 'keyboard1', 'a') == 'tab' and ini_value(r3, 'keyboard1', 'b') == 'enter',
+          'keyboard: a = tab, b = enter in settings.ini')
+
+
 def pad_press(kind, n, down, up=0):
     """Script steps that press and let go of a control of the virtual joystick (fakepad:...)."""
     if kind == 'axis':
@@ -652,7 +731,7 @@ def scenario_modgames(r):
 
 
 PAD_DOWN_TO_REMOVE = 6
-PAD_DOWN_TO_ALLOW = 5
+PAD_DOWN_TO_ALLOW = 6
 
 def scenario_extrausum(r):
 
@@ -752,7 +831,7 @@ def scenario_modtools(r):
     check(r.has(r'Checked "A Good Mod" before switching it on: nothing wrong found'), 'a good mod is checked and goes on with one line, no window')
 
 
-PAD_DOWN_TO_CHECK = 5
+PAD_DOWN_TO_CHECK = 6
 PAD_DOWN_NEXT_MOD = 2
 
 SCENARIOS = {
@@ -770,6 +849,7 @@ SCENARIOS = {
     'pages': scenario_pages,
     'settings': scenario_settings,
     'controls': scenario_controls,
+    'padassign': scenario_padassign,
     'names': scenario_names,
     'padsetup': scenario_padsetup,
     'padsetup_axes': scenario_padsetup_axes,

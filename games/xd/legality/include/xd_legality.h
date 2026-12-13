@@ -81,6 +81,7 @@ struct Context {
   const xd::save::ShadowEntry* shadow = nullptr;
   bool shadowStaysInItsSave = false;
   bool movesNotJudged = false;
+  bool shinyShadowAllowed = false;
 };
 
 struct Finding {

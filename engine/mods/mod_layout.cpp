@@ -104,6 +104,12 @@ bool GameCodeMatches(std::string_view codeIn, std::string_view discIdIn) {
   return Lower(std::string_view(disc.base).substr(0, code.base.size())) == Lower(code.base);
 }
 
+bool SameProgram(std::string_view codeIn, std::string_view discIdIn) {
+  const Code code = ParseCode(codeIn), disc = ParseCode(discIdIn);
+  if (code.base.empty() || code.base.size() > disc.base.size()) return false;
+  return Lower(std::string_view(disc.base).substr(0, code.base.size())) == Lower(code.base);
+}
+
 bool SupportsGame(const Manifest& manifest, std::string_view discId) {
   if (discId.empty()) return true;
   return std::any_of(manifest.games.begin(), manifest.games.end(), [&](const std::string& g) { return GameCodeMatches(g, discId); });
@@ -166,13 +172,17 @@ bool ReadManifestOf(const fs::path& modFolder, Manifest& m) {
   return ParseManifest(text, m, error);
 }
 
-void AddMadeAndChoiceRoots(const fs::path& modFolder, bool all, std::vector<fs::path>& roots) {
+void AddMadeAndChoiceRoots(const fs::path& modFolder, std::string_view discId, std::vector<fs::path>& roots) {
+  const bool all = discId.empty();
+  const auto add = [&](const fs::path& root) {
+    for (const fs::path& r : ContentRootsOfGame(root, discId)) roots.push_back(r);
+  };
   Manifest m;
   if (!ReadManifestOf(modFolder, m) || (!m.make.Present() && m.choices.empty())) return;
   std::error_code ec;
   const fs::path made = modFolder / kMadeFolder;
   const bool haveMade = m.make.Present() && fs::is_directory(made, ec);
-  if (haveMade) roots.push_back(made);
+  if (haveMade) add(made);
   for (const ChoiceDef& c : m.choices) {
     std::vector<std::string> values;
     if (all) {
@@ -184,7 +194,7 @@ void AddMadeAndChoiceRoots(const fs::path& modFolder, bool all, std::vector<fs::
       for (const fs::path& base : {modFolder, made}) {
         if (base == made && !haveMade) continue;
         const fs::path f = base / kChoicesFolder / c.id / v;
-        if (fs::is_directory(f, ec)) roots.push_back(f);
+        if (fs::is_directory(f, ec)) add(f);
       }
     }
   }
@@ -249,7 +259,7 @@ bool ChoiceOffered(const fs::path& modFolder, const ChoiceDef& c, const ChoiceOp
 
 std::vector<fs::path> ContentRoots(const fs::path& modFolder, std::string_view discId) {
   std::vector<fs::path> roots = ContentRootsOfGame(modFolder, discId);
-  AddMadeAndChoiceRoots(modFolder, discId.empty(), roots);
+  AddMadeAndChoiceRoots(modFolder, discId, roots);
   return roots;
 }
 

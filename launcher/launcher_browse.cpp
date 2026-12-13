@@ -1,6 +1,7 @@
 #include "launcher_browse.h"
 
 #include <i18n.h>
+#include <mod_layout.h>
 #include <mods.h>
 #include <modsafety.h>
 #include <modupdate.h>
@@ -261,6 +262,7 @@ void Browser::Init(const Host& host) {
   const std::string ini = ReadText(host_.stateFolder / "browse.ini", 4096);
   asked_ = ini.find("asked=yes") != std::string::npos;
   always_ = ini.find("always=yes") != std::string::npos;
+  startCheck_ = ini.find("startcheck=yes") != std::string::npos ? 1 : ini.find("startcheck=never") != std::string::npos ? 2 : 0;
   LoadOrigins();
 }
 
@@ -268,9 +270,13 @@ void Browser::LoadOrigins() { origins_ = mb::LoadOrigins(host_.stateFolder / "in
 
 void Browser::SaveChoices() {
   if (host_.testRun) return;
-  WriteText(host_.stateFolder / "browse.ini", std::string("# The launcher's mod browser (Mods page, Browse): the player's answer to the question before it goes online.\n") +
-                                                  "asked=" + (asked_ ? "yes" : "no") + "\nalways=" + (always_ ? "yes" : "no") + "\n");
+  WriteText(host_.stateFolder / "browse.ini", std::string("# The launcher's mod browser (Mods page, Browse): the player's answer to the question before it goes online,\n"
+                                                          "# and to \"Check for mod updates when the launcher starts?\" (startcheck: yes / never; not there = ask).\n") +
+                                                  "asked=" + (asked_ ? "yes" : "no") + "\nalways=" + (always_ ? "yes" : "no") + "\n" +
+                                                  (startCheck_ == 1 ? "startcheck=yes\n" : startCheck_ == 2 ? "startcheck=never\n" : ""));
 }
+
+void Browser::SaveStartCheck() { SaveChoices(); }
 
 void Browser::Queue(Job job, bool front) {
   {
@@ -633,7 +639,7 @@ void Browser::Poll() {
     case Result::Kind::BlockList: {
       block_ = r.block;
       if (block_.section != 0) section_ = block_.section;
-      if (online_ && state_ == State::Loading) {
+      if ((online_ || quiet_) && state_ == State::Loading) {
         const bool tsOpen = !CommunityNow().empty(), gbOpen = section_ != 0;
         if (thunderstore_ && !tsOpen && gbOpen) thunderstore_ = false;
         else if (!thunderstore_ && !gbOpen && tsOpen) thunderstore_ = true;
@@ -653,11 +659,11 @@ void Browser::Poll() {
     case Result::Kind::List: {
       if (r.thunderstore != thunderstore_) break;
       if (r.error == "no section") {
-        if (online_) state_ = State::NoSection;
+        if (online_ || quiet_) state_ = State::NoSection;
         break;
       }
       if (!r.error.empty() && r.mods.empty()) {
-        if (online_) {
+        if (online_ || quiet_) {
           state_ = State::Failed;
           stateText_ = r.error;
         }
@@ -683,11 +689,14 @@ void Browser::Poll() {
       }
       mods_ = std::move(merged);
       listTime_ = r.listTime;
-      if (online_) {
+      if (online_ || quiet_) {
         state_ = r.offline ? State::Offline : State::Ready;
         stateText_ = r.error;
         std::vector<const mb::ModEntry*> order;
-        for (const mb::ModEntry& m : mods_) order.push_back(&m);
+        for (const mb::ModEntry& m : mods_) {
+          if (!online_ && mb::OriginOfMod(origins_, m.id) == nullptr && MatchOf(m) == nullptr) continue;
+          order.push_back(&m);
+        }
         std::stable_sort(order.begin(), order.end(), [](const mb::ModEntry* a, const mb::ModEntry* b) { return a->added > b->added; });
         for (const mb::ModEntry* m : order) {
           if (m->judged || checking_.count(m->id)) continue;
@@ -754,6 +763,21 @@ void Browser::Poll() {
       InstallDone(installOk_, installMessage_, installDetail_, installLocalId_);
     }
   }
+  if (quiet_ && !quietReported_ && state_ != State::Loading && state_ != State::Idle && checking_.empty()) {
+    bool waiting = false;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      waiting = !jobs_.empty() || working_ > 0;
+    }
+    if (!waiting) {
+      quietReported_ = true;
+      const std::vector<std::string> found = UpdatesFound();
+      std::string names;
+      for (const std::string& n : found) names += (names.empty() ? "" : "; ") + n;
+      Log("update check (" + SiteName() + "): " + (state_ == State::Ready ? std::string() : "list not read now (" + stateText_ + "); ") +
+          std::to_string(found.size()) + " mod update(s) available" + (names.empty() ? std::string() : ": " + names));
+    }
+  }
 }
 
 void Browser::RequestPicture(const std::string& url) {
@@ -770,23 +794,214 @@ void Browser::RequestPicture(const std::string& url) {
 }
 
 std::string Browser::StatusOf(const mb::ModEntry& m, int& level, const mb::FileEntry** update) {
-  level = 0;
-  if (update != nullptr) *update = nullptr;
-  const mb::Origin* o = mb::OriginOfMod(origins_, m.id);
-  if (o == nullptr) return {};
-  bool there = false;
-  if (host_.found != nullptr) {
-    for (const engine::mods::ModFolder& f : *host_.found) {
-      there |= f.texturePack == o->pack && Lower(o->pack ? f.folderName : f.manifest.id) == Lower(o->localId);
+  const Standing s = StandingOf(m);
+  level = s.level;
+  if (update != nullptr) *update = s.update;
+  return s.text;
+}
+
+mb::Installed Browser::InstalledOf(const engine::mods::ModFolder& f) {
+  mb::Installed in;
+  in.id = f.manifest.id;
+  in.name = f.manifest.name;
+  in.version = f.manifest.version;
+  in.folderName = f.folderName.empty() ? f.folder.filename().string() : f.folderName;
+  in.gameTag = engine::mods::GameTag(f.manifest);
+  const std::string key = f.folder.string();
+  auto it = storePackages_.find(key);
+  if (it == storePackages_.end()) {
+    std::string name;
+    const std::string text = ReadText(f.folder / "manifest.json", 64 * 1024);
+    const size_t at = text.find("\"name\"");
+    if (at != std::string::npos) {
+      const size_t colon = text.find(':', at);
+      const size_t q1 = colon == std::string::npos ? colon : text.find('"', colon + 1);
+      const size_t q2 = q1 == std::string::npos ? q1 : text.find('"', q1 + 1);
+      if (q2 != std::string::npos && q2 - q1 - 1 <= 128) name = text.substr(q1 + 1, q2 - q1 - 1);
+      if (!ts::ValidPackageName(name)) name.clear();
+    }
+    it = storePackages_.emplace(key, name).first;
+  }
+  in.storePackage = it->second;
+  return in;
+}
+
+const engine::mods::ModFolder* Browser::MatchOf(const mb::ModEntry& m) {
+  if (host_.found == nullptr) return nullptr;
+  const engine::mods::ModFolder* best = nullptr;
+  mb::Match bestHow = mb::Match::None;
+  for (const engine::mods::ModFolder& f : *host_.found) {
+    if (f.texturePack) continue;
+    if (const mb::Origin* o = mb::OriginOfLocal(origins_, f.manifest.id, false); o != nullptr && o->mod != m.id) continue;
+    const mb::Match how = mb::MatchInstalled(m, InstalledOf(f));
+    if (static_cast<int>(how) > static_cast<int>(bestHow)) {
+      best = &f;
+      bestHow = how;
     }
   }
-  if (!there) return {};
-  if (const mb::FileEntry* newer = mb::NewerFile(m, *o)) {
-    level = 1;
-    if (update != nullptr) *update = newer;
-    return Tr("Update available");
+  return best;
+}
+
+Browser::Standing Browser::StandingOf(const mb::ModEntry& m) {
+  Standing s;
+  const std::string port = engine::mods::PortVersionForMods();
+  if (const mb::Origin* o = mb::OriginOfMod(origins_, m.id)) {
+    bool there = false;
+    if (host_.found != nullptr) {
+      for (const engine::mods::ModFolder& f : *host_.found) {
+        if (f.texturePack == o->pack && Lower(o->pack ? f.folderName : f.manifest.id) == Lower(o->localId)) {
+          there = true;
+          if (!o->pack) s.local = &f;
+        }
+      }
+    }
+    if (there) {
+      s.byOrigin = true;
+      s.installedVersion = s.local != nullptr ? s.local->manifest.version : o->version;
+      if (const mb::FileEntry* newer = mb::NewerFile(m, *o)) {
+        s.storeVersion = newer->version;
+        const std::string needs = o->pack ? std::string() : mb::NeedsPortOf(m);
+        if (!needs.empty() && engine::mods::CompareVersions(needs, port) > 0) {
+          s.level = 2;
+          s.needsPort = needs;
+          s.text = Fmt(Tr("Update needs port %s"), needs.c_str());
+        } else {
+          s.level = 1;
+          s.update = newer;
+          s.text = Tr("Update available");
+        }
+      } else {
+        s.text = Tr("Installed");
+      }
+      return s;
+    }
   }
-  return Tr("Installed");
+  const engine::mods::ModFolder* f = MatchOf(m);
+  if (f == nullptr) return s;
+  s.local = f;
+  s.installedVersion = f->manifest.version;
+  const mb::StoreStatus st = mb::Compare(m, InstalledOf(*f), port);
+  s.storeVersion = st.storeVersion;
+  switch (st.standing) {
+  case mb::Standing::UpToDate: s.text = Tr("Installed (up to date)"); break;
+  case mb::Standing::UpdateAvailable:
+    s.level = 1;
+    s.update = st.file;
+    s.text = Tr("Update available");
+    break;
+  case mb::Standing::UpdateNeedsPort:
+    s.level = 2;
+    s.needsPort = st.needsPort;
+    s.text = Fmt(Tr("Update needs port %s"), st.needsPort.c_str());
+    break;
+  case mb::Standing::NewerThanStore: s.text = Tr("Installed (newer than the store)"); break;
+  case mb::Standing::VersionUnknown: s.text = Tr("Installed (not from the store)"); break;
+  }
+  return s;
+}
+
+std::vector<std::string> Browser::UpdatesFound() {
+  std::vector<std::string> out;
+  for (const mb::ModEntry& m : mods_) {
+    if (!m.hiddenWhy.empty()) continue;
+    const Standing s = StandingOf(m);
+    if (s.level != 1 || s.local == nullptr) continue;
+    out.push_back(Fmt("%s %s -> %s", (s.local->manifest.name.empty() ? s.local->manifest.id : s.local->manifest.name).c_str(), s.installedVersion.c_str(),
+                      s.storeVersion.c_str()));
+  }
+  return out;
+}
+
+void Browser::OnStart(bool scripted) {
+  if (host_.testRun) return;
+  if (host_.thunderstoreCommunity.empty() && host_.section == 0 && host_.feedUrl.empty()) return;
+  bool anyMod = false;
+  if (host_.found != nullptr) {
+    for (const engine::mods::ModFolder& f : *host_.found) anyMod |= !f.texturePack;
+  }
+  if (!anyMod) return;
+  if (startCheck_ == 1) {
+    Log("update check at start (the player said yes)");
+    StartQuiet();
+  } else if (startCheck_ == 0 && (!scripted || std::getenv("XD_LAUNCHER_ASK_MODUPDATES") != nullptr)) {
+    askStart_ = true;
+  }
+}
+
+void Browser::CheckNow() {
+  Log("update check: the player pressed \"Check now\"");
+  quietReported_ = false;
+  forceNext_ = true;
+  if (online_) {
+    quiet_ = true;
+    state_ = State::Loading;
+    Job b;
+    b.kind = Job::Kind::BlockList;
+    Queue(b);
+    return;
+  }
+  StartQuiet();
+}
+
+void Browser::StartQuiet() {
+  if (state_ == State::Loading) return;
+  quiet_ = true;
+  quietReported_ = false;
+  state_ = State::Loading;
+  stateText_.clear();
+  checking_.clear();
+  Job b;
+  b.kind = Job::Kind::BlockList;
+  Queue(b);
+}
+
+void Browser::SetStartCheck(bool on) {
+  startCheck_ = on ? 1 : 2;
+  SaveStartCheck();
+  Log(std::string("update check at start: ") + (on ? "yes" : "never"));
+}
+
+void Browser::DrawStartQuestion(const Ui& ui) {
+  if (askStart_ && !startOpen_ && (!host_.quietMoment || host_.quietMoment())) {
+    ImGui::OpenPopup("###modstartask");
+    askStart_ = false;
+    startOpen_ = true;
+    Log("update check at start: asking");
+  }
+  if (!ImGui::BeginPopupModal((std::string(Tr("Mod updates")) + "###modstartask").c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    startOpen_ = false;
+    return;
+  }
+  ui.headingText(Tr("Check for mod updates when the launcher starts?"));
+  ImGui::PushTextWrapPos(ui.W(560));
+  ImGui::TextUnformatted(Fmt(Tr("If you say yes, each time the launcher starts it reads the list of mods on %s once and compares it with the mods "
+                                "you have, however you installed them. It only looks: when a newer version is there, the Mods page says so, and "
+                                "nothing is downloaded or installed until you press \"Update\"."),
+                             SiteName().c_str())
+                             .c_str());
+  ui.dimText(Tr("What the site sees: an ordinary request for its public mod list, with the launcher's name and version. Nothing about you or "
+                "your mods is sent. You can change this any time on the Mods page."));
+  ImGui::PopTextWrapPos();
+  ImGui::Spacing();
+  int answer = startAnswer_;
+  startAnswer_ = 0;
+  if (ui.primary(Tr("Yes, check at start"))) answer = 1;
+  ImGui::SameLine();
+  if (ImGui::Button(Tr("Not now"))) answer = 2;
+  ImGui::SameLine();
+  if (ImGui::Button(Tr("Never"))) answer = 3;
+  if (answer == 0 && ((ui.back && ui.back()) || (ui.closeNow && ui.closeNow()))) answer = 2;
+  if (answer != 0) {
+    ImGui::CloseCurrentPopup();
+    startOpen_ = false;
+    if (answer == 2) {
+      Log("update check at start: not now (asked again next start)");
+    } else {
+      SetStartCheck(answer == 1);
+      if (answer == 1) StartQuiet();
+    }
+  }
+  ImGui::EndPopup();
 }
 
 std::vector<Browser::Note> Browser::NotesFor(const std::string& localId, bool pack) {
@@ -800,6 +1015,26 @@ std::vector<Browser::Note> Browser::NotesFor(const std::string& localId, bool pa
     Queue(j);
   }
   const mb::Origin* o = mb::OriginOfLocal(origins_, localId, pack);
+  if (o == nullptr && !pack) {
+    for (const mb::ModEntry& m : mods_) {
+      if (!m.hiddenWhy.empty()) continue;
+      const engine::mods::ModFolder* f = MatchOf(m);
+      if (f == nullptr || Lower(f->manifest.id) != Lower(localId)) continue;
+      const Standing s = StandingOf(m);
+      const std::string site = m.source == "thunderstore" ? std::string("Thunderstore") : host_.siteName;
+      if (s.level == 1) {
+        Note n{Fmt(Tr("Update on %s: version %s (you have %s)."), site.c_str(), s.storeVersion.c_str(), s.installedVersion.c_str()), 1};
+        if (s.update != nullptr) n.updateMod = m.id, n.updateFile = s.update->id;
+        notes.push_back(n);
+      } else if (s.level == 2) {
+        notes.push_back({Fmt(Tr("Version %s on %s needs Pokemon XD PC %s or newer."), s.storeVersion.c_str(), site.c_str(), s.needsPort.c_str()), 0});
+      } else if (!s.text.empty()) {
+        notes.push_back({Fmt(Tr("On %s: %s."), site.c_str(), s.text.c_str()), 0});
+      }
+      break;
+    }
+    return notes;
+  }
   if (o == nullptr) return notes;
   const bool fromTs = o->source == "thunderstore";
   const std::string site = fromTs ? std::string("Thunderstore") : host_.siteName;
@@ -824,9 +1059,11 @@ std::vector<Browser::Note> Browser::NotesFor(const std::string& localId, bool pa
   if (!m->hiddenWhy.empty()) {
     notes.push_back({Fmt(Tr("No longer offered on %s."), site.c_str()), 0});
   } else if (const mb::FileEntry* newer = mb::NewerFile(*m, *o)) {
-    notes.push_back({Fmt(Tr("Newer on %s: %s (%s)."), site.c_str(), newer->version.empty() ? newer->name.c_str() : newer->version.c_str(),
-                         DateText(newer->added).c_str()),
-                     1});
+    Note n{Fmt(Tr("Newer on %s: %s (%s)."), site.c_str(), newer->version.empty() ? newer->name.c_str() : newer->version.c_str(),
+               DateText(newer->added).c_str()),
+           1};
+    if (newer->Usable()) n.updateMod = m->id, n.updateFile = newer->id;
+    notes.push_back(n);
   }
   return notes;
 }
@@ -863,6 +1100,15 @@ void Browser::StartInstall(uint64_t modId, uint64_t fileId) {
   install_.mod = *m;
   install_.file = *file;
   install_.work = host_.stateFolder / "tmp" / std::to_string(file->id);
+  {
+    const Standing st = StandingOf(*m);
+    if (st.local != nullptr && !st.byOrigin && file->verdict == mb::Verdict::PortMod) {
+      install_.expectId = st.local->manifest.id;
+      install_.expectKey = st.local->manifest.authorKey;
+      install_.expectGames = engine::mods::GameTag(st.local->manifest);
+      Log("install: replaces " + st.local->manifest.id + " " + st.local->manifest.version + " in the folder " + st.local->folderName + " (installed another way)");
+    }
+  }
   installTitle_ = m->name;
   installOpen_ = true;
   installShown_ = false;
@@ -1026,6 +1272,27 @@ void Browser::InstallThread() {
   }
   in.id = report.manifest.id;
   in.version = report.manifest.version;
+  in.makes = report.manifest.make.Present();
+  if (!in.expectId.empty()) {
+    const std::string newGames = engine::mods::GameTag(report.manifest);
+    std::string why;
+    if (Lower(in.id) != Lower(in.expectId)) {
+      Log("install: the download is " + in.id + ", not " + in.expectId + " (names alike): added as a mod of its own, " + in.expectId + " untouched");
+      in.note = Fmt(Tr("It is not your \"%s\" (only their names are alike): that one was left as it is."), in.expectId.c_str());
+      in.expectId.clear();
+    } else if (!in.expectKey.empty() && report.manifest.authorKey != in.expectKey) {
+      why = Tr("Not installed: this version is signed by another author than the one you have, so it may not be from the same author. Nothing was changed.");
+    } else if (!in.expectGames.empty() && !newGames.empty() &&
+               ((in.expectGames.find("XD") != std::string::npos && newGames.find("XD") == std::string::npos) ||
+                (in.expectGames.find("XG") != std::string::npos && newGames.find("XG") == std::string::npos))) {
+      why = Fmt(Tr("Not installed: this version is made for %s, the one you have for %s. Nothing was changed."), newGames.c_str(), in.expectGames.c_str());
+    }
+    if (!why.empty()) {
+      message = why;
+      finish();
+      return;
+    }
+  }
   if (thunder && !file.version.empty() && file.version != report.manifest.version) {
     Log("install: Thunderstore lists version " + file.version + " but mod.json says " + report.manifest.version + " (the mod's own is used)");
   }
@@ -1082,6 +1349,10 @@ bool Browser::FinishModInstall(Install& in, std::string& message) {
   }
   message = r.replaced ? Fmt(Tr("Updated %s to version %s. The old version is kept: \"Roll back\" in your mods puts it back."), in.name.c_str(), in.version.c_str())
                        : Fmt(Tr("Added %s %s. It is switched off: tick it in your mods to use it."), in.name.c_str(), in.version.c_str());
+  if (!in.note.empty()) message += " " + in.note;
+  if (r.keptMade) message += std::string(" ") + Tr("What your PC made for it (from your discs) was kept; it is made again by itself if the new version needs that.");
+  Log("install: " + in.id + " " + in.version + " in " + r.modFolder.string() + (r.replaced ? " (the old version kept for Roll back)" : "") +
+      (r.keptMade ? " (made/ kept)" : ""));
   return true;
 }
 
@@ -1110,6 +1381,7 @@ void Browser::InstallDone(bool ok, const std::string& message, const std::string
     if (!host_.testRun) mb::SaveOrigins(host_.stateFolder / "installed.json", origins_);
   }
   if (ok && host_.reload) host_.reload();
+  if (ok && !localId.empty() && install_.makes && host_.installedMakes) host_.installedMakes(localId);
 }
 
 void Browser::Disclaimer(const Ui& ui) {
@@ -1303,7 +1575,7 @@ void Browser::DrawRow(const Ui& ui, mb::ModEntry& m, float width) {
   ImDrawList* dl = ImGui::GetWindowDrawList();
   dl->AddRectFilled(p, ImVec2(p.x + width, p.y + h), U32(hot ? ui.panelHigh : ui.panel), 8 * ui.scale);
   dl->AddRect(p, ImVec2(p.x + width, p.y + h), U32(hot ? ui.accent : ui.line, hot ? 0.9f : 1.0f), 8 * ui.scale, 0, 1.0f * ui.scale);
-  const ImVec2 picSize(150 * ui.scale, h - 2 * pad);
+  const ImVec2 picSize((ui.narrow ? 96 : 150) * ui.scale, h - 2 * pad);
   ImGui::SetCursorScreenPos(ImVec2(p.x + pad, p.y + pad));
   DrawPicture(ui, m.pictures.empty() ? std::string() : m.pictures.front().small, m.rated, Revealed(m), picSize);
   const float x = p.x + pad * 2 + picSize.x;
@@ -1350,7 +1622,7 @@ void Browser::DrawRow(const Ui& ui, mb::ModEntry& m, float width) {
   if (!status.empty()) {
     const ImVec2 s = ImGui::CalcTextSize(status.c_str());
     const ImVec2 a(p.x + width - pad - s.x - 12 * ui.scale, p.y + pad);
-    const ImVec4 c = level == 1 ? ui.accent : ui.good;
+    const ImVec4 c = level == 1 ? ui.accent : level == 2 ? ui.warn : ui.good;
     dl->AddRectFilled(a, ImVec2(a.x + s.x + 12 * ui.scale, a.y + s.y + 6 * ui.scale), U32(c, 0.2f), 4 * ui.scale);
     dl->AddText(ImVec2(a.x + 6 * ui.scale, a.y + 3 * ui.scale), U32(c), status.c_str());
   }
@@ -1392,9 +1664,10 @@ void Browser::DrawList(const Ui& ui) {
 void Browser::DrawFiles(const Ui& ui, mb::ModEntry& m) {
   ui.headingText(Tr("Files"));
   const mb::Origin* origin = mb::OriginOfMod(origins_, m.id);
-  int level = 0;
-  const mb::FileEntry* update = nullptr;
-  const std::string status = StatusOf(m, level, &update);
+  const Standing standing = StandingOf(m);
+  const int level = standing.level;
+  const mb::FileEntry* update = standing.update;
+  const std::string& status = standing.text;
   bool any = false;
   for (const mb::FileEntry& f : m.files) {
     if (f.archived) continue;
@@ -1413,7 +1686,9 @@ void Browser::DrawFiles(const Ui& ui, mb::ModEntry& m) {
       std::string what = f.verdict == mb::Verdict::TexturePack ? std::string(Tr("Texture pack")) : Fmt(Tr("Port mod: %s"), KindsTr(f.kinds).c_str());
       if (f.pictures > 0) what += "  \xC2\xB7  " + Fmt(Tr("%s pictures"), Count(f.pictures).c_str());
       ImGui::TextColored(ui.good, "%s", what.c_str());
-      const bool installed = origin != nullptr && origin->file == f.id && level == 0 && !status.empty();
+      const bool installed = (origin != nullptr && standing.byOrigin && origin->file == f.id && level == 0 && !status.empty()) ||
+                             (!standing.byOrigin && standing.local != nullptr && f.verdict == mb::Verdict::PortMod && !f.version.empty() &&
+                              engine::mods::CompareVersions(f.version, standing.installedVersion) == 0);
       const bool isUpdate = update != nullptr && update->id == f.id;
       const bool busy = installBusy_ || installOpen_;
       if (installed) {
@@ -1457,7 +1732,7 @@ void Browser::DrawDetails(const Ui& ui, mb::ModEntry& m) {
     host_.openUrl(!m.pageUrl.empty() ? m.pageUrl : thunderstore_ ? std::string("https://thunderstore.io") : "https://gamebanana.com/mods/" + std::to_string(m.id));
   }
   ImGui::BeginChild("##browsedetails", ImVec2(0, 0), ImGuiChildFlags_NavFlattened);
-  const float picW = std::min(420 * ui.scale, ImGui::GetContentRegionAvail().x * 0.48f), picH = picW * 0.62f;
+  const float picW = ui.narrow ? ImGui::GetContentRegionAvail().x : std::min(420 * ui.scale, ImGui::GetContentRegionAvail().x * 0.48f), picH = picW * 0.62f;
   const ImVec2 top = ImGui::GetCursorScreenPos();
   const int count = static_cast<int>(m.pictures.size());
   picture_ = count == 0 ? 0 : std::clamp(picture_, 0, count - 1);
@@ -1471,7 +1746,8 @@ void Browser::DrawDetails(const Ui& ui, mb::ModEntry& m) {
     for (int i = 0; i < count; i++) RequestPicture(Revealed(m) ? m.pictures[static_cast<size_t>(i)].large : std::string());
   }
   const float bottomLeft = ImGui::GetCursorScreenPos().y;
-  ImGui::SetCursorScreenPos(ImVec2(top.x + picW + 18 * ui.scale, top.y));
+  if (ui.narrow) ImGui::SetCursorScreenPos(ImVec2(top.x, bottomLeft + 8 * ui.scale));
+  else ImGui::SetCursorScreenPos(ImVec2(top.x + picW + 18 * ui.scale, top.y));
   ImGui::BeginGroup();
   ImGui::PushTextWrapPos(ImGui::GetContentRegionMax().x);
   ImGui::PushFont(ui.title != nullptr ? ui.title : ImGui::GetFont());
@@ -1491,19 +1767,17 @@ void Browser::DrawDetails(const Ui& ui, mb::ModEntry& m) {
     for (const std::string& l : m.ratings) labels += (labels.empty() ? "" : ", ") + l;
     ImGui::TextColored(ui.warn, "%s", Fmt(Tr("Content rating: %s"), labels.empty() ? "?" : labels.c_str()).c_str());
   }
-  int level = 0;
-  const std::string status = StatusOf(m, level, nullptr);
-  if (!status.empty()) ImGui::TextColored(level == 1 ? ui.accent : ui.good, "%s", status.c_str());
+  const Standing standing = StandingOf(m);
+  if (!standing.text.empty()) ImGui::TextColored(standing.level == 1 ? ui.accent : standing.level == 2 ? ui.warn : ui.good, "%s", standing.text.c_str());
+  if (standing.local != nullptr && !standing.byOrigin) {
+    ui.dimText(Fmt(Tr("You have version %s, installed another way (folder \"%s\"). \"Update\" replaces it in that folder; the old version is kept for "
+                      "\"Roll back\", and what your PC made for it stays."),
+                   standing.installedVersion.empty() ? "?" : standing.installedVersion.c_str(), standing.local->folderName.c_str()));
+  }
   {
-    static const std::string kNeeds = "Needs Pokemon XD PC ";
-    for (const std::string* t : {&m.summary, &m.text}) {
-      if (t->compare(0, kNeeds.size(), kNeeds) != 0) continue;
-      const size_t end = t->find(' ', kNeeds.size());
-      const std::string need = end == std::string::npos ? std::string() : t->substr(kNeeds.size(), end - kNeeds.size());
-      const std::string why = engine::mods::NeedsPortRefusal(need, engine::mods::PortVersionForMods());
-      if (!why.empty()) ImGui::TextColored(ui.warn, "%s", (why + " " + Tr("Installing it would be refused here.")).c_str());
-      break;
-    }
+    const std::string need = mb::NeedsPortOf(m);
+    const std::string why = engine::mods::NeedsPortRefusal(need, engine::mods::PortVersionForMods());
+    if (!why.empty()) ImGui::TextColored(ui.warn, "%s", (why + " " + Tr("Installing it would be refused here.")).c_str());
   }
   if (!m.summary.empty()) {
     ImGui::Spacing();
@@ -1597,6 +1871,7 @@ void Browser::AskReveal(uint64_t modId, bool openAfter) {
 }
 
 void Browser::DrawWindows(const Ui& ui) {
+  DrawStartQuestion(ui);
   if (askReveal_ != 0 && !ImGui::IsPopupOpen("###browsereveal")) ImGui::OpenPopup("###browsereveal");
   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
   if (ImGui::BeginPopupModal((std::string(Tr("This mod has a content rating")) + "###browsereveal").c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -1605,7 +1880,7 @@ void Browser::DrawWindows(const Ui& ui) {
     if (m != nullptr) {
       for (const std::string& l : m->ratings) labels += (labels.empty() ? "" : ", ") + l;
     }
-    ImGui::PushTextWrapPos(500 * ui.scale);
+    ImGui::PushTextWrapPos(ui.W(500));
     ImGui::TextUnformatted(Fmt(Tr("\"%s\" is rated on %s: %s."), m != nullptr ? m->name.c_str() : "?", SiteName().c_str(),
                                labels.empty() ? Tr("not suitable for everyone") : labels.c_str())
                                .c_str());
@@ -1642,13 +1917,13 @@ void Browser::DrawWindows(const Ui& ui) {
   if (installOpen_ && !ImGui::IsPopupOpen("###browseinstall")) ImGui::OpenPopup("###browseinstall");
   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
   if (ImGui::BeginPopupModal((Fmt(Tr("Installing %s"), installTitle_.c_str()) + "###browseinstall").c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-    ImGui::PushTextWrapPos(540 * ui.scale);
+    ImGui::PushTextWrapPos(ui.W(540));
     if (installBusy_) {
       const int step = installStep_;
       const uint64_t done = installDone_, total = installTotal_;
       ImGui::TextUnformatted(step == 0 ? Tr("Downloading...") : step == 1 ? Tr("Checking the download...") : Tr("Installing..."));
       const float frac = total == 0 ? 0.0f : static_cast<float>(static_cast<double>(done) / static_cast<double>(total));
-      ImGui::ProgressBar(std::clamp(frac, 0.0f, 1.0f), ImVec2(520 * ui.scale, 0),
+      ImGui::ProgressBar(std::clamp(frac, 0.0f, 1.0f), ImVec2(ui.W(520), 0),
                          (mb::SizeText(done) + " / " + mb::SizeText(total)).c_str());
       if (ImGui::Button(Tr("Cancel")) || (ui.back && ui.back()) || scriptAnswer_ == 4) {
         scriptAnswer_ = 0;
@@ -1689,7 +1964,7 @@ void Browser::DrawWindows(const Ui& ui) {
     } else if (resultShown_) {
       ImGui::TextColored(resultOk_ ? ui.good : ui.bad, "%s", resultMessage_.c_str());
       if (!resultDetail_.empty()) {
-        ImGui::BeginChild("##installdetail", ImVec2(520 * ui.scale, 180 * ui.scale), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened);
+        ImGui::BeginChild("##installdetail", ImVec2(ui.W(520), 180 * ui.scale), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened);
         ImGui::TextUnformatted(resultDetail_.c_str());
         ImGui::EndChild();
       }
@@ -1791,6 +2066,27 @@ void Browser::DoStep(const std::string& arg, bool& ok) {
     scriptAnswer_ = 2;
   } else if (verb == "done") {
     scriptAnswer_ = 3;
+  } else if (verb == "startyes" || verb == "startnotnow" || verb == "startnever") {
+    startAnswer_ = verb == "startyes" ? 1 : verb == "startnotnow" ? 2 : 3;
+    if (!startOpen_ && !askStart_) Log("script: the start-up question is not due (the answer waits for it)");
+  } else if (verb == "checknow") {
+    CheckNow();
+  } else if (verb == "status") {
+    uint64_t id = std::strtoull(value.c_str(), nullptr, 10);
+    if (id == 0) {
+      if (const mb::ModEntry* byKey = FindByKey(value)) id = byKey->id;
+    }
+    const mb::ModEntry* m = Find(id);
+    if (m == nullptr) {
+      ok = false;
+      Log("script: no mod " + value + " in the list");
+      return;
+    }
+    const Standing s = StandingOf(*m);
+    Log("status of " + value + ": " + (s.text.empty() ? std::string("not installed") : s.text) +
+        (s.local != nullptr ? " (folder " + s.local->folderName + ", installed " + s.installedVersion + ", store " + s.storeVersion +
+                                  (s.byOrigin ? ", from here)" : ", installed another way)")
+                            : std::string()));
   } else {
     ok = false;
   }

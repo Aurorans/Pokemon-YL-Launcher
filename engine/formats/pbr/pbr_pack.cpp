@@ -34,7 +34,7 @@ const std::map<std::string, std::pair<int, std::string>> kItemEvolutions = {
 };
 
 constexpr int kPackVersion = 2;
-constexpr int kPbrRecipe = 5;
+constexpr int kPbrRecipe = 7;
 constexpr int kPkxGroupFirst = 4000, kCryGroup = 1966;
 constexpr uint32_t kPkxRes = 0x00011E00;
 constexpr int kFirstNewSpecies = 415;

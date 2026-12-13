@@ -735,7 +735,8 @@ block list in the signed update file, Discord links to GameBanana only.
   (`mod_browser\update_info.json`) and checked again when read.
 - Testing: `XD_MODBROWSE_API=http://127.0.0.1:<port>/apiv11` (a site on this PC only), `XD_MODBROWSE_SECTION=<n>`, `XD_MODBROWSE_ANY_DATE=1` (files from before the port listed too: a look at an older section, e.g. 8519); script steps
   `browse:open|yes|always|refresh|search=<w>|kind=<k>|sort=<s>|mod=<n>|back|show|hide|install=<file>|cancel|replace|keep|done|picture=<n>`,
-  `modstab:installed|browse`, `modzip:<file>`, `drop:<file>` (a real SDL drop event, the player's drop path), `wait:browse`.
+  `modstab:installed|browse`, `installedupdate:<mod id>` (0.9.5: the Update button under a mod's "Update on ..." note on the Installed tab;
+  `wait:browse` waits for the press, then the install), `modzip:<file>`, `drop:<file>` (a real SDL drop event, the player's drop path), `wait:browse`.
 - Code: `launcher/launcher_browse.cpp` (+ `include/launcher_browse.h`), `engine/modbrowse` (GameBanana's answers, the rules, block list,
   where installed mods came from, MD5). Tests: `modbrowse_test.exe`, `launcher_browse_test.exe` (pictures), `python tools/test_mod_browser.py
   --build <bin>` (a fake GameBanana on 127.0.0.1: consent, filter, rated, install, update, blocked, offline, nosection, pad, addzip).
@@ -769,6 +770,42 @@ before the yes, rated mods after a warning, the signed block list, install throu
   as above plus `browse:source=thunderstore|gamebanana`, `browse:mod=<Owner-Name>`, `browse:install=<Owner-Name-1.0.0>`. `python tools/test_thunderstore_browser.py
   --build <bin with xd_launcher + xd_mod_pack>` (a fake Thunderstore on 127.0.0.1 serving the five real mod zips: consent, filter, rated, install,
   update, blocked, offline, nosection, pad). Handoff: build\handoff	hunder090.md.
+
+### Mods installed another way, and the check at start (0.9.3, modupdates)
+
+Before 0.9.3 the browser only knew mods it installed itself (`installed.json`); a mod unzipped by hand, put there by a Thunderstore mod
+manager or an older launcher showed as "not installed", with no update offer.
+
+- **Recognised however it got there** (`engine/modbrowse` `MatchInstalled` / `Compare`, `launcher_browse.cpp` `StandingOf`): a listed mod is an
+  installed port mod (not a texture pack) when (strong) Thunderstore's own `manifest.json` lies beside its mod.json and names the same package, or
+  its folder is named `Owner-Name` (as mod managers name them); else (weak) its mod.json id or name, letters and digits only, any case, equals the
+  package's name (GameBanana: the mod's name; at least 3 letters). A store mod whose categories name only the other game (`XG` / `XD`) is never the
+  match of a mod made for one game only. A mod installed from the browser keeps its `installed.json` record as before (that record wins).
+- **States** (list row, details, Installed tab note): `Installed (up to date)` / `Update available` (button "Update" on the newest file) /
+  `Update needs port X.Y.Z` (the store's description starts "Needs Pokemon XD PC X.Y.Z", as make_store_files writes it from mod.json `needs_port`;
+  no Update button; the checker would refuse it anyway) / `Installed (newer than the store)` / `Installed (not from the store)` (the store says no
+  version). Versions compared with `engine::mods::CompareVersions` ("1.2" = "1.2.0").
+- **Updating one** (`StartInstall` sets `expectId` / `expectKey` / `expectGames`): downloaded and checked exactly like every install; then the
+  download must be that mod: **another mod id** = it is only name-alike: added beside it as a mod of its own (switched off), the player's mod
+  untouched, said in the result; **same id, another author key** (when the installed one has one) or **made for the other game only** = refused,
+  nothing changed. Otherwise `modupdate::Install` replaces it IN ITS OWN FOLDER (whatever its name), the old version goes to
+  `<data>/mod_updates/previous/<id>` ("Roll back" on the Installed tab), and the old version's `made/` (what the player's PC made from their discs,
+  also `made/choices/`) is COPIED into the new one when the new one brings none (`InstallResult::keptMade`; this also holds for the browser's own
+  updates and the mod.json-link updater now). The launcher's automatic make step makes it again when it is out of date (a make script: made by an
+  older mod version). Afterwards the mod has an `installed.json` record like any browser install.
+- **The check at start** (the rule: nothing online before the player says yes; it always asks): the question "Check for mod updates when the
+  launcher starts?" (Yes, check at start / Not now / Never) comes once some port mod is installed and the build has a store, after the launcher's
+  other first questions (`Host::quietMoment`). Not now = asked again next start; the answer is `startcheck=yes|never` in
+  `<data>/mod_browser/browse.ini`. With yes: one quiet look per start (`Browser::OnStart` -> `StartQuiet`): the signed update file (block list,
+  community), then the store's list (a list younger than 15 minutes comes from the cache); no pictures, and on GameBanana only the installed mods'
+  details. It never installs anything. The Installed tab then shows "N mod updates available on Thunderstore: <names>" with "See the updates"
+  (to the Browse tab), the box "Look for updates on Thunderstore when the launcher starts" and "Look now" (the player's own press is the yes for
+  that one look). The Browse tab itself still asks its own question before browsing (pictures, details). The quiet check uses the source shown
+  first (Thunderstore). Test runs on the player's own files (`playerFilesReadOnly`) neither ask nor check; scripted runs are not asked unless
+  `XD_LAUNCHER_ASK_MODUPDATES=1` (a saved yes still checks).
+- Script steps: `browse:startyes|startnotnow|startnever` (the question), `browse:checknow`, `browse:status=<Owner-Name or number>` (what the
+  browser says about it, in the log). Tests: `modbrowse_test.exe` (matching, states, needs port, XG), `modupdate_test.exe` (made/ kept, own
+  folder), `python tools/test_thunderstore_browser.py --build <bin> --only handinstalled,startcheck`.
 
 ## Updates
 
@@ -853,6 +890,14 @@ window is open the browser is drawn inside it (a window opened from outside woul
 
 **Controls page**: "Change" waits for a controller button as before and gives up after 8 seconds in controller mode (a
 pad has no Esc). Keyboard keys can't be set with a pad; that needs a keyboard.
+While it waits, the controllers are the capture's only (0.9.6, a tester: Z being assigned also turned the page, the first press
+zoomed into controller mode): `pad::Input::Mute()` (asked at the top of every pass while it waits) makes every controller count
+for nothing - no press, no Activity (controller mode does not switch on), no page / tab / menu, no ImGui navigation - until a pass
+where nothing at all is held, so the taken button does not act on the pass the wait ends either. A taken KEY is kept from Dear
+ImGui until it is let go (`swallowKeys_`: its repeats are no Enter / Tab / Esc press after the wait ended).
+Script steps for it: `change:[key:]<id>` (as "Change", only waiting), `padcap:<control>` (a press as a real controller's arrives:
+"Change" gets it first, then the navigation sees it held; no controller mode forced), `keyevent:<scancode>:down|repeat|up` (a real
+key event into the queue), `listening`, `mark:<text>`. Proof: `tools/test_launcher_pad.py --only padassign` (fails without the fix).
 
 **Script steps** (launcher.h): `padmode:on|off`, `pad:<button>[+<button>][:<times>]`, `padtype:xbox|ps|switch`,
 `type:<text>`, `padwhere`. A pad step also turns controller mode on, as a real press does. `tools/test_launcher_pad.py`
@@ -947,6 +992,19 @@ systems' launcher programs are the ones they were (checked object by object, doc
   the document the player chose when it is complete (`AndroidFlush`).
 - **Mods**: "Add a mod (.zip)..." runs the downloaded-mod safety scan and the mod checker on the zip (`engine/modcheck`), then puts the mod's folder in
   the mods list, switched off. There is no "Open the mods folder".
+- **Browse tab** (0.9.5; it was left out before: "a phone has no source"): the same tab as a PC's (Thunderstore first, GameBanana when named), the
+  same question before anything goes online, the same checked install, "Look for updates on ... when the launcher starts", and the Installed tab's
+  Update button. Every request (the signed update file, the list, the pictures, the zips) goes through `engine::update::FetchToString/FetchToFile`,
+  which on Android is `HttpFetch.java` through JNI (the phone's own HTTPS client; plain http only to 127.0.0.1 for tests); since 0.9.5 every download
+  has its own number, so Cancel on an install stops that download only (the list and pictures run on the browser's thread at the same time).
+  Downloads go to `<data folder>/mod_browser/tmp` (the app's private storage), small reads through the app's cache. A mod with a make step installed
+  from the tab is made right after the install (`Host::installedMakes` -> the same `installing_` row as "Add a mod (.zip)"; the game can't start the
+  make program on a phone, so it must not wait for Play). A make script ends in well under a second: `Convert.java` (the converters'
+  foreground service) used to be stopped before Android had called its `onStartCommand`, and Android then ended the app
+  (`ForegroundServiceDidNotStartInTimeException`, seen on the emulator); since 0.9.5 `end()` stops only a service that is in the foreground,
+  else the service stops itself right after `startForeground`. Upright: the list's pictures are smaller and a mod's picture sits above its facts
+  (`Ui::narrow`); popups are never wider than the screen (`Ui::maxWidth`). Test: `python tools/android/browse_test.py` (the fake Thunderstore of
+  `tools/test_thunderstore_browser.py` reached through `adb reverse`).
 - **HD texture packs** (0.8.11): "Add a texture pack (.zip)..." (Extra assets HD card; on a phone also on the Mods page) unpacks a pack's zip into
   `textures/GXXE01/<name>`: the picked document is read where it is (`pickKeepUri_`, never copied), streamed file by file with a progress bar and
   Cancel, ZIP64 too, free space checked, pictures only; the pack is then ON in the list. Each pack row has "Remove this pack..." on a phone. The

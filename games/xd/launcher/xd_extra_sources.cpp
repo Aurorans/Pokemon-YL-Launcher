@@ -80,14 +80,14 @@ const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
     pbr.converterFolder = "pbr_models";
     pbr.converterOverrideEnv = "XD_PBR_MODELS_EXE";
     pbr.converterArguments = {"--pbr-disc", "{disc}", "--xd-disc", "{game_disc}", "--out", "{out}", "--gen4-pack", "{out2}"};
-    pbr.updateReason = Tr("It was made by an older version of the converter. Made again, the models also keep their walking and running animations, for followers, and the eyes are sharper (Jigglypuff's eye ring was dotted). It still works as it is; press Make to make it again.");
+    pbr.updateReason = Tr("It was made by an older version of the converter. Made again, the models' attacks and faints play smoothly (they held a pose and then jumped: a fainted Pokemon got up again), they keep their walking and running animations for followers, and the eyes are sharper. It still works as it is; press Make to make it again.");
     pbr.secondFolder = "pbr_gen4";
     pbr.secondManifestFile = "gen4.json";
     pbr.secondManifestId = "battle-revolution-gen4";
     pbr.secondProvides = Tr("Gen 4 Pokemon");
     pbr.secondVersion = 2;
-    pbr.secondRecipe = 5;
-    pbr.secondRecipeReason = Tr("It was made by an older version of the converter. It still works as it is (the game puts the move tutor's lists right by itself; a very old copy lacks the Gen 4 rule set's level-up moves from your Battle Revolution disc). Press Make to make it again.");
+    pbr.secondRecipe = 7;
+    pbr.secondRecipeReason = Tr("It was made by an older version of the converter. Made again, the Gen 4 Pokemon's attacks and faints play smoothly (they held a pose and then jumped). It still works as it is; press Make to make it again.");
     pbr.tab = "models";
     pbr.tabOrder = 1;
     v.push_back(pbr);

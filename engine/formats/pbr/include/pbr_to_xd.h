@@ -36,6 +36,8 @@ struct Gen4Info {
   std::map<int, std::string> pick_names;
   std::map<int, std::pair<double, double>> pick_times;
   std::map<int, std::pair<std::string, std::array<double, 3>>> roles;
+  const std::vector<uint8_t>* fire_donor = nullptr;
+  std::vector<std::string> fire_points;
 };
 
 struct StandinStats {
@@ -89,6 +91,9 @@ inline constexpr ThinTry kThinTries[4] = {{1.0, false, ""}, {4.0, false, " (keys
 
 void graft_xd_pieces(Model& m, const Model& xd, const std::vector<GraftRegion>& regions, int idle_slot,
                      std::vector<std::string>& alpha, const Logger& log, double step);
+
+int copy_particle_tracks(Model& m, const Model& xd, const Logger& log);
+int add_donor_flames(Model& m, Pkx& pkx, const std::vector<uint8_t>& donor, const std::vector<std::string>& points, const Logger& log);
 
 struct ConvertFileResult {
   std::vector<uint8_t> data;

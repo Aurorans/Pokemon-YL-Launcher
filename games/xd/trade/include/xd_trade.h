@@ -16,6 +16,7 @@ using Bytes = std::vector<uint8_t>;
 using xdnet::trade::Verdict;
 
 constexpr size_t kWireSize = xd::save::kPokemonSize + 2;
+constexpr uint8_t kNoteCheats = 1, kNoteShinyShadow = 2;
 
 enum class ShadowState : uint8_t { Never = 0, Purified = 1, Unpurified = 2 };
 
@@ -52,6 +53,7 @@ struct Config {
   const xd::legality::Rules* originalRules = nullptr;
   bool fromCheats = false;
   bool original = false;
+  bool shinyShadows = false;
 };
 
 struct Result {
@@ -84,12 +86,13 @@ class Trader {
 
   Bytes Wire(const xd::save::Pokemon& p) const;
   static bool Parse(const Bytes& wire, xd::save::Pokemon& out, ShadowState& shadow);
+  static uint8_t Notes(bool fromCheats, bool shinyShadows, const xd::save::Pokemon& p, ShadowState st);
 
-  static Verdict Judge(const xd::legality::Rules& rules, const xd::save::Pokemon& p, ShadowState sh);
+  static Verdict Judge(const xd::legality::Rules& rules, const xd::save::Pokemon& p, ShadowState sh, bool shinyShadowOk = false);
   static uint16_t TradeEvolution(const xd::legality::Rules& rules, const xd::save::Pokemon& p, uint8_t& kind);
 
  protected:
-  Verdict JudgeFor(const xd::save::Pokemon& p, ShadowState sh) const;
+  Verdict JudgeFor(const xd::save::Pokemon& p, ShadowState sh, bool shinyShadowOk = false) const;
   std::string Name(uint16_t species) const;
   Config cfg_;
   bool loaded_ = false;

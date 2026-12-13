@@ -16,6 +16,7 @@ constexpr const char* kGamesFolder = "games";
 bool ValidGameFolderName(std::string_view name);
 std::string MakeTarget(std::string_view discId, std::string_view edition);
 bool GameCodeMatches(std::string_view code, std::string_view discId);
+bool SameProgram(std::string_view code, std::string_view discId);
 bool SupportsGame(const Manifest& manifest, std::string_view discId);
 
 bool SplitGameFolder(std::string_view rel, std::string& folder, std::string& rest);

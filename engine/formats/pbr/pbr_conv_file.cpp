@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
+#include <set>
 #include <tuple>
 
 #include "pbr_eval.h"
@@ -383,6 +385,122 @@ void graft_xd_pieces(Model& m, const Model& xd, const std::vector<GraftRegion>& 
 
 namespace {
 
+bool name_has(const std::string& n, const char* what) {
+  std::string l = n;
+  for (auto& c : l) c = (char)std::tolower((unsigned char)c);
+  return l.find(what) != std::string::npos;
+}
+
+V3 place(const Mat& w) { return {w[3], w[7], w[11]}; }
+
+double dist2(const V3& a, const V3& b) { return ((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1])) + (a[2] - b[2]) * (a[2] - b[2]); }
+
+AnimObj& slot_joint(Animation& an, int j) {
+  for (auto& p : an.joints)
+    if (p.first == j) return p.second;
+  AnimObj na;
+  na.end = an.joints.empty() ? 1.0 : an.end();
+  return an.set_joint(j, na);
+}
+
+}
+
+int copy_particle_tracks(Model& m, const Model& xd, const Logger& log) {
+  if (xd.animations.empty() || m.animations.empty()) return 0;
+  bool any = false;
+  for (auto& an : xd.animations)
+    for (auto& jo : an.joints)
+      for (auto& t : jo.second.tracks) any = any || t.kind == 40;
+  if (!any) return 0;
+  std::vector<Mat> xw = pose_at(xd, &xd.animations[0], 0.0), ow = pose_at(m, &m.animations[0], 0.0);
+  std::vector<int> cands;
+  for (int j = 0; j < (int)m.joints.size(); j++)
+    if (m.joints[j].name.rfind("ef_", 0) == 0 && name_has(m.joints[j].name, "fire")) cands.push_back(j);
+  const bool fire_points = !cands.empty();
+  if (!fire_points)
+    for (int j = 2; j < (int)m.joints.size() && j < (int)ow.size(); j++) cands.push_back(j);
+  if (cands.empty()) return 0;
+  std::map<int, int> target;
+  auto to = [&](int xj) {
+    auto it = target.find(xj);
+    if (it != target.end()) return it->second;
+    V3 p = place(xw.at(xj));
+    int best = cands[0];
+    double bd = dist2(place(ow.at(best)), p);
+    for (int c : cands) {
+      double d = dist2(place(ow.at(c)), p);
+      if (d < bd) { bd = d; best = c; }
+    }
+    return target[xj] = best;
+  };
+  int n = 0;
+  for (size_t s = 0; s < xd.animations.size() && s < m.animations.size(); s++) {
+    std::set<int> used;
+    for (auto& jo : xd.animations[s].joints)
+      for (auto& t : jo.second.tracks) {
+        if (t.kind != 40) continue;
+        int tj = to(jo.first);
+        if (!used.insert(tj).second) continue;
+        slot_joint(m.animations[s], tj).tracks.push_back(t);
+        n++;
+      }
+  }
+  std::string t;
+  for (auto& [a, b] : target) t += sf("%s%d -> %s", t.empty() ? "" : ", ", a, m.joints[b].name.empty() ? sf("joint %d", b).c_str() : m.joints[b].name.c_str());
+  log(sf("INFO: particles: %d spawn tracks of the XD model copied (%s; joints %s)", n, fire_points ? "onto the fire effect points" : "nearest joints", t.c_str()));
+  return n;
+}
+
+int add_donor_flames(Model& m, Pkx& pkx, const std::vector<uint8_t>& donor, const std::vector<std::string>& points, const Logger& log) {
+  if (!pkx.particles.empty()) {
+    log("NOTE: particles: the stand-in's file has a particle bank of its own: no flame added");
+    return 0;
+  }
+  ReadResult d = hsd_read_pkx(donor, false);
+  if (d.pkx.particles.empty() || d.model.animations.empty()) return 0;
+  const Track* spawn = nullptr;
+  for (auto& jo : d.model.animations[0].joints)
+    for (auto& t : jo.second.tracks)
+      if (!spawn && t.kind == 40 && !t.keys.empty()) spawn = &t;
+  if (!spawn) return 0;
+  const long long period = std::max(1LL, (long long)std::llround(d.model.animations[0].end()));
+  std::vector<int> js;
+  for (auto& nm : points) {
+    int found = -1;
+    for (int j = 0; j < (int)m.joints.size(); j++)
+      if (m.joints[j].name == nm) { found = j; break; }
+    if (found < 0) log("NOTE: particles: no effect point " + nm);
+    else js.push_back(found);
+  }
+  if (js.empty()) return 0;
+  int n = 0;
+  for (auto& an : m.animations) {
+    bool body = false;
+    for (auto& jo : an.joints)
+      for (auto& t : jo.second.tracks) body = body || (t.kind >= 1 && t.kind <= 7);
+    if (!body) continue;
+    const long long len = std::max(1LL, (long long)std::llround(an.end()));
+    Track t = *spawn;
+    t.keys.clear();
+    for (long long f = 0; f < len; f += period) {
+      Key k = spawn->keys[0];
+      k.wait = f + period < len ? period : 0;
+      t.keys.push_back(k);
+    }
+    for (int j : js) {
+      slot_joint(an, j).tracks.push_back(t);
+      n++;
+    }
+  }
+  pkx.particles = d.pkx.particles;
+  std::string where;
+  for (int j : js) where += (where.empty() ? "" : ", ") + m.joints[j].name;
+  log(sf("INFO: particles: XD's flame (bank %d bytes, generator every %lld frames) on %s, %d tracks", (int)pkx.particles.size(), period, where.c_str(), n));
+  return n;
+}
+
+namespace {
+
 const std::map<std::string, std::vector<GraftRegion>>& graft_table() {
   static const std::map<std::string, std::vector<GraftRegion>> T = {
       {"ponyta",
@@ -456,6 +574,8 @@ ConvertFileResult convert_file(const std::vector<uint8_t>& sdr_bytes, const std:
     }
     Model& model = co->m;
     Pkx& pkx = co->pkx;
+    if (gen4 && gen4->fire_donor) add_donor_flames(model, pkx, *gen4->fire_donor, gen4->fire_points, lg);
+    else if (!gen4 && !xd.pkx.particles.empty()) copy_particle_tracks(model, xd.model, lg);
     std::vector<ExtraMotion> extras = std::move(model.extra_motions);
     model.extra_motions.clear();
     if (!extras.empty()) any_extras = true;

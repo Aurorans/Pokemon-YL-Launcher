@@ -124,7 +124,7 @@ std::string PresetInfo(int p) {
   case kRandomRun: return Tr("Randomizer run: the randomizer on Classic with a new code: other Pokemon, trainers' teams, items and moves.");
   case kNuzRun: return Tr("Nuzlocke run: a fainted Pokemon is lost, one catch per area, and level caps.");
   case kRandomNuz: return Tr("Randomizer Nuzlocke: the randomizer on Classic and the Nuzlocke rules with level caps.");
-  case kLastTime: return Tr("As last time: the setup this screen opened with.");
+  case kLastTime: return Tr("As last time: the setup you started your last New Game with.");
   default: return Tr("My own: what you set on the pages.");
   }
 }
@@ -1465,7 +1465,7 @@ pw::Page MakePage() {
     g = G();
     g.atOpen = keepS;
     const int match = PresetMatch();
-    g.preset = match >= 0 ? match : kLastTime;
+    g.preset = match >= 0 ? match : s.defaults.fromLast || s.defaults.restarted ? kLastTime : kMyOwn;
     g.presetSig = SigOf();
     g.w = Where{kHome, static_cast<int>(RowsOf(kHome).size()) - 1, 0};
     if (s.defaults.restarted) Enter(kSummary);

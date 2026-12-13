@@ -1239,8 +1239,10 @@ void OpenSlot(int i) {
   L.entries = L.trader->List();
   L.entryWhy.assign(L.entries.size(), "");
   const std::vector<std::string> editorOrders = xd::online::EditorOrdersOfCardRoot(L.slots[static_cast<size_t>(i)].root, L.card.data);
+  const std::vector<uint8_t> shadowSection = xd::online::ShadowSectionBesideSave(L.card.file, L.card.data);
   for (size_t k = 0; k < L.entries.size(); k++) {
-    const std::vector<std::string> why = xd::online::CheckTeam({L.entries[k].pokemon}, L.rulesData->rules, L.rules, xd::online::EditedShadowMask({L.entries[k].pokemon}, editorOrders));
+    const std::vector<std::string> why = xd::online::CheckTeam({L.entries[k].pokemon}, L.rulesData->rules, L.rules, xd::online::EditedShadowMask({L.entries[k].pokemon}, editorOrders),
+                                                               xd::online::PurifiedExtraMask({L.entries[k].pokemon}, shadowSection));
     L.entryWhy[k] = why.empty() ? "" : why.front();
   }
   L.step = Step::Choose;

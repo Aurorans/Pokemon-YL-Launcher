@@ -3188,6 +3188,13 @@ void Open(void*) {
   s.choice = s.defaults.rules;
   s.view = 0;
   for (int w = 0; w < 4; w++) s.timer[w] = xd::speedrun::RowValue(w);
+  if (s.defaults.hasSpeedrun) {
+    const engine::playthrough::Speedrun& t = s.defaults.speedrun;
+    s.timer[0] = t.on ? (t.withoutLoads ? 2 : 1) : 0;
+    if (t.on) s.timer[1] = t.start, s.timer[2] = t.end, s.timer[3] = t.category;
+    for (int w = 0; w < 4; w++) s.timer[w] = std::clamp(s.timer[w], 0, std::max(0, xd::speedrun::RowCount(w) - 1));
+  }
+  if (s.defaults.pcBoxes > 8) s.pcBoxes = xd::pcboxes::Clamp(s.defaults.pcBoxes);
   if (!s.defaults.randomizer.empty()) {
     s.rCode = s.defaults.randomizer;
     s.rStyle = StyleIndexOf(CodeSettings(s.rCode));
@@ -3217,6 +3224,19 @@ void Open(void*) {
     const int at = RuleIndex(need);
     if (at >= 0 && std::strcmp(xd::challenges::Rules()[i].id, "gen4_rules") == 0) s.rules[at] = true;
     else if (at >= 0 && !s.rules[at]) s.rules[i] = false;
+  }
+  if (s.defaults.fromLast) {
+    if (!s.rCode.empty()) NewRandomizerSeed();
+    if (s.moreShadowsSeed != 0) s.moreShadowsSeed = NewSeed() % 1000000000000ull + 1;
+    std::fprintf(stderr, "[playthrough] New Game screen: last time's setup with a new random seed%s\n",
+                 s.rCode.empty() && s.moreShadowsSeed == 0 ? " (no randomizer or More Shadow Pokemon in it)" : "");
+  }
+  if (s.defaults.fromLast) {
+    for (size_t i = 0; i < s.rules.size(); i++) {
+      if (s.rules[i] && !RuleBlockedWhy(xd::challenges::Rules()[i].id).empty()) SetRule(static_cast<int>(i), false);
+    }
+    if (rp::TopGen() >= 5 && !rp::Gen57Ready()) rp::SetGens(rp::Gen4Ready() ? 4 : 3);
+    if (rp::TopGen() >= 4 && !rp::Gen4Ready()) rp::SetGens(3);
   }
   const es::Registry& reg = es::Global();
   s.engineBefore = engine::playthrough::Engine::Faithful;
@@ -4543,9 +4563,18 @@ void Open(void*) {
   Rebuild();
   for (const em::ReviewRow& row : s.review.rows) {
     if (row.mod == nullptr || row.mod->manifest.choices.empty()) continue;
-    std::fprintf(stderr, "[mods menu] %s has %zu choice(s): playthrough setup %s, kind %s, on %d, usable %d -> %s\n", row.id.c_str(), row.mod->manifest.choices.size(),
-                 s.haveSetup ? "there" : "none", em::AppliesId(xd::pt::ModApplies(*row.mod).effective), row.on ? 1 : 0, row.Usable() ? 1 : 0,
-                 ChoiceMod(row) ? "choice rows shown" : "no choice rows");
+    int shown = 0;
+    for (const PRow& r : s.rows) shown += r.kind == Kind::Choice && r.index == static_cast<int>(&row - s.review.rows.data()) ? 1 : 0;
+    std::fprintf(stderr, "[mods menu] %s has %zu choice(s): playthrough setup %s, kind %s, on %d, usable %d -> %d choice row(s) shown\n", row.id.c_str(),
+                 row.mod->manifest.choices.size(), s.haveSetup ? "there" : "none", em::AppliesId(xd::pt::ModApplies(*row.mod).effective), row.on ? 1 : 0,
+                 row.Usable() ? 1 : 0, shown);
+    if (!s.haveSetup && row.on && row.Usable()) {
+      for (const em::ChoiceDef& c : row.mod->manifest.choices) {
+        if (em::ChoiceChangeableLater(row.mod->folder, c)) {
+          std::fprintf(stderr, "[mods menu] %s: choice %s has no row yet (no saved playthrough): the mod's text says where it is picked\n", row.id.c_str(), c.id.c_str());
+        }
+      }
+    }
   }
   s.rowAlpha.clear();
   std::fprintf(stderr, "[mods menu] %zu mod(s) in the list \"%s\", %zu folder(s) that can't be used; %zu in use now\n",
@@ -4573,6 +4602,12 @@ void Details(const PRow& r, std::string& summary, std::string& text) {
     };
     for (const std::string& p : row.problems) add(p);
     for (const std::string& w : row.warnings) add(w);
+    if (!s.haveSetup && row.on && row.Usable()) {
+      for (const em::ChoiceDef& c : m.choices) {
+        if (!em::ChoiceChangeableLater(row.mod->folder, c)) continue;
+        add(Fmt(Tr("\"%s\" is picked on the New Game setup screen (EXTRAS, Mods). Once that game is saved, its row shows here to change it."), c.label.c_str()));
+      }
+    }
     add(m.description);
     add(Fmt(Tr("Changes: %s."), em::DescribeChanges(em::ChangesOf(*row.mod, s.gameId)).c_str()));
     if (const std::string works = em::SupportText(em::SupportOf(row.mod->folder, m)); !works.empty()) {

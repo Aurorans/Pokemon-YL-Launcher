@@ -365,7 +365,7 @@ void ParseAbility(Ctx& c, const std::string& name, const js::Value& v) {
   if (v.kind != js::Value::Kind::Object) { c.Problem(v.line, "the ability \"" + name + "\" must be an object"); return; }
   static const std::set<std::string> known = {"id", "text", "switch_in", "end_of_turn", "ko", "contact", "switch_out", "before_move", "damage_dealt",
                                               "damage_taken", "stat_mods", "absorb", "stat_drop_block", "status_block", "priority", "reflect_status",
-                                              "remove_secondary", "script", "acts_as", "_note", "unnerve", "disable_on_hit", "poison_any_type", "strong_wind", "infiltrator", "illusion", "berry_eaten", "half_hp", "type_by_item", "hit", "hit_dealt", "fainted", "stat_dropped", "any_faint", "convert", "aura", "breaks_auras",
+                                              "remove_secondary", "script", "acts_as", "_note", "unnerve", "disable_on_hit", "poison_any_type", "strong_wind", "strong_weather", "infiltrator", "illusion", "berry_eaten", "half_hp", "type_by_item", "hit", "hit_dealt", "fainted", "stat_dropped", "any_faint", "convert", "aura", "breaks_auras",
                                               "immune_moves", "dancer", "accuracy_against", "accuracy_dealt", "crit_when", "contrary", "blocks_priority", "no_contact"};
   for (const auto& k : v.order) if (!known.count(k)) { c.Problem(v.line, "unknown key \"" + k + "\" in the ability \"" + name + "\""); return; }
   double n = 0;
@@ -488,6 +488,13 @@ void ParseAbility(Ctx& c, const std::string& name, const js::Value& v) {
   flag("remove_secondary", a.removesSecondary);
   flag("script", a.script);
   flag("unnerve", a.unnerve); flag("poison_any_type", a.poisonAnyType); flag("strong_wind", a.strongWind); flag("infiltrator", a.infiltrator); flag("illusion", a.illusion);
+  if (const js::Value* w = Get(v, "strong_weather")) {
+    const std::string s = w->kind == js::Value::Kind::String ? w->text : std::string();
+    a.strongWeather = s == "sun" ? 1 : s == "rain" ? 2 : (s == "wind" || s == "winds") ? 6 : 0;
+    if (a.strongWeather == 0) { c.Problem(w->line, "\"strong_weather\" is \"rain\", \"sun\" or \"wind\""); ok = false; }
+  }
+  if (a.strongWind && a.strongWeather == 0) a.strongWeather = 6;
+  if (a.strongWeather == 6) a.strongWind = true;
   if (ok) c.defs.abilities.push_back(std::move(a));
 }
 
@@ -629,7 +636,7 @@ uint64_t Digest(const Defs& d) {
     for (const auto& k : a->convert) { h.Add(static_cast<uint64_t>(static_cast<int64_t>(k.from))); h.Add(static_cast<uint64_t>(k.to)); h.Add(static_cast<uint64_t>(k.percent)); h.Add(k.when); }
     h.Add(static_cast<uint64_t>(static_cast<int64_t>(a->auraType))); h.Add(static_cast<uint64_t>(a->auraPercent)); h.Add(a->breaksAuras); h.Add(a->contrary); h.Add(a->blocksPriority);
     for (int m : a->immuneMoves) h.Add(static_cast<uint64_t>(m));
-    h.Add(static_cast<uint64_t>(a->actsAs)); h.Add(a->reflectStatus); h.Add(a->removesSecondary); h.Add(a->script); if (a->noContact) h.Add(0x4C52u);
+    h.Add(static_cast<uint64_t>(a->actsAs)); h.Add(a->reflectStatus); h.Add(a->removesSecondary); h.Add(a->script); if (a->noContact) h.Add(0x4C52u); if (a->strongWeather == 1 || a->strongWeather == 2) h.Add(static_cast<uint64_t>(0x5357u + a->strongWeather));
   }
   for (const auto& r : d.ruleSets) {
     h.Add(r.name); h.Add(static_cast<uint64_t>(r.levelCap)); h.Add(static_cast<uint64_t>(r.levelAll)); h.Add(r.forceDouble); h.Add(r.inverse); h.Add(static_cast<uint64_t>(r.weather));
