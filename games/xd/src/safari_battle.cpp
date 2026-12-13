@@ -1,4 +1,5 @@
 #include "xd_safari.h"
+#include "xd_xg.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -49,16 +50,17 @@ void winSpriteSetDisp(void* sprite, int32_t visible);
 int32_t winSpriteGetLayerID(void* window, void* sprite);
 int32_t GSmsgPrint2(int32_t layer, int32_t x, int32_t y, uint32_t color, uint32_t msg);
 uint32_t menuSubCalcColor(void* window, void* sprite);
+void* itemDataBiosGetPtr(uint16_t item);
 }
 
 namespace xd::safari {
 namespace {
 constexpr uint32_t kBank = 0x7D0u << 20;
 constexpr uint32_t kText = 0xFFA00;
-enum : uint32_t { tBall, tBait, tRock, tRun, tThrowBait, tThrowRock, tEating, tAngry, tWatching, tFled, tNoBalls, tGotAway, tCount };
+enum : uint32_t { tBall, tBait, tRock, tRun, tThrowBait, tThrowRock, tEating, tAngry, tWatching, tFled, tNoBalls, tGotAway, tBallName, tCount };
 const char* const kWords[tCount] = {
     "BALL", "BAIT", "ROCK", "RUN", "You threw some BAIT!", "You threw a ROCK!", "{10} is eating!", "{10} is angry!", "{10} is watching carefully!",
-    "{10} fled!", "You have no SAFARI BALLS left!", "Got away safely!"};
+    "{10} fled!", "You have no SAFARI BALLS left!", "Got away safely!", "SAFARI BALL"};
 constexpr int kMaxBallText = 99;
 constexpr uint16_t kSafariBall = 5;
 enum class Pending { None, Ball, Bait, Rock };
@@ -74,6 +76,7 @@ struct State {
   bool fleeing = false;
   void* wild = nullptr;
   bool labelsLogged = false;
+  bool ballNameLogged = false;
 } s;
 
 uint32_t Text(uint32_t n) { return kBank | (kText + n); }
@@ -194,7 +197,21 @@ int32_t UseItemFlow(void* action, void* actor, uint16_t item) {
   void* fightItem = fightOutPokemon_GetFightItemPtr(actor);
   void* target = fightItem != nullptr ? fightTargetGetRelativeHostSideFightTargetIdToTragetPtr(fightItem_GetTargetDataId(fightItem), type) : s.wild;
   fightFloor_SetDefensePokemonPtr(nullptr, target);
+  uint32_t* nameSlot = nullptr;
+  uint32_t oldName = 0;
+  if (xd::xg::On()) {
+    if (uint8_t* row = static_cast<uint8_t*>(itemDataBiosGetPtr(item))) {
+      nameSlot = reinterpret_cast<uint32_t*>(row + 0x10);
+      oldName = *nameSlot;
+      *nameSlot = Text(tBallName);
+      if (!s.ballNameLogged) {
+        s.ballNameLogged = true;
+        std::fprintf(stderr, "[safari] XG: the throw names the ball SAFARI BALL (item %u's own name, message 0x%X, put back after each throw)\n", item, oldName);
+      }
+    }
+  }
   fightSeqItemExec(action, item);
+  if (nameSlot != nullptr) *nameSlot = oldName;
   std::fprintf(stderr, "[safari] ball thrown, %d left, battle result now %u\n", s.balls, fightGetFightResultId());
   if (fightGetFightResultId() != 0) {
     s.caught = true;

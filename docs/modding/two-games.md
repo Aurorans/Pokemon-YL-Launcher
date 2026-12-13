@@ -26,7 +26,8 @@ my-mod/
 
 Each folder under `games/` has the same folders a mod has at the top (`data`, `scripts`, `textures`, `files`, `fsys`,
 `objects`, `rooms`). The running game reads the shared part plus **its own** `games/` folder. The other games' folders are
-ignored.
+ignored. Since 0.9.3 a mod's `made/` folder and each `choices/<choice>/<value>/` folder may have `games/` folders of their own too, read
+the same way after that folder (a choice folder has no `mod.json`, so its `games/xd/` is read on XD only, never on XG).
 
 ## Folder names: `xd`, `xg`, `colosseum`, or a disc ID
 
@@ -190,8 +191,35 @@ settings, card and cache folder (the disc is never written):
 | The opening battle with the new Pokémon in front and the new move as its first move | the Pokémon has its own (higher) HP and the new move takes the foe's HP down |
 | A new item (a copy of Oran Berry) given three times, saved, CONTINUE with the mod; without the mod; with no setup file | gets number 594, loads with the mod, refused without it, and the last guard stops a save with no setup file (the item is in the bag); the card is untouched each time |
 
-What stays **off on XG** because it was not tried there: new story flags, rooms, battles and trainer decks, and a new Pokémon's own model,
-cry and Pokédex marks (its face and box picture do work on XG), and a move's animation. A mod with those still loads; those parts are skipped and the log says so.
+**Since 0.9.3 every table's `add` rows work on XG too**: new story flags, P\*DA mails, rooms, battle floors, battles and trainers. XG's tables
+for them were compared with the plain disc's row by row (`floordata`, `floor_door_list`, `flag_data`, `floor_event_list`, `fight_floor_data`,
+`fight_trainer_kind_data`, `worldmapXD_data`, the people table's first 279 rows: the same; XG only adds rows after them), and in the rooms a
+mod takes pieces from XG changed only the scripts and the words, never the models. Tried with the Battle Tower and the Safari Zone on the XG disc.
+What stays **off on XG** because it was not tried there: a new Pokémon's cry and Pokédex marks and a move's animation (a new Pokémon's model,
+face and box picture do work). A mod with those still loads; those parts are skipped and the log says so.
+
+What does differ on XG, so a mod that copies rows must think of it: XG's trainers (`trainers`) have XG's own AI rows and XG's own names behind
+the same message numbers, XG uses all 128 Shadow rows (none is free, as rows 84-127 are on the plain disc), and item 5 is XG's "Shady Ball".
+Some of XG's moves share a name with another row (Protect, Calm Mind, Curse, Dragon Dance, Quiver Dance, Shell Smash, Trick Room, Aurora
+Veil: one real row and one 1-PP copy XG uses for its own purposes). In a script (`MOVE.PROTECT`, `find("move", "Protect")`) the name means
+the row with more than 1 PP (since 0.9.3; before, the first row, which on XG was the 1-PP copy); the other one is `MOVE.PROTECT_2`. Hidden
+Power's two rows on XG both have their PP: the name means the first. A data file that names such a move is told the name fits two rows
+and which numbers they are (as before): give the number or the label (`move:base/protect-182`).
+
+## The port's own mods on XG (0.9.3)
+
+| Mod | On XG | Why |
+|---|---|---|
+| Pokémon Follow (`lead-follows`) | yes, as on XD | Pokémon by name, the game's follower places: the same on XG |
+| Co-op: Player 2 (`coop-player2`) | yes, as on XD | its people rows and battle trainer models are XG's rows too |
+| More Player Models (`hero-looks`) | yes, needs port 0.9.3 | made from the plain XD disc and Colosseum; the hero's files sit at the same places on XG. The European copies of `field_common` (read only with a language pack) go into `games/xd/` of each hero's choice folder: XG has no such archives |
+| Battle Tower (`battle-tower`) | yes, needs port 0.9.3 | adds flags, a mail, a battle floor, trainers, battles and rooms (the add rows above); sets by name, with XG's names where XG renamed an item or move (Plates, Feint Attack) |
+| Safari Zone (`safari-zone`) | yes, needs port 0.9.3 | the same; its ball is item 5, which XG calls the Shady Ball: during a safari throw on XG the battle text names it SAFARI BALL (`safari_battle.cpp`; the catch rule is the mod's own). Away from the three Poke Spots XG makes a fixed wild Pokemon per floor: while a mod's wild battle is armed the port makes the mod's Pokemon the XD way (`script_gifts.cpp`) |
+| Orre Ascent (not released) | no (XD only) | it uses the plain disc's EMPTY Shadow rows 84-127, which XG fills with its own Shadow Pokémon |
+
+A mod whose make step reads the plain game (`"needs_plain_game_disc": true`) is made from the plain XD disc also when XG is played: the
+launcher uses the last plain disc it checked (Disc page), and the game does the same when it makes a mod itself (`plain_game_disc.txt`). What
+it makes is the same file for XD and XG.
 
 A mod written for XD needs `"game": ["xd", "xg"]` (or `"xg"`) to load on XG at all, and its copies (`"copy": "Eevee"`) must name rows XG has;
 XG's own moves are renumbered, so a mod that copies by *number* means something else on XG. Copy by name.

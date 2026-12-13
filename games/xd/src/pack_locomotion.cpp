@@ -12,9 +12,28 @@ void GSmodelSetAnimRate(_GSmodel* model, float rate);
 float GSmodelGetAnimRate(_GSmodel* model);
 float GSmodelGetAnimFrame(_GSmodel* model);
 uint32_t PortVI_GetFlipCount(void);
+int32_t GSfloorGetCurrent(void);
 }
 
 namespace xd::locomotion {
+
+namespace {
+struct ModelHead {
+  uint32_t flags;
+  void* next;
+  void* set;
+  void* jobj;
+};
+}
+
+int CurrentFloor() { return static_cast<int>(GSfloorGetCurrent()); }
+void* RootJoint(_GSmodel* model) {
+  return model != nullptr ? reinterpret_cast<const ModelHead*>(model)->jobj : nullptr;
+}
+bool ModelStillThere(_GSmodel* model, int floor, void* root) {
+  return model != nullptr && CurrentFloor() == floor && RootJoint(model) == root;
+}
+
 namespace {
 struct KeptFix { float fix[2] = {1.0f, 1.0f}; int seen[2] = {0, 0}; };
 std::map<int, KeptFix>& KeptFixes() {
@@ -32,6 +51,7 @@ Walker::~Walker() {
 void Walker::Attach(_GSmodel* model, int species, int national, float scale, float height, float hero, bool upright, bool hover, const char* who) {
   Detach();
   model_ = model, species_ = species, who_ = who != nullptr ? who : "";
+  floor_ = CurrentFloor(), root_ = RootJoint(model);
   scale_ = scale, height_ = height, hero_ = hero, upright_ = upright, hover_ = hover;
   phase_ = move_ = speed_ = time_ = 0.0f, rate_ = 1.0f;
   waitRate_ = GSmodelGetAnimRate(model);
@@ -56,6 +76,12 @@ void Walker::Detach() {
 
 void Walker::Step(float d, Vec3& p, Vec3& r, Vec3& s, bool oldRule) {
   if (model_ == nullptr) return;
+  if (!ModelStillThere(model_, floor_, root_)) {
+    std::fprintf(stderr, "[%s] species %d: its model went with its room (room 0x%X, now 0x%X): let go\n", who_, species_,
+                 static_cast<unsigned>(floor_), static_cast<unsigned>(CurrentFloor()));
+    Detach();
+    return;
+  }
   static const bool hop = [] { const char* e = std::getenv("XD_PUPPET_GAIT"); return e != nullptr && std::strcmp(e, "hop") == 0; }();
   const bool moving = d > 0.05f;
   if (hop) {

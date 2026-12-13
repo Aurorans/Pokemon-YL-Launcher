@@ -64,7 +64,13 @@ class Walker {
   int runVote_ = 0;
   float runMix_ = 0.0f;
   float strideFix_[2] = {1.0f, 1.0f};
+  int floor_ = -1;
+  void* root_ = nullptr;
 };
+
+bool ModelStillThere(_GSmodel* model, int floor, void* root);
+int CurrentFloor();
+void* RootJoint(_GSmodel* model);
 
 }
 

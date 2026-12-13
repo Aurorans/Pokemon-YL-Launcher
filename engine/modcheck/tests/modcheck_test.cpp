@@ -762,6 +762,15 @@ void TestLayout(const mc::GameRules& base) {
   bool scriptsAll = false;
   for (const mc::Permission& p : r.permissions) scriptsAll |= p.code == "scripts" && p.text.find("[only for") == std::string::npos;
   check(scriptsAll, "layout: a permission the shared part uses has no \"only for\"");
+  {
+    const fs::path ed = sTemp / "layout_edition";
+    write_file(ed / "mod.json", "{\"id\": \"ed\", \"name\": \"Editions\", \"version\": \"1.0\", \"game\": [\"xd\", \"xg\"], \"scripts\": true}");
+    write_file(ed / "scripts" / "uses.lua", "story_function(\"x\", function() return 1 end)\n");
+    const mc::Report re = Check(ed, &rules);
+    check(re.manifestOk && Find(re, "lua-game-only") == nullptr, "layout: a mod naming XD and XG only (one program) gets no game-only Lua warning");
+    check(em::SameProgram("xg", "GXXE01") && em::SameProgram("GXXE01#xg", "GXXE01") && !em::SameProgram("GC6E01", "GXXE01") && !em::GameCodeMatches("xg", "GXXE01"),
+          "layout: SameProgram leaves the edition out, GameCodeMatches does not");
+  }
 
   write_file(dir / "games" / "GXXJ01" / "data" / "b.json", "{}");
   write_file(dir / "games" / "ABC" / "data" / "b.json", "{}");

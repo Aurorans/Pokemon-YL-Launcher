@@ -21,7 +21,7 @@ int main(int argc, char** argv) {
   }
   std::string cmd = argv[3], code, dieAt, resultFile;
   int give = -1, seconds = 90;
-  bool noConfirm = false, forceOffer = false, fromCheats = false;
+  bool noConfirm = false, forceOffer = false, fromCheats = false, shinyShadows = false;
   xdnet::ConnectionConfig cfg;
   bool customNet = false;
   for (int i = 4; i < argc; i++) {
@@ -35,6 +35,7 @@ int main(int argc, char** argv) {
     else if (a == "--die-at") dieAt = next();
     else if (a == "--no-confirm") noConfirm = true;
     else if (a == "--cheats") fromCheats = true;
+    else if (a == "--shiny-shadows") shinyShadows = true;
     else if (a == "--force-offer") forceOffer = true;
     else if (a == "--seconds") seconds = std::atoi(next().c_str());
     else if (a == "--result") resultFile = next();
@@ -48,6 +49,7 @@ int main(int argc, char** argv) {
   tc.rules = &disc.rules;
   tc.names = disc.names.get();
   tc.fromCheats = fromCheats;
+  tc.shinyShadows = shinyShadows;
   Trader trader(tc);
   if (!trader.Load(card.data, error)) { std::fprintf(stderr, "save: %s\n", error.c_str()); return 2; }
 

@@ -269,12 +269,17 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          # (0.9.3, 2026-12-11: installing ccache upgraded openssl, cmake and more FROM SOURCE on the Intel machine (no ready-made
+          # Intel downloads any more) and the step ran out of time: never upgrade what the machine already has, never build from
+          # source; ccache gets 5 minutes, else the run compiles without it)
+          HOMEBREW_NO_INSTALL_UPGRADE: "1"
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
           PIP_DEFAULT_TIMEOUT: "60"
         run: |
           set -eu
           perl -e 'alarm 300; exec @ARGV' softwareupdate --install-rosetta --agree-to-license || true
-          command -v ninja >/dev/null || brew install ninja
-          command -v ccache >/dev/null || brew install ccache || true
+          command -v ninja >/dev/null || brew install --force-bottle ninja || brew install ninja
+          command -v ccache >/dev/null || perl -e 'alarm 300; exec @ARGV' brew install --force-bottle ccache || true
           ccache --version | head -n 1 || echo "no ccache: this run compiles everything"
           python3 -m pip install --user --break-system-packages libclang || python3 -m pip install --user libclang
           clang --version

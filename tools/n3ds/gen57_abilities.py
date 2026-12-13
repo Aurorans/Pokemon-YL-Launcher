@@ -87,8 +87,8 @@ TABLE = {
     186: ('Dark Aura', {'aura': {'type': DARK, 'mult': 1.33}}, 'full', ''),
     187: ('Fairy Aura', {'aura': {'type': FAIRY, 'mult': 1.33}}, 'partial', 'Fairy exists only with the choice "Modern types"'),
     188: ('Aura Break', {'breaks_auras': True}, 'full', ''),
-    189: ('Primordial Sea', {'switch_in': [{'weather': 'rain'}]}, 'partial', 'plain rain (no heavy rain that nothing can end)'),
-    190: ('Desolate Land', {'switch_in': [{'weather': 'sun'}]}, 'partial', 'plain sun (no extreme sun that nothing can end)'),
+    189: ('Primordial Sea', {'strong_weather': 'rain'}, 'full', 'heavy rain while its owner is out (0.9.6): Fire moves fizzle out, Water moves x1.5 and every rain effect; no other weather can start; ends when no Pokemon with it is left'),
+    190: ('Desolate Land', {'strong_weather': 'sun'}, 'full', 'extremely harsh sunlight while its owner is out (0.9.6): Water moves evaporate, Fire moves x1.5 and every sun effect; no other weather can start; ends when no Pokemon with it is left'),
     192: ('Stamina', {'hit': [st('def', 1)]}, 'full', ''),
     195: ('Water Compaction', {'hit': [st('def', 2, when='type:water')]}, 'full', ''),
     196: ('Merciless', {'crit_when': ['target_status:poison']}, 'full', ''),
@@ -152,8 +152,8 @@ TABLE = {
     193: ('Wimp Out', {'half_hp': [{'switch_out': 'user'}]}, 'full', "when a hit takes it to half HP or less it goes back at the end of the move that hit it (Baton Pass's own switch-out, where U-turn's runs) and the replacement comes in (seen on the player's side; a wild Pokemon flees through the game's own forced-out script: written, not tested); the foe side's replacement was not seen"),
     194: ('Emergency Exit', {'half_hp': [{'switch_out': 'user'}]}, 'partial', 'the same as Wimp Out'),
     212: ('Corrosion', {'poison_any_type': True}, 'full', 'poison from its moves also works on Steel and Poison types'),
-    191: ('Delta Stream', {'strong_wind': True, 'switch_in': [{'message': 'The mysterious air current blows on regardless!'}]}, 'full',
-          "the game's 6th weather value (strong winds, the decomp 06fc3359) is on while it is out: no other weather can start, and Flying Pokemon take no extra damage from Rock, Ice and Electric moves"),
+    191: ('Delta Stream', {'strong_weather': 'wind'}, 'full',
+          "the game's 6th weather value (strong winds, the decomp 06fc3359) is on while it is out: no other weather can start (weather moves fail with its words), Flying's weaknesses (Rock, Ice, Electric) read as neutral; it ends when no Pokemon with it is left (0.9.6: words of its own, ended by heavy rain / harsh sunlight)"),
     225: ('RKS System', {'type_by_item': [{'item': '%s Memory' % n, 'type': t} for n, t in (
         ('Fighting', 1), ('Flying', 2), ('Poison', 3), ('Ground', 4), ('Rock', 5), ('Bug', 6), ('Ghost', 7), ('Steel', 8), ('Fire', 10), ('Water', 11),
         ('Grass', 12), ('Electric', 13), ('Psychic', 14), ('Ice', 15), ('Dragon', 16), ('Dark', 17), ('Fairy', 18))]}, 'full',
@@ -184,7 +184,7 @@ FORM_TRIGGERS = {
     211: 'Power Construct (Zygarde): Complete Forme when HP is half or less at the end of a turn',
     225: 'RKS System (Silvally): type follows the memory item held',
     181: 'Tough Claws, 184 Aerilate, 185 Parental Bond (Mega Kangaskhan / Mega Pinsir / Mega Gyarados abilities): built, the form only has to give the ability number',
-    189: 'Primordial Sea (Primal Kyogre) / 190 Desolate Land (Primal Groudon): built as plain rain / sun on entering; the Primal form change itself is the forms machinery\'s',
+    189: 'Primordial Sea (Primal Kyogre) / 190 Desolate Land (Primal Groudon): built as the strong weathers heavy rain / extremely harsh sunlight (0.9.6); the Primal form change itself is the forms machinery\'s',
 }
 
 

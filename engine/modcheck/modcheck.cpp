@@ -838,7 +838,7 @@ Report CheckMod(const Options& o) {
   std::map<std::string, std::set<std::string>> scopes;
   const bool otherGames = report.manifestOk && o.rules != nullptr && !o.rules->gameIds.empty() &&
                           std::any_of(report.manifest.games.begin(), report.manifest.games.end(), [&](const std::string& g) {
-                            return !std::any_of(o.rules->gameIds.begin(), o.rules->gameIds.end(), [&](const std::string& k) { return em::GameCodeMatches(g, k); });
+                            return !std::any_of(o.rules->gameIds.begin(), o.rules->gameIds.end(), [&](const std::string& k) { return em::SameProgram(g, k); });
                           });
   bool hasScriptsFolder = false;
   for (const std::string& d : tree.dirs) {

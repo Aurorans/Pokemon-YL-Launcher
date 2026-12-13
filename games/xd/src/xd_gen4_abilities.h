@@ -51,6 +51,7 @@ int32_t AbilityDamage(void* attacker, void* defender, uint16_t waza, uint16_t ty
 uint32_t AbilitySpeed(void* fop, uint32_t speed);
 uint8_t AbilityAccuracy(void* attacker, void* defender, uint8_t avg);
 bool MotorDriveHit(void* attacker, void* defender, uint16_t waza, uint8_t* result);
+bool RodDrainHit(void* attacker, void* defender, uint16_t waza, uint8_t* result);
 void MagicGuardHpDec();
 
 }

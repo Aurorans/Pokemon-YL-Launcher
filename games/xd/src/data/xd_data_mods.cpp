@@ -478,13 +478,25 @@ const em::DataTable* table_named(const em::DataCatalog& c, const char* name) {
 }
 
 void add_names(em::DataCatalog& out, const CommonRel& c, const std::vector<Bank>& banks, const char* table,
-               uint32_t nameOffset, const char* list) {
+               uint32_t nameOffset, const char* list, int ppOffset = -1) {
   const em::DataTable* t = table_named(out, table);
   if (t == nullptr || nameOffset + 4 > t->entrySize) return;
   em::NameList names{list, {}};
   for (uint32_t i = 0; i < t->count; i++) {
     const std::string n = message(banks, be32(c.file.data() + t->places[0].offset + i * t->entrySize + nameOffset));
     if (!n.empty()) names.names.emplace_back(n, i);
+  }
+  if (ppOffset >= 0 && static_cast<uint32_t>(ppOffset) < t->entrySize) {
+    auto placeholder = [&](uint32_t row) { return c.file[t->places[0].offset + row * t->entrySize + ppOffset] <= 1; };
+    std::map<std::string, std::vector<size_t>> slots;
+    for (size_t k = 0; k < names.names.size(); k++) slots[names.names[k].first].push_back(k);
+    for (const auto& [name, at] : slots) {
+      if (at.size() < 2) continue;
+      std::vector<std::pair<std::string, uint32_t>> group;
+      for (size_t k : at) group.push_back(names.names[k]);
+      std::stable_partition(group.begin(), group.end(), [&](const auto& e) { return !placeholder(e.second); });
+      for (size_t g = 0; g < at.size(); g++) names.names[at[g]] = group[g];
+    }
   }
   out.lists.push_back(std::move(names));
 }
@@ -1084,7 +1096,7 @@ bool BuildDataCatalog(const em::EntryReader& read, em::DataCatalog& out, std::st
   add_program_tables(read, out);
 
   add_names(out, c, banks, "pokemon_data", 0x18, "species");
-  add_names(out, c, banks, "waza_data", 0x20, "move");
+  add_names(out, c, banks, "waza_data", 0x20, "move", 0x01);
   add_names(out, c, banks, "zokusei_data", 0x08, "type");
   add_names(out, c, banks, "pokemon_seikaku_data", 0x14, "nature");
   add_names(out, c, banks, "fight_encount_data", 0x0C, "battle");

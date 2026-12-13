@@ -163,6 +163,7 @@ struct AbilityDef {
   int disableOnHit = 0;
   bool poisonAnyType = false;
   std::vector<int> dancer;
+  int strongWeather = 0;
   bool strongWind = false;
   bool illusion = false;
   bool infiltrator = false;

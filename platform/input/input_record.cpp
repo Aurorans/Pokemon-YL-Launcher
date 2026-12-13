@@ -178,6 +178,7 @@ std::atomic<bool> sPadSwapNoted{false};
 std::atomic<bool> sCoopChoice{false};
 std::atomic<void (*)(void)> sWrongPadFn{nullptr};
 std::atomic<int> sPad2Stick{0};
+std::atomic<bool> sPad2Present{false};
 std::atomic<bool> sLatchPending{false};
 struct Latch {
   u16 buttons = 0;
@@ -687,6 +688,7 @@ void PortInput_SetPadSwap(int on) {
 int PortInput_GetPadSwap(void) { return sPadSwap.load() ? 1 : 0; }
 void PortInput_SetPadSwapFn(int (*fn)(void)) { sPadSwapFn.store(fn); }
 int PortInput_Pad2Stick(void) { return sPad2Stick.load(); }
+int PortInput_Pad2Present(void) { return sPad2Present.load(std::memory_order_relaxed) ? 1 : 0; }
 
 void PortInput_SetCoopChoice(int on, void (*wrongPadFn)(void)) {
   sCoopChoice.store(on != 0);
@@ -1193,6 +1195,7 @@ static u32 PadReadMain(PADStatus* status) {
   }
 
   sLastPollFrame.store(frame, std::memory_order_relaxed);
+  if (sPoll == 0) sPad2Present.store(status[1].err != PAD_ERR_NO_CONTROLLER, std::memory_order_relaxed);
   for (int i = 0; i < kPorts; i++) {
     if (status[i].err != PAD_ERR_TRANSFER) {
       const PadState now = FromStatus(status[i]);

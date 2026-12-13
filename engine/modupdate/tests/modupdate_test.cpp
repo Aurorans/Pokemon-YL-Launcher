@@ -451,6 +451,30 @@ void testInstall(const fs::path& tmp) {
   s3.folder = s3.root / "mod";
   write(s3.folder / "mod.json", "{}");
   check(!mu::Install(f, s3, "newmod", {}, "").ok, "install: never on top of a folder that is there already");
+  mod(f.modsFolder, "Someone-Hand_Made", "", "1.0");
+  write(f.modsFolder / "Someone-Hand_Made" / "mod.json", "{\"id\":\"handmade\",\"name\":\"x\",\"version\":\"1.0\",\"game\":\"GXXE01\"}");
+  write(f.modsFolder / "Someone-Hand_Made" / "made" / "mod.json", "{\"id\":\"handmade\",\"version\":\"1.0\"}");
+  write(f.modsFolder / "Someone-Hand_Made" / "made" / "choices" / "look" / "b" / "x.txt", "made here");
+  mu::Staged s4;
+  s4.ok = true;
+  s4.root = f.Temp() / "four";
+  s4.folder = s4.root / "mod";
+  write(s4.folder / "mod.json", "{\"id\":\"handmade\",\"name\":\"x\",\"version\":\"1.1\",\"game\":\"GXXE01\"}");
+  const auto r4 = mu::Install(f, s4, "handmade", f.modsFolder / "Someone-Hand_Made", "");
+  check(r4.ok && r4.replaced && r4.keptMade && r4.modFolder == f.modsFolder / "Someone-Hand_Made", "install: replaced in its own folder, made/ kept");
+  check(fs::exists(f.modsFolder / "Someone-Hand_Made" / "made" / "choices" / "look" / "b" / "x.txt"), "install: made/choices/ is there in the new version");
+  check(fs::exists(f.Previous() / "handmade" / "mod" / "made" / "mod.json"), "install: the old version is kept whole (with its made/) for Roll back");
+  check(!fs::exists(f.modsFolder / "handmade"), "install: no second folder named after the id");
+  mu::Staged s5;
+  s5.ok = true;
+  s5.root = f.Temp() / "five";
+  s5.folder = s5.root / "mod";
+  write(s5.folder / "mod.json", "{\"id\":\"handmade\",\"name\":\"x\",\"version\":\"1.2\",\"game\":\"GXXE01\"}");
+  write(s5.folder / "made" / "own.txt", "shipped");
+  const auto r5 = mu::Install(f, s5, "handmade", f.modsFolder / "Someone-Hand_Made", "");
+  check(r5.ok && !r5.keptMade && fs::exists(f.modsFolder / "Someone-Hand_Made" / "made" / "own.txt") &&
+            !fs::exists(f.modsFolder / "Someone-Hand_Made" / "made" / "choices"),
+        "install: a new version with its own made/ is not mixed with the old one");
 }
 
 void testShare(const fs::path& tmp) {

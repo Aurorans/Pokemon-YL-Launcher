@@ -13,6 +13,8 @@ void PortVideo_Configure(AuroraConfig* config);
 
 void PortVideo_UseWindowResolution(void);
 
+void PortVideo_KeepWindowed(const char* why);
+
 float PortVideo_ResolutionScale(void);
 
 float PortVideo_WideScale(void);

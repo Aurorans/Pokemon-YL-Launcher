@@ -24,7 +24,7 @@ index 73e923c..cd5a3f3 100644
    r.detail = fmt::format("{} of {} reads right; arrayLength abuf {} (buffer {}), vbuf {} (buffer {}){}{}", right, reads,
                           got[8], d.expected[8], got[9], d.expected[9], wrong,
                           test_forced_fail(mode) ? " (counted as wrong: AURORA_TEST_VERTEX_FETCH_FAIL)" : "");
-@@ -673,7 +681,26 @@ void initialize() noexcept {
+@@ -673,7 +681,44 @@ void initialize() noexcept {
      return;
    }
    const Data data = make_data();
@@ -43,8 +43,26 @@ index 73e923c..cd5a3f3 100644
 +    for (auto& c : device) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 +    if (info.vendorID == 0x5143 || vendor.find("qualcomm") != std::string::npos ||
 +        device.find("adreno") != std::string::npos) {
-+      order = {Mode::DirectNoGuard, Mode::Pointer, Mode::Direct};
-+      Log.info("GPU self-check, vertex arrays: Qualcomm Adreno: the way without the arrayLength guard is tried first");
++      // (triage1211) Only Adreno 6xx / 7xx. An Adreno 840 (driver 512.842) read every value right both ways in the check but
++      // drew the 3D models as spikes without the guard: the "vertex explosions" the guard's own comment in shader.cpp is there
++      // against. Adreno 8xx and later, and a name without a number, keep the guarded way first (as before patch 0077).
++      int model = 0;
++      if (const auto at = device.find("adreno"); at != std::string::npos) {
++        for (size_t i = at + 6; i < device.size() && model < 100000; i++) {
++          if (std::isdigit(static_cast<unsigned char>(device[i]))) {
++            model = model * 10 + (device[i] - '0');
++          } else if (model != 0) {
++            break;
++          }
++        }
++      }
++      if (model >= 600 && model < 800) {
++        order = {Mode::DirectNoGuard, Mode::Pointer, Mode::Direct};
++        Log.info("GPU self-check, vertex arrays: Qualcomm Adreno {}: the way without the arrayLength guard is tried first", model);
++      } else {
++        Log.info("GPU self-check, vertex arrays: Qualcomm Adreno {}: the way with the arrayLength guard is tried first (without it "
++                 "first only on Adreno 6xx / 7xx)", model);
++      }
 +    }
 +  }
 +#endif

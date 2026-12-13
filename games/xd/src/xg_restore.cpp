@@ -270,6 +270,8 @@ std::string PlainDiscPath(std::string& why) {
 
 namespace xd::xg::restore {
 
+std::string PlainDiscFile(std::string& why) { return PlainDiscPath(why); }
+
 bool Prepared() { return sPrepared; }
 
 std::string LayerText() {

@@ -96,7 +96,39 @@ int SpeciesGenOfRow(const xd::legality::Rules& rules, uint16_t species) {
   return SpeciesGenOf(s.national != 0 ? s.national : species, false);
 }
 
-std::vector<std::string> CheckTeam(const std::vector<xd::save::Pokemon>& team, const xd::legality::Rules& rules, const RoomRules& room, uint32_t editedMask) {
+uint32_t PurifiedExtraMask(const std::vector<xd::save::Pokemon>& team, const std::vector<uint8_t>& shadowSection) {
+  constexpr size_t kRecord = 0x48;
+  if (shadowSection.size() < 4) return 0;
+  const uint32_t count = static_cast<uint32_t>(shadowSection[0]) | static_cast<uint32_t>(shadowSection[1]) << 8 | static_cast<uint32_t>(shadowSection[2]) << 16 |
+                         static_cast<uint32_t>(shadowSection[3]) << 24;
+  if (count > xd::save::kExtraShadowRows || shadowSection.size() != 4 + static_cast<size_t>(count) * kRecord) return 0;
+  uint32_t mask = 0;
+  for (size_t i = 0; i < team.size() && i < 32; i++) {
+    const xd::save::Pokemon& p = team[i];
+    if (p.IsEmpty() || p.shadowId < xd::save::kFirstExtraShadowRow) continue;
+    const uint32_t at = p.shadowId - xd::save::kFirstExtraShadowRow;
+    if (at >= count) continue;
+    const uint8_t status = static_cast<uint8_t>(shadowSection[4 + static_cast<size_t>(at) * kRecord] >> 5);
+    if (status == 4) mask |= 1u << i;
+  }
+  return mask;
+}
+
+int ClearPurifiedExtraRows(std::vector<xd::save::Pokemon>& team, uint32_t purifiedMask, uint32_t* editedMask) {
+  int n = 0;
+  for (size_t i = 0; i < team.size() && i < 32; i++) {
+    xd::save::Pokemon& p = team[i];
+    if ((purifiedMask >> i & 1u) == 0 || p.IsEmpty() || p.shadowId < xd::save::kFirstExtraShadowRow) continue;
+    p.raw[0xBA] = p.raw[0xBB] = 0;
+    p = xd::save::ParsePokemon(p.raw.data(), xd::save::ByteOrder::PC);
+    if (editedMask != nullptr) *editedMask &= ~(1u << i);
+    n++;
+  }
+  return n;
+}
+
+std::vector<std::string> CheckTeam(const std::vector<xd::save::Pokemon>& team, const xd::legality::Rules& rules, const RoomRules& room, uint32_t editedMask,
+                                   uint32_t purifiedMask) {
   std::vector<std::string> out;
   size_t members = 0;
   for (const xd::save::Pokemon& p : team) {
@@ -115,7 +147,7 @@ std::vector<std::string> CheckTeam(const std::vector<xd::save::Pokemon>& team, c
     context.shadowStaysInItsSave = true;
     const xd::legality::Result r = xd::legality::Check(p, rules, xd::legality::Level::Safe, context);
     if (!r.Ok()) out.push_back("Pokemon " + std::to_string(slot) + ": " + r.Text());
-    if (p.shadowId >= xd::save::kShadowEntries && (editedMask >> (slot - 1) & 1u) == 0) out.push_back("Pokemon " + std::to_string(slot) + " is an extra Shadow Pokemon of More Shadow Pokemon (its Shadow row is only on its owner's PC): those can't battle online yet.");
+    if (p.shadowId >= xd::save::kShadowEntries && (editedMask >> (slot - 1) & 1u) == 0 && (purifiedMask >> (slot - 1) & 1u) == 0) out.push_back("Pokemon " + std::to_string(slot) + " is an extra Shadow Pokemon of More Shadow Pokemon (its Shadow row is only on its owner's PC) that is not purified: those can battle online only once purified.");
     else if (p.shadowId != 0 && !room.shadowAllowed) out.push_back("Pokemon " + std::to_string(slot) + " is a Shadow Pokemon; this room does not allow them.");
     else if (p.shadowId != 0 && (editedMask >> (slot - 1) & 1u) != 0 && !room.editedShadows) out.push_back("Pokemon " + std::to_string(slot) + " is a Shadow Pokemon made with the save editor; this room does not allow those.");
   }

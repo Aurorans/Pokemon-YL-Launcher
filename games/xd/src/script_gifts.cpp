@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "dol_tables.h"
 #include "xd_challenges.h"
 #include "xd_hidden_ability.h"
 
@@ -157,6 +158,16 @@ int PortXD_WildArm(s32 species, s32 level) {
 }
 void PortXD_WildArmShiny(s32 shiny) { sWild.shiny = static_cast<s8>(shiny > 0 ? 1 : (shiny == 0 ? 0 : -1)); }
 void PortXD_WildDisarm(void) { sWild.armed = false; }
+
+int PortXD_IsXGUnlessModWild(void) {
+    if (sWild.armed && PortXD_IsXG()) {
+        static bool said = false;
+        if (!said) std::fprintf(stderr, "[wild] XG: a mod's wild Pokemon is made as on XD (species %u)\n", static_cast<unsigned>(sWild.species));
+        said = true;
+        return 0;
+    }
+    return PortXD_IsXG();
+}
 
 u16 PortXD_WildEsabaSpecies(s32 index) {
     if (sWild.armed) return sWild.species;

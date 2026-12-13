@@ -475,6 +475,14 @@ int main(int argc, char** argv) {
     SetChoiceValues({{"ch", {{"hero", "c"}}}});
     lf = LayoutFiles(ch, "GXXE01", "files");
     check(lf.size() == 1 && read_file(lf[0].path) == "shipped c", "choices: a value shipped in the mod's own choices/ folder");
+    {
+      write_file(ch / "made" / "choices" / "hero" / "b" / "games" / "xd" / "files" / "lang.bin", "xd only");
+      SetChoiceValues({{"ch", {{"hero", "b"}}}});
+      const std::vector<fs::path> xd = ContentRoots(ch, "GXXE01"), xg = ContentRoots(ch, "GXXE01#xg");
+      check(xd.size() == 4 && xd[3] == ch / "made" / "choices" / "hero" / "b" / "games" / "xd", "choices: a choice folder's games/xd is a root on XD, after the folder");
+      check(std::none_of(xg.begin(), xg.end(), [](const fs::path& p) { return p.filename() == "xd"; }), "choices: ... and not on XG");
+      fs::remove_all(ch / "made" / "choices" / "hero" / "b" / "games");
+    }
     SetChoiceValues({{"ch", {{"hero", "nope"}}}});
     check(ContentRoots(ch, "GXXE01").size() == 2 && ChoiceValue(chm, chm.choices[0]) == "a", "choices: an unknown value = the default");
     check(ChoiceOffered(ch, chm.choices[0], chm.choices[0].options[0]) && ChoiceOffered(ch, chm.choices[0], chm.choices[0].options[1]) &&

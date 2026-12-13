@@ -204,6 +204,134 @@ Saves, settings, mods, logs and bug reports live in one data folder: ~/Library/A
   copies everything, checks the copy, switches, and puts the old folder in the Trash so nothing is lost; the launcher then
   starts again); "Remove all game data..." (asks first, names the folder, offers to export your saves first).
 
+New in 0.9.6
+------------
+- Fix: crash right after Jovi joins with Pokemon Follow (a tester, Kaminko's house: "the game locked up and closed" as
+  you start walking with her): your walking Pokemon borrowed Jovi's figure for its hidden place, and when Jovi joined,
+  giving that place its own figure back also threw away the file Jovi herself was drawn and animated from. The game
+  could then close at once or a little later. The file is now kept while anyone in the room still uses it. No mod
+  update needed.
+- Fix: the flames of Chimchar, Monferno and Infernape were missing (Battle Revolution models): in a Gen 4 pack made
+  from Battle Revolution, Chimchar and Monferno had no flame at all and Infernape's head flame was a black spike. They
+  now burn with XD's own flame, the one Charmander, Charmeleon and Charizard carry on their tails, and Infernape's
+  head flame has its red and yellow colours. The same fault took the flames and clouds off some of XD's own Pokemon
+  when they use the Battle Revolution looks (Charmander, Charmeleon, Charizard, Magmar, Moltres, Articuno's sparkles,
+  Koffing's and Weezing's gas, Gastly's haze, Vaporeon, Magcargo, Torkoal's smoke): they are back. Make the models
+  once more on the launcher's Extra assets page (the Battle Revolution models and a Gen 4 pack made from Battle
+  Revolution both say "out of date"; one Make fixes both). A Gen 4 pack made from Ultra Sun / Ultra Moon already had
+  the flames.
+- Pokemon Follow: the walking Pokemon no longer suddenly shrinks: a big follower (Arcanine in Phenac City's plaza,
+  after going through a door) dropped to about half its size next to a low edge and took seconds to grow back. It now
+  only gets smaller for a wall that stays behind it for a second, only as much as it needs to fit, and smoothly; in
+  really tight passages it still fits itself in.
+- Fix: assigning a controller button in the launcher also pressed it (a tester, wireless GameCube controller): on the
+  launcher's Controls page, after "Change", the button you pressed to assign was also taken as a launcher button (Z
+  jumped to the next page, the triggers changed tabs, the launcher switched to its bigger controller layout). While
+  "Change" waits, the controller and the keyboard now only assign; nothing else happens until you let go.
+- Co-op: who chooses in a battle: with Player 2 on, controller 1 always chooses for the first (left) Pokemon and
+  controller 2 for the second (right) one in a double battle, whoever started the battle; a single battle is chosen
+  with controller 1. Until now a battle Player 2 started by talking to a trainer was chosen with controller 2 (in a
+  double battle for both Pokemon), and a double battle needed a separate battle script to give controller 2 a Pokemon.
+  The talk's text windows outside the battle still answer the controller of whoever started the talk. Needs this
+  version of the game; Co-op: Player 2 1.2.2's Read me explains it.
+- Fix: Co-op: the camera jumped back and forth when a door opened (a tester): a sliding door stops the walk for a
+  moment while it opens, and the camera jumped from its co-op aim to Player 1 and back. It now stays put while the
+  door opens and always moves smoothly.
+- Fix: Co-op: Player 2 showed another girl for a moment in every new room (a tester): each new room faded in with the
+  room's own figure for Player 2's place and only then turned into the look you chose. The chosen look is now there
+  before the room is shown.
+- Co-op: Player 2's look "Lab assistant" is now called "Jovi", and the MODS page says where to pick it: it is Jovi's
+  figure; saved games keep the look. Player 2's look is picked on the New Game setup screen (EXTRAS, then Mods); the
+  title screen's MODS page can change it once the game has been saved, and before that it now says where it is picked.
+  Co-op: Player 2 1.2.2 (texts only).
+- Primordial Sea, Desolate Land and Delta Stream work as in the later games (a tester asked; Gen 5-7 Pokemon: Primal
+  Kyogre, Primal Groudon, Mega Rayquaza). Primal Kyogre's heavy rain makes damaging Fire moves fizzle out, Primal
+  Groudon's extremely harsh sunlight makes damaging Water moves evaporate, and both keep every rain / sun effect.
+  Until now they were ordinary rain / sun that stopped after five turns and that any weather move or ability could
+  replace. Now no other weather can start while one of them is on; only the other two replace it, and it ends as soon
+  as no Pokemon with that ability is left on the field. Mega Rayquaza's strong winds take away the Flying type's
+  weaknesses the way the later games do. Their messages are in every language the game has. Your existing Gen 5-7 pack
+  is read the new way when the game starts: nothing to make again. XD's own Pokemon and the plain game are unchanged.
+
+New in 0.9.5
+------------
+- Fix: Battle Revolution models skipped parts of their attacks and faints (a tester: Arcanine, Vaporeon, Armaldo): the
+  converter read Battle Revolution's animation keys one key late, so a body held a pose and then jumped to the next
+  one; a fainted Armaldo even got back up and fell again. The animations now move smoothly. Make the models once more
+  on the launcher's Extra assets page: the Battle Revolution models and a Gen 4 pack made from Battle Revolution now
+  say "out of date", and one Make fixes both (until then they work as before). The game itself is unchanged.
+- Fix: Co-op: the controllers swapped after Player 2 went through a door: when Player 2 walked into a door or room
+  exit (or talked to someone who took you to another room), controller 1 steered Player 2 and controller 2 the hero
+  from then on. Now each controller keeps its own player after every room change. No mod update needed.
+- Update a mod from the Installed tab: when the store has a newer version of a mod you have, the Mods page's Installed
+  tab now has an "Update" button right under the "Update on ..." note, so you no longer have to find the mod on the
+  Browse tab. It works the same way (checked download, the old version kept for "Roll back", what your PC made for the
+  mod kept).
+- Android: the Browse tab for mods (a tester asked where the Safari Zone is): the phone launcher's Mods page now has
+  the Browse tab the PC has, so mods such as the Safari Zone and the Battle Tower can be found, read about and
+  installed on the phone, with no PC and no zip to move. The list, pictures and downloads go through the phone's own
+  secure connection and are checked exactly as on a PC; each download has its own Cancel. A mod that builds its pieces
+  from your disc (the Safari Zone, the Battle Tower) is made right after it is installed. "Look for updates at start"
+  and the Installed tab's "Update" button work on the phone too. Upright, a mod's picture sits above its details.
+- Fix: Android: the app could close right after a mod was made from your disc (the Safari Zone, the Battle Tower):
+  making such a mod takes under a second on a phone, and ending its progress notification that quickly made Android
+  stop the whole app. The notification now ends safely however short the work was. This also covers mods added with
+  "Add a mod (.zip)".
+
+New in 0.9.4
+------------
+- Fix: purified Shadow Pokemon can be traded online: every purified Shadow Pokemon was refused at the trade ("a Shadow
+  Pokemon that is not purified"). Purified ones from More Shadow Pokemon past the game's own 128 can now be traded at
+  the Pokemon Center PC too. Both players need 0.9.4: an older game still refuses them.
+- Shiny Shadow Pokemon in trades: with the New Game option "Shadow Pokemon can be shiny", a shiny Shadow Pokemon can
+  be traded once it is purified (it was refused as "Shadow Pokemon can't be shiny"). Not purified, it still can't
+  leave your game. A save that plays the original game doesn't take one. Both players need 0.9.4.
+- More Shadow Pokemon in online battles: the extra Shadow Pokemon of More Shadow Pokemon (past the game's own 128) can
+  battle online once they are purified; they battle as the ordinary Pokemon they are now. Not purified, they still
+  can't.
+- Fix: a possible crash with the walking Pokemon when leaving a room (a tester's crash leaving Kaminko's manor): the
+  walking Pokemon no longer touches a model that went away with the room.
+- Fix: taking a Pokemon out of a mod (launcher Save page): every Pokemon was refused as unreadable since 0.7.3; the
+  plain game's check reads them again.
+- Fix: stuck while changing keyboard keys with a controller: on the in-game SETTINGS page (CONTROLS, Keyboard keys,
+  also Player 2's), choosing a row waits for a key; until now only Esc on the keyboard got you out, so with a
+  controller in your hands the game seemed frozen. B or START on the controller now keeps the old key too, and the
+  message says so.
+- Fix: Co-op: Player 2 together with Pokemon Follow: after opening and closing the party menu, Player 2 no longer
+  turns into the lab's little girl (the look you chose comes back after every room change and menu), and the Pokemon
+  Follow Pokemon now walks behind you both instead of taking Player 2's place. No mod update needed.
+- Fix: Disarming Voice always missed (Gen 5-7 Pokemon): it now never misses, as in the later games. The same was true
+  of Clear Smog, Hyperspace Hole and Hyperspace Fury. Your existing Gen 5-7 pack is corrected when the game starts:
+  nothing to make again.
+- Fix: Storm Drain and Lightning Rod with the Gen 5, 6 or 7 rules: a Water move (Storm Drain) or an Electric move
+  (Lightning Rod, Thunder Wave included) now does nothing to the Pokemon and raises its Sp. Atk, as from Black / White
+  on. With XD's own rules and the Gen 4 rules they still only draw the move in a double battle, as in Ruby / Sapphire
+  and Diamond / Pearl.
+
+New in 0.9.3
+------------
+- Mod updates for mods you installed yourself: the launcher's mod browser (Mods page, Browse) now recognises a mod
+  however you installed it (unzipped by hand, a Thunderstore mod manager, an older launcher) and says "Installed (up
+  to date)", "Update available", "Update needs port X" or "Installed (newer than the store)". "Update" replaces it in
+  its own folder; the old version is kept for "Roll back", and what your PC made for it from your discs is kept. A
+  download that turns out to be a different mod with a similar name is added beside yours instead of replacing it.
+- Check for mod updates when the launcher starts? Asked once (Yes / Not now / Never) when you have mods. With yes, the
+  launcher looks at the store's mod list once per start and the Mods page says "N mod updates available". It never
+  downloads or installs anything by itself; nothing goes online before you say yes.
+- Our mods on Pokemon XG: the Battle Tower, the Safari Zone and More Player Models now work on Pokemon XG too (the
+  romhack the port also plays), built from your plain XD disc as on XD; Pokemon Follow and Co-op: Player 2 already
+  worked and now say so. Update the mods (Battle Tower 1.3.0, Safari Zone 1.3.0, More Player Models 1.4.2, Pokemon
+  Follow 1.5.1, Co-op 1.2.1) from the launcher's Mods page.
+- On XG, a move named in a mod is the real one: XG has two moves called Protect (and Calm Mind, Curse, Dragon Dance
+  and a few more), one of them a 1-PP copy; mods naming the move now get the real one (the Battle Tower's trainers had
+  a Protect with 1 PP). Nothing changes on Pokemon XD.
+- Safari Zone on XG: the battle text says "threw the SAFARI BALL" instead of XG's "Shady Ball".
+- Fix: Co-op: Player 2 without a second controller: playing alone with the co-op mod on no longer leaves you stuck
+  next to Player 2 (the game looked frozen in the lab after the first battle). Without controller 2, Player 2 now
+  walks behind you; with controller 2 nothing changes.
+- Android: newer Snapdragon phones: 3D models drawn as spikes on phones with an Adreno 8xx graphics chip (Adreno 829,
+  840) should be fixed: those chips use the safer way of reading models again. Please tell us if it still happens.
+
 New in 0.9.2
 ------------
 - Fix: a crash with the walking Pokemon (the Lead follows mod): the game no longer crashes when you leave a room while

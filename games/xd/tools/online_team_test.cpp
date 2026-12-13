@@ -124,6 +124,42 @@ int main() {
   CHECK(!DecodeTeam(EncodeTeam({Make(1)}, 4u), back, &why, &mask));
   CHECK(!DecodeTeam(EncodeTeam(mixed, 12u).substr(0, EncodeTeam(mixed, 12u).size() - 3) + " Ezz", back, &why, &mask));
 
+
+
+  {
+    std::vector<uint8_t> section(4 + 30 * 0x48, 0);
+    Put32(section.data(), 0, 30);
+    section[4 + (150 - 128) * 0x48] = 4 << 5;
+    section[4 + (140 - 128) * 0x48] = 3 << 5;
+    std::vector<xd::save::Pokemon> extra = {Make(1), Make(2, 150), Make(1, 140), Make(2, 200), Make(1, 95)};
+    CHECK(PurifiedExtraMask(extra, section) == 2u);
+    CHECK(PurifiedExtraMask(extra, {}) == 0u);
+    std::vector<uint8_t> damaged = section;
+    damaged.pop_back();
+    CHECK(PurifiedExtraMask(extra, damaged) == 0u);
+    room.shadowAllowed = true;
+    room.editedShadows = false;
+    const std::vector<std::string> before = CheckTeam(extra, rules, room, 0u);
+    CHECK(before.size() == 3);
+    const std::vector<std::string> now = CheckTeam(extra, rules, room, 0u, PurifiedExtraMask(extra, section));
+    for (const std::string& f : now) std::printf("  (row past 127: %s)\n", f.c_str());
+    CHECK(now.size() == 2 && now[0].find("Pokemon 3") != std::string::npos && now[1].find("Pokemon 4") != std::string::npos);
+    room.shadowAllowed = false;
+    const std::vector<std::string> noShadows = CheckTeam({Make(2, 150)}, rules, room, 0u, 1u);
+    CHECK(noShadows.size() == 1 && noShadows[0].find("does not allow them") != std::string::npos);
+    room.shadowAllowed = true;
+
+    uint32_t edited = 2u | 4u;
+    std::vector<xd::save::Pokemon> copy = extra;
+    CHECK(ClearPurifiedExtraRows(copy, 2u, &edited) == 1);
+    CHECK(copy[1].shadowId == 0 && copy[1].raw[0xBA] == 0 && copy[1].raw[0xBB] == 0 && copy[1].species == 2 && copy[1].level == 20);
+    CHECK(copy[2].shadowId == 140 && copy[3].shadowId == 200 && copy[4].shadowId == 95 && copy[0].raw == extra[0].raw);
+    CHECK(edited == 4u);
+    CHECK(ClearPurifiedExtraRows(copy, 16u) == 0 && copy[4].shadowId == 95);
+
+    CHECK(CheckTeam({copy[1]}, rules, room, 0u).empty());
+  }
+
   std::printf("online_team_test: %d checks, %d failed\n", sChecks, sFailed);
   return sFailed ? 1 : 0;
 }

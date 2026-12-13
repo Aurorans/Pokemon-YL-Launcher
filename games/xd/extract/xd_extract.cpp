@@ -208,6 +208,7 @@ TakeResult Take(const xd::legality::DiscRules& disc, const Source& source, size_
     }
     xd::trade::Bytes wire(rec, rec + kPokemonSize);
     wire.push_back(0);
+    wire.push_back(0);
     const auto v = judge.CheckIncoming(wire);
     if (!v.ok) {
       refuse.push_back("the plain game would not accept this Pokemon after the changes: " + v.text);

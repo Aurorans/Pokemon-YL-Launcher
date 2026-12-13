@@ -10578,8 +10578,8 @@
 = Your game has mods that this room does not use: %s. A restart keeps your mods: switch them off on the MODS page (EXTRAS), then come back.
 > このルームが使わないMODが入っています: %s。再起動してもMODはそのままです。MODページ(EXTRAS)でオフにしてから、戻ってきてください。
 
-= It was made by an older version of the converter. Made again, the models also keep their walking and running animations, for followers, and the eyes are sharper (Jigglypuff's eye ring was dotted). It still works as it is; press Make to make it again.
-> 古いバージョンの変換ツールで作られています。作り直すと、モデルが歩く・走るアニメーションも持つようになります(ついてくるポケモン用)。このままでも使えます。作り直すには「作成」を押してください。
+= It was made by an older version of the converter. Made again, the models' attacks and faints play smoothly (they held a pose and then jumped: a fainted Pokemon got up again), they keep their walking and running animations for followers, and the eyes are sharper. It still works as it is; press Make to make it again.
+> 古いバージョンの変換ツールで作られています。作り直すと、モデルのわざとひんしの動きがなめらかになります(ポーズが止まってから飛んでいました。ひんしのポケモンが起き上がることも)。歩く・走るアニメーションも持ち(ついてくるポケモン用)、目もくっきりします。このままでも使えます。作り直すには「作成」を押してください。
 
 = It was made by an older version of the converter. Made again, the Gen 4 rule set also takes its level-up moves from your Battle Revolution disc. It still works as it is; press Make to make it again.
 > 古いバージョンの変換ツールで作られています。作り直すと、第4世代のルールがレベルで覚える技もあなたのバトルレボリューションのディスクから取るようになります。このままでも使えます。作り直すには「作成」を押してください。
@@ -10609,8 +10609,8 @@
 = Recommended on Pokemon XG. A boss battle with only one Pokemon sets the cap while it is ahead of you, but once it is beaten it no longer holds the cap up. Without this, Chobin's Robo Groudon (one level 50 Pokemon on XG) keeps the cap at 50 until the Cipher Key Lair, although the bosses in between are at most level 45; with it the cap falls back to 45. With the randomizer's higher trainer levels (+30%) the same happens with Eagun's lone Pikachu (33, while the Cipher Lab's admin is 31) and Robo Groudon (65, the bosses after it 47 to 55). Kept with this playthrough.
 > ポケモンXGでおすすめ。ポケモンが1匹だけのボス戦は、まだ先にある間は上限を決めますが、倒した後は上限を高いままにしません。これがないと、XGではチョビンのロボグラードン（レベル50のポケモン1匹）がシャドーのアジトまで上限を50に保ちます。その間のボスは最高でもレベル45なのに。これがあると上限は45に戻ります。ランダマイザーのトレーナーのレベルを上げる設定（+30%）では、エーガンのピカチュウ1匹（33、シャドー研究所の幹部は31）とロボグラードン（65、その後のボスは47から55）で同じことが起きます。このプレイデータに保存されます。
 
-= It was made by an older version of the converter. It still works as it is (the game puts the move tutor's lists right by itself; a very old copy lacks the Gen 4 rule set's level-up moves from your Battle Revolution disc). Press Make to make it again.
-> 古いバージョンの変換ツールで作られています。このままでも使えます(技を教える人のリストはゲームが自動で正しく直します。とても古いものには、バトルレボリューションのディスクから取る第4世代のルールのレベル技がありません)。作り直すには「作成」を押してください。
+= It was made by an older version of the converter. Made again, the Gen 4 Pokemon's attacks and faints play smoothly (they held a pose and then jumped). It still works as it is; press Make to make it again.
+> 古いバージョンの変換ツールで作られています。作り直すと、第4世代のポケモンのわざとひんしの動きがなめらかになります(ポーズが止まってから飛んでいました)。このままでも使えます。作り直すには「作成」を押してください。
 
 = It was made by an older version of the converter. It still works as it is (the game puts the move tutor's lists right by itself; a copy from before 0.8.6 has noise on the cries from the 3DS games). Press Make to make it again.
 > 古いバージョンの変換ツールで作られています。このままでも使えます(技を教える人のリストはゲームが自動で正しく直します。0.8.6より前のものは、3DSのゲームから取った鳴き声にノイズがあります)。作り直すには「作成」を押してください。
@@ -10886,8 +10886,8 @@
 = %s already presses %s. Swap them?
 > %sはすでに%sに使われています。入れかえますか?
 
-= Press the new key for %s. Esc keeps the old one.
-> %sの新しいキーを押してください。Escで元のままです。
+= Press the new key for %s. Esc or B on a controller keeps the old one.
+> %sの新しいキーを押してください。EscかコントローラーのBで元のままです。
 
 = Press the new button for %s. Waiting keeps the old one.
 > %sの新しいボタンを押してください。待つと元のままです。
@@ -12737,3 +12737,69 @@
 
 = Installing it would be refused here.
 > ここではインストールが拒否されます。
+
+= 1 mod update available on %s: %s.
+> %s で MOD の更新が 1 件あります: %s。
+
+= %d mod updates available on %s: %s.
+> %d 件の MOD の更新が %s にあります: %s。
+
+= See the updates
+> 更新を見る
+
+= Looking for updates of your mods on %s...
+> %s であなたの MOD の更新を探しています...
+
+= Look for updates on %s when the launcher starts
+> ランチャーの起動時に %s で更新を探す
+
+= Look now
+> 今すぐ探す
+
+= Update needs port %s
+> 更新には port %s が必要
+
+= Installed (up to date)
+> インストール済み (最新)
+
+= Installed (newer than the store)
+> インストール済み (ストアより新しい)
+
+= Installed (not from the store)
+> インストール済み (ストア以外から)
+
+= Check for mod updates when the launcher starts?
+> ランチャーの起動時に MOD の更新を確認しますか?
+
+= If you say yes, each time the launcher starts it reads the list of mods on %s once and compares it with the mods you have, however you installed them. It only looks: when a newer version is there, the Mods page says so, and nothing is downloaded or installed until you press "Update".
+> 「はい」にすると、ランチャーは起動するたびに %s の MOD 一覧を一度読み、どの方法で入れたかに関係なく、あなたの MOD と比べます。見るだけです: 新しいバージョンがあれば Mods ページに表示され、「アップデート」を押すまで何もダウンロードもインストールもされません。
+
+= What the site sees: an ordinary request for its public mod list, with the launcher's name and version. Nothing about you or your mods is sent. You can change this any time on the Mods page.
+> サイトに見えるもの: 公開 MOD 一覧への普通のリクエストと、ランチャーの名前とバージョンだけです。あなたや あなたの MOD についての情報は送られません。Mods ページでいつでも変更できます。
+
+= Update on %s: version %s (you have %s).
+> %s に更新: バージョン %s (あなたのは %s)。
+
+= Version %s on %s needs Pokemon XD PC %s or newer.
+> バージョン %s (%s) には Pokemon XD PC %s 以降が必要です。
+
+= On %s: %s.
+> %s: %s。
+
+= It is not your "%s" (only their names are alike): that one was left as it is.
+> あなたの「%s」とは別の MOD です (名前が似ているだけです)。そちらはそのままです。
+
+= Not installed: this version is signed by another author than the one you have, so it may not be from the same author. Nothing was changed.
+> インストールしませんでした: このバージョンはあなたのものとは別の作者の署名があるため、同じ作者のものではないかもしれません。何も変更していません。
+
+= Not installed: this version is made for %s, the one you have for %s. Nothing was changed.
+> インストールしませんでした: このバージョンは %s 用で、あなたのものは %s 用です。何も変更していません。
+
+= What your PC made for it (from your discs) was kept; it is made again by itself if the new version needs that.
+> あなたの PC がこの MOD のために作ったもの (あなたのディスクから) は残しました。新しいバージョンに必要なら自動で作り直されます。
+
+= You have version %s, installed another way (folder "%s"). "Update" replaces it in that folder; the old version is kept for "Roll back", and what your PC made for it stays.
+> バージョン %s が別の方法でインストールされています (フォルダー「%s」)。「アップデート」でそのフォルダーの中身を置き換えます。古いバージョンは「戻す」用に残り、あなたの PC が作ったものもそのままです。
+
+= "%s" is picked on the New Game setup screen (EXTRAS, Mods). Once that game is saved, its row shows here to change it.
+> 「%s」はニューゲームの準備画面（EXTRAS、Mods）で選びます。セーブすると、ここに変更用の行が表示されます。

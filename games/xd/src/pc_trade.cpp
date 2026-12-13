@@ -1,5 +1,6 @@
 #include "xd_pc_trade.h"
 #include "xd_pc_boxes.h"
+#include "xd_shiny.h"
 #include "i18n.h"
 
 using engine::i18n::Tr;
@@ -93,12 +94,13 @@ Bytes WireOf(const uint8_t* live) {
   xd::save::SwapPokemonRecord(w.data());
   uint8_t state = 0;
   const xd::save::Pokemon p = xd::save::ParsePokemon(live, xd::save::ByteOrder::PC);
-  if (p.shadowId != 0 && p.shadowId < xd::save::kShadowEntries) {
+  if (p.shadowId != 0) {
     DarkPokemon* d = darkPokemonGetDarkPokemon(p.shadowId);
     state = d != nullptr && d->isRelive() ? 1 : 2;
   }
   w.push_back(state);
-  w.push_back(PortXD_CheatsUsedHere() != 0 ? 1 : 0);
+  const bool shinyShadows = (xd::shiny::UnlocksOf(xd::shiny::Active()) & xd::shiny::kUnlockShadow) != 0;
+  w.push_back(xd::trade::Trader::Notes(PortXD_CheatsUsedHere() != 0, shinyShadows, p, static_cast<xd::trade::ShadowState>(state)));
   return w;
 }
 
@@ -138,9 +140,16 @@ class LiveTrader : public xd::trade::Trader {
       e.wire = WireOf(live);
       xd::trade::Card c = Describe(e.pokemon);
       e.card = c;
-      const xd::trade::Verdict v = JudgeFor(e.pokemon, static_cast<xd::trade::ShadowState>(e.wire[kRec]));
+      const xd::trade::Verdict v = JudgeFor(e.pokemon, static_cast<xd::trade::ShadowState>(e.wire[kRec]), (e.wire[kRec + 1] & xd::trade::kNoteShinyShadow) != 0);
       e.ok = v.ok;
       e.reason = v.text;
+      if (e.pokemon.shadowId != 0) {
+        static const char* const kState[] = {"never", "purified", "not purified"};
+        const std::string where = box < 0 ? "party " + std::to_string(slot + 1) : "box " + std::to_string(box + 1) + " place " + std::to_string(slot + 1);
+        std::fprintf(stderr, "[pc trade] %s: Shadow row %u, %s%s: %s%s\n", where.c_str(), static_cast<unsigned>(e.pokemon.shadowId), kState[e.wire[kRec] <= 2 ? e.wire[kRec] : 0],
+                     e.pokemon.IsShiny() ? ((e.wire[kRec + 1] & xd::trade::kNoteShinyShadow) != 0 ? ", shiny (shiny Shadow Pokemon allowed)" : ", shiny") : "",
+                     v.ok ? "can be offered" : "refused: ", v.text.c_str());
+      }
       out.push_back(std::move(e));
     };
     for (int i = 0; i < kPartySlots; i++) add(-1, i, PartyPtr(i));
@@ -180,7 +189,7 @@ class LiveTrader : public xd::trade::Trader {
     }
     if (!able) return {false, "After this trade you would have no Pokemon in your party that can battle."};
     result_.received = Name(incoming.species);
-    result_.receivedFromCheats = get.size() > kRec + 1 && get[kRec + 1] != 0;
+    result_.receivedFromCheats = get.size() > kRec + 1 && (get[kRec + 1] & xd::trade::kNoteCheats) != 0;
     result_.where = at.box == -1 ? "party slot " + std::to_string(at.slot + 1)
                                  : "PC box " + std::to_string(at.box + 1) + ", place " + std::to_string(at.slot + 1);
     uint8_t kind = 0;
@@ -221,7 +230,7 @@ bool ApplyStaged(std::string& error) {
   incoming[0xBA] = incoming[0xBB] = 0;
   uint16_t sid;
   std::memcpy(&sid, mine + 0xBA, 2);
-  if (sid != 0 && sid < xd::save::kShadowEntries) {
+  if (sid != 0) {
     if (DarkPokemon* d = darkPokemonGetDarkPokemon(sid)) d->setPlace(place5, 0);
   }
   if (s.place.box == -1) {
@@ -232,7 +241,7 @@ bool ApplyStaged(std::string& error) {
     return false;
   }
   uint8_t* got = At(s.place);
-  if (s.get.size() > kRec + 1 && s.get[kRec + 1] != 0) PortXD_CheatsNoteReceived("received a Pokemon from a save with cheats");
+  if (s.get.size() > kRec + 1 && (s.get[kRec + 1] & xd::trade::kNoteCheats) != 0) PortXD_CheatsNoteReceived("received a Pokemon from a save with cheats");
   pokemonBiosSetFriend(got, 0x46);
   memoDataSet(0, got);
   return true;

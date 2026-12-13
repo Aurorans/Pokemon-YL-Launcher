@@ -74,6 +74,8 @@ uint32_t fightFloorGetNowTenkouDataId(void* floor, uint8_t now);
 uint16_t fightFloor_GetTurnCount(void* floor);
 uint8_t fightFloorCheckWriteJoutaiDataId(void* floor, uint16_t id);
 void fightFloorWriteJoutaiDataId(void* floor, uint16_t id, uint16_t value);
+uint8_t fightFloorIsJoutaiDataId(void* floor, uint16_t id);
+void fightFloorInitJoutaiDataId(void* floor, uint16_t id);
 void fightFloor_SetAttackPokemonPtr(void* floor, void* fop);
 void fightFloor_SetAppointPokemonPtr(void* floor, void* fop);
 uint16_t fightFloorGetFightOutPokemonPtrAry(void* floor, uint8_t fightOut, uint8_t mode, void* fop, void** ary);
@@ -166,11 +168,11 @@ constexpr uint32_t kAmeukezara = 0x8041791Cu, kDokudoku = 0x804174FDu;
 constexpr uint32_t kRain = 0x8041783Cu, kSand = 0x80417858u, kSun = 0x80417874u;
 constexpr int kSlot = 163;
 constexpr uint8_t kPortOp = 0x53, kPortMark = 0xF1;
-enum : uint8_t { kCmdDispatch = 1, kCmdSetup = 2, kCmdAfter = 3, kCmdApply = 4, kCmdAbsorb = 5, kCmdForce = 6, kCmdVanish = 7, kCmdUnvanishA = 8, kCmdUnvanishB = 9, kCmdDance = 10, kCmdTraceStart = 11, kCmdTraceFail = 12, kCmdTraceEnd = 13 };
+enum : uint8_t { kCmdDispatch = 1, kCmdSetup = 2, kCmdAfter = 3, kCmdApply = 4, kCmdAbsorb = 5, kCmdForce = 6, kCmdVanish = 7, kCmdUnvanishA = 8, kCmdUnvanishB = 9, kCmdDance = 10, kCmdTraceStart = 11, kCmdTraceFail = 12, kCmdTraceEnd = 13, kCmdStrongSay = 14 };
 constexpr uint8_t kSelf = 0x40;
 constexpr size_t kBlockSize = 0x2000;
 constexpr uint32_t kOffDispatch = 0x000, kOffHit = 0x040, kOffHitSwitch = 0x120, kOffSelf = 0x200, kOffFoe = 0x240, kOffAbsorb = 0x280,
-                   kOffHail = 0x2C0, kOffHitForce = 0x300, kOffFoeSwitch = 0x3A0, kOffScripts = 0x420;
+                   kOffHail = 0x2C0, kOffStrongMove = 0x2D0, kOffStrongSay = 0x2F0, kOffHitForce = 0x300, kOffFoeSwitch = 0x3A0, kOffScripts = 0x420;
 constexpr uint16_t kTeleportMove = 100;
 constexpr uint32_t kRoarSeq = 28;
 constexpr int kMaxScripts = (kBlockSize - kOffScripts) / 0x40;
@@ -220,7 +222,14 @@ struct Mon {
 };
 int WeightOf(void* fop);
 Mon sMons[16];
-bool sWindOn = false;
+int sStrong = 0;
+void* sStrongHolder = nullptr;
+bool sStrongWriting = false;
+int sStrongEndSay = 0;
+bool sWindWeakened = false;
+int sStrongPendingSay = -1;
+int sMsgStrongStart[7] = {-1, -1, -1, -1, -1, -1, -1}, sMsgStrongEnd[7] = {-1, -1, -1, -1, -1, -1, -1}, sMsgStrongBlock[7] = {-1, -1, -1, -1, -1, -1, -1};
+int sMsgFizzle[3] = {-1, -1, -1}, sMsgWindWeakened = -1;
 int sTerrain = 0;
 int sTerrainEnd = -1;
 xb::Absorb sImmune;
@@ -245,7 +254,7 @@ uint16_t sDanceMove = 0;
 bool sSwitchFaithful = false;
 void* sSwitchKeepAtk = nullptr;
 void* sCorrode = nullptr;
-bool sAnyUnnerve = false, sAnyWind = false, sAnyInfiltrator = false, sAnyDancer = false;
+bool sAnyUnnerve = false, sAnyWind = false, sAnyStrong = false, sAnyInfiltrator = false, sAnyDancer = false;
 const xb::RuleSet* sRules = nullptr;
 bool sRuleWeatherDone = false;
 
@@ -260,7 +269,7 @@ Mon& MonOf(void* fop) {
 void ResetBattle() {
   for (auto& m : sMons) m = Mon();
   for (auto& f : sFieldEnd) f = -1;
-  sTerrain = 0; sTerrainEnd = -1; sWindOn = false;
+  sTerrain = 0; sTerrainEnd = -1; sStrong = 0; sStrongHolder = nullptr; sStrongWriting = false; sStrongEndSay = 0; sWindWeakened = false; sStrongPendingSay = -1;
   sVeilEnd[0] = sVeilEnd[1] = -1; sWeb[0] = sWeb[1] = false;
   sDealt = 0; sDealtTo = nullptr; sRuleWeatherDone = false; sBounceFop = nullptr; sPendingSwitch = nullptr; sSwitchKeepAtk = nullptr;
 }
@@ -765,6 +774,17 @@ void SetupScripts() {
   *o++ = 0x02;
   PutPort(o, kCmdAbsorb);
   *o++ = 0x29; PutBe32(o, kWazaEnd);
+  o = sScripts + kOffStrongMove;
+  *o++ = 0x04; *o++ = 0x02;
+  PutPort(o, kCmdStrongSay);
+  *o++ = 0x29; PutBe32(o, kWazaEnd);
+  o = sScripts + kOffStrongMove + 0x10;
+  *o++ = 0x02;
+  PutPort(o, kCmdStrongSay);
+  *o++ = 0x29; PutBe32(o, kWazaEnd);
+  o = sScripts + kOffStrongSay;
+  PutPort(o, kCmdStrongSay);
+  *o++ = 0x29; PutBe32(o, kWazaEnd);
   const uint8_t hail[] = {0x14, 0x80, 0x2F, 0x8F, 0x38, 0x13, 0x00, 0x60, 0x0B, 0x04, 0x40};
   std::memcpy(sScripts + kOffHail, hail, sizeof hail);
 }
@@ -805,7 +825,7 @@ void PrepareBlocks(std::vector<xb::Block>& blocks) {
 }
 
 void Load(const em::LoadResult& result, const std::vector<em::ModFolder>& found, const std::string& gameId, std::vector<std::string>& problems) {
-  sAnyUnnerve = sAnyWind = sAnyInfiltrator = false; sChargeIndex.clear(); std::memset(sScripts2, 0, sizeof sScripts2); sCorrode = nullptr;
+  sAnyUnnerve = sAnyWind = sAnyStrong = sAnyInfiltrator = false; sChargeIndex.clear(); std::memset(sScripts2, 0, sizeof sScripts2); sCorrode = nullptr;
   sLoaded = false; sDigest = 0; sDefs = xb::Defs(); sMoves.clear(); sMessages.clear(); sBlockScript.clear(); sFreeScript = 0; sInstalled = false; sRules = nullptr;
   std::memset(sAbility, 0, sizeof sAbility);
   std::memset(sScripts, 0, sizeof sScripts);
@@ -861,6 +881,21 @@ void Load(const em::LoadResult& result, const std::vector<em::ModFolder>& found,
     Log("XG: the pack's battle code for ", std::to_string(sDefs.moves.size()) + " of its " + std::to_string(before) + " moves (the others are XG's own moves)");
   }
   if (sDefs.moves.empty() && sDefs.abilities.empty() && sDefs.ruleSets.empty()) return;
+  {
+    int fixed = 0;
+    for (xb::AbilityDef& a : sDefs.abilities) {
+      if (a.mod != "gen57") continue;
+      const int want = a.strongWeather != 0 ? a.strongWeather : a.name == "Primordial Sea" ? 2 : a.name == "Desolate Land" ? 1 : 0;
+      if (want == 0) continue;
+      const size_t before = a.switchIn.size();
+      a.switchIn.erase(std::remove_if(a.switchIn.begin(), a.switchIn.end(), [&](const xb::Block& b) {
+        return (b.kind == xb::BlockKind::Weather && b.weather == want) || (want == 6 && b.kind == xb::BlockKind::Message && b.message == "The mysterious air current blows on regardless!"); }), a.switchIn.end());
+      if (a.strongWeather == 0 || a.switchIn.size() != before) fixed++;
+      a.strongWeather = want;
+    }
+    for (const xb::AbilityDef& a : sDefs.abilities) sAnyStrong |= a.strongWeather != 0;
+    if (fixed > 0) Log("strong weathers: ", std::to_string(fixed) + " ability entr" + (fixed == 1 ? "y" : "ies") + " of a Gen 5-7 pack made before 0.9.6 read as the strong weathers (Make the pack again to have them in the file)");
+  }
   sFieldEnd.assign(sDefs.fieldNames.size(), -1);
   {
     static const char* start[5] = {"", "Grass grew to cover the battlefield!", "An electric current runs across the battlefield!", "The battlefield got weird!", "Mist swirled about the battlefield!"};
@@ -872,6 +907,20 @@ void Load(const em::LoadResult& result, const std::vector<em::ModFolder>& found,
     sMsgImmune = AddMessage("{name} is not affected!", false);
     sMsgDisabled = AddMessage("{name}'s move was disabled!", false);
     sMsgIllusion = AddMessage("{name}'s Illusion wore off!", false);
+    if (sAnyStrong) {
+      sMsgStrongStart[1] = AddMessage("The sunlight turned extremely harsh!", false);
+      sMsgStrongEnd[1] = AddMessage("The extremely harsh sunlight faded.", false);
+      sMsgStrongBlock[1] = AddMessage("The extremely harsh sunlight was not lessened at all!", false);
+      sMsgFizzle[1] = AddMessage("The Water-type attack evaporated in the harsh sunlight!", false);
+      sMsgStrongStart[2] = AddMessage("A heavy rain began to fall!", false);
+      sMsgStrongEnd[2] = AddMessage("The heavy rain has lifted!", false);
+      sMsgStrongBlock[2] = AddMessage("There is no relief from this heavy rain!", false);
+      sMsgFizzle[2] = AddMessage("The Fire-type attack fizzled out in the heavy rain!", false);
+      sMsgStrongStart[6] = AddMessage("Mysterious strong winds are protecting Flying-type Pokémon!", false);
+      sMsgStrongEnd[6] = AddMessage("The mysterious strong winds have dissipated!", false);
+      sMsgStrongBlock[6] = AddMessage("The mysterious strong winds blow on regardless!", false);
+      sMsgWindWeakened = AddMessage("The mysterious strong winds weakened the attack!", false);
+    }
     sSpikyHurt = xb::Block();
     sSpikyHurt.kind = xb::BlockKind::Hurt;
     sSpikyHurt.messageId = AddMessage("{name} was hurt!", true);
@@ -907,7 +956,7 @@ void Load(const em::LoadResult& result, const std::vector<em::ModFolder>& found,
   for (xb::AbilityDef& a : sDefs.abilities) {
     for (auto* v : {&a.switchIn, &a.endOfTurn, &a.ko, &a.contact, &a.switchOut, &a.beforeMove, &a.hit, &a.hitDealt, &a.fainted, &a.statDropped, &a.anyFaint, &a.berryEaten, &a.halfHp}) scripts(*v);
     sAbility[a.id] = &a;
-    sAnyUnnerve |= a.unnerve; sAnyWind |= a.strongWind; sAnyInfiltrator |= a.infiltrator; sAnyDancer |= !a.dancer.empty();
+    sAnyUnnerve |= a.unnerve; sAnyWind |= a.strongWind; sAnyStrong |= a.strongWeather != 0; sAnyInfiltrator |= a.infiltrator; sAnyDancer |= !a.dancer.empty();
   }
   for (const xb::MoveDef& m : sDefs.moves) {
     for (const xb::Block& b : m.effects) {
@@ -1157,6 +1206,12 @@ bool PortCommand(uint8_t id) {
     fightSeq_JumpWazaSeq(PortXD_GameAddress(roar + 35));
     return true;
   }
+  case kCmdStrongSay: {
+    const int msg = sStrongPendingSay;
+    sStrongPendingSay = -1;
+    Say(msg, atk);
+    return false;
+  }
   case kCmdAbsorb: {
     if (sAbsorbEntry == nullptr) return false;
     const xb::Absorb& a = *sAbsorbEntry;
@@ -1277,7 +1332,7 @@ uint8_t WazaType(void* fop, uint8_t type) {
 }
 
 bool StrongWindOn();
-void WindSync(void* leaving);
+void StrongSync(void* leaving, bool say);
 int32_t Damage(void* attacker, void* defender, uint16_t waza, uint16_t type, int32_t damage) {
   if (!sLoaded || attacker == nullptr || defender == nullptr || damage <= 2) return damage;
   if (xd::forms::DisguiseIntact(defender) && wazaDB_GetIryoku(waza) > 0) return 0;
@@ -1292,11 +1347,6 @@ int32_t Damage(void* attacker, void* defender, uint16_t waza, uint16_t type, int
     }
   }
   damage = AuraAndConvert(attacker, defender, waza, type, damage);
-  if (sAnyWind && StrongWindOn() && HasType(defender, 2) && zokuseiGetWazaJoutai(type, 2) == 0x41) {
-    static int told = 0;
-    if (told++ < 4) Log("Delta Stream: Flying's weakness to this move is gone", "");
-    damage = Scale(damage, 50);
-  }
   if (sVeilEnd[OnPlayersSide(defender) ? 0 : 1] >= sLastTurn && fightWaza_GetCritical(fightOutPokemon_GetFightWazaPtr(attacker)) != 2 &&
       !(sAnyInfiltrator && AbilityOf(attacker) != nullptr && AbilityOf(attacker)->infiltrator)) damage = Scale(damage, 67);
   const xb::AbilityDef* a = AbilityOf(attacker);
@@ -1475,30 +1525,94 @@ int32_t ScanUnnerve(void* f, uint16_t, void* data) {
   if (Alive(f) && f != s->holder && OnPlayersSide(f) != OnPlayersSide(s->holder)) { const xb::AbilityDef* a = AbilityOf(f); if (a != nullptr && a->unnerve) s->found = true; }
   return 1;
 }
-int32_t ScanWind(void* f, uint16_t, void* data) {
-  if (Alive(f)) { const xb::AbilityDef* a = AbilityOf(f); if (a != nullptr && a->strongWind) static_cast<FieldScan*>(data)->found = true; }
-  return 1;
-}
-}
-bool StrongWindOn() {
-  FieldScan s;
-  fightFloorLoopValidFightOutPokemon(nullptr, ScanWind, &s, 0);
-  return s.found;
 }
 
-int32_t ScanWindExcept(void* f, uint16_t, void* data) {
-  auto* s = static_cast<FieldScan*>(data);
-  if (Alive(f) && f != s->holder) { const xb::AbilityDef* a = AbilityOf(f); if (a != nullptr && a->strongWind) s->found = true; }
+namespace {
+constexpr uint16_t kRowSunLasting = 0x4F, kRowRainLasting = 0x50;
+struct StrongScan { void* leaving = nullptr; int kind = 0; bool found = false; };
+int32_t ScanStrong(void* f, uint16_t, void* data) {
+  auto* s = static_cast<StrongScan*>(data);
+  if (Alive(f) && f != s->leaving) { const xb::AbilityDef* a = AbilityOf(f); if (a != nullptr && a->strongWeather == s->kind) s->found = true; }
   return 1;
 }
-void WindSync(void* leaving) {
-  if (!sLoaded || !sAnyWind) return;
-  FieldScan s; s.holder = leaving;
-  fightFloorLoopValidFightOutPokemon(nullptr, ScanWindExcept, &s, 0);
-  if (s.found == sWindOn) return;
-  sWindOn = s.found;
-  PortXD_SetStrongWinds(sWindOn ? 1 : 0);
-  Log(sWindOn ? "Delta Stream: strong winds begin (the game's weather value 6)" : "Delta Stream: the strong winds stop", "");
+bool StrongRowOn(int kind) {
+  if (kind == 6) return fightFloorGetNowTenkouDataId(nullptr, 0) == 6;
+  return fightFloorIsJoutaiDataId(nullptr, kind == 1 ? kRowSunLasting : kRowRainLasting) == 1;
+}
+const char* StrongName(int kind) { return kind == 1 ? "Desolate Land: extremely harsh sunlight" : kind == 2 ? "Primordial Sea: heavy rain" : "Delta Stream: strong winds"; }
+void StrongEnd(bool say) {
+  const int kind = sStrong;
+  sStrong = 0;
+  sStrongWriting = true;
+  if (kind == 6) PortXD_SetStrongWinds(0);
+  else fightFloorInitJoutaiDataId(nullptr, kind == 1 ? kRowSunLasting : kRowRainLasting);
+  sStrongWriting = false;
+  Log(StrongName(kind), say ? " ends (no Pokemon with the ability is left on the field)" : " ends (its owner went back; the words follow when the next Pokemon appears)");
+  if (say) Say(sMsgStrongEnd[kind], sStrongHolder);
+  else sStrongEndSay = kind;
+}
+}
+bool StrongWindOn() { return sStrong == 6 && StrongRowOn(6); }
+
+void StrongSync(void* leaving, bool say) {
+  if (!sLoaded || !sAnyStrong || sStrong == 0) return;
+  if (!StrongRowOn(sStrong)) { Log(StrongName(sStrong), " is no longer on the field"); sStrong = 0; return; }
+  StrongScan s; s.leaving = leaving; s.kind = sStrong;
+  fightFloorLoopValidFightOutPokemon(nullptr, ScanStrong, &s, 0);
+  if (!s.found) StrongEnd(say);
+}
+
+void StrongStart(void* p, int kind) {
+  if (sStrong == kind && StrongRowOn(kind)) { sStrongHolder = p; return; }
+  sStrongWriting = true;
+  if (fightFloorGetNowTenkouDataId(nullptr, 0) == 6) PortXD_SetStrongWinds(0);
+  if (kind == 6) PortXD_SetStrongWinds(1);
+  else fightFloorWriteJoutaiDataId(nullptr, kind == 1 ? kRowSunLasting : kRowRainLasting, 0);
+  sStrongWriting = false;
+  sStrong = kind;
+  sStrongHolder = p;
+  Log(StrongName(kind), " begins (the game's weather value " + std::to_string(fightFloorGetNowTenkouDataId(nullptr, 0)) + ")");
+  Say(sMsgStrongStart[kind], p);
+}
+
+bool StrongWeatherRefuses(uint16_t row) {
+  if (!sLoaded || sStrongWriting || (sStrong != 1 && sStrong != 2) || row < kRowSunLasting || row > 0x56 || !StrongRowOn(sStrong)) return false;
+  static int told = 0;
+  if (told++ < 8) Log(StrongName(sStrong), std::string(": another weather was refused (the game's row ") + std::to_string(row) + ")");
+  return true;
+}
+void* StrongWeatherMoveBlock(uint16_t row) {
+  if (!StrongWeatherRefuses(row)) return nullptr;
+  EnsureInstalled();
+  sStrongPendingSay = sMsgStrongBlock[sStrong];
+  return ScriptAt(kOffStrongSay);
+}
+void* StrongWindsBlockScript() {
+  if (!sLoaded || sMsgStrongBlock[6] < 0) return nullptr;
+  EnsureInstalled();
+  sStrongPendingSay = sMsgStrongBlock[6];
+  return ScriptAt(kOffStrongSay);
+}
+bool StrongWeatherStopsMove(void* attacker, uint16_t waza, uint32_t type, uint8_t* result) {
+  if (!sLoaded || (sStrong != 1 && sStrong != 2) || attacker == nullptr || waza == 0 || wazaDB_GetIryoku(waza) == 0) return false;
+  if (Weather() != sStrong) return false;
+  if (type != (sStrong == 2 ? 10u : 11u)) return false;
+  EnsureInstalled();
+  static int told = 0;
+  if (told++ < 8) Log(StrongName(sStrong), std::string(sStrong == 2 ? ": a Fire" : ": a Water") + " move fails (move " + std::to_string(waza) + ")");
+  sStrongPendingSay = sMsgFizzle[sStrong];
+  fightSeq_JumpWazaSeq(ScriptAt(kOffStrongMove + (fightOutPokemon_GetPassPpdecFlag(attacker) ? 0x10 : 0)));
+  *result = 1;
+  return true;
+}
+uint16_t StrongWindAnswer(uint16_t defenderType, uint16_t r) {
+  if (!sLoaded || sStrong != 6 || defenderType != 2 || r != 0x41 || Weather() != 6) return r;
+  void* attacker = Target(0x11);
+  if (attacker == nullptr || wazaDB_GetIryoku(fightOutPokemon_GetUseWazaDataId(attacker)) == 0) return r;
+  sWindWeakened = true;
+  static int told = 0;
+  if (told++ < 8) Log("Delta Stream: Flying's weakness to this move is gone (the type answer reads neutral)", "");
+  return 0;
 }
 
 uint16_t SoubiKind(void* fop, uint16_t kind) {
@@ -1772,7 +1886,8 @@ bool WazaEndHook() {
 
 void HitAfter(void* attacker, void* defender) {
   FlushDrops();
-  WindSync(nullptr);
+  StrongSync(nullptr, true);
+  if (sWindWeakened) { sWindWeakened = false; Say(sMsgWindWeakened, defender); }
   if (sLoaded) { CheckBerry(attacker); CheckBerry(defender); }
   if (sLoaded && attacker != nullptr && defender != nullptr && attacker != defender && Alive(defender) &&
       wazaDB_GetIryoku(fightOutPokemon_GetUseWazaDataId(attacker)) > 0 && xd::forms::DisguiseIntact(defender)) {
@@ -1959,7 +2074,8 @@ void Appear(void* p) {
   Tick();
   EnsureInstalled();
   FlushDrops();
-  WindSync(nullptr);
+  if (sStrongEndSay != 0) { Say(sMsgStrongEnd[sStrongEndSay], p); sStrongEndSay = 0; }
+  StrongSync(nullptr, true);
   Mon& m = MonOf(p);
   m = Mon();
   m.fop = p;
@@ -1972,6 +2088,7 @@ void Appear(void* p) {
   if (sWeb[OnPlayersSide(p) ? 0 : 1] && Grounded(p)) { Say(sMsgWebHit, p); ChangeStat(p, 3, -1); }
   xd::forms::BattleFormEntry(p);
   const xb::AbilityDef* a = AbilityOf(p);
+  if (a != nullptr && a->strongWeather != 0) StrongStart(p, a->strongWeather);
   if (a == nullptr || a->switchIn.empty()) return;
   void* foes[8] = {};
   uint16_t n = 0;
@@ -1984,7 +2101,7 @@ void SwitchingOut(void* p) {
   if (!sLoaded || !Alive(p)) return;
   Tick();
   MonOf(p).type = -1;
-  WindSync(p);
+  StrongSync(p, false);
   const xb::AbilityDef* a = AbilityOf(p);
   if (a == nullptr || a->switchOut.empty()) return;
   EnsureInstalled();
@@ -2009,7 +2126,7 @@ int32_t EachMon(void* fop, uint16_t, void*) {
 void EndOfTurn() {
   if (!sLoaded) return;
   Tick();
-  WindSync(nullptr);
+  StrongSync(nullptr, true);
   EnsureInstalled();
   FlushDrops();
   for (auto& m : sMons) { m.heating = false; m.shellArmed = false; m.shellHit = false; }
@@ -2194,7 +2311,7 @@ void fightOutPokemonSetVisibility(void* fop, int visible);
 void fightSeqVanishOff(void* fop);
 extern "C" void* (*PortXD_StrongWindsBlockSeq)(void);
 namespace {
-void* StrongWindsBlock() { std::fprintf(stderr, "[mod battle] Delta Stream: a weather move was refused by the strong winds\n"); return nullptr; }
+void* StrongWindsBlock() { std::fprintf(stderr, "[mod battle] Delta Stream: a weather move was refused by the strong winds\n"); return xd::modbattle::StrongWindsBlockScript(); }
 struct WindHookInstaller { WindHookInstaller() { PortXD_StrongWindsBlockSeq = &StrongWindsBlock; } } sWindHookInstaller;
 }
 extern "C" void (*PortXD_IllusionBroken)(void* fop);
@@ -2257,6 +2374,25 @@ void PortXD_ModBadgeCheck(void) {
   xd::modbattle::BadgeCheck();
   WS_BADGECHECK();
   xd::modbattle::BadgeCheckDone();
+}
+void WS_WEATHER_CHANGE(void);
+void fightFloor_SetAttackPokemonFightWazaJoutaiDataId(uint32_t floor, uint32_t id);
+void PortXD_ModWeatherChange(void) {
+  const auto* cmd = static_cast<const uint8_t*>(fightSeq_GetWazaSeq());
+  if (cmd != nullptr && xd::modbattle::Active()) {
+    if (void* block = xd::modbattle::StrongWeatherMoveBlock(cmd[1])) {
+      fightFloor_SetAttackPokemonFightWazaJoutaiDataId(0, 0x40);
+      fightSeq_JumpWazaSeq(block);
+      return;
+    }
+  }
+  WS_WEATHER_CHANGE();
+}
+uint8_t PortXD_RealFloorCheckWrite(void* joutai, uint16_t id);
+uint8_t fightFloorCheckWriteJoutaiDataId(void* joutai, uint16_t id) {
+  const uint8_t r = PortXD_RealFloorCheckWrite(joutai, id);
+  if (r == 2 && joutai == nullptr && xd::modbattle::StrongWeatherRefuses(id)) return 1;
+  return r;
 }
 void PortXD_ModCondChg(void) {
   void* atk = fightTargetGetPtrAsNowFightType(0x11, 0);

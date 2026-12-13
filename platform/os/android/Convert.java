@@ -39,6 +39,13 @@ public class Convert extends Service {
     private static volatile int percent = -1;
     private static volatile int started = 0;      // this process's screens that are on screen (Android refuses to start a screen of the app when none is)
     private static boolean watching = false;
+    // A short conversion (a mod's make script: well under a second) can end before Android has run onStartCommand. Stopping the service
+    // then, before it called startForeground, makes Android end the whole app (ForegroundServiceDidNotStartInTimeException; seen on the
+    // emulator in 0.9.5 with the Safari Zone installed from the Browse tab). So end() only stops a service that is in the foreground; one
+    // that is not there yet stops itself right after startForeground (onStartCommand).
+    private static final Object lock = new Object();
+    private static boolean foreground = false;
+    private static boolean endAsked = false;
 
     /** True while one of the app's screens in this process is on screen (the converter opens its drawing screen only then). */
     public static boolean visible() {
@@ -70,6 +77,10 @@ public class Convert extends Service {
                 activity.requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 4701);
             }
             Intent intent = new Intent(app, Convert.class);
+            synchronized (lock) {
+                foreground = false;
+                endAsked = false;
+            }
             if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(intent);
             else app.startService(intent);
             return "";
@@ -97,7 +108,12 @@ public class Convert extends Service {
         Context c = app;
         if (c == null) return;
         try {
-            c.stopService(new Intent(c, Convert.class));
+            boolean stopNow;
+            synchronized (lock) {
+                endAsked = true;
+                stopNow = foreground; // (not in the foreground yet: onStartCommand stops it)
+            }
+            if (stopNow) c.stopService(new Intent(c, Convert.class));
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             nm.cancel(ID_TAP);
             if (finalText != null && !finalText.isEmpty()) {
@@ -158,6 +174,12 @@ public class Convert extends Service {
         Notification n = build(this);
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         else startForeground(ID, n);
+        boolean stopNow;
+        synchronized (lock) {
+            foreground = true;
+            stopNow = endAsked; // (the conversion ended before Android got here)
+        }
+        if (stopNow) stopSelf();
         return START_NOT_STICKY;
     }
 

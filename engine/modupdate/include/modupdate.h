@@ -107,6 +107,7 @@ struct InstallResult {
   std::string error;
   std::filesystem::path modFolder;
   bool replaced = false;
+  bool keptMade = false;
 };
 InstallResult Install(const Folders& f, const Staged& staged, const std::string& id, const std::filesystem::path& existingFolder,
                       const std::string& pinKey);

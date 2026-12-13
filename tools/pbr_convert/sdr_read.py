@@ -34,7 +34,7 @@ sdr_probe.py; what was found different from the notes is marked "(checked)".
             signed 16 bit), +07 exponent (whole numbers / 2^exponent), +08 key data.
             key data: +00 values, +04 slopes (floats), +08 u16 values, +10 key list, +14 u16 keys,
             +16 u16 frames per second of the one-value-per-frame form (60 on the files looked at) (checked).
-            key (12 bytes): u16 interpolation (0 step, 1 line, 2 spline), u16 value index, u16 slope index
+            key (12 bytes): u16 interpolation (0 step, 1 line, 2 spline) of the stretch that STARTS at this key, u16 value index, u16 slope index
             arriving, u16 slope index leaving, f32 time in seconds. No key list = one value per frame.
 """
 import struct
@@ -74,10 +74,15 @@ class Curve:
             if t < b[4]:
                 dt = b[4] - a[4]
                 p0, p1 = v[a[1]], v[b[1]]
-                if b[0] == 0 or dt <= 0:
+
+
+
+
+
+                if a[0] == 0 or dt <= 0:
                     return p0
                 s = (t - a[4]) / dt
-                if b[0] == 1:
+                if a[0] == 1:
                     return p0 + (p1 - p0) * s
                 m0 = self.slopes[a[3]] if a[3] < len(self.slopes) else 0.0
                 m1 = self.slopes[b[2]] if b[2] < len(self.slopes) else 0.0

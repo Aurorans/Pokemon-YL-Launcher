@@ -43,7 +43,9 @@ class Input {
   bool Activity() const { return activity_; }
   engine::controls::Device Device() const { return device_; }
   void SetDevice(engine::controls::Device d) { device_ = d; deviceFixed_ = true; }
-  void Virtual(Btn b, int passes = 3) { virt_[idx(b)] = passes; virtualUsed_ = true; }
+  void Virtual(Btn b, int passes = 3, bool asReal = false) { virt_[idx(b)] = passes; virtualUsed_ = true; virtActivity_ |= asReal; }
+  void Mute() { muted_ = true; }
+  bool Muted() const { return muted_; }
   bool VirtualHeld() const { return virtualHeld_; }
   void Feed(ImGuiIO& io, bool consume, bool tweaking);
   bool Present() const { return present_ || virtualUsed_; }
@@ -58,6 +60,7 @@ class Input {
   std::array<bool, SDL_GAMEPAD_BUTTON_COUNT> rawPrev_{};
   bool stickPrev_ = false;
   bool activity_ = false, present_ = false, virtualUsed_ = false, deviceFixed_ = false;
+  bool virtActivity_ = false, muted_ = false, heldWhileMuted_ = false;
   engine::controls::Device device_ = engine::controls::Device::Xbox;
 };
 

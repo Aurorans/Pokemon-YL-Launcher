@@ -907,6 +907,11 @@ std::optional<ConvertOut> convert_pass(const sdr::Sdr& sdr, const Pkx& xd_pkx, c
       ma.rendermode = 0x2005;
       ma.ambient = {(double)pm.ambient[0], (double)pm.ambient[1], (double)pm.ambient[2], (double)pm.ambient[3]};
       ma.diffuse = {(double)pm.diffuse[0], (double)pm.diffuse[1], (double)pm.diffuse[2], (double)pm.diffuse[3]};
+      int lo = std::min({(int)pm.ambient[0], (int)pm.ambient[1], (int)pm.ambient[2]}), hi = std::max({(int)pm.ambient[0], (int)pm.ambient[1], (int)pm.ambient[2]});
+      if (pm.diffuse[0] == 0 && pm.diffuse[1] == 0 && pm.diffuse[2] == 0 && hi - lo >= 64) {
+        ma.diffuse = {(double)pm.ambient[0], (double)pm.ambient[1], (double)pm.ambient[2], (double)pm.diffuse[3]};
+        log(sf("INFO: material %s: glowing colour (ambient %d %d %d, black diffuse) taken as its colour", sdr.materials[mi].name.c_str(), (int)pm.ambient[0], (int)pm.ambient[1], (int)pm.ambient[2]));
+      }
     }
     m.materials.push_back(std::move(ma));
   }

@@ -16,6 +16,7 @@ struct GSvec {
 extern "C" {
 void PortInput_SetPadSwapFn(int (*fn)(void));
 int PortInput_Pad2Stick(void);
+int PortInput_Pad2Present(void);
 extern int32_t (*PortXD_HeroMemberPad)(int32_t member);
 extern int32_t (*PortXD_PlayerTwoMember)(void);
 extern int32_t (*PortXD_FieldCameraTarget)(GSvec* out);
@@ -63,12 +64,16 @@ extern "C" void* fightFloor_GetAttackPokemonPtr(void* floor);
 
 namespace xd::follower {
 int SetSlot(const std::string& mod, int slot, int row, std::string& why, int species);
+int SetPlayer2(const std::string& mod, int slot, int row, std::string& why, int species);
+void KeepBeside();
+void ClearPlayer2(const std::string& mod);
 bool ParseModel(const engine::script::Value& v, int& row, int& species);
 void PuppetFrame();
 void DescribeSlot(int slot, char* out, size_t size);
 void ClearSlot(const std::string& mod);
 void ApplyPending();
 void Reapply();
+void PutLookBackAtRoomReady();
 void RoomReady();
 }
 namespace xd::puppet {
@@ -104,9 +109,11 @@ constexpr int kStuckFrames = 20;
 constexpr int kStickWalk = 40;
 
 void CheckP1Step();
+bool Pad2Here();
 int32_t P2Member() {
   if (sMember == 0) return -1;
   CheckP1Step();
+  if (!Pad2Here()) return -1;
   return sMember;
 }
 
@@ -158,6 +165,8 @@ bool OnScreen(_GScamera* cam, const GSvec& p, float& sx, float& sy) {
 }
 
 GSvec sFramed{0, 0, 0};
+GSvec sAimOff{0, 0, 0};
+float sExtra = 0.0f;
 
 float Overflow(const GSvec& a, const GSvec& b) {
   float over = std::max(0.0f, DistXZ(a, b) - sTether);
@@ -268,6 +277,16 @@ void Trace(const char* tag, int call) {
   std::fflush(f);
 }
 
+bool Pad2Here() {
+  const bool here = PortInput_Pad2Present() != 0;
+  static int said = -1;
+  if (sMember != 0 && said != (here ? 1 : 0)) {
+    said = here ? 1 : 0;
+    std::fprintf(stderr, "[player2] controller 2 %s\n", here ? "is plugged in: both players walk by their own controllers (the tether holds both)"
+                                                             : "is not plugged in: Player 1 walks freely, Player 2 is brought along behind");
+  }
+  return here;
+}
 GSvec sP1From{0, 0, 0};
 int32_t sP1Pass = -1;
 void CheckP1Step() {
@@ -279,6 +298,11 @@ void CheckP1Step() {
   const float lastLen = sP1Pass == pokecoloFrameCounter - 1 ? sLastStep[0] : 0.0f;
   sP1Pass = pokecoloFrameCounter;
   if (step >= kJump) return;
+  if (!Pad2Here()) {
+    sLastStep[0] = step;
+    sA = a;
+    return;
+  }
   bool held = false;
   const GSvec to = Hold(sP1From, a, b, lastLen, &held);
   if (held) LogHeld("P1", to, b);
@@ -301,26 +325,45 @@ void LogCamera() {
                static_cast<unsigned>(GSfloorGetCurrent()), cameraGetType(), floorFieldCameraDataExist(), floorFieldCameraGetEnabled());
 }
 
+void EndStaleTrigger(const char* why) {
+  if (PortXD_TriggeredBy == 0) return;
+  std::fprintf(stderr, "[player2] %s: the script Player 2 started (member %d) ended with the old room: controllers 1 and 2 drive their own players again\n",
+               why, static_cast<int>(PortXD_TriggeredBy));
+  PortXD_TriggeredBy = 0;
+}
+
+int32_t sTickFloor = -1;
 void Tick() {
   if (sInTick || sTickPass == pokecoloFrameCounter) return;
   sTickPass = pokecoloFrameCounter;
+  if (const int32_t floor = GSfloorGetCurrent(); floor != sTickFloor) {
+    if (sTickFloor > 0 && floor > 0) EndStaleTrigger("room change seen by the walk");
+    sTickFloor = floor;
+  }
   sCamFollows = CameraFollows();
   LogCamera();
   Trace("tick", 0);
   xd::follower::PuppetFrame();
   if (sSettle > 0 && --sSettle == 0) {
     xd::follower::ApplyPending();
-    if (sMember != 0 && !Shown()) xd::follower::Reapply();
+    if (sMember != 0) xd::follower::Reapply();
     if (sMember != 0 && Shown()) PlaceBeside();
+  } else if (sSettle == 0 && sMember != 0) {
+    xd::follower::KeepBeside();
   }
   if (!Shown()) return;
   sInTick = true;
   GSvec a, b;
   const bool both = Pos(0, &a) && Pos(sMember, &b);
-  if (both) sFramed = Aim(a, b, sCamFollows);
-  PortXD_HeroMoveRunMember(sMember);
+  if (both) sFramed = GSvec{a.x + sAimOff.x, a.y + sAimOff.y, a.z + sAimOff.z};
+  const bool pad2 = Pad2Here();
+  if (!pad2) {
+    if (both) sA = a, sB = b, sHaveAB = true, sABFrame = pokecoloFrameCounter, sP1From = a;
+    else sHaveAB = false;
+  }
+  if (pad2) PortXD_HeroMoveRunMember(sMember);
   GSvec b2;
-  if (both && Pos(sMember, &b2)) {
+  if (pad2 && both && Pos(sMember, &b2)) {
     const float rawStep = DistXZ(b, b2);
     if (DistXZ(b2, b) < kJump) {
       bool held = false;
@@ -359,7 +402,7 @@ void Tick() {
     sLastStep[1] = DistXZ(b, b2);
     sA = a, sB = b2, sHaveAB = true, sABFrame = pokecoloFrameCounter;
     sP1From = a;
-  } else {
+  } else if (pad2) {
     sHaveAB = false;
   }
   if (Pos(0, &a) && Pos(sMember, &b)) {
@@ -381,22 +424,73 @@ int32_t HeroMemberPad(int32_t member) {
   return member == sMember && member != 0 ? 2 : 1;
 }
 
+constexpr int kHoldPasses = 45;
+constexpr float kCamEase = 0.2f;
+int32_t sEasePass = -1;
+bool CameraOurs() {
+  if (fightIsFight() != 0 || cameraGetType() != 0) return false;
+  return floorFieldCameraDataExist() != 0 && floorFieldCameraGetEnabled() != 0;
+}
+float WantExtra(const GSvec& a, const GSvec& b) {
+  const float sep = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
+  return std::min(sPullBackMax, std::max(0.0f, sep - sPullBackFrom) * 0.005f);
+}
+bool EaseCamera(GSvec* p1) {
+  GSvec a, b;
+  if (!Shown() || !CameraOurs() || !Pos(0, &a) || !Pos(sMember, &b)) {
+    sAimOff = GSvec{0, 0, 0}, sExtra = 0.0f, sEasePass = pokecoloFrameCounter;
+    return false;
+  }
+  if (p1 != nullptr) *p1 = a;
+  if (sEasePass != pokecoloFrameCounter) {
+    sEasePass = pokecoloFrameCounter;
+    const int since = pokecoloFrameCounter - sTickPass;
+    static int32_t lastTick = -1;
+    static const bool log = std::getenv("XD_PLAYER2_LOG") != nullptr;
+    if (log && since <= 2 && lastTick >= 0 && sTickPass - lastTick > 3 && sTickPass - lastTick <= kHoldPasses) {
+      std::fprintf(stderr, "[player2] camera: the walk paused %d field frames (a door opening, a wait): the co-op aim was held, no jump\n",
+                   static_cast<int>(sTickPass - lastTick));
+    }
+    lastTick = sTickPass;
+    if (since <= kHoldPasses) {
+      if (since <= 2) {
+        const GSvec aim = Aim(a, b, true);
+        sAimOff.x += kCamEase * (aim.x - a.x - sAimOff.x), sAimOff.y += kCamEase * (aim.y - a.y - sAimOff.y), sAimOff.z += kCamEase * (aim.z - a.z - sAimOff.z);
+        sExtra += kCamEase * (WantExtra(a, b) - sExtra);
+      }
+    } else {
+      sAimOff.x -= kCamEase * sAimOff.x, sAimOff.y -= kCamEase * sAimOff.y, sAimOff.z -= kCamEase * sAimOff.z;
+      sExtra -= kCamEase * sExtra;
+    }
+  }
+  return sExtra > 1e-5f || std::fabs(sAimOff.x) + std::fabs(sAimOff.y) + std::fabs(sAimOff.z) > 1e-3f || pokecoloFrameCounter - sTickPass <= kHoldPasses;
+}
+
 int32_t CameraTarget(GSvec* out) {
   Trace("cam", 0);
-  GSvec a, b;
-  if (!Shown() || !CameraFollows() || !Pos(0, &a) || !Pos(sMember, &b)) return 0;
-  *out = Aim(a, b, true);
+  GSvec a;
+  if (!EaseCamera(&a)) return 0;
+  *out = GSvec{a.x + sAimOff.x, a.y + sAimOff.y, a.z + sAimOff.z};
+  if (FILE* f = TraceFile()) std::fprintf(f, "%d aim 0 %.3f %.3f %.3f %.4f\n", pokecoloFrameCounter, out->x, out->y, out->z, sExtra), std::fflush(f);
   return 1;
 }
 
-int TalkSwap() { return sMember != 0 && PortXD_TriggeredBy == sMember ? 1 : 0; }
+int TalkSwap() {
+  if (sMember == 0 || PortXD_TriggeredBy != sMember) return 0;
+  if (fightIsFight() != 0) {
+    static bool said = false;
+    if (!said) {
+      said = true;
+      std::fprintf(stderr, "[player2] a battle Player 2 started: controller 1 chooses for the first Pokemon, controller 2 for the second (not who started it)\n");
+    }
+    return 0;
+  }
+  return 1;
+}
 
 float PullBack(float distance) {
-  GSvec a, b;
-  if (!Shown() || !CameraFollows() || !Pos(0, &a) || !Pos(sMember, &b)) return 0.0f;
-  const float sep = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
-  const float extra = std::min(sPullBackMax, std::max(0.0f, sep - sPullBackFrom) * 0.005f);
-  return distance * (1.0f + extra);
+  if (!EaseCamera(nullptr) || sExtra <= 1e-5f) return 0.0f;
+  return distance * (1.0f + sExtra);
 }
 
 int32_t sPartnerPkx = 0;
@@ -459,10 +553,13 @@ Value ApiBattlePartner(const std::string& mod, const std::vector<Value>& args, s
   return Status(pkx > 0 ? "ok" : "off");
 }
 
-void OnRoomReady() {
+void OnRoomReady(int32_t mode) {
+  if (mode != 2) EndStaleTrigger("room change");
   xd::puppet::RoomChanged();
   xd::follower::RoomReady();
+  if (sMember != 0) xd::follower::PutLookBackAtRoomReady();
   sSettle = kSettleFrames;
+  if (mode != 2) sAimOff = GSvec{0, 0, 0}, sExtra = 0.0f;
   sHaveAB = false;
   sHeldRun = 0;
   sP1Trail.clear();
@@ -488,7 +585,7 @@ Value ApiEnable(const std::string& mod, const std::vector<Value>& args, std::str
   std::string why;
   sBlendSlot = static_cast<int>(args[0].integer);
   *XD_BLEND_HOOK = AlwaysBlend;
-  const int r = xd::follower::SetSlot(mod, static_cast<int>(args[0].integer), row, why, species);
+  const int r = xd::follower::SetPlayer2(mod, static_cast<int>(args[0].integer), row, why, species);
   if (r != 0) {
     sBlendSlot = sMember;
     if (sMember == 0) *XD_BLEND_HOOK = nullptr;
@@ -509,7 +606,7 @@ Value ApiDisable(const std::string& mod, const std::vector<Value>&, std::string&
   sMember = 0;
   sBlendSlot = 0;
   *XD_BLEND_HOOK = nullptr;
-  xd::follower::ClearSlot(mod);
+  xd::follower::ClearPlayer2(mod);
   std::fprintf(stderr, "[script %s] player2_disable\n", mod.c_str());
   return Status("ok");
 }

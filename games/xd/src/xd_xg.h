@@ -23,7 +23,7 @@ inline const char* Off(Feature f) {
   case Feature::PrizeDesk: return nullptr;
   case Feature::ModernTypes: return "XG has its own modern rules.";
   case Feature::LanguagePacks: return "Would replace XG's own text.";
-  case Feature::DataAddRows: return "Only new Pokemon, moves and items can be added on XG (tried there: add, save, CONTINUE, refused without the mod); story flags, rooms, battles, trainer decks and a Pokemon's own model, cry and face were not tried on XG.";
+  case Feature::DataAddRows: return "cry and Pokedex marks (a Pokemon) and animation (a move) are left out: not tried on XG (new Pokemon, moves, items, story flags, mails, rooms, battle floors, battles and trainers are tried there).";
   case Feature::Mods: return nullptr;
   case Feature::Randomizer: return nullptr;
   case Feature::Online: return nullptr;

@@ -20,8 +20,14 @@ bool DecodeTeam(const std::string& line, std::vector<xd::save::Pokemon>& out, st
 uint32_t EditedShadowMask(const std::vector<xd::save::Pokemon>& team, const std::vector<std::string>& orders);
 std::vector<std::string> EditorOrdersOfCardRoot(const std::filesystem::path& cardRoot, const std::vector<uint8_t>& saveFileData);
 std::vector<std::string> EditorOrdersBesideSave(const std::filesystem::path& savePath, const std::vector<uint8_t>& saveFileData);
+std::vector<std::string> GameOptionsOfCardRoot(const std::filesystem::path& cardRoot, const std::vector<uint8_t>& saveFileData);
+std::vector<uint8_t> ShadowSectionBesideSave(const std::filesystem::path& savePath, const std::vector<uint8_t>& saveFileData);
 
-std::vector<std::string> CheckTeam(const std::vector<xd::save::Pokemon>& team, const xd::legality::Rules& rules, const RoomRules& room, uint32_t editedMask = 0);
+uint32_t PurifiedExtraMask(const std::vector<xd::save::Pokemon>& team, const std::vector<uint8_t>& shadowSection);
+int ClearPurifiedExtraRows(std::vector<xd::save::Pokemon>& team, uint32_t purifiedMask, uint32_t* editedMask = nullptr);
+
+std::vector<std::string> CheckTeam(const std::vector<xd::save::Pokemon>& team, const xd::legality::Rules& rules, const RoomRules& room, uint32_t editedMask = 0,
+                                   uint32_t purifiedMask = 0);
 bool IsGen57Row(const xd::legality::Rules& rules, uint16_t species);
 int SpeciesGenOfRow(const xd::legality::Rules& rules, uint16_t species);
 bool ApplyFormat(RoomRules& room, std::string* error);

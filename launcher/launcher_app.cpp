@@ -49,6 +49,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <deque>
+#include <set>
 #include <fstream>
 #include <cstring>
 #include <cwctype>
@@ -735,6 +736,8 @@ class App {
   modtools::Tools modTools_;
   browse::Browser browser_;
   int modsTab_ = 0;
+  std::string scriptInstalledUpdate_;
+  int scriptInstalledUpdateFrames_ = 0;
   int wantModsTab_ = -1;
   void InitModBrowser();
   browse::Ui BrowseUi();
@@ -847,8 +850,15 @@ class App {
   std::string playWhy_;
   float promptH_ = 0;
   unsigned playId_ = 0;
-  std::deque<pad::Btn> padQueue_;
+  struct PadPress {
+    pad::Btn btn;
+    int button = -1, axis = -1;
+    float value = 0;
+    bool asReal = false;
+  };
+  std::deque<PadPress> padQueue_;
   int padGap_ = 0;
+  std::set<SDL_Scancode> swallowKeys_;
   std::vector<uint16_t> fakeKeys_;
 
   SDL_Texture* ownIcon_ = nullptr;
@@ -2169,6 +2179,15 @@ void App::InitModBrowser() {
     return roots;
   };
   host.showInstalled = [this] { wantModsTab_ = 0; };
+  host.quietMoment = [this] { return !askUpdates_ && !askPreset_ && !askData_ && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId); };
+#if defined(__ANDROID__)
+  host.installedMakes = [this](const std::string& id) {
+    installing_.insert(Lower(id));
+    autoMadeTried_.erase("mod_" + id + ":new");
+    autoMadeTried_.erase("mod_" + id + ":old");
+    Log("mod install (browse): " + id + " has a make step: making it as part of the install");
+  };
+#endif
   browser_.Init(host);
 }
 
@@ -2198,6 +2217,12 @@ browse::Ui App::BrowseUi() {
   ui.endCard = [this] { EndCard(); };
   ui.inputText = [](const char* id, std::string* text) { return pad::InputText(id, text); };
   ui.hot = [] { return Hot(); };
+#if defined(__ANDROID__)
+  if (touch_) {
+    ui.narrow = portrait_;
+    ui.maxWidth = ImGui::GetMainViewport()->WorkSize.x - 64 * scale_;
+  }
+#endif
   return ui;
 }
 
@@ -4047,7 +4072,7 @@ bool App::DoStep(const std::string& step) {
         bool found = false;
         for (const auto& [n, b] : kNames) {
           if (name == n) {
-            padQueue_.push_back(b);
+            padQueue_.push_back(PadPress{b});
             found = true;
           }
         }
@@ -4057,6 +4082,74 @@ bool App::DoStep(const std::string& step) {
         }
       }
     }
+  } else if (verb == "padcap") {
+    using B = pad::Btn;
+    std::string name = Lower(arg);
+    int times = 1;
+    if (const size_t c = name.rfind(':'); c != std::string::npos) {
+      times = std::max(1, std::atoi(name.c_str() + c + 1));
+      name = name.substr(0, c);
+    }
+    struct Cap { const char* name; B btn; int button, axis; float value; };
+    static const Cap kCaps[] = {
+        {"a", B::Confirm, SDL_GAMEPAD_BUTTON_SOUTH, -1, 0},       {"b", B::Cancel, SDL_GAMEPAD_BUTTON_EAST, -1, 0},
+        {"x", B::X, SDL_GAMEPAD_BUTTON_WEST, -1, 0},              {"y", B::Y, SDL_GAMEPAD_BUTTON_NORTH, -1, 0},
+        {"lb", B::LB, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, -1, 0},   {"rb", B::RB, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, -1, 0},
+        {"z", B::RB, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, -1, 0},   {"start", B::Start, SDL_GAMEPAD_BUTTON_START, -1, 0},
+        {"back", B::Back, SDL_GAMEPAD_BUTTON_BACK, -1, 0},        {"up", B::Up, SDL_GAMEPAD_BUTTON_DPAD_UP, -1, 0},
+        {"down", B::Down, SDL_GAMEPAD_BUTTON_DPAD_DOWN, -1, 0},   {"left", B::Left, SDL_GAMEPAD_BUTTON_DPAD_LEFT, -1, 0},
+        {"right", B::Right, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, -1, 0},
+        {"lt", B::LT, -1, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 1.0f},   {"rt", B::RT, -1, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 1.0f},
+        {"lsup", B::Up, -1, SDL_GAMEPAD_AXIS_LEFTY, -1.0f},       {"lsdown", B::Down, -1, SDL_GAMEPAD_AXIS_LEFTY, 1.0f},
+        {"lsleft", B::Left, -1, SDL_GAMEPAD_AXIS_LEFTX, -1.0f},   {"lsright", B::Right, -1, SDL_GAMEPAD_AXIS_LEFTX, 1.0f}};
+    const Cap* found = nullptr;
+    for (const Cap& c : kCaps) {
+      if (name == c.name) found = &c;
+    }
+    if (found == nullptr) {
+      Log("no such controller control: " + name);
+      return false;
+    }
+    for (int i = 0; i < times; i++) {
+      padQueue_.push_back(PadPress{found->btn, found->button, found->axis, found->value, true});
+    }
+  } else if (verb == "change") {
+    std::string id = arg;
+    const bool keyboard = Lower(id).rfind("key:", 0) == 0;
+    if (keyboard) id = id.substr(4);
+    const auto input = engine::controls::GcInputFromId(id);
+    const auto action = engine::controls::ActionFromId(id);
+    if (!input && !action) {
+      Log("expected change:[key:]<button>");
+      return false;
+    }
+    page_ = Page::Controls;
+    if (action) {
+      controls_.StartListeningAction(controls_.Port(), static_cast<size_t>(*action), keyboard, false);
+    } else {
+      controls_.StartListening(controls_.Port(), static_cast<size_t>(*input), keyboard, false);
+    }
+    Log(std::string("change: waiting for a ") + (keyboard ? "key" : "controller button") + " for " + id);
+  } else if (verb == "keyevent") {
+    const std::vector<std::string> kp = Split(arg, ':');
+    if (kp.size() != 2) {
+      Log("expected keyevent:<scancode>:down|repeat|up");
+      return false;
+    }
+    SDL_Event ev{};
+    const std::string how = Lower(kp[1]);
+    ev.type = how == "up" ? SDL_EVENT_KEY_UP : SDL_EVENT_KEY_DOWN;
+    ev.key.windowID = SDL_GetWindowID(window_);
+    ev.key.scancode = static_cast<SDL_Scancode>(std::atoi(kp[0].c_str()));
+    ev.key.key = SDL_GetKeyFromScancode(ev.key.scancode, SDL_KMOD_NONE, false);
+    ev.key.down = how != "up";
+    ev.key.repeat = how == "repeat";
+    ev.key.timestamp = SDL_GetTicksNS();
+    SDL_PushEvent(&ev);
+  } else if (verb == "mark") {
+  } else if (verb == "listening") {
+    Log(std::string("listening: ") + (controls_.Listening() ? "yes" : "no") + "; page " + kPageIds[static_cast<int>(page_)] +
+        "; controller mode " + (controller_ ? "on" : "off"));
   } else if (verb == "type") {
     std::string text;
     for (size_t i = 0; i < arg.size(); i++) {
@@ -4468,6 +4561,11 @@ bool App::DoStep(const std::string& step) {
 #endif
     if (!ok) Log("expected browse:open|yes|always|no|refresh|search=<words>|kind=<k>|sort=<s>|mod=<n>|back|show|hide|install=<file>|cancel|replace|keep|done|picture=<n>");
     return ok;
+  } else if (verb == "installedupdate") {
+    page_ = Page::Mods;
+    wantModsTab_ = 0;
+    scriptInstalledUpdate_ = arg;
+    scriptInstalledUpdateFrames_ = 0;
   } else if (verb == "modstab") {
     page_ = Page::Mods;
     wantModsTab_ = Lower(arg) == "browse" ? 1 : 0;
@@ -4655,7 +4753,11 @@ void App::RunScript() {
     if (waitFor_ == "modtools" && modTools_.WaitPending()) {
       return;
     }
-    if (waitFor_ == "browse" && browser_.Busy()) {
+    if (waitFor_ == "browse" && (browser_.Busy() || !scriptInstalledUpdate_.empty())) {
+      if (!scriptInstalledUpdate_.empty() && ++scriptInstalledUpdateFrames_ > 300) {
+        Log("installed tab: no Update button for " + scriptInstalledUpdate_);
+        scriptInstalledUpdate_.clear();
+      }
       return;
     }
     if (waitFor_ == "icon" && (bg_.busy || iconShown_ != bg_.iconVersion || registry_.Text(kIconSetting) != iconApplied_)) {
@@ -8317,11 +8419,7 @@ void App::PickModZip() {
 }
 
 #ifndef XD_LAUNCHER_BROWSE_SOURCE
-#if defined(__ANDROID__)
-#define XD_LAUNCHER_BROWSE_SOURCE 0
-#else
 #define XD_LAUNCHER_BROWSE_SOURCE 1
-#endif
 #endif
 void App::DrawModsPage() {
   CheckAssetStamp();
@@ -8424,6 +8522,36 @@ void App::DrawModsInstalled() {
     }
   }
 #endif
+#if XD_LAUNCHER_BROWSE_SOURCE
+  {
+    const std::string store = browser_.StoreName();
+    const std::vector<std::string> ups = browser_.UpdatesFound();
+    if (!ups.empty()) {
+      std::string names;
+      for (const std::string& n : ups) names += (names.empty() ? "" : ", ") + n;
+      ImGui::PushStyleColor(ImGuiCol_Text, kAccentHover);
+      ImGui::TextWrapped("%s", (ups.size() == 1 ? Fmt(Tr("1 mod update available on %s: %s."), store.c_str(), names.c_str())
+                                                : Fmt(Tr("%d mod updates available on %s: %s."), static_cast<int>(ups.size()), store.c_str(), names.c_str()))
+                                   .c_str());
+      ImGui::PopStyleColor();
+      if (ImGui::Button(Lbl(Tr("See the updates"), "See the updates").c_str())) {
+        wantModsTab_ = 1;
+      }
+      ImGui::SameLine();
+    } else if (browser_.Checking()) {
+      ImGui::AlignTextToFramePadding();
+      Dim(Fmt(Tr("Looking for updates of your mods on %s..."), store.c_str()));
+    }
+    bool on = browser_.StartCheckOn();
+    if (ImGui::Checkbox(Lbl(Fmt(Tr("Look for updates on %s when the launcher starts"), store.c_str()).c_str(), "storestartcheck").c_str(), &on)) {
+      browser_.SetStartCheck(on);
+    }
+    SAMELINE_FIT(Tr("Look now"));
+    if (ImGui::Button(Lbl(Tr("Look now"), "storechecknow").c_str())) {
+      browser_.CheckNow();
+    }
+  }
+#endif
   if (ImGui::Button(Lbl(Tr("Check for mod updates"), "Check for mod updates").c_str())) {
     modUpd_.RequestCheck(true);
   }
@@ -8502,13 +8630,15 @@ void App::DrawModsInstalled() {
   if (list.empty()) {
     ImGui::BeginChild("##none", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_NavFlattened);
     ImGui::TextUnformatted(Tr("No mods yet."));
-#if defined(__ANDROID__) || !XD_LAUNCHER_BROWSE_SOURCE
+#if !XD_LAUNCHER_BROWSE_SOURCE
     Dim(Tr("To add a mod, press \"Add a mod (.zip)...\" and choose the mod's zip file."));
 #else
     Dim(Tr("Find mods on the Browse tab, or press \"Add a mod (.zip)...\" and choose a mod's zip file."));
+#if !defined(__ANDROID__)
     Dim(Fmt(Tr("To add a mod, unpack it into its own folder inside the mods folder (\"Open the mods folder\"), then "
                "click \"Look again\". Mods: %s"),
             Utf8(game_.modsFolder).c_str()));
+#endif
 #endif
     ImGui::EndChild();
   } else if (ImGui::BeginTable("##mods", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH |
@@ -8603,6 +8733,17 @@ void App::DrawModsInstalled() {
           ImGui::PushStyleColor(ImGuiCol_Text, n.level == 2 ? kBad : n.level == 1 ? kAccentHover : kDim);
           ImGui::TextWrapped("%s", n.text.c_str());
           ImGui::PopStyleColor();
+          if (n.updateFile != 0) {
+            const bool busy = browser_.InstallRunning();
+            if (busy) ImGui::BeginDisabled();
+            const bool scripted = !busy && !scriptInstalledUpdate_.empty() && Lower(scriptInstalledUpdate_) == Lower(id);
+            if (ImGui::Button(Lbl(Tr("Update"), ("installedupdate_" + id).c_str()).c_str()) || scripted) {
+              Log("installed tab: Update pressed for " + id + (scripted ? " (script)" : ""));
+              if (scripted) scriptInstalledUpdate_.clear();
+              browser_.UpdateFromInstalled(n.updateMod, n.updateFile);
+            }
+            if (busy) ImGui::EndDisabled();
+          }
         }
         for (const em::ReviewRow& row : review_.rows) {
           if (Lower(row.id) != Lower(id)) continue;
@@ -12262,6 +12403,7 @@ int App::Run() {
   InitModTools();
   InitModBrowser();
   modUpd_.OnStart();
+  browser_.OnStart(!game_.script.empty());
   ExtraStart();
 #if defined(__ANDROID__)
   LookForUnfinishedPackLogs();
@@ -12446,6 +12588,9 @@ int App::Run() {
 
   while (!quit_) {
     SDL_Event e;
+    if (controls_.Listening()) {
+      padIn_.Mute();
+    }
     const bool busy = bg_.busy || up_.busy || !script_.empty() || ImGui::IsAnyItemActive() || page_ == Page::Controls ||
                       padIn_.AnyDown() || osk_.Open() || !padQueue_.empty();
     if (SDL_WaitEventTimeout(&e, busy ? 16 : 100)) {
@@ -12538,12 +12683,17 @@ int App::Run() {
             break;
           }
 #endif
+          if (swallowKeys_.count(e.key.scancode) != 0) {
+            toImGui = false;
+            break;
+          }
           if (!e.key.repeat && !controllerFixed_ && !controls_.Listening() && !controls_.Testing()) {
             SetController(false);
           }
           if (controls_.Listening()) {
             if (!e.key.repeat) {
               controls_.FeedKey(registry_, static_cast<uint16_t>(e.key.scancode));
+              swallowKeys_.insert(e.key.scancode);
             }
             toImGui = false;
           } else if (controls_.Testing()) {
@@ -12554,7 +12704,7 @@ int App::Run() {
           }
           break;
         case SDL_EVENT_KEY_UP:
-          toImGui = !controls_.Listening() && !controls_.Testing();
+          toImGui = swallowKeys_.erase(e.key.scancode) == 0 && !controls_.Testing();
 #if defined(__ANDROID__)
           toImGui = toImGui && e.key.scancode != SDL_SCANCODE_AC_BACK;
 #endif
@@ -12590,7 +12740,17 @@ int App::Run() {
       if (slowPass > 0) SDL_Delay(static_cast<Uint32>(slowPass));
     }
     if (!padQueue_.empty() && !padIn_.AnyDown() && ++padGap_ >= 3) {
-      padIn_.Virtual(padQueue_.front(), 2);
+      const PadPress p = padQueue_.front();
+      if ((p.button >= 0 || p.axis >= 0) && controls_.Listening()) {
+        if (p.axis >= 0) {
+          controls_.FeedPadAxis(registry_, p.axis, p.value);
+        } else {
+          controls_.FeedPadButton(registry_, p.button);
+        }
+        padIn_.Mute();
+        Log(std::string("padcap: taken by Change; still waiting: ") + (controls_.Listening() ? "yes" : "no"));
+      }
+      padIn_.Virtual(p.btn, 2, p.asReal);
       padQueue_.pop_front();
       padGap_ = 0;
     }

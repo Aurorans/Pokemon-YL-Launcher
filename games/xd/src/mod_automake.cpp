@@ -1,5 +1,8 @@
 #include "mod_automake.h"
 
+#include "xd_xg.h"
+#include "xd_xg_restore.h"
+
 #include <SDL3/SDL_filesystem.h>
 
 #include <chrono>
@@ -91,6 +94,17 @@ bool AutoMakeMod(const engine::mods::Manifest& m, const fs::path& modFolder, std
   if (disc == nullptr || *disc == 0) {
     error = "no game disc is chosen yet";
     return false;
+  }
+  std::string plain;
+  if (mk.needsPlainGameDisc && xd::xg::On()) {
+    std::string why;
+    plain = xd::xg::restore::PlainDiscFile(why);
+    if (plain.empty()) {
+      error = "the make step needs the plain Pokemon XD disc and this is XG: " + why;
+      return false;
+    }
+    disc = plain.c_str();
+    std::fprintf(stderr, "[mods] preparing %s on XG: made from the plain Pokemon XD disc %s\n", m.name.c_str(), disc);
   }
   std::vector<std::string> args;
   for (const std::string& a : mk.arguments) {

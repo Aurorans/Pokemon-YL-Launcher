@@ -4564,9 +4564,18 @@ void Open(void*) {
   Rebuild();
   for (const em::ReviewRow& row : s.review.rows) {
     if (row.mod == nullptr || row.mod->manifest.choices.empty()) continue;
-    std::fprintf(stderr, "[mods menu] %s has %zu choice(s): playthrough setup %s, kind %s, on %d, usable %d -> %s\n", row.id.c_str(), row.mod->manifest.choices.size(),
-                 s.haveSetup ? "there" : "none", em::AppliesId(xd::pt::ModApplies(*row.mod).effective), row.on ? 1 : 0, row.Usable() ? 1 : 0,
-                 ChoiceMod(row) ? "choice rows shown" : "no choice rows");
+    int shown = 0;
+    for (const PRow& r : s.rows) shown += r.kind == Kind::Choice && r.index == static_cast<int>(&row - s.review.rows.data()) ? 1 : 0;
+    std::fprintf(stderr, "[mods menu] %s has %zu choice(s): playthrough setup %s, kind %s, on %d, usable %d -> %d choice row(s) shown\n", row.id.c_str(),
+                 row.mod->manifest.choices.size(), s.haveSetup ? "there" : "none", em::AppliesId(xd::pt::ModApplies(*row.mod).effective), row.on ? 1 : 0,
+                 row.Usable() ? 1 : 0, shown);
+    if (!s.haveSetup && row.on && row.Usable()) {
+      for (const em::ChoiceDef& c : row.mod->manifest.choices) {
+        if (em::ChoiceChangeableLater(row.mod->folder, c)) {
+          std::fprintf(stderr, "[mods menu] %s: choice %s has no row yet (no saved playthrough): the mod's text says where it is picked\n", row.id.c_str(), c.id.c_str());
+        }
+      }
+    }
   }
   s.rowAlpha.clear();
   std::fprintf(stderr, "[mods menu] %zu mod(s) in the list \"%s\", %zu folder(s) that can't be used; %zu in use now\n",
@@ -4594,6 +4603,12 @@ void Details(const PRow& r, std::string& summary, std::string& text) {
     };
     for (const std::string& p : row.problems) add(p);
     for (const std::string& w : row.warnings) add(w);
+    if (!s.haveSetup && row.on && row.Usable()) {
+      for (const em::ChoiceDef& c : m.choices) {
+        if (!em::ChoiceChangeableLater(row.mod->folder, c)) continue;
+        add(Fmt(Tr("\"%s\" is picked on the New Game setup screen (EXTRAS, Mods). Once that game is saved, its row shows here to change it."), c.label.c_str()));
+      }
+    }
     add(m.description);
     add(Fmt(Tr("Changes: %s."), em::DescribeChanges(em::ChangesOf(*row.mod, s.gameId)).c_str()));
     if (const std::string works = em::SupportText(em::SupportOf(row.mod->folder, m)); !works.empty()) {
