@@ -611,7 +611,21 @@ void RunBlocks(const std::vector<xb::Block>& blocks, const Run& run, bool noChan
       void* t = targets[i];
       if (t == nullptr || (!Alive(t) && !(ownerFainted && t == run.user))) continue;
       switch (b.kind) {
-      case xb::BlockKind::Stat: ChangeStat(t, b.stat == 8 ? BestStat(t) : b.stat, b.stages); break;
+	  case xb::BlockKind::Stat: {
+        const bool foeDrop = b.stages < 0 && run.user != nullptr && t != run.user && OnPlayersSide(t) != OnPlayersSide(run.user);
+        const bool alreadyTracked = Target(0x11) != nullptr && Target(0x12) == t && Target(0x11) != t;
+        const bool track = foeDrop && !alreadyTracked;
+        uint8_t before[7] = {};
+        if (track) {
+          auto* p = static_cast<uint8_t*>(t);
+          before[0] = fightOutPokemonBiosGetAbicntPhyAtk(p); before[1] = fightOutPokemonBiosGetAbicntPhyDef(p); before[2] = fightOutPokemonBiosGetAbicntNimbleness(p);
+          before[3] = fightOutPokemonBiosGetAbicntSpeAtk(p); before[4] = fightOutPokemonBiosGetAbicntSpeDef(p); before[5] = fightOutPokemonBiosGetAbicntAverage(p);
+          before[6] = fightOutPokemonBiosGetAbicntAvoid(p);
+        }
+        ChangeStat(t, b.stat == 8 ? BestStat(t) : b.stat, b.stages);
+        if (track) xd::modbattle::StatsMayHaveFallen(t, before);
+        break;
+      }
       case xb::BlockKind::Status:
         ApplyTo(t, static_cast<uint8_t>(b.code));
         if (b.code == 0x20) {
