@@ -828,6 +828,9 @@ int main(int argc, char** argv) {
     f = {};
     f.name = "species", f.size = 1, f.offset = 1;
     pokemon.fields.push_back(f);
+    f = {};
+    f.name = "hiddenAbility", f.offset = 1, f.bitWidth = 1, f.runtimeBool = true;
+    pokemon.fields.push_back(f);
     cat.tables = {trainers, pokemon};
     cat.lists.push_back(NameList{"pk", {}, 0});
     std::vector<Message> m;
@@ -853,6 +856,27 @@ int main(int argc, char** argv) {
       check(std::memcmp(&d[d.size() - 4], "hi\0\0", 4) == 0, "chunk rows: the chunk after them (and the text) moved with the rest");
     }
     check(r.added.size() == 3 && r.added[0].inFile && r.added[1].inFile && r.added[2].inFile, "chunk rows: the rows are listed, marked as already in the file");
+
+    m.clear();
+    const auto flags = ApplyDataMods(
+        cat,
+        {{"a", "A", "data/a.json", R"({"pokemon_rows":{"#0":{"hiddenAbility":true},"#1":{"hiddenAbility":2}}})"},
+         {"b", "B", "data/b.json", R"({"pokemon_rows":{"#0":{"hiddenAbility":false}}})"}},
+        disc_reader(deckDisc), m);
+    check(flags.entries.empty() && flags.changes.size() == 1 && flags.changes[0].runtimeBool &&
+              flags.changes[0].entry == 0 && flags.changes[0].after == 0 && flags.changes[0].mod == "b",
+          "runtime boolean is independent of archive bytes and false overrides true");
+    check(has_message(m, Message::Level::Problem, "hiddenAbility needs a boolean") &&
+              has_message(m, Message::Level::Warning, "both change hiddenAbility"),
+          "runtime boolean rejects numbers and reports conflicts");
+    m.clear();
+    const auto addedFlag = ApplyDataMods(
+        cat,
+        {{"a", "A", "data/a.json", R"({"add":{"pokemon_rows":{"new":{"copy":1,"species":6,"hiddenAbility":true}}}})"}},
+        disc_reader(deckDisc), m);
+    check(m.empty() && addedFlag.added.size() == 1 && addedFlag.added[0].bytes[1] == 6 &&
+              addedFlag.changes.size() == 1 && addedFlag.changes[0].entry == 2 && addedFlag.changes[0].after == 1,
+          "an added row gets its own runtime boolean independently of a field sharing the offset");
   }
 
   fs::remove_all(root, ec);

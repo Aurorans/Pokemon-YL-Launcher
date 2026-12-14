@@ -18,6 +18,7 @@
 #include "xd_challenges.h"
 #include "xd_gen4.h"
 #include "xd_mod_battle.h"
+#include "xd_held_items.h"
 #include "xd_gen_rules.h"
 #include "xd_modern_types.h"
 #include "xd_gen57.h"
@@ -353,6 +354,12 @@ xd::online::Capabilities MyCapabilities() {
   for (const auto& b : xd::modassets::Blocked()) c.modsBlocked.insert(b.id);
   c.randomizer = xd::pt::LoadedRandomizer();
   c.tables = xd::modbattle::Digest();
+  if (!c.tables) c.tables = 14695981039346656037ull;
+  if (xd::helditems::Loaded() && xd::pt::HeldBattleItemsActive()) {
+    for (uint16_t id : xd::helditems::CatalogIds())
+      c.tables = (c.tables ^ id) * 1099511628211ull;
+    if (!c.tables) c.tables = 1;
+  }
   c.numbers = std::to_string(xd::rulegen::NumbersLoaded()) + (xd::modern::Loaded() && xd::rulegen::NumbersLoaded() >= 6 ? "f" : "");
   return c;
 }

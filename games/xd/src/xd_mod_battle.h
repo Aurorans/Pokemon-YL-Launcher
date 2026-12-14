@@ -48,9 +48,11 @@ class DamageGuard {
   uint8_t saved_[3] = {};
 };
 uint16_t PhyAtkRead(void* pokemon);
+bool UsesPhysicalDefense(void* pokemon);
 uint16_t SpeDefRead(void* pokemon);
 
 bool AbsorbHit(void* attacker, void* defender, uint16_t waza, uint8_t* result);
+void CheckFocusSash();
 void NoteDamage(void* attacker, void* defender, int32_t dealt);
 void HitAfter(void* attacker, void* defender);
 void MoveStarting(void* attacker, uint16_t move);
@@ -65,7 +67,9 @@ const xd::battle::MoveDef* AiMoveWithOwnAnswers(uint16_t wazaType);
 uint16_t AiTypeAnswer(uint16_t wazaType, uint16_t defenderType, uint16_t r);
 void ChosenMove(void* fop, uint16_t waza);
 int PriorityOf(void* fop, uint16_t waza, int pri);
-void StatsMayHaveFallen(void* defender, const uint8_t before[7]);
+void GiveBackUsedItems(void* trainer);
+void SnapshotStages(void* defender, uint8_t before[7]);
+void StatsMayHaveFallen(void* defender, const uint8_t before[7], void* cause = nullptr);
 bool StrongWeatherRefuses(uint16_t row);
 void* StrongWeatherMoveBlock(uint16_t row);
 void* StrongWindsBlockScript();

@@ -27,6 +27,7 @@ bool Loaded();
 const std::vector<Form>& All();
 uint32_t BaseOf(uint32_t row);
 uint32_t AlolaEvolution(uint32_t current, uint32_t held, uint32_t result);
+bool LycanrocForms(uint32_t& base, uint32_t& midnight, uint32_t& dusk);
 bool IsForm(uint32_t row);
 uint32_t VariantOf(uint32_t row);
 uint32_t SpeciesBaseOf(uint32_t row);

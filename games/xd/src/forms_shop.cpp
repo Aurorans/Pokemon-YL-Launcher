@@ -2,12 +2,15 @@
 #include "xd_gen57.h"
 #include "xd_gen4.h"
 #include "xd_gen_rules.h"
+#include "xd_held_items.h"
 #include "xd_hidden_ability.h"
 #include "xd_xg.h"
 #include "xd_modern_types.h"
+#include "xd_playthrough.h"
 #include "xd_pokedex.h"
 #include <game/winwork.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <set>
 #include <cstdio>
@@ -20,6 +23,9 @@ extern uint16_t* shopGoods;
 extern uint32_t* shopGoods_number;
 struct PortShopData { uint8_t unk0, mode; uint16_t goodsIdx; };
 extern PortShopData* shopData;
+uint8_t* itemDataBiosGetPtr(uint16_t item);
+uint32_t itemDataBiosGetItemSoubiDataId(uint8_t* item);
+uint32_t itemDataBiosGetCoupon(uint8_t* item);
 }
 
 namespace xd::forms {
@@ -55,8 +61,51 @@ namespace {
 struct ShopPage { uint32_t msg; uint32_t start; uint32_t count; };
 std::vector<ShopPage> sPages;
 int sPage = 0;
+struct XgPrize { uint16_t item; uint16_t effect; };
+constexpr XgPrize kXgPrizes[] = {
+    {62, 75},
+    {185, 79},
+    {190, 78},
+    {52, 29},
+    {53, 29},
+    {108, 76},
+    {51, 83},
+    {196, 39},
+    {58, 71},
+    {54, 67},
+    {56, 69},
+    {49, 80},
+    {220, 77},
+};
+std::vector<uint16_t> sXgShopGoods;
+uint32_t sXgShopGoodsCount = 0;
+
+bool XgPrizeExists(const XgPrize& prize) {
+  auto* data = itemDataBiosGetPtr(prize.item);
+  return data != nullptr && itemDataBiosGetItemSoubiDataId(data) == prize.effect && itemDataBiosGetCoupon(data) != 0;
+}
+
 constexpr uint32_t kPageMsg = 0xBF30;
 constexpr uint32_t kMarkL = 0xBF35, kMarkR = 0xBF36;
+
+bool ExtendXgDesk(uint32_t old, const uint16_t* end) {
+  const uint32_t count = *shopGoods_number;
+  if (count > UINT16_MAX || shopData[10].goodsIdx != old || shopData[11].goodsIdx != old) return false;
+  const uint16_t* begin = shopGoods + old;
+  std::vector<uint16_t> goods(begin, end);
+  for (const XgPrize& prize : kXgPrizes) {
+    if (std::find(goods.begin(), goods.end(), prize.item) == goods.end() && XgPrizeExists(prize)) goods.push_back(prize.item);
+  }
+  if (goods.size() == static_cast<size_t>(end - begin)) return false;
+  sXgShopGoods.assign(shopGoods, shopGoods + count);
+  sXgShopGoods.insert(sXgShopGoods.end(), goods.begin(), goods.end());
+  sXgShopGoods.push_back(0);
+  sXgShopGoodsCount = static_cast<uint32_t>(sXgShopGoods.size());
+  shopGoods = sXgShopGoods.data();
+  shopGoods_number = &sXgShopGoodsCount;
+  for (int desk = 9; desk <= 11; ++desk) shopData[desk].goodsIdx = static_cast<uint16_t>(count);
+  return true;
+}
 }
 
 static void SetPage(int page) {
@@ -67,20 +116,32 @@ static void SetPage(int page) {
 }
 
 static void ShopTablesLinked() {
+  if (!sXgShopGoods.empty() && shopGoods == sXgShopGoods.data()) return;
   LogShops();
   sPages.clear();
   sPage = 0;
   if (xd::xg::Off(xd::xg::Feature::PrizeDesk) != nullptr) return;
   const bool xg = xd::xg::On();
-  if (!xd::gen4::Loaded() || !xd::forms::ShopSpareRowsAdded()) return;
-  if (shopGoods == nullptr || shopGoods_number == nullptr || shopData == nullptr || *shopGoods_number < xd::forms::ShopSpareRows() + 8) return;
-  const uint32_t start = *shopGoods_number - xd::forms::ShopSpareRows();
+  const bool enhanceXg = xg && xd::pt::HeldBattleItemsActive();
+  const bool packPages = xd::gen4::Loaded() && xd::forms::ShopSpareRowsAdded();
+  if (!enhanceXg && !packPages) return;
+  if (shopGoods == nullptr || shopGoods_number == nullptr || shopData == nullptr) return;
+  const uint32_t count = *shopGoods_number;
   const uint32_t old = shopData[9].goodsIdx;
+  if (old >= count) return;
+  const uint16_t* end = std::find(shopGoods + old, shopGoods + count, uint16_t{0});
+  if (end == shopGoods + count || end - (shopGoods + old) >= 140) return;
+  if (!packPages) {
+    if (ExtendXgDesk(old, end)) LogShops("[shops after]");
+    return;
+  }
+  if (count < xd::forms::ShopSpareRows() + 8) return;
+  const uint32_t start = count - xd::forms::ShopSpareRows();
   if (old == start) return;
   const size_t kOwnCount = xg ? 21 : 18;
   std::vector<uint16_t> own, gen4goods;
-  for (const uint16_t* p = shopGoods + old; *p != 0 && (own.size() + gen4goods.size()) < 140; p++) (own.size() < kOwnCount ? own : gen4goods).push_back(*p);
-  std::vector<uint16_t> evo, stonesPage, memories;
+  for (const uint16_t* p = shopGoods + old; p != end; ++p) (own.size() < kOwnCount ? own : gen4goods).push_back(*p);
+  std::vector<uint16_t> evo, stonesPage, memories, held;
   {
     std::vector<uint16_t> machines;
     for (uint16_t g : gen4goods) {
@@ -91,7 +152,7 @@ static void ShopTablesLinked() {
     gen4goods.swap(machines);
   }
   auto has = [&](uint32_t item) {
-    for (const auto* l : {&own, &gen4goods, &evo, &stonesPage, &memories}) for (uint16_t g : *l) if (g == item) return true;
+    for (const auto* l : {&own, &gen4goods, &evo, &stonesPage, &memories, &held}) for (uint16_t g : *l) if (g == item) return true;
     return false;
   };
   auto add = [&](std::vector<uint16_t>& l, uint32_t item) { if (item != 0 && !has(item) && l.size() < 60) l.push_back(static_cast<uint16_t>(item)); };
@@ -136,11 +197,15 @@ static void ShopTablesLinked() {
       if (caught.count(static_cast<uint16_t>(f.base)) != 0) { stonesPage.push_back(static_cast<uint16_t>(f.stone)); stones++; }
     }
   }
-  const size_t extras = gen4goods.size() + evo.size() + stonesPage.size() + memories.size();
+  for (uint16_t item : xd::helditems::DeskItems()) add(held, item);
+  const size_t ownCount = own.size();
+  if (enhanceXg) for (const XgPrize& prize : kXgPrizes) if (XgPrizeExists(prize)) add(own, prize.item);
+  const size_t extras = gen4goods.size() + evo.size() + stonesPage.size() + memories.size() + held.size();
   std::fprintf(stderr, "[forms] prize shop: %zu goods (charm %u, %zu Mega Stones, %zu Plates)\n", own.size() + extras, charm, stones, plates);
-  if (extras == 0) return;
+  if (extras == 0 && own.size() == ownCount) return;
   struct Src { uint32_t msg; const std::vector<uint16_t>* list; };
-  const Src srcs[5] = {{kPageMsg + 0, &own}, {kPageMsg + 4, &gen4goods}, {kPageMsg + 1, &evo}, {kPageMsg + 2, &stonesPage}, {kPageMsg + 3, &memories}};
+  const Src srcs[] = {{kPageMsg + 0, &own}, {kPageMsg + 4, &gen4goods}, {kPageMsg + 1, &evo},
+                      {kPageMsg + 2, &stonesPage}, {kPageMsg + 3, &memories}, {xd::helditems::kDeskTitle, &held}};
   uint32_t row = start;
   const uint32_t limit = start + xd::forms::ShopSpareRows();
   for (const Src& sr : srcs) {

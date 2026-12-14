@@ -12816,3 +12816,141 @@
 
 = The mysterious strong winds weakened the attack!
 > I misteriosi venti forti hanno indebolito l'attacco!
+
+= {name} is radiating a blazing aura!
+> {name} emana un'aura ardente!
+
+= {name} is radiating a bursting aura!
+> {name} emana un'aura elettrica!
+
+= HELD BATTLE ITEMS
+> STRUMENTI LOTTA
+
+= LIFE ORB
+> ASSORBISFERA
+
+= TOXIC ORB
+> TOSSICSFERA
+
+= FLAME ORB
+> FIAMMASFERA
+
+= CHOICE SCARF
+> STOLASCELTA
+
+= CHOICE SPECS
+> LENTISCELTA
+
+= Boosts move damage{00}at the cost of HP.
+> Più danni in cambio{00}di PS.
+
+= Badly poisons the{00}holder in battle.
+> Iperavvelena chi lo{00}tiene in lotta.
+
+= Burns the holder{00}in battle.
+> Scotta chi lo tiene{00}in lotta.
+
+= Boosts Speed but{00}allows only one move.
+> Più Velocità, ma{00}una sola mossa.
+
+= Boosts Sp. Atk but{00}allows only one move.
+> Più Att. Sp., ma{00}una sola mossa.
+
+= {name} lost some of its HP!
+> {name} perde dei PS!
+
+= No item
+> Nessuno strumento
+
+= ASSAULT VEST
+> CORPETTO ASSALTO
+
+= WIDE LENS
+> GRANDANGOLO
+
+= ZOOM LENS
+> LENTISCELTA
+
+= FOCUS SASH
+> FOCALNASTRO
+
+= EXPERT BELT
+> ABILCINTURA
+
+= EVIOLITE
+> EVOLCONDENSA
+
+= BLACK SLUDGE
+> FANGOPECE
+
+= MUSCLE BAND
+> MUSCOLBANDA
+
+= WISE GLASSES
+> SAVIOCCHIALI
+
+= WEAKNESS POLICY
+> VULNEROPOLIZZA
+
+= ROCKY HELMET
+> BITORZOLELMO
+
+= AIR BALLOON
+> PALLONCINO
+
+= Boosts Sp. Def but{00}blocks status moves.
+> Più Dif. Sp., ma impedisce{00}le mosse di stato.
+
+= Slightly boosts move{00}accuracy.
+> Alza un po' la precisione{00}delle mosse.
+
+= Boosts accuracy when{00}the holder moves later.
+> Più precisione se il{00}portatore agisce dopo.
+
+= Survives one hit at full{00}HP, then it is used up.
+> Resiste a un colpo a PS{00}massimi, poi si consuma.
+
+= Boosts super-effective{00}move damage.
+> Più danni con mosse{00}superefficaci.
+
+= Boosts Def. and Sp. Def{00}if the holder can evolve.
+> Più Difesa e Dif. Sp. se{00}il portatore può evolversi.
+
+= Restores Poison-type HP,{00}hurts other types.
+> Cura i tipi Veleno,{00}danneggia gli altri.
+
+= Boosts physical move{00}damage.
+> Più danni con mosse{00}fisiche.
+
+= Boosts special move{00}damage.
+> Più danni con mosse{00}speciali.
+
+= Raises Attack and Sp. Atk{00}when hit super-effectively.
+> Aumenta Attacco e Att. Sp.{00}se colpiti superefficacemente.
+
+= Hurts an attacker that{00}makes contact.
+> Danneggia chi attacca{00}con una mossa a contatto.
+
+= Floats until a hit{00}pops the balloon.
+> Fluttua finché un colpo{00}non scoppia il palloncino.
+
+= {name} restored HP with Black Sludge!
+> {name} recupera PS grazie alla Fangopece!
+
+= {name}'s Air Balloon popped!
+> Scoppia il Palloncino di {name}!
+
+= {name} was hurt by the Rocky Helmet!
+> {name} è stato ferito dal Bitorzolelmo!
+
+= {name} was hurt by its Black Sludge!
+> {name} è stato ferito dalla sua Fangopece!
+
+= {name} floats in the air with its Air Balloon!
+> {name} fluttua nell'aria grazie al Palloncino!
+
+= {name} held on with its Focus Sash!
+> {name} resiste grazie al Focalnastro!
+
+= The Assault Vest prevents status moves!
+> Il Corpetto Assalto impedisce le mosse di stato!

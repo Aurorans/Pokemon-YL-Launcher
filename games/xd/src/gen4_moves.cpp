@@ -1,5 +1,6 @@
 #include "xd_challenges.h"
 #include "xd_gen4.h"
+#include "xd_held_items.h"
 #include "xd_forms.h"
 #include "xd_gen_rules.h"
 #include "xd_gen4_abilities.h"
@@ -108,6 +109,12 @@ int16_t pokemonGetStatus(void* fop, uint32_t a, uint16_t id, uint32_t b);
 void pokemonSetStatus(void* fop, int32_t a, int32_t id, int32_t b, uint32_t value);
 uint16_t pokemon_GetPhyAtk(void* pokemon);
 uint16_t pokemon_GetPhyDef(void* pokemon);
+uint16_t pokemonBiosGetPokemonDataId(void* pokemon);
+void* pokemonDataBiosGetPtr(uint16_t species);
+uint8_t pokemonDataBiosGetSinkaKind(void* data, uint16_t index);
+uint16_t pokemonDataBiosGetSinkaPokemonDataId(void* data, uint16_t index);
+uint8_t waza_GetZokuseiKindData(uint16_t waza);
+uint8_t fightOutPokemon_GetFightActionFlag(void* defender);
 int32_t fightWaza_GetHitDamage(void* fw);
 uint16_t fightWaza_GetUseWazaDataId(void* fw);
 void WS_COUNTER(void);
@@ -190,6 +197,19 @@ void XgSetResult(void* mon, bool failed) {
 uint16_t PowerOverride(uint16_t waza, void* attacker, void* defender);
 bool GravityActive();
 bool MagnetRiseActive(void* fop);
+bool HealBlocked(void* fop);
+bool BalloonAirborne(void* holder) {
+  return xd::helditems::ActiveFor(holder) == xd::helditems::Kind::AirBalloon &&
+         !GravityActive() && fightOutPokemonIsJoutaiDataId(holder, 0x25) == 0;
+}
+
+bool CanEvolve(void* pokemon) {
+  void* data = pokemon != nullptr ? pokemonDataBiosGetPtr(pokemonBiosGetPokemonDataId(pokemon)) : nullptr;
+  for (uint16_t i = 0; data != nullptr && i < 5; ++i) {
+    if (pokemonDataBiosGetSinkaKind(data, i) != 0 && pokemonDataBiosGetSinkaPokemonDataId(data, i) != 0) return true;
+  }
+  return false;
+}
 bool MiracleEyeActive(void* fop);
 bool LuckyChantOn(void* fop);
 bool EmbargoActive(void* fop);
@@ -233,6 +253,16 @@ int Effect(uint16_t moveType, void* defender, bool scrappy) {
 
 extern "C" {
 
+uint16_t pokemon_GetSpeAtk(void* pokemon);
+static thread_local void* sSpecsHolder = nullptr;
+static thread_local void* sHeldDefense = nullptr;
+static thread_local bool sHeldPhysicalDefense = false;
+uint16_t PortXD_HeldSpeAtk(void* pokemon) {
+  const uint16_t value = pokemon_GetSpeAtk(pokemon);
+  return sSpecsHolder && pokemon == sSpecsHolder ? static_cast<uint16_t>(value * 3u / 2u) : value;
+}
+bool PortXD_ItemEmbargo(void* holder) { return EmbargoActive(holder); }
+
 void PortXD_CalcHarness(void* attacker, void* defender, void* attackSide);
 int32_t fightSeqWazaDamageCalc(void* attacker, void* defender, void* attackSide, uint16_t waza, uint16_t iryoku, int32_t zokusei) {
   PortXD_CalcHarness(attacker, defender, attackSide);
@@ -267,7 +297,31 @@ int32_t fightSeqWazaDamageCalc(void* attacker, void* defender, void* attackSide,
       }
     }
   }
+  using xd::helditems::Kind;
+  const auto item = defender ? xd::helditems::ActiveFor(attacker) : Kind::None;
+  const auto defenseItem = attacker && attacker != defender ? xd::helditems::ActiveFor(defender) : Kind::None;
+  const uint16_t moveType = item != Kind::None && zokusei < 0 ? wazaDB_GetZokuseiDataId(waza) : static_cast<uint16_t>(zokusei);
+  if (item == Kind::MuscleBand || item == Kind::WiseGlasses) {
+    const int category = PortXD_SplitCheckDarkWaza(waza) == 1 ? waza_GetZokuseiKindData(waza) : PortXD_SplitTypeKind(moveType);
+    const uint16_t power = iryoku != 0 ? iryoku : wazaDB_GetIryoku(waza);
+    if (power > 1 && category == (item == Kind::MuscleBand ? 1 : 2)) iryoku = static_cast<uint16_t>(power * 11 / 10);
+  }
+  void* previous = sSpecsHolder;
+  void* previousDefense = sHeldDefense;
+  const bool previousPhysicalDefense = sHeldPhysicalDefense;
+  void* defenderPokemon = defenseItem == Kind::Eviolite || defenseItem == Kind::AssaultVest ? fightOutPokemonGetPokemonPtr(defender) : nullptr;
+  sHeldPhysicalDefense = defenseItem == Kind::Eviolite && CanEvolve(defenderPokemon);
+  sHeldDefense = sHeldPhysicalDefense || defenseItem == Kind::AssaultVest ? defenderPokemon : nullptr;
+  sSpecsHolder = item == Kind::ChoiceSpecs ? fightOutPokemonGetPokemonPtr(attacker) : nullptr;
   int32_t damage = PortXD_RealDamageCalc(attacker, defender, attackSide, waza, iryoku, zokusei);
+  sSpecsHolder = previous;
+  sHeldDefense = previousDefense;
+  sHeldPhysicalDefense = previousPhysicalDefense;
+  if (item == Kind::LifeOrb && damage > 0) damage = Scale(damage, 13, 10);
+  if (item == Kind::ExpertBelt && damage > 2 &&
+      Effect(moveType, defender, fightOutPokemonGetTokuseiDataId(attacker) == kScrappy) >= 8) {
+    damage = damage * 6 / 5;
+  }
   if (xd::modbattle::Active() && attacker != nullptr && defender != nullptr && damage > 2) {
     const uint16_t modType = zokusei < 0 ? wazaDB_GetZokuseiDataId(waza) : static_cast<uint16_t>(zokusei);
     damage = xd::modbattle::Damage(attacker, defender, waza, modType, damage);
@@ -326,6 +380,8 @@ int32_t fightSeqWazaDamageCalc(void* attacker, void* defender, void* attackSide,
 uint16_t PortXD_Gen4TypeJoutai(uint16_t wazaType, uint16_t defenderType) {
   uint16_t r = zokuseiGetWazaJoutai(wazaType, defenderType);
   if (xd::modbattle::Active()) r = xd::modbattle::StrongWindAnswer(defenderType, xd::modbattle::MoveTypeAnswer(wazaType, defenderType, r));
+  if (wazaType == 4 && xd::helditems::Loaded() && BalloonAirborne(fightTargetGetPtrAsNowFightType(0x12, 0)) &&
+      xd::modbattle::MoveTypeAnswer(4, 2, 0x43) == 0x43) return 0x43;
   if (xd::xg::On()) {
     static const bool all = std::getenv("XD_XG_FIX_LOG") != nullptr;
     static int logged = 0;
@@ -392,6 +448,22 @@ uint8_t PortXD_Gen4GetAvg(uint16_t waza) {
   return avg;
 }
 
+uint16_t PortXD_HeldHitChance(void* attacker, void* defender, uint16_t hit) {
+  using xd::helditems::Kind;
+  const auto item = xd::helditems::ActiveFor(attacker);
+  if (item == Kind::WideLens) return static_cast<uint16_t>(hit * 11 / 10);
+  if (item == Kind::ZoomLens && defender != nullptr && attacker != defender && fightOutPokemon_GetFightActionFlag(defender) != 0)
+    return static_cast<uint16_t>(hit * 6 / 5);
+  return hit;
+}
+
+uint8_t PortXD_HeldSpikesType(void* holder, uint32_t type) {
+  return BalloonAirborne(holder) ? 1 : fightOutPokemonIsZokuseiDataId(holder, static_cast<uint16_t>(type));
+}
+
+bool PortXD_BalloonAirborne(void* holder) { return BalloonAirborne(holder); }
+bool PortXD_HeldHealBlocked(void* holder) { return HealBlocked(holder); }
+
 }
 
 namespace {
@@ -430,8 +502,10 @@ constexpr uint32_t kMsgGravityOn = 0xA000, kMsgGravityOff = 0xA001, kMsgMagnetOn
                    kMsgGuardSwap = 0xA015, kMsgHeartSwap = 0xA016, kMsgPsychoShift = 0xA017, kMsgRockSet = 0xA018,
                    kMsgRockHit = 0xA01A, kMsgTrickOn = 0xA01B, kMsgTrickOff = 0xA01C, kMsgTailwindOn = 0xA01D,
                    kMsgTailwindOff = 0xA01F, kMsgHealBlocked = 0xA021, kMsgWishCame = 0xA022, kMsgLunarCame = 0xA023,
-                   kMsgBerryAte = 0xA024, kMsgBerryHeal = 0xA025, kMsgPowerTrick = 0xA026, kMsgGravityNo = 0xA027;
+                   kMsgBerryAte = 0xA024, kMsgBerryHeal = 0xA025, kMsgPowerTrick = 0xA026, kMsgGravityNo = 0xA027,
+                   kMsgAssaultVest = 0xA028;
 constexpr MoveText kMoveTexts[] = {
+    {kMsgAssaultVest, "The Assault Vest prevents status moves!"},
     {kMsgGravityOn, "Gravity intensified!"},
     {kMsgGravityOff, "Gravity returned to normal!"},
     {kMsgMagnetOn, "{10} levitated with electromagnetism!"},
@@ -1492,6 +1566,7 @@ void ComingIn(void* p, uint8_t sideCode) {
     else HealWith(p, fightOutPokemonMaxHpWaruValue(p, 1), w == 1 ? kWishHealOffset : kLunarHealOffset);
   }
   if (s.toxicLayers <= 0 || fightOutPokemonCheckFightOut(p) == 0) return;
+  if (BalloonAirborne(p)) return;
   if (fightOutPokemonIsZokuseiDataId(p, 3) != 0) {
     s.toxicLayers = 0;
     Say(kMsgToxicAbsorb, p);
@@ -1558,6 +1633,7 @@ uint32_t PortXD_Gen4NowNimbleness(void* fop, uint8_t useBadge, uint8_t weather, 
   EnsureInstalled();
   Tick();
   if (fop != nullptr && TailwindActive(fop)) speed *= 2;
+  if (xd::helditems::ActiveFor(fop) == xd::helditems::Kind::ChoiceScarf) speed = speed * 3 / 2;
   speed = xd::rulegen::ParalysisSpeed(fop, speed);
   speed = xd::gen4::AbilitySpeed(fop, speed);
   if (!TrickRoomActive()) return speed;
@@ -1773,14 +1849,20 @@ uint16_t PortXD_Gen4PhyAtk(void* pokemon) {
   }
   return pokemon_GetPhyAtk(pokemon);
 }
-uint16_t PortXD_ModSpeDef(void* pokemon) { return xd::modbattle::SpeDefRead(pokemon); }
+uint16_t PortXD_ModSpeDef(void* pokemon) {
+  const uint16_t value = xd::modbattle::SpeDefRead(pokemon);
+  const bool boost = sHeldDefense && pokemon == sHeldDefense &&
+                     (sHeldPhysicalDefense || !xd::modbattle::UsesPhysicalDefense(pokemon));
+  return boost ? static_cast<uint16_t>(value * 3u / 2u) : value;
+}
 uint16_t PortXD_Gen4PhyDef(void* pokemon) {
+  uint16_t value = pokemon_GetPhyDef(pokemon);
   if (Gen4On() && PowerTricked(pokemon)) {
     static int shown = 0;
     if (shown++ < 4) std::fprintf(stderr, "[gen4] Power Trick: Defense read as Attack (%u instead of %u)\n", pokemon_GetPhyAtk(pokemon), pokemon_GetPhyDef(pokemon));
-    return pokemon_GetPhyAtk(pokemon);
+    value = pokemon_GetPhyAtk(pokemon);
   }
-  return pokemon_GetPhyDef(pokemon);
+  return sHeldPhysicalDefense && pokemon == sHeldDefense ? static_cast<uint16_t>(value * 3u / 2u) : value;
 }
 
 int32_t PortXD_Gen4GetHitDamage(void* fw) {

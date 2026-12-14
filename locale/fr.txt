@@ -12816,3 +12816,141 @@
 
 = The mysterious strong winds weakened the attack!
 > Les vents mystérieux ont affaibli l'attaque !
+
+= {name} is radiating a blazing aura!
+> {name} dégage une aura flamboyante !
+
+= {name} is radiating a bursting aura!
+> {name} dégage une aura électrique !
+
+= HELD BATTLE ITEMS
+> OBJETS DE COMBAT
+
+= LIFE ORB
+> ORBE VIE
+
+= TOXIC ORB
+> ORBE TOXIQUE
+
+= FLAME ORB
+> ORBE FLAMME
+
+= CHOICE SCARF
+> MOUCHOIR CHOIX
+
+= CHOICE SPECS
+> LUNETTES CHOIX
+
+= Boosts move damage{00}at the cost of HP.
+> Augmente les dégâts{00}en échange de PV.
+
+= Badly poisons the{00}holder in battle.
+> Empoisonne gravement{00}le porteur en combat.
+
+= Burns the holder{00}in battle.
+> Brûle le porteur{00}en combat.
+
+= Boosts Speed but{00}allows only one move.
+> Augmente la Vitesse.{00}Une seule capacité.
+
+= Boosts Sp. Atk but{00}allows only one move.
+> Augmente l'Atq. Spé.{00}Une seule capacité.
+
+= {name} lost some of its HP!
+> {name} perd des PV !
+
+= No item
+> Aucun objet
+
+= ASSAULT VEST
+> VESTE DE COMBAT
+
+= WIDE LENS
+> LENTILLE GRAND ANGLE
+
+= ZOOM LENS
+> LENTILLE ZOOM
+
+= FOCUS SASH
+> CEINTURE FORCE
+
+= EXPERT BELT
+> CEINTURE EXPERT
+
+= EVIOLITE
+> ÉVOLUROC
+
+= BLACK SLUDGE
+> BOUE NOIRE
+
+= MUSCLE BAND
+> BANDEAU MUSCLE
+
+= WISE GLASSES
+> LUNETTES SAGES
+
+= WEAKNESS POLICY
+> ASSURANCE FAIBLESSE
+
+= ROCKY HELMET
+> CASQUE BRUT
+
+= AIR BALLOON
+> BALLON
+
+= Boosts Sp. Def but{00}blocks status moves.
+> Augmente la Déf. Spé.{00}mais bloque les capacités.
+
+= Slightly boosts move{00}accuracy.
+> Augmente un peu la{00}précision des capacités.
+
+= Boosts accuracy when{00}the holder moves later.
+> Augmente la précision si{00}le porteur agit après.
+
+= Survives one hit at full{00}HP, then it is used up.
+> Survit à une attaque à PV{00}max., puis est utilisée.
+
+= Boosts super-effective{00}move damage.
+> Augmente les dégâts des{00}attaques super efficaces.
+
+= Boosts Def. and Sp. Def{00}if the holder can evolve.
+> Augmente Déf. et Déf. Spé.{00}si le porteur peut évoluer.
+
+= Restores Poison-type HP,{00}hurts other types.
+> Rend des PV aux types Poison,{00}blesse les autres.
+
+= Boosts physical move{00}damage.
+> Augmente les dégâts des{00}attaques physiques.
+
+= Boosts special move{00}damage.
+> Augmente les dégâts des{00}attaques spéciales.
+
+= Raises Attack and Sp. Atk{00}when hit super-effectively.
+> Augmente l'Att. et l'Att. Spé.{00}après une attaque efficace.
+
+= Hurts an attacker that{00}makes contact.
+> Blesse les attaquants qui{00}utilisent une attaque directe.
+
+= Floats until a hit{00}pops the balloon.
+> Flotte jusqu'à ce qu'une{00}attaque fasse éclater le ballon.
+
+= {name} restored HP with Black Sludge!
+> {name} récupère des PV grâce à la Boue Noire !
+
+= {name}'s Air Balloon popped!
+> Le Ballon de {name} éclate !
+
+= {name} was hurt by the Rocky Helmet!
+> {name} est blessé par le Casque Brut !
+
+= {name} was hurt by its Black Sludge!
+> {name} est blessé par sa Boue Noire !
+
+= {name} floats in the air with its Air Balloon!
+> {name} flotte dans les airs grâce à son Ballon !
+
+= {name} held on with its Focus Sash!
+> {name} tient bon grâce à sa Ceinture Force !
+
+= The Assault Vest prevents status moves!
+> La Veste de Combat empêche les capacités de statut !

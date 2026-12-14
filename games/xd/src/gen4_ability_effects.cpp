@@ -481,6 +481,7 @@ MoldScope::MoldScope(void* attacker, void* defender) {
   old_ = fightOutPokemonGetTokuseiDataId(defender);
   fightOutPokemonSetTokuseiDataId(defender, kInert);
 }
+bool IgnoresFoeAbility(void* attacker) { return On() && attacker != nullptr && IsMold(Ab(attacker)); }
 MoldScope::~MoldScope() {
   if (def_ != nullptr) fightOutPokemonSetTokuseiDataId(def_, old_);
 }

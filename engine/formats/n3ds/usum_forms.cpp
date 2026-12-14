@@ -483,7 +483,9 @@ void make_gen57_forms_data(const DataOptions& o, const Plan& plan, const ModelRe
     std::vector<int> add_ids;
     for (int a : ability_ids) if (!have.count(a)) add_ids.push_back(a);
     if (!add_ids.empty()) {
-      auto more = split_lines(ability_lines(u, tables, add_ids, {}));
+      std::set<int> built;
+      for (int a : add_ids) if (jget(jget(tables, "abilities"), "table").find(std::to_string(a)) != nullptr) built.insert(a);
+      auto more = split_lines(ability_lines(u, tables, add_ids, built));
       for (size_t i = 1; i < more.size(); i++) lines.push_back(more[i]);
       std::string t;
       for (auto& l : lines) t += l + "\n";

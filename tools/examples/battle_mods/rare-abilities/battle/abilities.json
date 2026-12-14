@@ -1,0 +1,13 @@
+{
+  "abilities": {
+    "Berry Scare": { "text": "Foes cannot eat their berries.", "unnerve": true },
+    "Berry Farm": { "text": "A used-up berry grows back.", "end_of_turn": [
+      { "restore_berry": true, "when": "weather:sun", "message": "{name} grew its berry back!" },
+      { "restore_berry": true, "chance": 50, "when": "!weather:sun", "message": "{name} grew its berry back!" } ] },
+    "Berry Bank": { "text": "A berry also heals a third of its HP.", "berry_eaten": [ { "heal": 33.3 } ] },
+    "Jam Touch": { "text": "A move that hits it may be disabled.", "disable_on_hit": 30 },
+    "Screen Breaker": { "text": "Its moves pass Reflect and Light Screen.", "infiltrator": true },
+    "Copy Cat": { "text": "Copies the foe on entering.", "switch_in": [ { "transform": true, "message": "{name} copied {foe}!" } ] }
+  },
+  "hidden_abilities": { "Eevee": "Synchronize" }
+}

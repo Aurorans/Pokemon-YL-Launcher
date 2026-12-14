@@ -1,0 +1,62 @@
+{
+  "abilities": {
+    "Sheer Force": {
+      "id": 125, "text": "Strong moves lose their extra effects.",
+      "remove_secondary": true,
+      "damage_dealt": [ { "when": "move_has_secondary", "mult": 1.3 } ]
+    },
+    "Multiscale": {
+      "id": 136, "text": "Halves damage at full HP.",
+      "damage_taken": [ { "when": "full_hp", "mult": 0.5 } ]
+    },
+    "Regenerator": {
+      "id": 144, "text": "Restores HP when it goes back.",
+      "switch_out": [ { "heal": 33 } ]
+    },
+    "Moxie": {
+      "id": 153, "text": "Attack rises after a KO.",
+      "ko": [ { "stat": "atk", "stages": 1 } ]
+    },
+    "Magic Bounce": {
+      "id": 156, "text": "Reflects status moves.",
+      "reflect_status": true
+    },
+    "Sap Sipper": {
+      "id": 157, "text": "Grass moves raise Attack instead.",
+      "absorb": [ { "type": "Grass", "stat": "atk", "stages": 1, "message": "{name} sipped the sap and its Attack rose!" } ]
+    },
+    "Prankster": {
+      "id": 158, "text": "Status moves go first.",
+      "priority": [ { "when": "status_move", "add": 1 } ]
+    },
+    "Protean": {
+      "id": 168, "text": "Changes its type to the move it uses.",
+      "before_move": [ { "set_type": "move", "when": "damaging_move" } ]
+    },
+    "Strong Arms": {
+      "id": 0, "text": "Attack is doubled.",
+      "stat_mods": [ { "stat": "atk", "mult": 2 } ]
+    },
+    "Hail Fighter": {
+      "id": 0, "text": "Heals a little in hail, hurts in rain.",
+      "end_of_turn": [ { "heal": 12.5, "when": "weather:hail" }, { "hurt": 12.5, "when": "weather:rain" } ]
+    },
+    "Intimidating Gaze": {
+      "id": 0, "text": "Lowers foes' Attack on entry.",
+      "switch_in": [ { "stat": "atk", "stages": -1, "target": "foes" } ]
+    },
+    "Static Skin": {
+      "id": 0, "text": "May paralyse on contact.",
+      "contact": [ { "status": "paralysis", "target": "target", "chance": 30 } ]
+    },
+    "Clear Mind": {
+      "id": 0, "text": "Foes cannot lower its stats.",
+      "acts_as": "Clear Body"
+    }
+  },
+  "rule_sets": {
+    "Level 40": { "level_cap": 40 },
+    "Inverse": { "inverse": true },
+    "Rainy": { "weather": "rain" }
+  }
+}

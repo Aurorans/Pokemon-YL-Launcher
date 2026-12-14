@@ -424,7 +424,8 @@ def main():
         have.add(int(ln.split('\t')[0]))
     add_ids = sorted(ability_ids - have)
     if add_ids:
-        lines += P.ability_lines(u, add_ids).split('\n')[1:-1]
+        import gen57_abilities as GA
+        lines += P.ability_lines(u, add_ids, set(add_ids) & set(GA.TABLE)).split('\n')[1:-1]
         open(ab_path, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     open(os.path.join(pack, 'forms.txt'), 'w', encoding='utf-8').write('\n'.join(form_lines) + '\n')
 

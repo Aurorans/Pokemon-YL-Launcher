@@ -1,10 +1,14 @@
 #include "xd_mod_battle.h"
+#include "xd_challenges.h"
 
 #include "data/xd_battle_defs.h"
 #include "xd_forms.h"
+#include "xd_gen_rules.h"
+#include "xd_gen4_abilities.h"
 #include "xd_gen4_xg.h"
 #include "xd_gen57.h"
 #include "xd_hidden_ability.h"
+#include "xd_held_items.h"
 #include "xd_modern_types.h"
 #include "xd_playthrough.h"
 #include "xd_xg.h"
@@ -85,6 +89,10 @@ void fightSeq_CallWazaSeq(void* script);
 void fightSeq_JumpWazaSeq(void* script);
 void fightSeq_NextWazaSeq(int32_t size);
 void* fightSeq_GetWazaSeq(void);
+int32_t fightOutPokemonGetJoutaiMigawariHp(void*);
+int32_t fightWaza_GetDamage(void*);
+bool PortXD_BalloonAirborne(void*);
+bool PortXD_HeldHealBlocked(void*);
 void wazaSequenceSysFreeAllWaza(void);
 void fightMsgctrlSetValue(int32_t id, uintptr_t value);
 uint8_t fightSeqOpenMsg(uint32_t msg);
@@ -100,6 +108,8 @@ uint32_t pokemonGetLevelToExp(void* pokemon, uint8_t level);
 void* fightTrainerGetValidFightPokemonPtr(void* trainer, uint16_t index);
 void* fightFloorGetFightOutPokemonPtrToFightTrainerPtr(void* floor, void* fightOutPokemon);
 void* fightOutPokemon_GetMotoFightPokemonPtr(void* fop);
+uint16_t pokemonBiosGetItemDataId(void* pokemon);
+void pokemonBiosSetItemDataId(void* pokemon, uint16_t item);
 int fightOutPokemon_GetIrekaetaFlag(void* fop);
 void fightOutPokemonCreate(void* fop, void* fp, void* seq);
 void fightOutPokemonDasuEffect(void* trainer, void* fop, uint8_t mode);
@@ -204,6 +214,7 @@ uint8_t sScripts2[kBlock2Size];
 bool sInstalled = false;
 std::map<int64_t, int> sChargeIndex;
 int sMsgDisabled = -1, sMsgTransformed = -1, sMsgIllusion = -1;
+int sMsgTurboblaze = -1, sMsgTeravolt = -1;
 
 void PutBe32(uint8_t* p, uint32_t v) { p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
 uint32_t GetBe32(const uint8_t* p) { return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3]; }
@@ -240,6 +251,9 @@ int sMsgVeil = -1, sMsgVeilEnd = -1, sMsgWeb = -1, sMsgWebHit = -1;
 int sMsgTerrain[5] = {-1, -1, -1, -1, -1}, sMsgTerrainEnd[5] = {-1, -1, -1, -1, -1};
 xb::Block sSpikyHurt;
 xb::Block sDisguiseHurt;
+xb::Block sLifeOrbHurt, sSludgeHeal, sSludgeHurt, sHelmetHurt;
+int sBalloonPop = -1, sBalloonFloat = -1, sSash = -1;
+void* sOrbUser = nullptr;
 xb::Block sTerrainHeal;
 std::vector<int> sFieldEnd;
 int sLastTurn = -1;
@@ -266,17 +280,30 @@ Mon& MonOf(void* fop) {
   return sMons[0];
 }
 
+struct UsedUp { void* fightPokemon; uint16_t item; };
+std::vector<UsedUp> sUsedUp;
+void NoteUsedUp(void* fop, xd::helditems::Kind kind) {
+  if (!xd::rulegen::AtLeast(5) || fop == nullptr) return;
+  void* fp = fightOutPokemon_GetMotoFightPokemonPtr(fop);
+  const uint16_t item = static_cast<uint16_t>(xd::helditems::Id(kind));
+  if (fp == nullptr || item == 0) return;
+  for (const UsedUp& u : sUsedUp) if (u.fightPokemon == fp) return;
+  sUsedUp.push_back({fp, item});
+  Log("held item used up, comes back after the battle: item ", std::to_string(item));
+}
+
 void ResetBattle() {
   for (auto& m : sMons) m = Mon();
   for (auto& f : sFieldEnd) f = -1;
   sTerrain = 0; sTerrainEnd = -1; sStrong = 0; sStrongHolder = nullptr; sStrongWriting = false; sStrongEndSay = 0; sWindWeakened = false; sStrongPendingSay = -1;
   sVeilEnd[0] = sVeilEnd[1] = -1; sWeb[0] = sWeb[1] = false;
+  sOrbUser = nullptr;
   sDealt = 0; sDealtTo = nullptr; sRuleWeatherDone = false; sBounceFop = nullptr; sPendingSwitch = nullptr; sSwitchKeepAtk = nullptr;
 }
 
 void Tick() {
   const int turn = fightFloor_GetTurnCount(nullptr);
-  if (turn < sLastTurn) ResetBattle();
+  if (turn < sLastTurn) { ResetBattle(); sUsedUp.clear(); }
   sLastTurn = turn;
 }
 
@@ -320,6 +347,7 @@ bool HpBelow(void* fop, int num, int den) {
   return static_cast<int>(pokemon_GetHp(pk)) * den < static_cast<int>(pokemon_GetMaxHp(pk)) * num;
 }
 bool Grounded(void* fop) {
+  if (PortXD_BalloonAirborne(fop)) return false;
   if (fop == nullptr) return false;
   if (fightOutPokemonGetZokuseiDataId(fop, 0) == 2 || fightOutPokemonGetZokuseiDataId(fop, 1) == 2) return false;
   return fightOutPokemonGetTokuseiDataId(fop) != 26;
@@ -611,7 +639,14 @@ void RunBlocks(const std::vector<xb::Block>& blocks, const Run& run, bool noChan
       void* t = targets[i];
       if (t == nullptr || (!Alive(t) && !(ownerFainted && t == run.user))) continue;
       switch (b.kind) {
-      case xb::BlockKind::Stat: ChangeStat(t, b.stat == 8 ? BestStat(t) : b.stat, b.stages); break;
+      case xb::BlockKind::Stat: {
+        const bool foeDrop = b.stages < 0 && t != run.user && run.user != nullptr && OnPlayersSide(run.user) != OnPlayersSide(t);
+        uint8_t before[7] = {};
+        if (foeDrop) SnapshotStages(t, before);
+        ChangeStat(t, b.stat == 8 ? BestStat(t) : b.stat, b.stages);
+        if (foeDrop) { if (sDropReact == t) sDropReact = nullptr; StatsMayHaveFallen(t, before, run.user); }
+        break;
+      }
       case xb::BlockKind::Status:
         ApplyTo(t, static_cast<uint8_t>(b.code));
         if (b.code == 0x20) {
@@ -826,6 +861,7 @@ void PrepareBlocks(std::vector<xb::Block>& blocks) {
 
 void Load(const em::LoadResult& result, const std::vector<em::ModFolder>& found, const std::string& gameId, std::vector<std::string>& problems) {
   sAnyUnnerve = sAnyWind = sAnyStrong = sAnyInfiltrator = false; sChargeIndex.clear(); std::memset(sScripts2, 0, sizeof sScripts2); sCorrode = nullptr;
+  sOrbUser = nullptr;
   sLoaded = false; sDigest = 0; sDefs = xb::Defs(); sMoves.clear(); sMessages.clear(); sBlockScript.clear(); sFreeScript = 0; sInstalled = false; sRules = nullptr;
   std::memset(sAbility, 0, sizeof sAbility);
   std::memset(sScripts, 0, sizeof sScripts);
@@ -862,7 +898,7 @@ void Load(const em::LoadResult& result, const std::vector<em::ModFolder>& found,
       }
     }
   }
-  if (!any) return;
+  if (!any && !xd::helditems::Loaded()) return;
   xb::Finish(sDefs);
   int chargeLeftOut = 0;
   for (const std::string& p : sDefs.problems) {
@@ -880,7 +916,7 @@ void Load(const em::LoadResult& result, const std::vector<em::ModFolder>& found,
                       sDefs.moves.end());
     Log("XG: the pack's battle code for ", std::to_string(sDefs.moves.size()) + " of its " + std::to_string(before) + " moves (the others are XG's own moves)");
   }
-  if (sDefs.moves.empty() && sDefs.abilities.empty() && sDefs.ruleSets.empty()) return;
+  if (sDefs.moves.empty() && sDefs.abilities.empty() && sDefs.ruleSets.empty() && sDefs.hiddenNat.empty() && sDefs.hiddenRow.empty() && !xd::helditems::Loaded()) return;
   {
     int fixed = 0;
     for (xb::AbilityDef& a : sDefs.abilities) {
@@ -907,6 +943,11 @@ void Load(const em::LoadResult& result, const std::vector<em::ModFolder>& found,
     sMsgImmune = AddMessage("{name} is not affected!", false);
     sMsgDisabled = AddMessage("{name}'s move was disabled!", false);
     sMsgIllusion = AddMessage("{name}'s Illusion wore off!", false);
+    sMsgTurboblaze = sMsgTeravolt = -1;
+    if (xd::gen57::Loaded() && !xd::xg::On()) {
+      sMsgTurboblaze = AddMessage("{name} is radiating a blazing aura!", false);
+      sMsgTeravolt = AddMessage("{name} is radiating a bursting aura!", false);
+    }
     if (sAnyStrong) {
       sMsgStrongStart[1] = AddMessage("The sunlight turned extremely harsh!", false);
       sMsgStrongEnd[1] = AddMessage("The extremely harsh sunlight faded.", false);
@@ -929,6 +970,23 @@ void Load(const em::LoadResult& result, const std::vector<em::ModFolder>& found,
     sDisguiseHurt.kind = xb::BlockKind::Hurt;
     sDisguiseHurt.messageId = AddMessage("{name} was hurt!", true);
     sBlockScript[&sDisguiseHurt] = -2;
+    if (xd::helditems::Loaded()) {
+      sSludgeHeal.kind = xb::BlockKind::Heal;
+      sSludgeHeal.messageId = AddMessage("{name} restored HP with Black Sludge!", true);
+      sBlockScript[&sSludgeHeal] = -2;
+      sBalloonPop = AddMessage("{name}'s Air Balloon popped!", false);
+      sSash = AddMessage("{name} held on with its Focus Sash!", false);
+      sLifeOrbHurt.kind = xb::BlockKind::Hurt;
+      sLifeOrbHurt.messageId = AddMessage("{name} lost some of its HP!", true);
+      sBlockScript[&sLifeOrbHurt] = -2;
+      sSludgeHurt.kind = xb::BlockKind::Hurt;
+      sSludgeHurt.messageId = AddMessage("{name} was hurt by its Black Sludge!", true);
+      sBlockScript[&sSludgeHurt] = -2;
+      sHelmetHurt.kind = xb::BlockKind::Hurt;
+      sHelmetHurt.messageId = AddMessage("{name} was hurt by the Rocky Helmet!", true);
+      sBlockScript[&sHelmetHurt] = -2;
+      sBalloonFloat = AddMessage("{name} floats in the air with its Air Balloon!", false);
+    }
     sTerrainHeal = xb::Block();
     sTerrainHeal.kind = xb::BlockKind::Heal;
     sTerrainHeal.messageId = AddMessage("{name} was healed by the grassy terrain!", true);
@@ -1462,8 +1520,9 @@ uint16_t PhyAtkRead(void* pokemon) {
   }
   return 0;
 }
+bool UsesPhysicalDefense(void* pokemon) { return sPsyDef != nullptr && pokemon == sPsyDef; }
 uint16_t SpeDefRead(void* pokemon) {
-  if (sPsyDef != nullptr && pokemon == sPsyDef) {
+  if (UsesPhysicalDefense(pokemon)) {
     static int shown = 0;
     if (shown++ < 3) std::fprintf(stderr, "[mod battle] Psyshock: Sp. Def read as Defense (%u instead of %u)\n", pokemon_GetPhyDef(pokemon), pokemon_GetSpeDef(pokemon));
     return pokemon_GetPhyDef(pokemon);
@@ -1748,9 +1807,35 @@ bool AbsorbHit(void* attacker, void* defender, uint16_t waza, uint8_t* result) {
   return false;
 }
 
+void CheckFocusSash() {
+  if (!xd::helditems::Loaded() || (ServerStatusFlag & 0x20u)) return;
+  const auto* seq = static_cast<const uint8_t*>(fightSeq_GetWazaSeq());
+  void* user = Target(0x11);
+  void* defender = Target(0x12);
+  if (!seq || !user || !defender || user == defender || Target(seq[1]) != defender ||
+      xd::helditems::ActiveFor(defender) != xd::helditems::Kind::FocusSash ||
+      fightOutPokemonGetJoutaiMigawariHp(defender) > 0 || !fightOutPokemonIsHpMantan(defender)) return;
+  void* move = fightOutPokemon_GetFightWazaPtr(user);
+  void* pk = fightOutPokemonGetPokemonPtr(defender);
+  if (!pk || !move || !fightWazaIsHit(move)) return;
+  const int hp = pokemon_GetHp(pk);
+  if (hp > 0 && fightWaza_GetDamage(move) >= hp) {
+    fightWaza_SetDamage(move, hp - 1);
+    NoteUsedUp(defender, xd::helditems::Kind::FocusSash);
+    fightOutPokemonDoItemSoubi(defender, 0, 0, 0);
+    Say(sSash, defender);
+  }
+}
+
 void NoteDamage(void* attacker, void* defender, int32_t dealt) {
   if (!sLoaded) return;
-  (void)attacker;
+  if (dealt > 0 && !(ServerStatusFlag & 0x20u) && xd::helditems::ActiveFor(attacker) == xd::helditems::Kind::LifeOrb &&
+      fightOutPokemonGetTokuseiDataId(attacker) != 98) {
+    const auto* ab = AbilityOf(attacker);
+    const uint16_t move = fightOutPokemon_GetUseWazaDataId(attacker);
+    if (!ab || !ab->removesSecondary || !Test(xb::Condition{xb::Cond::MoveHasSecondary}, Cx{attacker, defender, move}))
+      sOrbUser = attacker;
+  }
   sDealt = dealt;
   sDealtTo = defender;
 }
@@ -1850,6 +1935,16 @@ void IllusionSetup(void* fop) {
 void IllusionBroken(void* fop) { EnsureInstalled(); Say(sMsgIllusion, fop); Log("Illusion: the disguise is broken", ""); }
 
 bool WazaEndHook() {
+  if (sOrbUser) {
+    void* user = sOrbUser;
+    sOrbUser = nullptr;
+    if (Alive(user) && user == Target(0x11)) {
+      EnsureInstalled();
+      void* other = Target(0x12);
+      HurtWith(user, std::max<uint32_t>(1, fightOutPokemonMaxHpWaruValue(user, 10)), sBlockScript.at(&sLifeOrbHurt), false);
+      fightFloor_SetAppointPokemonPtr(nullptr, other);
+    }
+  }
   if (sLoaded) { CheckBerry(Target(0x12)); CheckBerry(Target(0x11)); }
   if (sPendingSwitch == nullptr) {
     if (sSwitchKeepAtk != nullptr) { fightFloor_SetAttackPokemonPtr(nullptr, sSwitchKeepAtk); sSwitchKeepAtk = nullptr; sDanceMove = 0; return false; }
@@ -1904,6 +1999,35 @@ void HitAfter(void* attacker, void* defender) {
   const uint16_t move = fightOutPokemon_GetUseWazaDataId(attacker);
   void* pk = fightOutPokemonGetPokemonPtr(defender);
   const bool ko = pk != nullptr && pokemon_GetHp(pk) == 0;
+  using xd::helditems::Kind;
+  const auto held = xd::helditems::ActiveFor(defender);
+  if (held == Kind::AirBalloon) {
+    NoteUsedUp(defender, Kind::AirBalloon);
+    fightOutPokemonDoItemSoubi(defender, 0, 0, 0);
+    Say(sBalloonPop, defender);
+  } else if (held == Kind::WeaknessPolicy && !ko) {
+    const auto type = PortXD_Gen4WazaZokusei(fightOutPokemon_GetFightWazaPtr(attacker));
+    auto* p = static_cast<uint8_t*>(defender);
+    if (Effect(static_cast<uint16_t>(type), defender) >= 8 &&
+        (fightOutPokemonBiosGetAbicntPhyAtk(p) < 12 || fightOutPokemonBiosGetAbicntSpeAtk(p) < 12)) {
+      NoteUsedUp(defender, Kind::WeaknessPolicy);
+      fightOutPokemonDoItemSoubi(defender, 0, 0, 0);
+      fightFloor_SetAttackPokemonPtr(nullptr, defender);
+      ChangeStat(defender, 1, 2);
+      ChangeStat(defender, 4, 2);
+      fightFloor_SetAttackPokemonPtr(nullptr, attacker);
+    }
+  } else if (held == Kind::RockyHelmet && Alive(attacker) && wazaDB_GetDageki(move) &&
+             fightOutPokemonGetTokuseiDataId(attacker) != 98) {
+    const auto* ab = AbilityOf(attacker);
+    if (!ab || !ab->noContact) {
+      void* fw = fightOutPokemon_GetFightWazaPtr(attacker);
+      const auto saved = fightWaza_GetDamage(fw);
+      HurtWith(attacker, std::max<uint32_t>(1, fightOutPokemonMaxHpWaruValue(attacker, 6)), sBlockScript.at(&sHelmetHurt), false);
+      fightFloor_SetAppointPokemonPtr(nullptr, defender);
+      fightWaza_SetDamage(fw, saved);
+    }
+  }
   xd::forms::BattleFormHit(attacker, defender, move, ko);
   if (const xb::AbilityDef* d = AbilityOf(defender)) {
     const xb::AbilityDef* atkAb = AbilityOf(attacker);
@@ -2086,7 +2210,15 @@ void Appear(void* p) {
     StartWeather(p, sRules->weather);
   }
   if (sWeb[OnPlayersSide(p) ? 0 : 1] && Grounded(p)) { Say(sMsgWebHit, p); ChangeStat(p, 3, -1); }
+  if (sBalloonFloat >= 0 && xd::helditems::Loaded() && xd::helditems::ActiveFor(p) == xd::helditems::Kind::AirBalloon) Say(sBalloonFloat, p);
   xd::forms::BattleFormEntry(p);
+  if (sMsgTurboblaze >= 0 && xd::challenges::Active("gen4_rules")) {
+    sRawAbility = true;
+    const uint16_t raw = fightOutPokemonGetTokuseiDataId(p);
+    sRawAbility = false;
+    if (raw == 163) { Say(sMsgTurboblaze, p); Log("Turboblaze: entry words", ""); }
+    else if (raw == 164) { Say(sMsgTeravolt, p); Log("Teravolt: entry words", ""); }
+  }
   const xb::AbilityDef* a = AbilityOf(p);
   if (a != nullptr && a->strongWeather != 0) StrongStart(p, a->strongWeather);
   if (a == nullptr || a->switchIn.empty()) return;
@@ -2132,6 +2264,30 @@ void EndOfTurn() {
   for (auto& m : sMons) { m.heating = false; m.shellArmed = false; m.shellHit = false; }
   fightFloorLoopValidFightOutPokemon(nullptr, [](void* fop, uint16_t, void*) -> int32_t { CheckBerry(fop); return 1; }, nullptr, 0);
   fightFloorLoopValidFightOutPokemon(nullptr, EachMon, nullptr, 0);
+  if (xd::helditems::Loaded()) {
+    fightFloorLoopValidFightOutPokemon(nullptr, [](void* p, uint16_t, void*) -> int32_t {
+      using xd::helditems::Kind;
+      if (!Alive(p)) return 1;
+      const auto item = xd::helditems::ActiveFor(p);
+      if (item == Kind::BlackSludge) {
+        if (HasType(p, 3)) {
+          if (!PortXD_HeldHealBlocked(p))
+            HealWith(p, std::max<uint32_t>(1, fightOutPokemonMaxHpWaruValue(p, 16)), sBlockScript.at(&sSludgeHeal), false);
+        } else if (fightOutPokemonGetTokuseiDataId(p) != 98) {
+          HurtWith(p, std::max<uint32_t>(1, fightOutPokemonMaxHpWaruValue(p, 8)), sBlockScript.at(&sSludgeHurt), true);
+        }
+        return 1;
+      }
+      if ((item != Kind::FlameOrb && item != Kind::ToxicOrb) || HasStatus(p)) return 1;
+      const uint8_t code = item == Kind::FlameOrb ? 3 : 6;
+      if (StatusBlocked(p, code)) return 1;
+      void* prev = Target(0x11);
+      fightFloor_SetAttackPokemonPtr(nullptr, p);
+      ApplyTo(p, code);
+      fightFloor_SetAttackPokemonPtr(nullptr, prev);
+      return 1;
+    }, nullptr, 0);
+  }
   xd::forms::BattleFormTurnEnd();
   if (sTerrain != 0 && sTerrainEnd >= sLastTurn && sTerrain == 1) {
     fightFloorLoopValidFightOutPokemon(nullptr, [](void* fop, uint16_t, void*) -> int32_t {
@@ -2201,8 +2357,16 @@ bool PriorityBlocked() {
   return true;
 }
 
-void StatsMayHaveFallen(void* def, const uint8_t before[7]) {
+void SnapshotStages(void* def, uint8_t before[7]) {
+  auto* p = static_cast<uint8_t*>(def);
+  before[0] = fightOutPokemonBiosGetAbicntPhyAtk(p); before[1] = fightOutPokemonBiosGetAbicntPhyDef(p); before[2] = fightOutPokemonBiosGetAbicntNimbleness(p);
+  before[3] = fightOutPokemonBiosGetAbicntSpeAtk(p); before[4] = fightOutPokemonBiosGetAbicntSpeDef(p); before[5] = fightOutPokemonBiosGetAbicntAverage(p);
+  before[6] = fightOutPokemonBiosGetAbicntAvoid(p);
+}
+
+void StatsMayHaveFallen(void* def, const uint8_t before[7], void* cause) {
   if (!sLoaded || def == nullptr) return;
+  if (cause != nullptr && (cause == def || OnPlayersSide(cause) == OnPlayersSide(def))) return;
   const xb::AbilityDef* a = AbilityOf(def);
   if (a == nullptr || a->statDropped.empty()) return;
   auto* p = static_cast<uint8_t*>(def);
@@ -2262,6 +2426,21 @@ void RuleLevel(void* pokemon) {
 }
 
 void ForgetCopy(void* pokemon) { sReal.erase(pokemon); }
+
+void GiveBackUsedItems(void* trainer) {
+  if (sUsedUp.empty() || trainer == nullptr) return;
+  for (uint16_t i = 0; i < 6; i++) {
+    void* fp = fightTrainerGetValidFightPokemonPtr(trainer, i);
+    if (fp == nullptr) continue;
+    for (const UsedUp& u : sUsedUp) {
+      if (u.fightPokemon != fp) continue;
+      void* moto = fightPokemon_GetMotoPokemonPtr(fp);
+      if (moto == nullptr || pokemonBiosGetItemDataId(moto) != 0) continue;
+      pokemonBiosSetItemDataId(moto, u.item);
+      Log("held item given back after the battle: party slot ", std::to_string(i));
+    }
+  }
+}
 
 bool RestoreRealLevels(void* trainer) {
   if (sReal.empty() || trainer == nullptr) return false;
@@ -2359,6 +2538,7 @@ uint8_t fightSideIsJoutaiDataId(void* side, uint16_t id) {
 void PortXD_ModBackFightPokemon(void* trainer, uint8_t restoreItem) {
   const bool touched = xd::modbattle::RestoreRealLevels(trainer);
   fightTrainerBackFightPokemonToTemotiPokemon(trainer, restoreItem);
+  xd::modbattle::GiveBackUsedItems(trainer);
   if (touched) {
     for (uint16_t i = 0; i < 6; i++) {
       void* fp = fightTrainerGetValidFightPokemonPtr(trainer, i);
@@ -2399,14 +2579,9 @@ void PortXD_ModCondChg(void) {
   void* def = fightTargetGetPtrAsNowFightType(0x12, 0);
   const bool track = xd::modbattle::Active() && atk != nullptr && def != nullptr && atk != def;
   uint8_t before[7] = {};
-  if (track) {
-    auto* p = static_cast<uint8_t*>(def);
-    before[0] = fightOutPokemonBiosGetAbicntPhyAtk(p); before[1] = fightOutPokemonBiosGetAbicntPhyDef(p); before[2] = fightOutPokemonBiosGetAbicntNimbleness(p);
-    before[3] = fightOutPokemonBiosGetAbicntSpeAtk(p); before[4] = fightOutPokemonBiosGetAbicntSpeDef(p); before[5] = fightOutPokemonBiosGetAbicntAverage(p);
-    before[6] = fightOutPokemonBiosGetAbicntAvoid(p);
-  }
+  if (track) xd::modbattle::SnapshotStages(def, before);
   WS_CONDCHG();
-  if (track) xd::modbattle::StatsMayHaveFallen(def, before);
+  if (track) xd::modbattle::StatsMayHaveFallen(def, before, atk);
 }
 void PortXD_ModGuardCheck(void) {
   void* atk = fightTargetGetPtrAsNowFightType(0x11, 0);
@@ -2523,4 +2698,15 @@ int32_t PortXD_AiTypeAry(uint16_t wazaType, uint16_t* ary, uint16_t count) {
   if (super == resisted) return 0x3F;
   return super > resisted ? 0x41 : 0x42;
 }
+}
+
+extern "C" uint16_t PortXD_LowKickWeight(uint32_t species) {
+  const uint16_t w = pokemonDB_GetWeight(species);
+  void* target = fightTargetGetPtrAsNowFightType(0x12, 0);
+  if (target == nullptr || xd::xg::On()) return w;
+  if (xd::gen4::IgnoresFoeAbility(fightTargetGetPtrAsNowFightType(0x11, 0))) return w;
+  const uint16_t ab = fightOutPokemonGetTokuseiDataId(target);
+  if (ab == 134) return static_cast<uint16_t>(w * 2 > 0xFFFF ? 0xFFFF : w * 2);
+  if (ab == 135) return static_cast<uint16_t>(w / 2 < 1 ? 1 : w / 2);
+  return w;
 }

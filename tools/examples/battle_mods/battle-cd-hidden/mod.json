@@ -1,0 +1,8 @@
+{
+  "id": "battle-cd-hidden",
+  "name": "Battle CD hidden ability example",
+  "version": "1.0",
+  "game": "GXXE01",
+  "applies": "new_playthrough",
+  "description": "Under Gen 5-7 rules the first Battle CD row uses its hidden ability. The second keeps its regular slot."
+}

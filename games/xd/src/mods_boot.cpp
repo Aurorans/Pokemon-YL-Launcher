@@ -22,7 +22,9 @@
 #include "xd_gen57.h"
 #include "pack_tables.h"
 #include "xd_gen_rules.h"
+#include "xd_held_items.h"
 #include "xd_gen4_xg.h"
+#include "xd_deck_hidden_ability.h"
 #include "xd_modern_types.h"
 #include "xd_languages.h"
 #include "xd_people_rows.h"
@@ -103,6 +105,7 @@ bool BootGen4Spots();
 bool BootGen57();
 int BootMaxGen();
 int BootRuleGen();
+bool BootHeldBattleItems();
 int BootLearnsetGen();
 bool BootModernTypes();
 bool BootLooks(engine::rulesets::Looks& out);
@@ -539,6 +542,8 @@ static void LogLowMemory(const char* when) {
 }
 
 extern "C" bool PortXD_LoadMods(void) {
+  xd::helditems::AfterLoad({});
+  xd::deckhidden::Load({});
   namespace em = engine::mods;
   const char* off = std::getenv("XD_MODS");
   if (off != nullptr && std::strcmp(off, "0") == 0) {
@@ -764,6 +769,8 @@ extern "C" bool PortXD_LoadMods(void) {
   xd::modern::Prepare(xd::pt::BootModernTypes(), xd::gen4::Loaded(), gen4Files);
   xd::rulegen::PrepareNumbers(xd::gen4::Loaded() ? xd::pt::BootRuleGen() : 3, gen4Files);
   xd::rulegen::PrepareLearnsets(xd::gen4::Loaded() ? xd::pt::BootLearnsetGen() : 3, gen4Files);
+
+  if (xd::gen4::Loaded() && xd::pt::BootHeldBattleItems()) xd::helditems::Prepare(gen4Files);
   {
     std::string layers = "base disc";
     if (std::strcmp(xd::languages::Active()->id, "us") != 0) layers += std::string(" > Languages (") + xd::languages::Active()->name + ")";
@@ -969,6 +976,7 @@ extern "C" bool PortXD_LoadMods(void) {
                         "The game starts without mods."));
     return false;
   }
+  xd::deckhidden::Load(result.dataChanges);
   sActive = result.ActiveText();
   sBattleMods.clear();
   sBattleModsWhy.clear();
@@ -1023,6 +1031,7 @@ extern "C" bool PortXD_LoadMods(void) {
   std::fprintf(stderr, "[extra assets] %s\n", sExtraText.c_str());
   xd::gen4::AfterLoad(result);
   xd::gen57::AfterLoad(result);
+  xd::helditems::AfterLoad(result);
   xd::xg::restore::AfterLoad(result);
   xd::added::Install(result);
   {

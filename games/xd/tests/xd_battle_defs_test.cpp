@@ -171,6 +171,21 @@ int main() {
   Defs none2 = none;
   none2.abilities[0].unnerve = false;
   CHECK(Digest(none) == Digest(none2));
+  Defs replaced;
+  ParseFile("pack", "battle/base.json", R"({"abilities":{"Defiant":{"id":128,"switch_in":[{"stat":"atk","stages":1}]}}})", Resolve, replaced);
+  Defs base = replaced;
+  Finish(base);
+  ParseFile("custom", "battle/change.json", R"({"abilities":{"Defiant":{"id":128,"override":true,"stat_dropped":[{"stat":"atk","stages":3}]}}})", Resolve, replaced);
+  Finish(replaced);
+  CHECK(replaced.problems.empty() && replaced.abilities.size() == 1);
+  CHECK(replaced.abilities[0].switchIn.empty() && replaced.abilities[0].statDropped.size() == 1);
+  CHECK(replaced.abilities[0].mod == "custom" && Digest(base) != Digest(replaced));
+  for (const char* body : {R"({"id":128})", R"({"id":129,"override":true})", R"({"override":true})", R"({"id":128,"override":1})"}) {
+    Defs invalid = base;
+    ParseFile("bad", "battle/bad.json", std::string(R"({"abilities":{"Bad":)") + body + "}}", Resolve, invalid);
+    Finish(invalid);
+    CHECK(!invalid.problems.empty() && Digest(invalid) == Digest(base));
+  }
   Defs broken;
   ParseFile("m", "battle/c.json", "{ not json", Resolve, broken);
   CHECK(broken.problems.size() == 1);

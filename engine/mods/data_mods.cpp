@@ -431,8 +431,8 @@ private:
     std::string mod, where;
     uint8_t bits = 0;
   };
-  std::map<std::tuple<std::string, uint32_t, uint32_t>, std::vector<Owner>> mOwners;
-  std::map<std::tuple<std::string, uint32_t, uint32_t, uint8_t>, DataChange> mChanges;
+  std::map<std::tuple<std::string, uint32_t, uint32_t, std::string>, std::vector<Owner>> mOwners;
+  std::map<std::tuple<std::string, uint32_t, uint32_t, uint8_t, std::string>, DataChange> mChanges;
   std::set<std::string> mSaid;
   std::map<std::pair<std::string, uint32_t>, TextChange> mTexts;
   std::map<std::pair<std::string, uint32_t>, std::string> mTextFiles;
@@ -1043,6 +1043,10 @@ private:
       out = v.boolean ? 1 : 0;
       return true;
     }
+    if (f.runtimeBool) {
+      Problem(file, v.line, label + " needs a boolean (true or false)");
+      return false;
+    }
     if (v.kind == Value::Kind::Number) {
       if (v.number < 0 || v.number != static_cast<double>(static_cast<uint64_t>(v.number)) || v.number > max) {
         Problem(file, v.line, label + " must be a whole number from 0 to " + std::to_string(max) + " (not " +
@@ -1079,6 +1083,11 @@ private:
     if (!ToNumber(file, f, label, v, value)) {
       return;
     }
+    Decl* added = AddedAt(t.name, entry);
+    if (added != nullptr && added->row.bytes.size() != t.entrySize) {
+      Problem(file, v.line, "changes the new row " + Quote(added->row.key) + " before the file that adds it; put the \"add\" first");
+      return;
+    }
     const uint32_t at = f.offset + element * f.Stride();
     const uint32_t full = f.size == 4 ? 0xFFFFFFFFu : (1u << (8 * f.size)) - 1;
     const uint32_t mask = f.bitWidth != 0 ? f.MaxValue() << f.bitShift : full;
@@ -1089,7 +1098,7 @@ private:
       if (bits == 0) {
         continue;
       }
-      auto& owners = mOwners[{t.name, entry, at + b}];
+      auto& owners = mOwners[{t.name, entry, at + b, f.runtimeBool ? f.name : std::string()}];
       for (auto it = owners.begin(); it != owners.end();) {
         if ((it->bits & bits) == 0) {
           ++it;
@@ -1112,12 +1121,13 @@ private:
     }
     mModNames[file.mod] = file.modName;
 
-    if (Decl* added = AddedAt(t.name, entry)) {
+    if (f.runtimeBool) {
+      RecordChange(file, t, entry, f, label, at, 0, value, where);
+      return;
+    }
+
+    if (added != nullptr) {
       uint8_t* e = added->row.bytes.data();
-      if (added->row.bytes.size() != t.entrySize) {
-        Problem(file, v.line, "changes the new row " + Quote(added->row.key) + " before the file that adds it; put the \"add\" first");
-        return;
-      }
       uint32_t raw = 0;
       for (uint32_t b = 0; b < f.size; b++) {
         raw = raw << 8 | e[at + b];
@@ -1147,7 +1157,12 @@ private:
         e[at + b] = static_cast<uint8_t>(raw >> (8 * (f.size - 1 - b)));
       }
     }
-    DataChange& c = mChanges[{t.name, entry, at, f.bitShift}];
+    RecordChange(file, t, entry, f, label, at, before, value, where);
+  }
+
+  void RecordChange(const DataModFile& file, const DataTable& t, uint32_t entry, const DataField& f, const std::string& label,
+                    uint32_t at, uint32_t before, uint32_t value, const std::string& where) {
+    DataChange& c = mChanges[{t.name, entry, at, f.bitShift, f.runtimeBool ? f.name : std::string()}];
     if (c.mod.empty()) {
       c.table = t.name;
       c.entry = entry;
@@ -1157,6 +1172,7 @@ private:
       c.bitShift = f.bitShift;
       c.bitWidth = f.bitWidth;
       c.before = before;
+      c.runtimeBool = f.runtimeBool;
     }
     c.field = label;
     c.after = value;
@@ -1185,6 +1201,7 @@ uint32_t DataField::MaxValue() const {
 }
 
 uint32_t ReadDataField(const uint8_t* entry, const DataField& f, uint32_t element) {
+  if (f.runtimeBool) return 0;
   const uint8_t* p = entry + f.offset + element * f.Stride();
   uint32_t raw = 0;
   for (uint32_t b = 0; b < f.size; b++) {

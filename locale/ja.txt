@@ -12803,3 +12803,177 @@
 
 = "%s" is picked on the New Game setup screen (EXTRAS, Mods). Once that game is saved, its row shows here to change it.
 > 「%s」はニューゲームの準備画面（EXTRAS、Mods）で選びます。セーブすると、ここに変更用の行が表示されます。
+
+= {name} is radiating a blazing aura!
+> {name}は もえさかる オーラを はなっている！
+
+= {name} is radiating a bursting aura!
+> {name}は はじけるような オーラを はなっている！
+
+= HELD BATTLE ITEMS
+> バトルもちもの
+
+= LIFE ORB
+> いのちのたま
+
+= TOXIC ORB
+> どくどくだま
+
+= FLAME ORB
+> かえんだま
+
+= CHOICE SCARF
+> こだわりスカーフ
+
+= CHOICE SPECS
+> こだわりメガネ
+
+= Boosts move damage{00}at the cost of HP.
+> わざの いりょくが あがるが{00}ＨＰが すこし へる。
+
+= Badly poisons the{00}holder in battle.
+> もたせると せんとうで{00}もうどくに なる。
+
+= Burns the holder{00}in battle.
+> もたせると せんとうで{00}やけどに なる。
+
+= Boosts Speed but{00}allows only one move.
+> すばやさが あがるが{00}おなじ わざしか だせない。
+
+= Boosts Sp. Atk but{00}allows only one move.
+> とくこうが あがるが{00}おなじ わざしか だせない。
+
+= {name} lost some of its HP!
+> {name}は すこし ＨＰを うしなった！
+
+= No item
+> もちものなし
+
+= The sunlight turned extremely harsh!
+> ひざしが とてもつよくなった！
+
+= The extremely harsh sunlight faded.
+> とてもつよい ひざしが もとにもどった。
+
+= The extremely harsh sunlight was not lessened at all!
+> とてもつよい ひざしは おとろえない！
+
+= The Water-type attack evaporated in the harsh sunlight!
+> つよい ひざしで みずタイプの わざが じょうはつした！
+
+= A heavy rain began to fall!
+> はげしい あめが ふりはじめた！
+
+= The heavy rain has lifted!
+> はげしい あめが やんだ！
+
+= There is no relief from this heavy rain!
+> はげしい あめは やみそうにない！
+
+= The Fire-type attack fizzled out in the heavy rain!
+> はげしい あめで ほのおタイプの わざが きえた！
+
+= Mysterious strong winds are protecting Flying-type Pokémon!
+> ふしぎな らんきりゅうが ひこうタイプの ポケモンを まもっている！
+
+= The mysterious strong winds have dissipated!
+> ふしぎな らんきりゅうが きえた！
+
+= The mysterious strong winds blow on regardless!
+> ふしぎな らんきりゅうは ふきつづける！
+
+= The mysterious strong winds weakened the attack!
+> ふしぎな らんきりゅうが こうげきを よわめた！
+
+= ASSAULT VEST
+> とつげきチョッキ
+
+= WIDE LENS
+> こうかくレンズ
+
+= ZOOM LENS
+> フォーカスレンズ
+
+= FOCUS SASH
+> きあいのタスキ
+
+= EXPERT BELT
+> たつじんのおび
+
+= EVIOLITE
+> しんかのきせき
+
+= BLACK SLUDGE
+> くろいヘドロ
+
+= MUSCLE BAND
+> ちからのハチマキ
+
+= WISE GLASSES
+> ものしりメガネ
+
+= WEAKNESS POLICY
+> じゃくてんほけん
+
+= ROCKY HELMET
+> ゴツゴツメット
+
+= AIR BALLOON
+> ふうせん
+
+= Boosts Sp. Def but{00}blocks status moves.
+> とくぼうが あがるが{00}へんかわざが だせない
+
+= Slightly boosts move{00}accuracy.
+> わざの めいちゅうりつが{00}すこし あがる
+
+= Boosts accuracy when{00}the holder moves later.
+> こうどうが あとになると{00}めいちゅうりつが あがる
+
+= Survives one hit at full{00}HP, then it is used up.
+> ＨＰまんたんで こうげきを{00}たえて なくなる
+
+= Boosts super-effective{00}move damage.
+> こうかばつぐんの わざの{00}いりょくが あがる
+
+= Boosts Def. and Sp. Def{00}if the holder can evolve.
+> しんかできる ポケモンの{00}ぼうぎょ とくぼうが あがる
+
+= Restores Poison-type HP,{00}hurts other types.
+> どくタイプは ＨＰかいふく{00}ほかのタイプは いたみをうける
+
+= Boosts physical move{00}damage.
+> ぶつりわざの いりょくが{00}あがる
+
+= Boosts special move{00}damage.
+> とくしゅわざの いりょくが{00}あがる
+
+= Raises Attack and Sp. Atk{00}when hit super-effectively.
+> こうかばつぐんを うけると{00}こうげき とくこうが あがる
+
+= Hurts an attacker that{00}makes contact.
+> ちょくせつ こうげきした あいてに{00}ダメージを あたえる
+
+= Floats until a hit{00}pops the balloon.
+> こうげきを うけると われる{00}ういている ふうせん
+
+= {name} restored HP with Black Sludge!
+> {name}は くろいヘドロで HPを 回復した！
+
+= {name}'s Air Balloon popped!
+> {name}の ふうせんが われた！
+
+= {name} was hurt by the Rocky Helmet!
+> {name}は ゴツゴツメットで ダメージを うけた！
+
+= {name} was hurt by its Black Sludge!
+> {name}は くろいヘドロで ダメージを うけた！
+
+= {name} floats in the air with its Air Balloon!
+> {name}は ふうせんで ういている！
+
+= {name} held on with its Focus Sash!
+> {name}は きあいのタスキで もちこたえた！
+
+= The Assault Vest prevents status moves!
+> とつげきチョッキで 変化技が だせない！

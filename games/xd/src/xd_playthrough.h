@@ -15,6 +15,9 @@
 
 namespace xd::pt {
 
+bool HeldBattleItemsActive();
+bool HeldBattleItemsShopAvailable();
+
 struct ChoiceState {
   engine::mods::ChoiceDef def;
   std::vector<bool> offered;

@@ -1,0 +1,9 @@
+{
+  "id": "gen57-moves",
+  "name": "Gen 5-7 moves (battle effects example)",
+  "version": "1.0",
+  "author": "Pokemon XD PC port",
+  "description": "Eleven new moves and one of the game's own of the later games, made with battle effect blocks: Flame Charge, Volt Switch, Scald, Dragon Tail, Hurricane, Hex, Acrobatics, Shell Smash, Wild Charge, Knock Off, Quiver Dance, Shore Up (Knock Off is the game's own row, given a new effect).",
+  "game": "GXXE01",
+  "applies": "new_playthrough"
+}

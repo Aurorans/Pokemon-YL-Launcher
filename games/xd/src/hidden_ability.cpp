@@ -3,6 +3,7 @@
 #include "xd_forms.h"
 #include "xd_gen4_abilities.h"
 #include "xd_gen4_xg.h"
+#include "xd_gen57.h"
 #include "xd_gen_rules.h"
 #include "xd_xg.h"
 
@@ -58,7 +59,12 @@ bool Enabled() { return (!sNat.empty() || !sRow.empty()) && xd::rulegen::Gen() >
 
 int OfRow(uint32_t row) {
   if (const auto it = sRow.find(static_cast<int>(row)); it != sRow.end()) return it->second;
-  if (sNat.empty() || xd::forms::IsForm(row)) return 0;
+  if (sNat.empty()) return 0;
+  if (xd::forms::IsForm(row)) {
+    const int pack = xd::gen57::FormHiddenAbility(row);
+    if (pack <= 0) return 0;
+    return xd::xg::On() ? OnThisDisc(pack) : static_cast<int>(xd::gen4::PackAbilityToXd(static_cast<uint32_t>(pack)));
+  }
   void* data = pokemonDataBiosGetPtr(static_cast<uint16_t>(row));
   if (data == nullptr) return 0;
   const auto it = sNat.find(pokemonDataBiosGetNumPokemon(data));

@@ -1,0 +1,18 @@
+{
+  "add": {
+    "moves": {
+      "Flame Charge":  { "copy": "Ember",        "zokuseiDataId": "Fire",     "iryoku": 50,  "pp": 20, "avg": 100, "addFightKoukaAvg": 100, "text": { "name": "Flame Charge" } },
+      "Volt Switch":   { "copy": "Thunderbolt",  "zokuseiDataId": 13, "iryoku": 70,  "pp": 20, "avg": 100, "addFightKoukaAvg": 0,   "text": { "name": "Volt Switch" } },
+      "Scald":         { "copy": "Water Gun",    "zokuseiDataId": "Water",    "iryoku": 80,  "pp": 15, "avg": 100, "addFightKoukaAvg": 30,  "text": { "name": "Scald" } },
+      "Dragon Tail":   { "copy": "Dragon Claw",  "zokuseiDataId": "Dragon",   "iryoku": 60,  "pp": 10, "avg": 90,  "pri": 250, "addFightKoukaAvg": 0, "text": { "name": "Dragon Tail" } },
+      "Hurricane":     { "copy": "Gust",         "zokuseiDataId": "Flying",   "iryoku": 110, "pp": 10, "avg": 70,  "addFightKoukaAvg": 30,  "text": { "name": "Hurricane" } },
+      "Hex":           { "copy": "Shadow Ball",  "zokuseiDataId": "Ghost",    "iryoku": 65,  "pp": 10, "avg": 100, "addFightKoukaAvg": 0,   "text": { "name": "Hex" } },
+      "Acrobatics":    { "copy": "Wing Attack",  "zokuseiDataId": "Flying",   "iryoku": 55,  "pp": 15, "avg": 100, "addFightKoukaAvg": 0,   "text": { "name": "Acrobatics" } },
+      "Shell Smash":   { "copy": "Swords Dance", "pp": 15, "text": { "name": "Shell Smash" } },
+      "Wild Charge":   { "copy": "Thunderbolt",  "zokuseiDataId": 13, "iryoku": 90,  "pp": 15, "avg": 100, "addFightKoukaAvg": 0,   "text": { "name": "Wild Charge" } },
+      "Quiver Dance":  { "copy": "Swords Dance", "pp": 20, "text": { "name": "Quiver Dance" } },
+      "Shore Up":      { "copy": "Recover",      "pp": 10, "text": { "name": "Shore Up" } }
+    }
+  },
+  "waza_data": { "#282": { "iryoku": 65 } }
+}

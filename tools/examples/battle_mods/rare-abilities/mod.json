@@ -1,0 +1,9 @@
+{
+  "id": "rare-abilities",
+  "name": "Rare abilities (battle effects example)",
+  "version": "1.0",
+  "author": "Pokemon XD PC port",
+  "description": "A berry thief, a berry grower, a berry saver, a move jammer, a screen breaker and a hidden ability for Eevee (Synchronize), made with the 0.7.1 battle effect keys.",
+  "game": "GXXE01",
+  "applies": "new_playthrough"
+}

@@ -1,4 +1,5 @@
 #include "xd_gen4_xg.h"
+#include "xd_deck_hidden_ability.h"
 #include "xd_challenges.h"
 #include "xd_xg.h"
 
@@ -225,5 +226,6 @@ extern "C" void PortXD_FloorMappingScript(void* res) {
 
 extern "C" void PortXD_DeckRegister(uint32_t kind, uint32_t id) {
   deckRegister(kind, id);
+  xd::deckhidden::Registered(kind, id);
   if (On()) FixRows();
 }

@@ -401,6 +401,16 @@ uint32_t PickLook(uint32_t row, uint32_t pid, bool force) {
   return row;
 }
 
+bool LycanrocForms(uint32_t& base, uint32_t& midnight, uint32_t& dusk) {
+  base = midnight = dusk = 0;
+  if (!sLoaded) return false;
+  for (const Form& f : sForms) {
+    if (f.key == "Lycanroc (Midnight)") { base = f.base; midnight = f.row; }
+    else if (f.key == "Lycanroc (Dusk)") dusk = f.row;
+  }
+  return midnight != 0 && dusk != 0;
+}
+
 uint32_t AlolaEvolution(uint32_t current, uint32_t held, uint32_t result) {
   if (!sLoaded || sCharm == 0 || result == 0 || held != sCharm || IsForm(current)) return result;
   for (const Form& f : sForms) {

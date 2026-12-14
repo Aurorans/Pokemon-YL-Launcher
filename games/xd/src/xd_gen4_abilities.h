@@ -47,6 +47,7 @@ class MoldScope {
   void* def_ = nullptr;
   uint16_t old_ = 0;
 };
+bool IgnoresFoeAbility(void* attacker);
 int32_t AbilityDamage(void* attacker, void* defender, uint16_t waza, uint16_t type, int32_t damage);
 uint32_t AbilitySpeed(void* fop, uint32_t speed);
 uint8_t AbilityAccuracy(void* attacker, void* defender, uint8_t avg);

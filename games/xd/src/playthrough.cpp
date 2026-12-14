@@ -15,6 +15,7 @@
 #include "xd_gen4.h"
 #include "xd_gen57.h"
 #include "xd_gen_rules.h"
+#include "xd_held_items.h"
 #include "xd_battle_models.h"
 #include "xd_rulesets.h"
 #include "xd_modern_types.h"
@@ -218,6 +219,7 @@ std::string sKeyAtNewGame;
 std::vector<std::string> sContinueProblems, sContinueNotes;
 std::vector<std::string> sChoiceNotes;
 bool sContinueAccepted = false;
+bool sHeldItemsSaveWritable = true;
 
 std::vector<ep::AddedRowRef> CurrentAddedRows() {
   std::vector<ep::AddedRowRef> now;
@@ -1084,6 +1086,32 @@ int BootRuleGen() {
   return g;
 }
 
+static bool HeldBattleItemsWanted(const ep::Setup* setup) {
+  const ep::Engine engine = setup != nullptr ? setup->engine : sPlayersEngine;
+  return engine == ep::Engine::Enhanced &&
+         (xd::rulegen::GenOfIds(xd::challenges::TestSwitch()) >= 4 ||
+          (setup != nullptr && xd::rulegen::GenOfIds(setup->challenges) >= 4));
+}
+
+bool BootHeldBattleItems() {
+  if (EnvIs("XD_REQUIRE_ORIGINAL", "1") || xd::xg::On()) return false;
+  const ep::Setup* setup = sRestarted ? &sRestartSetup : sCardState == CardState::Setup ? &sCardSetup : nullptr;
+  return HeldBattleItemsWanted(setup) || (setup != nullptr &&
+      std::any_of(setup->addedRows.begin(), setup->addedRows.end(), [](const ep::AddedRowRef& row) {
+        return row.mod == xd::helditems::kModId;
+      }));
+}
+
+bool HeldBattleItemsActive() {
+  if (sPending) return sPendingSetup.engine == ep::Engine::Enhanced;
+  if (sChosen != Chosen::None && !sCurrentUnknown) return sCurrent.engine == ep::Engine::Enhanced;
+  if (sRestarted) return sRestartSetup.engine == ep::Engine::Enhanced;
+  if (sCardState == CardState::Setup && !sNewGameCreated) return sCardSetup.engine == ep::Engine::Enhanced;
+  return sPlayersEngine == ep::Engine::Enhanced;
+}
+
+bool HeldBattleItemsShopAvailable() { return sHeldItemsSaveWritable && HeldBattleItemsActive(); }
+
 int BootLearnsetGen() {
   if (EnvIs("XD_REQUIRE_ORIGINAL", "1") || xd::xg::On()) return 3;
   int g = xd::rulegen::LearnsetsOfIds(xd::challenges::TestSwitch());
@@ -1164,6 +1192,8 @@ bool NeedsRestart(const ep::Setup& setup) {
     return true;
   }
   if (RandomizerOf(setup) != sLoadedRandomizer) return true;
+  if (!EnvIs("XD_MODS", "0") && !xd::xg::On() && xd::gen4::Loaded() &&
+      HeldBattleItemsWanted(&setup) != xd::helditems::Loaded()) return true;
   if (!EnvIs("XD_MODS", "0") && xd::gen4::Loaded() &&
       std::max(xd::rulegen::NumbersOfIds(setup.challenges), xd::rulegen::NumbersOfIds(xd::challenges::TestSwitch())) != xd::rulegen::NumbersLoaded()) {
     return true;
@@ -1347,6 +1377,7 @@ void Begin(const ep::Setup& setup, const std::string& settingsChanged) {
 void BeginPending(const ep::Setup& setup, const std::string& settingsChanged) {
   if (!settingsChanged.empty()) PortInput_SettingsNote(settingsChanged.c_str());
   sPending = true;
+  sHeldItemsSaveWritable = true;
   sPendingSetup = setup;
   sPendingSetup.mods = sLoaded;
   sPendingSetup.roomRecipes = CurrentRoomRecipes();
@@ -1446,8 +1477,30 @@ static void SyncPlaces() {
   Note("places added to this playthrough: " + added);
 }
 
+static bool BindHeldBattleItems() {
+  if (sCardState != CardState::Setup || !sCardId.found || !xd::helditems::Loaded() || !HeldBattleItemsActive()) return true;
+  std::vector<ep::AddedRowRef> missing;
+  for (const ep::AddedRowRef& row : CurrentAddedRows()) {
+    if (row.mod != xd::helditems::kModId) continue;
+    const auto matches = [&](const ep::AddedRowRef& saved) { return saved.mod == row.mod && saved.name == row.name; };
+    if (std::none_of(sCardSetup.addedRows.begin(), sCardSetup.addedRows.end(), matches)) missing.push_back(row);
+  }
+  if (missing.empty()) return true;
+  ep::Setup updated = sCardSetup;
+  updated.addedRows.insert(updated.addedRows.end(), missing.begin(), missing.end());
+  const fs::path file = xp::SetupFileFor(sCardId);
+  if (!WriteSetup(file, updated)) {
+    std::fprintf(stderr, "[held items] could not bind item IDs to %ls\n", file.wstring().c_str());
+    return false;
+  }
+  sCardSetup.addedRows = std::move(updated.addedRows);
+  if (sChosen == Chosen::Continue && !sCurrentUnknown) sCurrent.addedRows = sCardSetup.addedRows;
+  return true;
+}
+
 void ContinueSetUp(const ep::Setup* setup, const char* why) {
   SyncPlaces();
+  sHeldItemsSaveWritable = BindHeldBattleItems();
   AdoptSplit();
   AdoptCheats(setup);
   ApplySplitOf(setup, why);

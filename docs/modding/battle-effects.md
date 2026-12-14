@@ -152,7 +152,7 @@ One text or a list (all must be true). `"!"` in front turns it round (`"!contact
 | `hit` | a damaging move hit it and it is still up (`when` can test the move: `type:dark`, `physical`, `hp_crossed_half`). The owner is `user`, the attacker is `target` |
 | `hit_dealt` | its own damaging move hit (`when: contact`): Poison Touch |
 | `fainted` | it was knocked out by a hit (Innards Out: `hurt_dealt`) |
-| `stat_dropped` | a foe lowered one of its stats (Defiant, Competitive). It runs a moment later: at the next hit or the end of the turn |
+| `stat_dropped` | a foe lowered one of its stats (Defiant, Competitive). It also runs when another mod ability lowers it, for example an Intimidate-like switch-in. It does not run for a Pokemon's own drop, an ally's drop, a drop that was blocked or could not go lower, or a drop that Contrary turned into a rise. It runs a moment later: at the next hit or the end of the turn |
 | `any_faint` | another Pokémon on the field was knocked out by a hit (Soul-Heart: Sp. Atk +1). The owner is `user`. Not by poison, weather or recoil |
 | `no_contact` | `true`: its own moves never make contact (Long Reach): the foe's `contact` effects (Mummy, Pickpocket ...) do not run after its hits. The game's own contact abilities (Rough Skin, Static) still do |
 | `contrary` | `true`: stat changes it gets are turned round (only the ones that come through a move's extra effect or an ability) |
@@ -193,17 +193,44 @@ so the user is out of reach exactly as the donor is (the game's own in-the-air /
 
 `{"status": "trap", "target": "target"}` (with `"when": "!target_type:ghost"` to leave Ghost-types out) gives the target the game's own "cannot switch / cannot escape" state, the one Mean Look, Block and Spider Web set. The game's menu and its trainer AI refuse the switch, and the game ends the state when the user leaves or faints. Example: Thousand Waves, Spirit Shackle, Anchor Shot in the Gen 5-7 pack.
 
+## Replacing an earlier ability definition (0.9.7)
+
+Load your mod after the pack or mod that declares the ability. Use the same explicit ID and set `"override": true`. This example changes Defiant to raise Attack three stages.
+
+```json
+{ "abilities": { "Defiant": { "id": 128, "override": true, "stat_dropped": [{ "stat": "atk", "stages": 3 }] } } }
+```
+
+This replaces the entire earlier JSON definition. Include any effects you want to keep. The last explicit replacement wins. A missing target, an automatically assigned target or a duplicate without the flag is rejected. This only replaces JSON effects for IDs 124–255. Native behavior and the pack's displayed ability text can still apply.
+
 ## Hidden abilities (a placeholder rule)
 
 A species can have a third ability slot, the "hidden ability". It only exists in the Gen 5, 6 and 7 rule sets, and only for Pokémon that have it: a wild Pokémon at a Poké Spot has it 1 time in 20, and the Ability Patch (sold at the
 Mt. Battle prize desk) gives any Pokémon its hidden ability. A mod says which species have one, in any `battle/*.json`:
 
 ```json
-{ "hidden_abilities": { "Eevee": "Adaptability", "558": 161 } }
+{ "hidden_abilities": { "555": 161, "Eevee": 107, "558": 133 } }
 ```
 
-The key is a species name or a National Dex number, the value an ability name or number. The Gen 5-7 pack already has them for every species of the Ultra Sun / Ultra Moon list. The rule itself is in one place
+The keys are a species name or National Dex number (the Gen 5-7 pack goes through 807); the values are an ability name or number. Numeric ability IDs must be 1-255 (0 means no ability and cannot be used here). For example, Darmanitan (555) gets Zen Mode (161), Eevee (133) gets Anticipation (107), and Crustle (558) gets Weak Armor (133). The Gen 5-7 pack already has hidden abilities for every species in the Ultra Sun / Ultra Moon list. The rule itself is in one place
 in the game's code (`games/xd/src/hidden_ability.cpp`, "THE RULE").
+
+### Give one trainer or Battle CD Pokémon its hidden ability (0.9.7)
+
+First define the species' hidden ability in `battle/*.json`, or use the mapping already supplied by the Gen 5–7 pack. For example, a mod can give Gyarados Defiant with `{ "hidden_abilities": { "130": 128 } }`. That mapping is shared by the species.
+
+In a separate file such as `data/team.json`, select the individual that uses the hidden slot. The keys below are **deck row numbers**, not Pokédex numbers. Check your deck with `xd_data_mods --show` before choosing rows.
+
+```json
+{
+  "virtual_pokemon": {
+    "#1": { "hiddenAbility": true },
+    "#2": { "hiddenAbility": false }
+  }
+}
+```
+
+This works for trainer decks such as `story_pokemon` too. Use a JSON boolean. A later mod can cancel a selection with `false`. Without a mapping or outside Gen 5–7 rules, the normal slot applies. A snagged Pokémon can retain its hidden ability. The [Battle CD example](../../tools/examples/battle_mods/battle-cd-hidden) gives Salamence Levitate in the opening simulation as a demonstration.
 
 ## Terrains
 

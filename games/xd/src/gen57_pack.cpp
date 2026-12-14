@@ -1,4 +1,5 @@
 #include "xd_gen57.h"
+#include "xd_challenges.h"
 #include "xd_gen_rules.h"
 #include "xd_move_targets.h"
 #include "xd_spare.h"
@@ -93,7 +94,33 @@ struct AbilityRow {
 std::vector<AbilityRow> sAbilities;
 
 std::set<uint32_t> sEffectIds;
-bool Implemented(uint32_t id) { return sEffectIds.count(id) != 0; }
+bool PortCodeAbility(uint32_t id) {
+  switch (id) {
+  case 134: case 135: case 161: case 176: case 197: case 208: case 209: case 210: case 211: return true;
+  case 163: case 164: return xd::challenges::Active("gen4_rules");
+  default: return false;
+  }
+}
+bool Implemented(uint32_t id) { return sEffectIds.count(id) != 0 || PortCodeAbility(id); }
+std::string WithoutNoEffect(uint32_t id, std::string text) {
+  if (sEffectIds.count(id) == 0) {
+    switch (id) {
+    case 134: case 135: case 161: case 163: case 164: case 176: case 197: case 208: case 209: case 210: case 211: break;
+    default: return text;
+    }
+  }
+  static const char* const kSuffix[] = {" (No effect in this game yet.)", " (In diesem Spiel noch ohne Wirkung.)", " (Pas encore d'effet dans ce jeu.)",
+                                        " (Ancora nessun effetto in questo gioco.)", " (A\xC3\xBAn sin efecto en este juego.)",
+                                        "\xEF\xBC\x88\xE3\x81\x93\xE3\x81\xAE\xE3\x82\xB2\xE3\x83\xBC\xE3\x83\xA0\xE3\x81\xA7\xE3\x81\xAF\xE3\x81\xBE\xE3\x81\xA0\xE5\x8A\xB9\xE6\x9E\x9C\xE3\x81\xAA\xE3\x81\x97\xEF\xBC\x89"};
+  for (const char* s : kSuffix) {
+    const size_t n = std::strlen(s);
+    if (text.size() >= n && text.compare(text.size() - n, n, s) == 0) {
+      std::fprintf(stderr, "[gen57] ability %u: the pack's \"no effect yet\" words left out (it works now; Make the pack again to have them out of the file)\n", id);
+      return text.substr(0, text.size() - n);
+    }
+  }
+  return text;
+}
 
 void ReadEffectIds(const std::filesystem::path& pack);
 
@@ -864,6 +891,40 @@ bool XgInfo(xd::gen4::xg::Gen57Info& out) {
   return !out.abilityIds.empty();
 }
 
+int FormHiddenAbility(uint32_t row) {
+  if (!sLoaded) return 0;
+  static std::map<std::string, int> byKey;
+  static std::string readFor;
+  const std::string tag = PackFolder().string() + "|" + std::to_string(xd::forms::All().size());
+  if (readFor != tag) {
+    readFor = tag;
+    byKey.clear();
+    namespace J = engine::mods::json;
+    std::string text;
+    J::Value root;
+    if (ReadText(PackFolder() / L"forms_report.json", text)) {
+      J::Reader rd(text);
+      if (rd.Document(root) && root.kind == J::Value::Kind::Array) {
+        for (const J::Value& e : root.items) {
+          if (e.kind != J::Value::Kind::Object) continue;
+          const auto key = e.fields.find("key"), ab = e.fields.find("abilities");
+          if (key == e.fields.end() || ab == e.fields.end() || ab->second.items.size() != 3) continue;
+          int a[3];
+          for (int i = 0; i < 3; i++) a[i] = ab->second.items[i].kind == J::Value::Kind::Number ? static_cast<int>(ab->second.items[i].number) : 0;
+          if (a[2] > 0 && a[2] < 256 && a[2] != a[0] && a[2] != a[1]) byKey[key->second.text] = a[2];
+        }
+      }
+    }
+    if (std::getenv("XD_HIDDEN_LOG") != nullptr) std::fprintf(stderr, "[gen57] forms_report.json: %zu form rows with a hidden ability of their own\n", byKey.size());
+  }
+  for (const xd::forms::Form& f : xd::forms::All()) {
+    if (f.row != row) continue;
+    const auto it = byKey.find(f.key);
+    return it == byKey.end() ? 0 : it->second;
+  }
+  return 0;
+}
+
 std::vector<std::string> AbilityNamesForXG() {
   std::vector<std::string> names(256);
   for (const AbilityRow& a : sAbilities) {
@@ -881,6 +942,21 @@ void AddPrismScale(const engine::mods::LoadResult& result) {
   if (sPrismScale == 0) return;
   xd::gen4::AddExtraEvolution({328, 24, static_cast<uint16_t>(sPrismScale), 329});
   std::fprintf(stderr, "[gen57] Feebas + Prism Scale (item %u) -> Milotic with a Gen 5-7 rule set\n", sPrismScale);
+}
+
+void AddLycanrocStones(const engine::mods::LoadResult& result) {
+  uint32_t rockruff = 0, dusk = 0;
+  for (const auto& r : result.addedRows) {
+    if (r.mod == "gen57" && r.table == "pokemon_data" && r.key == "Rockruff") rockruff = r.id;
+    if (r.table == "item_data_prime" && (r.key == "Dusk Stone" || r.key == "Dusk_Stone")) dusk = r.id;
+  }
+  uint32_t base = 0, midnight = 0, duskForm = 0;
+  if (rockruff == 0 || !xd::forms::LycanrocForms(base, midnight, duskForm)) return;
+  constexpr uint16_t kSunStone = 93, kMoonStone = 94;
+  xd::gen4::AddExtraEvolution({static_cast<uint16_t>(rockruff), 25, kSunStone, static_cast<uint16_t>(base)});
+  xd::gen4::AddExtraEvolution({static_cast<uint16_t>(rockruff), 25, kMoonStone, static_cast<uint16_t>(midnight)});
+  if (dusk != 0) xd::gen4::AddExtraEvolution({static_cast<uint16_t>(rockruff), 25, static_cast<uint16_t>(dusk), static_cast<uint16_t>(duskForm)});
+  std::fprintf(stderr, "[gen57] Rockruff + Sun Stone -> Midday (%u), + Moon Stone -> Midnight (%u), + Dusk Stone (item %u) -> Dusk (%u) Lycanroc\n", base, midnight, dusk, duskForm);
 }
 
 void AfterLoad(const engine::mods::LoadResult& result) {
@@ -906,6 +982,7 @@ void AfterLoad(const engine::mods::LoadResult& result) {
   }
   AddPrismScale(result);
   ReadEvolutions(result);
+  AddLycanrocStones(result);
   AppendSpotRows(result);
   for (uint32_t id : all) sRowsAll.push_back({"pdapokemonsortdata", 0xFFFFFFFFu, 1, -1, {0, 2, id}});
   if (!xd::xg::On() && (xd::forms::Loaded() || xd::forms::Gen4DeskPages())) {
@@ -1026,7 +1103,7 @@ void AppendAbilityTexts(std::vector<std::pair<uint32_t, std::string>>& texts) {
       for (char& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     }
     texts.emplace_back((kGroup << 20) | (kFirstText + a.id * 2), name);
-    texts.emplace_back((kGroup << 20) | (kFirstText + a.id * 2 + 1), a.text[col]);
+    texts.emplace_back((kGroup << 20) | (kFirstText + a.id * 2 + 1), WithoutNoEffect(a.id, a.text[col]));
   }
   texts.emplace_back((kGroup << 20) | kNotYetText, Tr("Its effect isn't in the game yet."));
   texts.emplace_back((kGroup << 20) | kDoublesText, Tr("Works in double battles only."));

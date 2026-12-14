@@ -37,6 +37,7 @@ bool AbilityImplemented(uint32_t id);
 uint32_t PrismScaleItem();
 void SyncAbilityDescriptions();
 bool XgInfo(xd::gen4::xg::Gen57Info& out);
+int FormHiddenAbility(uint32_t row);
 std::vector<std::string> AbilityNamesForXG();
 const std::vector<uint16_t>& EvolutionShopItems();
 const char* AbilityName(uint32_t id);

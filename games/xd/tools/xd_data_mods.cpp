@@ -125,6 +125,10 @@ std::string name_of(const em::DataCatalog& c, const std::string& list, uint32_t 
 
 const em::DataField* field_at(const em::DataTable& t, const em::DataChange& c) {
   for (const em::DataField& f : t.fields) {
+    if (c.runtimeBool || f.runtimeBool) {
+      if (c.runtimeBool && f.runtimeBool && c.field == f.name) return &f;
+      continue;
+    }
     for (uint32_t e = 0; e < f.count; e++) {
       if (f.offset + e * f.Stride() == c.offset && f.size == c.size && f.bitShift == c.bitShift && f.bitWidth == c.bitWidth) {
         return &f;
@@ -135,6 +139,7 @@ const em::DataField* field_at(const em::DataTable& t, const em::DataChange& c) {
 }
 
 std::string value_text(const em::DataCatalog& c, const em::DataField* f, uint32_t v) {
+  if (f != nullptr && f->runtimeBool) return v != 0 ? "true" : "false";
   std::string s = std::to_string(v);
   if (f != nullptr) {
     const std::string n = name_of(c, f->values, v);
@@ -235,6 +240,7 @@ void check_disc_side(const em::DataCatalog& cat, const std::map<std::pair<std::s
                      const std::vector<em::DataChange>& changes, const char* what) {
   uint64_t checked = 0, bad = 0;
   for (const em::DataChange& c : changes) {
+    if (c.runtimeBool) continue;
     const em::DataTable* t = cat.FindTable(c.table);
     const em::DataField* f = t != nullptr ? field_at(*t, c) : nullptr;
     if (f == nullptr) continue;
@@ -308,6 +314,10 @@ int list_fields(const em::DataCatalog& cat, const char* name) {
   }
   std::printf("%s: %u entries of %u bytes\n", t->name.c_str(), t->count, t->entrySize);
   for (const em::DataField& f : t->fields) {
+    if (f.runtimeBool) {
+      std::printf("  %-32s       %-18s %s\n", f.name.c_str(), "boolean", f.note.c_str());
+      continue;
+    }
     std::string kind = f.bitWidth != 0 ? std::to_string(f.bitWidth) + " bit(s) of a byte" : std::to_string(f.size) + " byte(s)";
     std::printf("  %-32s @0x%02X %-18s %s%s%s%s\n", f.name.c_str(), f.offset, kind.c_str(),
                 f.count > 1 ? (std::to_string(f.count) + " values  ").c_str() : "",
@@ -562,7 +572,7 @@ int selftest(const em::DataCatalog& cat) {
     for (uint32_t i = 0; i < t.count; i++) {
       const uint8_t* e = bytes.data() + t.places[0].offset + static_cast<size_t>(i) * t.entrySize;
       for (const em::DataField& f : t.fields) {
-        if (!f.editable) continue;
+        if (!f.editable || f.runtimeBool) continue;
         auto& values = same[t.name][i][f.name];
         for (uint32_t k = 0; k < f.count; k++) {
           values.push_back(em::ReadDataField(e, f, k));
@@ -591,7 +601,7 @@ int selftest(const em::DataCatalog& cat) {
     const uint32_t i = t.count - 1;
     const uint8_t* e = bytes.data() + t.places[0].offset + static_cast<size_t>(i) * t.entrySize;
     for (const em::DataField& f : t.fields) {
-      if (!f.editable || (f.bitWidth != 0 && t.name != "story_pokemon")) continue;
+      if (!f.editable || f.runtimeBool || (f.bitWidth != 0 && t.name != "story_pokemon")) continue;
       one[t.name][i][f.name + (f.count > 1 ? "[0]" : "")] = {em::ReadDataField(e, f, 0) ^ 1u};
       if (t.name != "story_pokemon" || f.name == "seikakuID") break;
     }
@@ -612,6 +622,7 @@ int selftest(const em::DataCatalog& cat) {
         const uint8_t* eb = before.data() + p.offset + static_cast<size_t>(i) * t.entrySize;
         const uint8_t* ea = it->second.data() + p.offset + static_cast<size_t>(i) * t.entrySize;
         for (const em::DataField& f : t.fields) {
+          if (f.runtimeBool) continue;
           for (uint32_t k = 0; k < f.count; k++) {
             const uint32_t at = f.offset + k * f.Stride();
             bool touched = false, exact = false;

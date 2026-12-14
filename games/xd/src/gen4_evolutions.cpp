@@ -41,6 +41,8 @@ constexpr uint8_t kLevelHolding = 17, kUseFemale = 18, kUseMale = 19;
 constexpr uint8_t kLevelDark = 20, kLevelFemale = 21, kKnowsMove = 22;
 constexpr uint8_t kLevelHoldingRules = 24;
 constexpr uint8_t kLevelOnly = 23;
+constexpr uint8_t kLevelHoldingLycan = 25;
+constexpr uint8_t kLycanLevel = 25;
 constexpr uint8_t kDarkType = 17;
 constexpr uint16_t kEverstoneEffect = 0x26;
 
@@ -143,7 +145,7 @@ static uint16_t Gen4EvolutionCheck(void* pokemon, int32_t mode, uint16_t item, u
   auto* info = static_cast<EvolutionInfo*>(infoPtr);
   for (const xd::gen4::ExtraEvolution& e : sList) {
     if (e.species != species) continue;
-    if (stoneHeld && !(e.param == heldFor && (e.kind == 6 || e.kind == kLevelHolding || e.kind == kLevelHoldingRules))) continue;
+    if (stoneHeld && !(e.param == heldFor && (e.kind == 6 || e.kind == kLevelHolding || e.kind == kLevelHoldingRules || e.kind == kLevelHoldingLycan))) continue;
     bool fits = false;
     uint8_t reportKind = e.kind;
     switch (e.kind) {
@@ -170,6 +172,10 @@ static uint16_t Gen4EvolutionCheck(void* pokemon, int32_t mode, uint16_t item, u
       break;
     case kLevelHoldingRules:
       fits = askMode == 0 && xd::rulegen::AtLeast(5) && pokemonBiosGetItemDataId(pokemon) == e.param;
+      reportKind = 6;
+      break;
+    case kLevelHoldingLycan:
+      fits = askMode == 0 && pokemonBiosGetLevel(pokemon) >= kLycanLevel && pokemonBiosGetItemDataId(pokemon) == e.param;
       reportKind = 6;
       break;
     case kLevelDark:

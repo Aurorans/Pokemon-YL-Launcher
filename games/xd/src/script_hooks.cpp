@@ -1401,6 +1401,7 @@ void PortXD_WsHpDecInner(void) {
       }
     }
   }
+  xd::modbattle::CheckFocusSash();
   WS_HP_DEC();
 }
 

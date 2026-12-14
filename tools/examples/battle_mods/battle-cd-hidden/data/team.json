@@ -1,0 +1,10 @@
+{
+  "virtual_pokemon": {
+    "#1": {
+      "hiddenAbility": true
+    },
+    "#2": {
+      "hiddenAbility": false
+    }
+  }
+}

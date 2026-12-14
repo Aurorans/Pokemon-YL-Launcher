@@ -23,6 +23,7 @@ struct DataField {
   bool editable = true;
   std::string values;
   std::string note;
+  bool runtimeBool = false;
 
   uint32_t Stride() const { return stride != 0 ? stride : size; }
   uint32_t MaxValue() const;
@@ -111,6 +112,7 @@ struct DataChange {
   uint32_t before = 0, after = 0;
   std::string mod;
   std::string where;
+  bool runtimeBool = false;
 };
 
 struct DataModFile {

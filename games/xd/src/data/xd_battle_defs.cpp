@@ -363,7 +363,7 @@ void ParseAbility(Ctx& c, const std::string& name, const js::Value& v) {
   AbilityDef a;
   a.name = name; a.mod = c.mod; a.line = static_cast<int>(v.line);
   if (v.kind != js::Value::Kind::Object) { c.Problem(v.line, "the ability \"" + name + "\" must be an object"); return; }
-  static const std::set<std::string> known = {"id", "text", "switch_in", "end_of_turn", "ko", "contact", "switch_out", "before_move", "damage_dealt",
+  static const std::set<std::string> known = {"id", "override", "text", "switch_in", "end_of_turn", "ko", "contact", "switch_out", "before_move", "damage_dealt",
                                               "damage_taken", "stat_mods", "absorb", "stat_drop_block", "status_block", "priority", "reflect_status",
                                               "remove_secondary", "script", "acts_as", "_note", "unnerve", "disable_on_hit", "poison_any_type", "strong_wind", "strong_weather", "infiltrator", "illusion", "berry_eaten", "half_hp", "type_by_item", "hit", "hit_dealt", "fainted", "stat_dropped", "any_faint", "convert", "aura", "breaks_auras",
                                               "immune_moves", "dancer", "accuracy_against", "accuracy_dealt", "crit_when", "contrary", "blocks_priority", "no_contact"};
@@ -372,6 +372,13 @@ void ParseAbility(Ctx& c, const std::string& name, const js::Value& v) {
   if (const js::Value* i = Get(v, "id")) {
     if (!Num(i, n) || (n != 0 && n < 124) || n > 255 || n != std::floor(n)) { c.Problem(v.line, "\"id\" is a whole number from 124 to 255 (0 = the next free number; 77 to 123 belong to the Gen 4 pack)"); return; }
     a.id = static_cast<int>(n);
+  }
+  if (const js::Value* f = Get(v, "override")) {
+    if (f->kind != js::Value::Kind::Bool || (f->boolean && !a.id)) {
+      c.Problem(f->line, "ability override requires a boolean and an explicit target id");
+      return;
+    }
+    a.replaceExisting = f->boolean;
   }
   if (const js::Value* t = Get(v, "text")) Str(*t, a.text);
   if (a.text.size() > 60) { c.Problem(v.line, "\"text\" is at most 60 letters"); return; }
@@ -571,11 +578,21 @@ void Finish(Defs& defs) {
   }
   defs.moves = std::move(moves);
   std::set<int> used;
-  for (const auto& a : defs.abilities) if (a.id != 0) used.insert(a.id);
+  for (const auto& a : defs.abilities) if (a.id != 0 && !a.replaceExisting) used.insert(a.id);
   std::vector<AbilityDef> kept;
   std::set<int> seen;
   int next = 124;
   for (auto& a : defs.abilities) {
+    if (a.replaceExisting) {
+      auto target = std::find_if(kept.begin(), kept.end(), [&](const AbilityDef& prior) { return prior.id == a.id; });
+      if (!seen.count(a.id) || target == kept.end()) {
+        defs.problems.push_back(a.mod + ": no earlier explicit ability definition for override " + std::to_string(a.id));
+        continue;
+      }
+      a.replaceExisting = false;
+      *target = a;
+      continue;
+    }
     if (a.id == 0) {
       while (used.count(next)) next++;
       if (next > 255) { defs.problems.push_back(a.mod + ": no free ability number for \"" + a.name + "\""); continue; }

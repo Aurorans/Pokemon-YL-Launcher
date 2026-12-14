@@ -12816,3 +12816,141 @@
 
 = The mysterious strong winds weakened the attack!
 > Die mysteriösen starken Winde haben die Attacke abgeschwächt!
+
+= {name} is radiating a blazing aura!
+> {name} strahlt eine lodernde Aura aus!
+
+= {name} is radiating a bursting aura!
+> {name} strahlt eine knisternde Aura aus!
+
+= HELD BATTLE ITEMS
+> KAMPF-ITEMS
+
+= LIFE ORB
+> LEBEN-ORB
+
+= TOXIC ORB
+> TOXIK-ORB
+
+= FLAME ORB
+> HEISS-ORB
+
+= CHOICE SCARF
+> WAHLSCHAL
+
+= CHOICE SPECS
+> WAHLGLAS
+
+= Boosts move damage{00}at the cost of HP.
+> Mehr Schaden auf{00}Kosten von KP.
+
+= Badly poisons the{00}holder in battle.
+> Vergiftet den Träger{00}im Kampf schwer.
+
+= Burns the holder{00}in battle.
+> Verbrennt den Träger{00}im Kampf.
+
+= Boosts Speed but{00}allows only one move.
+> Mehr Initiative,{00}nur eine Attacke.
+
+= Boosts Sp. Atk but{00}allows only one move.
+> Mehr Spezial-Angriff,{00}nur eine Attacke.
+
+= {name} lost some of its HP!
+> {name} verliert einige KP!
+
+= No item
+> Kein Item
+
+= ASSAULT VEST
+> OFFENSIVWESTE
+
+= WIDE LENS
+> WEITLINSE
+
+= ZOOM LENS
+> ZOOMLINSE
+
+= FOCUS SASH
+> FOKUSGURT
+
+= EXPERT BELT
+> EXPERTENGURT
+
+= EVIOLITE
+> EVOLITH
+
+= BLACK SLUDGE
+> GIFTSCHLEIM
+
+= MUSCLE BAND
+> MUSKELBAND
+
+= WISE GLASSES
+> SCHLAUGLAS
+
+= WEAKNESS POLICY
+> SCHWÄCHENSCHUTZ
+
+= ROCKY HELMET
+> OFFENSIVHELM
+
+= AIR BALLOON
+> LUFTBALLON
+
+= Boosts Sp. Def but{00}blocks status moves.
+> Mehr Spezial-Verteidigung,{00}aber keine Statusattacken.
+
+= Slightly boosts move{00}accuracy.
+> Erhöht die Genauigkeit{00}von Attacken leicht.
+
+= Boosts accuracy when{00}the holder moves later.
+> Mehr Genauigkeit, wenn{00}der Gegner zuerst zieht.
+
+= Survives one hit at full{00}HP, then it is used up.
+> Übersteht einen Treffer bei{00}vollen KP und wird verbraucht.
+
+= Boosts super-effective{00}move damage.
+> Verstärkt sehr effektive{00}Attacken.
+
+= Boosts Def. and Sp. Def{00}if the holder can evolve.
+> Mehr Verteidigung und Spezial-{00}Verteidigung bei Entwicklung.
+
+= Restores Poison-type HP,{00}hurts other types.
+> Heilt Gift-Pokémon,{00}schadet anderen Typen.
+
+= Boosts physical move{00}damage.
+> Verstärkt physische{00}Attacken.
+
+= Boosts special move{00}damage.
+> Verstärkt Spezial-{00}Attacken.
+
+= Raises Attack and Sp. Atk{00}when hit super-effectively.
+> Erhöht Angriff und Spezial-{00}Angriff nach sehr effektivem Treffer.
+
+= Hurts an attacker that{00}makes contact.
+> Verletz den Angreifer bei{00}Kontakt.
+
+= Floats until a hit{00}pops the balloon.
+> Schwebt, bis ein Treffer{00}den Ballon platzen lässt.
+
+= {name} restored HP with Black Sludge!
+> {name} regeneriert KP durch Giftschleim!
+
+= {name}'s Air Balloon popped!
+> Der Luftballon von {name} platzt!
+
+= {name} was hurt by the Rocky Helmet!
+> {name} wurde durch den Beulenhelm verletzt!
+
+= {name} was hurt by its Black Sludge!
+> {name} wird durch Giftschleim verletzt!
+
+= {name} floats in the air with its Air Balloon!
+> {name} schwebt dank des Luftballons in der Luft!
+
+= {name} held on with its Focus Sash!
+> {name} hält dank Fokusgurt durch!
+
+= The Assault Vest prevents status moves!
+> Die Offensivweste verhindert Status-Attacken!

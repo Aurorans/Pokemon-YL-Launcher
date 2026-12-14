@@ -14,7 +14,7 @@ namespace engine::rulesets { struct Format; }
 namespace xd::online {
 
 constexpr int kExtrasProtocol = 3;
-constexpr int kBattleProtocol = 11;
+constexpr int kBattleProtocol = 12;
 
 struct RoomRules {
   std::string ruleSet = "classic";

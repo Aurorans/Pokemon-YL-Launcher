@@ -5,6 +5,7 @@
 #include "xd_gen57.h"
 #include "xd_gen4.h"
 #include "xd_challenges.h"
+#include "xd_held_items.h"
 
 #include <dolphin/pad.h>
 #include <imgui.h>
@@ -438,6 +439,9 @@ void AppendTexts(std::vector<std::pair<uint32_t, std::string>>& texts) {
     texts.emplace_back((0x7D0u << 20) | 0xBF34, engine::i18n::Tr("GEN 4 TMs"));
     texts.emplace_back((0x7D0u << 20) | 0xBF35, "< L");
     texts.emplace_back((0x7D0u << 20) | 0xBF36, "R >");
+  }
+  if (xd::helditems::Loaded()) {
+    texts.emplace_back((0x7D0u << 20) | xd::helditems::kDeskTitle, engine::i18n::Tr("HELD BATTLE ITEMS"));
   }
   if (!xd::gen57::Loaded()) return;
   texts.emplace_back((0x7D0u << 20) | kTextReact, engine::i18n::Tr("{10}'s {0E}{00}is reacting!"));

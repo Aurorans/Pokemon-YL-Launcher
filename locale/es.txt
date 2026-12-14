@@ -12816,3 +12816,141 @@
 
 = The mysterious strong winds weakened the attack!
 > ¡Las misteriosas corrientes de aire han debilitado el ataque!
+
+= {name} is radiating a blazing aura!
+> ¡{name} desprende un aura llameante!
+
+= {name} is radiating a bursting aura!
+> ¡{name} desprende un aura chispeante!
+
+= HELD BATTLE ITEMS
+> OBJETOS DE COMBATE
+
+= LIFE ORB
+> VIDAESFERA
+
+= TOXIC ORB
+> TOXISFERA
+
+= FLAME ORB
+> LLAMASFERA
+
+= CHOICE SCARF
+> PAÑUELO ELEGIDO
+
+= CHOICE SPECS
+> GAFAS ELEGIDAS
+
+= Boosts move damage{00}at the cost of HP.
+> Más daño a cambio{00}de PS.
+
+= Badly poisons the{00}holder in battle.
+> Envenena gravemente{00}al portador en combate.
+
+= Burns the holder{00}in battle.
+> Quema al portador{00}en combate.
+
+= Boosts Speed but{00}allows only one move.
+> Más Velocidad, pero{00}un solo movimiento.
+
+= Boosts Sp. Atk but{00}allows only one move.
+> Más At. Esp., pero{00}un solo movimiento.
+
+= {name} lost some of its HP!
+> ¡{name} pierde algunos PS!
+
+= No item
+> Sin objeto
+
+= ASSAULT VEST
+> CHALECO ASALTO
+
+= WIDE LENS
+> LUPA
+
+= ZOOM LENS
+> LENTE ZOOM
+
+= FOCUS SASH
+> BANDA FOCUS
+
+= EXPERT BELT
+> CINTA EXPERTA
+
+= EVIOLITE
+> MINERAL EVOLUTIVO
+
+= BLACK SLUDGE
+> LODO NEGRO
+
+= MUSCLE BAND
+> CINTA FUERTE
+
+= WISE GLASSES
+> GAFAS ESPECIALES
+
+= WEAKNESS POLICY
+> SEGURO DEBILIDAD
+
+= ROCKY HELMET
+> CASCO DENTADO
+
+= AIR BALLOON
+> GLOBO HELIO
+
+= Boosts Sp. Def but{00}blocks status moves.
+> Sube la Def. Esp., pero{00}impide movimientos de estado.
+
+= Slightly boosts move{00}accuracy.
+> Mejora un poco la{00}precisión de movimientos.
+
+= Boosts accuracy when{00}the holder moves later.
+> Mejora la precisión si{00}el portador actúa después.
+
+= Survives one hit at full{00}HP, then it is used up.
+> Resiste un golpe con PS{00}al máximo y se consume.
+
+= Boosts super-effective{00}move damage.
+> Potencia los movimientos{00}supereficaces.
+
+= Boosts Def. and Sp. Def{00}if the holder can evolve.
+> Sube la Defensa y Def. Esp.{00}si puede evolucionar.
+
+= Restores Poison-type HP,{00}hurts other types.
+> Cura a los de tipo Veneno,{00}daña a los demás.
+
+= Boosts physical move{00}damage.
+> Potencia los movimientos{00}físicos.
+
+= Boosts special move{00}damage.
+> Potencia los movimientos{00}especiales.
+
+= Raises Attack and Sp. Atk{00}when hit super-effectively.
+> Sube el Ataque y At. Esp.{00}si recibe un golpe supereficaz.
+
+= Hurts an attacker that{00}makes contact.
+> Daña a quien ataque{00}con contacto.
+
+= Floats until a hit{00}pops the balloon.
+> Flota hasta que un golpe{00}revienta el globo.
+
+= {name} restored HP with Black Sludge!
+> ¡{name} recupera PS con Lodo Negro!
+
+= {name}'s Air Balloon popped!
+> ¡El Globo Helio de {name} ha explotado!
+
+= {name} was hurt by the Rocky Helmet!
+> ¡{name} ha sido herido por el Casco Dentado!
+
+= {name} was hurt by its Black Sludge!
+> ¡{name} ha sido herido por su Lodo Negro!
+
+= {name} floats in the air with its Air Balloon!
+> ¡{name} flota en el aire gracias a su Globo Helio!
+
+= {name} held on with its Focus Sash!
+> ¡{name} aguanta gracias a la Banda Focus!
+
+= The Assault Vest prevents status moves!
+> ¡El Chaleco Asalto impide usar movimientos de estado!

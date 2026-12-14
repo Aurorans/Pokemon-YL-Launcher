@@ -1,0 +1,27 @@
+{
+  "moves": {
+    "Flame Charge": { "effects": [ { "stat": "spe", "stages": 1, "target": "user" } ] },
+    "Volt Switch":  { "effects": [ { "switch_out": "user" } ] },
+    "Scald":        { "effects": [ { "status": "burn", "target": "target", "chance": 30 } ] },
+    "Dragon Tail":  { "effects": [ { "force_switch": true } ] },
+    "Hurricane": {
+      "effects": [ { "status": "confusion", "target": "target", "chance": 30 } ],
+      "accuracy_rules": [ { "when": "weather:rain", "accuracy": 255 }, { "when": "weather:sun", "accuracy": 50 } ]
+    },
+    "Hex":        { "effects": [ { "message": "The foe's status problem made Hex hit harder!", "when": "target_has_status" } ], "power_rules": [ { "when": "target_has_status", "mult": 2 } ] },
+    "Acrobatics": { "effects": [], "power_rules": [ { "when": "user_no_item", "mult": 2 } ] },
+    "Shell Smash": {
+      "effects": [
+        { "stat": "def", "stages": -1 }, { "stat": "spd", "stages": -1 },
+        { "stat": "atk", "stages": 2 }, { "stat": "spa", "stages": 2 }, { "stat": "spe", "stages": 2 }
+      ]
+    },
+    "Wild Charge": { "effects": [ { "recoil": 25, "message": "{name} was hurt by the recoil!" } ] },
+    "Knock Off": {
+      "effects": [ { "remove_item": true, "target": "target", "message": "{name} lost its held item!" } ],
+      "power_rules": [ { "when": "target_has_item", "mult": 1.5 } ]
+    },
+    "Quiver Dance": { "effects": [ { "stat": "spa", "stages": 1 }, { "stat": "spd", "stages": 1 }, { "stat": "spe", "stages": 1 } ] },
+    "Shore Up":     { "effects": [ { "heal": 50, "message": "{name} shored up and restored its HP!" } ] }
+  }
+}

@@ -551,6 +551,8 @@ std::vector<em::DataField> trainer_fields() {
   return f;
 }
 std::vector<em::DataField> pokemon_fields() {
+  em::DataField hidden = field("hiddenAbility", 1, 0, 1, 0, 1, "select this individual's hidden ability under Gen 5-7 rules");
+  hidden.runtimeBool = true;
   return {
       field("pokemonID", 2, 0x00, 1, 0, 0, "species number"),
       field("level", 1, 0x02),
@@ -568,6 +570,7 @@ std::vector<em::DataField> pokemon_fields() {
       field("tokuseiFlag", 1, 0x1E, 1, 0, 1, "which of the species' two abilities"),
       field("randomSetting", 1, 0x1F, 1, 7, 1),
       field("unk1F", 1, 0x1F, 1, 0, 7),
+      hidden,
   };
 }
 std::vector<em::DataField> shadow_fields() {

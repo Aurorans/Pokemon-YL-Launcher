@@ -133,6 +133,7 @@ struct Convert {
 struct Absorb { int type = 0; int healPermille = 0; int stat = 0; int stages = 0; std::string message; int messageId = -1; };
 
 struct AbilityDef {
+  bool replaceExisting = false;
   std::string name;
   int id = 0;
   std::string text;

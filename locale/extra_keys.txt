@@ -151,6 +151,9 @@ Mysterious strong winds are protecting Flying-type Pokémon!
 The mysterious strong winds have dissipated!
 The mysterious strong winds blow on regardless!
 The mysterious strong winds weakened the attack!
+# 0.9.7 mod_battle.cpp: Turboblaze / Teravolt coming in (Pokemon Showdown data/text/default.ts)
+{name} is radiating a blazing aura!
+{name} is radiating a bursting aura!
 # engine/mods/mod_manifest.cpp KnownAssets (drawn with Tr(a->name) / Tr(a->hint))
 Gen 4 pack
 Gen 5-7 pack
@@ -220,3 +223,45 @@ Gen 5 Pokemon need the Gen 5-7 pack (from Ultra Sun / Ultra Moon) on both PCs, t
 Gen 6 Pokemon need the Gen 5-7 pack (from Ultra Sun / Ultra Moon) on both PCs, the same version.
 Gen 7 Pokemon, Alola forms included, need the Gen 5-7 pack (from Ultra Sun / Ultra Moon) on both PCs, the same version.
 Where the teams come from: preset teams, a team from one of your saves, a free pick, a snake draft or random offers. The Pokemon pool below says which generations may come.
+LIFE ORB
+TOXIC ORB
+FLAME ORB
+CHOICE SCARF
+CHOICE SPECS
+Boosts move damage{00}at the cost of HP.
+Badly poisons the{00}holder in battle.
+Burns the holder{00}in battle.
+Boosts Speed but{00}allows only one move.
+Boosts Sp. Atk but{00}allows only one move.
+ASSAULT VEST
+WIDE LENS
+ZOOM LENS
+FOCUS SASH
+EXPERT BELT
+EVIOLITE
+BLACK SLUDGE
+MUSCLE BAND
+WISE GLASSES
+WEAKNESS POLICY
+ROCKY HELMET
+AIR BALLOON
+Boosts Sp. Def but{00}blocks status moves.
+Slightly boosts move{00}accuracy.
+Boosts accuracy when{00}the holder moves later.
+Survives one hit at full{00}HP, then it is used up.
+Boosts super-effective{00}move damage.
+Boosts Def. and Sp. Def{00}if the holder can evolve.
+Restores Poison-type HP,{00}hurts other types.
+Boosts physical move{00}damage.
+Boosts special move{00}damage.
+Raises Attack and Sp. Atk{00}when hit super-effectively.
+Hurts an attacker that{00}makes contact.
+Floats until a hit{00}pops the balloon.
+{name} lost some of its HP!
+{name} restored HP with Black Sludge!
+{name}'s Air Balloon popped!
+{name} was hurt by the Rocky Helmet!
+{name} was hurt by its Black Sludge!
+{name} floats in the air with its Air Balloon!
+{name} held on with its Focus Sash!
+The Assault Vest prevents status moves!
