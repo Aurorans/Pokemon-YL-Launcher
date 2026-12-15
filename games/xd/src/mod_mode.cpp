@@ -1,6 +1,7 @@
 #include "xd_mod_mode.h"
 
 #include "xd_playthrough.h"
+#include "xd_playthrough_files.h"
 #include "xd_save_picker.h"
 #include "xd_speedrun.h"
 #include "xd_user_folder.h"
@@ -75,14 +76,8 @@ fs::path RootOf(const std::string& modAndId) {
 bool HasSave(const fs::path& root) {
   std::error_code ec;
   if (!fs::is_directory(root, ec)) return false;
-  for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
-    if (it->is_directory(ec) && (it->path().filename() == L"save_backups" || it->path().filename() == L"playthroughs")) {
-      it.disable_recursion_pending();
-      continue;
-    }
-    if (it->path().extension() == L".gci") return true;
-  }
-  return false;
+  xd::CardRootScope scope(root);
+  return xd::playthrough::SaveIdOnCard().found;
 }
 
 bool sNewGame = false;

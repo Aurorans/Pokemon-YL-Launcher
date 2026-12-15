@@ -7,6 +7,12 @@ place: [FEATURES.md](FEATURES.md).
 Optional mods (More Player Models, Pokemon Follow, Co-op: Player 2, Battle Tower, Safari Zone and mods by other people) are **not part of
 these updates**. They are separate downloads: add them on the launcher's **Mods** page ("Add a mod (.zip)...", or the **Browse** tab).
 
+## 0.9.11
+
+- **A fix for mods that add their own mode (it starts straight in its own room)**: choosing a mod's own mode on the title's VS MODE page now goes straight into the mode's room. The New Game setup screen and the Faithful / Enhanced question are skipped, and an empty card file no longer counts as a save, so there is no "does not contain Story Mode saved data" message any more.
+- **Android: making the Ultra Sun / Ultra Moon models uses the app's own lists**: the model packs are always made from the lists that come with the app, never from an old copy left on the phone. This fixes the message "a table is missing the key port_code".
+- **Online: a 0.9.11 game still battles 0.9.10, 0.9.9 and 0.9.8 games** (battle version 13 stays): battles work out exactly as before, so you do not have to update together. Trades are not affected.
+
 ## 0.9.10
 
 - **Ultra Sun / Ultra Moon models: flames look like flames (make the models again to get it)**: the fire on Alolan Marowak's bone and head, and the flames of Mega Charizard X, Mega Charizard Y and Mega Blaziken, were drawn as big flat orange sheets. They now keep the flame's own shape, are see-through at the edges, run from yellow at the foot to red at the tip, and flicker. Primal Kyogre's glowing red and yellow patches under its body are yellow and red, not plain white. (If Primal Kyogre looked half see-through and pale in your game, your models were made by a converter older than 0.2.13: the launcher's Make button makes them again.)

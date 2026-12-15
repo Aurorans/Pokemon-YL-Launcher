@@ -310,6 +310,8 @@ Json strip_needs(const Json& b) {
 }
 
 MovesBuilt build_all_moves(Usum& u, const Json& tables, const Json& xd_cache, const std::vector<std::string>& langs) {
+  if (const Json* m0 = tables.find("moves"); m0 == nullptr || m0->find("port_code") == nullptr)
+    throw Fail("gen57_tables.json is out of date (an older copy is being read: it has no moves.port_code). Update the app, then make the pack again.");
   MoveTables T(tables);
   const Json& mt = T.t;
   const Json& plans = jget(mt, "plan");
