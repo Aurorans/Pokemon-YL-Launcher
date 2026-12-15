@@ -197,6 +197,20 @@ Saves, settings, mods, logs and bug reports live in one data folder: {p['data']}
 """
 
 
+NEW_0911 = """New in 0.9.11
+------------
+- A fix for mods that add their own mode (it starts straight in its own room): choosing a mod's own mode on the title's
+  VS MODE page now goes straight into the mode's room. The New Game setup screen and the Faithful / Enhanced question
+  are skipped, and an empty card file no longer counts as a save, so there is no "does not contain Story Mode saved
+  data" message any more.
+- Android: making the Ultra Sun / Ultra Moon models uses the app's own lists: the model packs are always made from the
+  lists that come with the app, never from an old copy left on the phone. This fixes the message "a table is missing
+  the key port_code".
+- Online: a 0.9.11 game still battles 0.9.10, 0.9.9 and 0.9.8 games (battle version 13 stays): battles work out
+  exactly as before, so you do not have to update together. Trades are not affected.
+"""
+
+
 NEW_0910 = """New in 0.9.10
 ------------
 - Ultra Sun / Ultra Moon models: flames look like flames (make the models again to get it): the fire on Alolan
@@ -1457,7 +1471,7 @@ The full history is on the GitHub releases page: """ + RELEASES_URL + """
 
 
 def new_in():
-    return NEW_0910 + chr(10) + NEW_099 + chr(10) + NEW_098 + chr(10) + NEW_097 + chr(10) + NEW_096 + chr(10) + NEW_095 + chr(10) + NEW_094 + chr(10) + NEW_093 + chr(10) + NEW_092 + chr(10) + NEW_091 + chr(10) + NEW_090 + chr(10) + NEW_0817 + chr(10) + NEW_0816 + chr(10) + NEW_0815 + chr(10) + NEW_0814 + chr(10) + NEW_0813 + chr(10) + NEW_0812 + chr(10) + NEW_0811 + chr(10) + NEW_0810 + chr(10) + NEW_089 + chr(10) + NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
+    return NEW_0911 + chr(10) + NEW_0910 + chr(10) + NEW_099 + chr(10) + NEW_098 + chr(10) + NEW_097 + chr(10) + NEW_096 + chr(10) + NEW_095 + chr(10) + NEW_094 + chr(10) + NEW_093 + chr(10) + NEW_092 + chr(10) + NEW_091 + chr(10) + NEW_090 + chr(10) + NEW_0817 + chr(10) + NEW_0816 + chr(10) + NEW_0815 + chr(10) + NEW_0814 + chr(10) + NEW_0813 + chr(10) + NEW_0812 + chr(10) + NEW_0811 + chr(10) + NEW_0810 + chr(10) + NEW_089 + chr(10) + NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
 
 
 def known_issues(system):

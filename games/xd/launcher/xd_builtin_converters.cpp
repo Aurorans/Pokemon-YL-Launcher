@@ -23,6 +23,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -72,17 +73,46 @@ fs::path DataFolder() {
   static const char* const kFiles[] = {"usum_gen4_plan.json",      "gen57_forms.json",  "gen57_model_numbers.json", "gen57_cry_waves.json",
                                        "gen57_speed_numbers.json", "usum_dex_map.json", "gen57_tables.json",        "gen4_tables.json"};
   const char* internal = SDL_GetAndroidInternalStoragePath();
-  const fs::path folder = fs::path(internal != nullptr ? internal : "/data/data/net.pokemonxdpc.port/files") / "n3ds_data";
+  const fs::path root = fs::path(internal != nullptr ? internal : "/data/data/net.pokemonxdpc.port/files");
   std::error_code ec;
+  fs::remove_all(root / "n3ds_data", ec);
+  const fs::path folder = root / "n3ds_lists";
   fs::create_directories(folder, ec);
   for (const char* f : kFiles) {
     size_t size = 0;
     void* data = SDL_LoadFile((std::string("n3ds_data/") + f).c_str(), &size);
-    if (data == nullptr) continue;
     const fs::path target = folder / f;
-    if (!fs::exists(target, ec) || fs::file_size(target, ec) != size) {
-      std::ofstream out(target, std::ios::binary | std::ios::trunc);
-      out.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
+    if (data == nullptr) {
+      std::fprintf(stderr, "[convert] n3ds_data/%s could not be read from the app; removing the old copy\n", f);
+      fs::remove(target, ec);
+      continue;
+    }
+    bool same = false;
+    {
+      std::ifstream in(target, std::ios::binary);
+      if (in) {
+        std::string old((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        same = old.size() == size && std::memcmp(old.data(), data, size) == 0;
+      }
+    }
+    if (!same) {
+      const fs::path tmp = folder / (std::string(f) + ".new");
+      bool ok = false;
+      {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        out.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
+        out.flush();
+        ok = static_cast<bool>(out);
+      }
+      if (ok) {
+        fs::rename(tmp, target, ec);
+        ok = !ec;
+      }
+      if (!ok) {
+        std::fprintf(stderr, "[convert] n3ds_data/%s could not be written; removing the old copy\n", f);
+        fs::remove(tmp, ec);
+        fs::remove(target, ec);
+      }
     }
     SDL_free(data);
   }

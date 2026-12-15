@@ -204,6 +204,18 @@ Saves, settings, mods, logs and bug reports live in one data folder: ~/Library/A
   copies everything, checks the copy, switches, and puts the old folder in the Trash so nothing is lost; the launcher then
   starts again); "Remove all game data..." (asks first, names the folder, offers to export your saves first).
 
+New in 0.9.11
+------------
+- A fix for mods that add their own mode (it starts straight in its own room): choosing a mod's own mode on the title's
+  VS MODE page now goes straight into the mode's room. The New Game setup screen and the Faithful / Enhanced question
+  are skipped, and an empty card file no longer counts as a save, so there is no "does not contain Story Mode saved
+  data" message any more.
+- Android: making the Ultra Sun / Ultra Moon models uses the app's own lists: the model packs are always made from the
+  lists that come with the app, never from an old copy left on the phone. This fixes the message "a table is missing
+  the key port_code".
+- Online: a 0.9.11 game still battles 0.9.10, 0.9.9 and 0.9.8 games (battle version 13 stays): battles work out
+  exactly as before, so you do not have to update together. Trades are not affected.
+
 New in 0.9.10
 ------------
 - Ultra Sun / Ultra Moon models: flames look like flames (make the models again to get it): the fire on Alolan

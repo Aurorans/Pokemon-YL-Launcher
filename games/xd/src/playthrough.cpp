@@ -453,6 +453,8 @@ extern "C" void PortXD_PlaythroughBoot(void) {
   const char* why = nullptr;
   if (EnvIs("XD_REQUIRE_ORIGINAL", "1")) {
     why = "XD_REQUIRE_ORIGINAL (comparison run)";
+  } else if (EnvSet("XD_MOD_MODE")) {
+    why = "a mod's mode (it starts in its own room; its own card needs no setup screen)";
   } else if (EnvIs("XD_NEWGAME_SCREEN", "1")) {
     why = nullptr;
   } else if (EnvIs("XD_NEWGAME_SCREEN", "0")) {
@@ -473,6 +475,8 @@ extern "C" void PortXD_PlaythroughBoot(void) {
     const char* no = nullptr;
     if (EnvIs("XD_REQUIRE_ORIGINAL", "1")) {
       no = "XD_REQUIRE_ORIGINAL (comparison run)";
+    } else if (EnvSet("XD_MOD_MODE")) {
+      no = "a mod's mode";
     } else if (EnvIs("XD_NEWGAME_SCREEN", "1") || EnvIs("XD_ENGINE_QUESTION", "1")) {
       no = nullptr;
     } else if (EnvIs("XD_NEWGAME_SCREEN", "0")) {
