@@ -154,8 +154,10 @@ unsigned sCapWonChanges = 0;
 bool sCapInStory = false;
 
 extern "C" int PortXD_CheatIgnoresLevelCap(void);
+extern "C" int PortXD_ModLevelCap(void);
 void SetLimit(int level, const char* why) {
   if (PortXD_CheatIgnoresLevelCap() != 0) level = 100;
+  level = std::min(level, PortXD_ModLevelCap());
   if (xdExpLevelLimit == level) return;
   std::fprintf(stderr, "[challenge] level_cap: the game's experience limit %d -> %d (%s)\n", xdExpLevelLimit, level, why);
   xdExpLevelLimit = static_cast<unsigned char>(level);

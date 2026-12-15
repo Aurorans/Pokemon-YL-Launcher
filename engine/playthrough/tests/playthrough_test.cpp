@@ -368,7 +368,20 @@ int main(int argc, char** argv) {
     check(pc.worldProblems.size() == 1 && pc.worldProblems[0].find("place Safari Zone 1.0") != std::string::npos,
           "place: gone = a question at Continue, naming the place");
     pc = ep::Compare(withPlace, {Found("harder", "1.2"), Found("music", "2.0"), Found("safari-zone", "1.1")});
-    check(pc.worldProblems.empty() && pc.notes.size() == 1, "place: another version is a note, never a stop");
+    check(pc.Ok(), "place: another version of a place that is on says nothing (no false 'carries on without it')");
+    {
+      ep::Setup upd = withPlace;
+      const std::vector<std::string> said = ep::AdoptPlaceVersions(upd, {Found("safari-zone", "1.1")}, {"safari-zone"});
+      check(said.size() == 1 && said[0].find("1.0 -> 1.1") != std::string::npos && upd.PlaceMods()[0]->version == "1.1", "place: the setup takes the new version");
+      check(ep::AdoptPlaceVersions(upd, {Found("safari-zone", "1.1")}, {"safari-zone"}).empty(), "place: nothing to write the second time");
+      ep::Setup off = withPlace;
+      check(ep::AdoptPlaceVersions(off, {Found("safari-zone", "1.1")}, {}).empty() && off.PlaceMods()[0]->version == "1.0", "place: switched off = version kept (PlacesMissing asks)");
+      pc = ep::Compare(withPlace, {Found("harder", "1.2")});
+      check(pc.worldProblems.size() == 1, "place: really missing still asks");
+      ep::Setup missingAny = modded;
+      missingAny.mods.push_back({"hero", "Hero", "1.0", engine::mods::Applies::AnyTime, {}});
+      check(ep::Compare(missingAny, {Found("harder", "1.2"), Found("music", "2.0")}).notes.size() == 1, "any_time mod really missing: the note stays");
+    }
     check(ep::TablesStamp(onlyPlace) != ep::TablesStamp(ep::Setup()), "place: the tables stamp knows the place (its rows are in the tables)");
 
     ep::Setup going = modded;

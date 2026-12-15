@@ -138,6 +138,8 @@ void fightOutPokemonSetNowKaisuuJoutaiDataId(void* fop, u16 id, u8 value);
 u8 fightOutPokemonIsJoutaiDataId(void* fop, u16 id);
 void pokemonBiosSetTokuseiFlag(void* pokemon, bool second);
 int32_t (*PortXD_HiddenItemUse(uint32_t item))(uint16_t, int*);
+uint8_t pokemonCheckSetMonohiroi(void* pokemon);
+uint16_t pokemonGetSoubiItemDataId(void* pokemon);
 uint32_t pokemonGetTokuseiDataId(void* pokemon);
 void pcboxAddItem(void* pcbox, u16 id, u16 n);
 void pokemonSetOnZukanFlag(void* pokemon, u8 caught);
@@ -427,6 +429,14 @@ void Perform(const std::string& action) {
     std::memcpy(reinterpret_cast<void*>(a), reinterpret_cast<void*>(b), stride);
     std::memcpy(reinterpret_cast<void*>(b), tmp.data(), stride);
     sStatus = "lead: party slot " + std::to_string(slot) + " swapped with slot 1";
+  } else if (k == "pickup") {
+    const long slot = Num(w, 1, 1);
+    void* p = slot >= 1 && slot <= 6 ? reinterpret_cast<void*>(heroGetStatus(nullptr, 3, static_cast<u16>(slot - 1))) : nullptr;
+    if (p == nullptr) { sStatus = "pickup: <party slot 1-6>"; return; }
+    int tries = 0;
+    while (tries < 400 && pokemonGetSoubiItemDataId(p) == 0) { pokemonCheckSetMonohiroi(p); tries++; }
+    std::fprintf(stderr, "[pickup test] party slot %ld: %s after %d tries\n", slot, pokemonGetSoubiItemDataId(p) != 0 ? "got an item" : "no item", tries);
+    sStatus = "pickup: " + std::string(pokemonGetSoubiItemDataId(p) != 0 ? "item found" : "no item");
   } else if (k == "ability") {
     const long slot = Num(w, 1, 1);
     const long which = Num(w, 2, 0);

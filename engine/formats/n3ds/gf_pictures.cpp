@@ -629,10 +629,16 @@ MadeImages make_images(const GfModel& gm, const std::map<std::string, pbr::Rgba>
         rgba = lure_fill(rgba);
         c = "opa";
       } else if (opts.fire && is_fire && grey) {
+        const bool flame_fx = opts.fx || (opts.fire_fx && is_flame_mesh(mt));
+        const bool shape_only = opts.fire_fx && !opts.fx && is_flame_mesh(mt) && is_shape_picture(rgba);
         rgba = fire_tint(rgba);
         c = "opa";
-        if (opts.fx) {
+        if (flame_fx) {
           rgba = fire_alpha(rgba);
+          if (shape_only) {
+            pbr::Rgba g = flame_gradient(rgba);
+            for (size_t i = 0; i < rgba.px.size(); i += 4) for (int k = 0; k < 3; k++) rgba.px[i + k] = g.px[i + k];
+          }
           c = "xlu";
         }
       } else if (opts.light > 0 && (!contains(mt.name, "Eye") || eye_mat)) {

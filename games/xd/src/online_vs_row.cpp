@@ -6,6 +6,9 @@
 #include <string>
 
 #include "i18n.h"
+#include "xd_mod_mode.h"
+
+#include <dolphin/pad.h>
 
 extern "C" {
 void menuTitleCursorAnime(void* w, void* s);
@@ -59,7 +62,14 @@ const char16_t* Info() {
   return Wide(engine::i18n::Tr("Battle a friend over the internet."), s);
 }
 
-Item sExt[3];
+constexpr int kMaxRows = 3;
+struct Row {
+  Item frame, base, text;
+  int mode = -1;
+};
+Row sRows[kMaxRows];
+int sRowCount = 0;
+int sChosen = -1;
 bool sLaidOut = false;
 Hook sRealFrameHook = nullptr, sRealDescHook = nullptr;
 
@@ -80,24 +90,46 @@ void CursorFrame(void* w, void* s, int position) {
   }
 }
 
+int RowOfId(int id) {
+  const int k = (id - kFrameId) / 3;
+  return id >= kFrameId && k < sRowCount ? k : -1;
+}
+
+const char16_t* RowLabel(int k) {
+  if (sRows[k].mode < 0) return Label();
+  static std::u16string keep[kMaxRows];
+  const xd::modmode::Entry* e = xd::modmode::At(static_cast<size_t>(sRows[k].mode));
+  return Wide(e != nullptr ? e->label.c_str() : "", keep[k]);
+}
+const char16_t* RowInfo(int k) {
+  if (sRows[k].mode < 0) return Info();
+  static std::u16string keep[kMaxRows];
+  const xd::modmode::Entry* e = xd::modmode::At(static_cast<size_t>(sRows[k].mode));
+  return Wide(e != nullptr ? e->info.c_str() : "", keep[k]);
+}
+
 void FrameHook(void* w, void* s) {
   const int id = static_cast<SpriteWorkLayout*>(s)->id;
-  if (id == kFrameId) CursorFrame(w, s, 2);
-  else if (id == kBackFrame) CursorFrame(w, s, 3);
+  const int k = RowOfId(id);
+  if (k >= 0 && (id - kFrameId) % 3 == 0) CursorFrame(w, s, 2 + k);
+  else if (id == kBackFrame) CursorFrame(w, s, 2 + sRowCount);
   else if (sRealFrameHook != nullptr) sRealFrameHook(w, s);
 }
 
-void TextHook(void* w, void* s) { Say(w, s, Label(), 0); }
+void TextHook(void* w, void* s) {
+  const int k = RowOfId(static_cast<SpriteWorkLayout*>(s)->id);
+  Say(w, s, RowLabel(k >= 0 ? k : 0), 0);
+}
 
 void DescHook(void* w, void* s) {
   auto* win = static_cast<WinWorkLayout*>(w);
   const int pos = win->cursor;
-  if (pos == 2) {
-    Say(w, s, Info(), -8);
-  } else if (pos == 3) {
+  if (pos >= 2 && pos < 2 + sRowCount) {
+    Say(w, s, RowInfo(pos - 2), -8);
+  } else if (pos == 2 + sRowCount) {
     win->cursor = 2;
     if (sRealDescHook != nullptr) sRealDescHook(w, s);
-    win->cursor = 3;
+    win->cursor = static_cast<int16_t>(pos);
   } else if (sRealDescHook != nullptr) {
     sRealDescHook(w, s);
   }
@@ -105,6 +137,9 @@ void DescHook(void* w, void* s) {
 
 void LayOut() {
   if (sLaidOut) return;
+  sRowCount = 0;
+  if (PortXD_VsRowEnabled()) sRows[sRowCount++].mode = -1;
+  for (size_t i = 0; i < xd::modmode::Count() && sRowCount < kMaxRows; i++) sRows[sRowCount++].mode = static_cast<int>(i);
   Item* frame = Real(kBackFrame);
   Item* base = Real(kBackBase);
   Item* text = Real(kBackText);
@@ -113,35 +148,78 @@ void LayOut() {
   sRealFrameHook = reinterpret_cast<Hook>(frame->hook);
   sRealDescHook = reinterpret_cast<Hook>(desc->hook);
   const int16_t backNext = panel->next;
-  sExt[0] = *frame;
-  sExt[0].x = kRowX, sExt[0].y = kRowY, sExt[0].spriteId = 0;
-  sExt[0].hook = reinterpret_cast<void*>(&FrameHook);
-  sExt[1] = *base;
-  sExt[1].x = static_cast<int16_t>(kRowX + 3), sExt[1].y = static_cast<int16_t>(kRowY + 3);
-  sExt[1].flags &= static_cast<uint8_t>(~0x80);
-  sExt[2] = *text;
-  sExt[2].x = static_cast<int16_t>(kRowX + 7), sExt[2].y = static_cast<int16_t>(kRowY + 10), sExt[2].w = 136;
-  sExt[2].msgId = 0;
-  sExt[2].flags &= static_cast<uint8_t>(~0x80);
-  sExt[2].hook = reinterpret_cast<void*>(&TextHook);
-  for (Item& e : sExt) e.flags &= static_cast<uint8_t>(~0x40);
-  panel->next = kBaseId;
-  sExt[1].next = kTextId;
-  sExt[2].next = kFrameId;
-  sExt[0].next = backNext;
+  const int step = frame->h + 4;
+  const bool sideBySide = sRowCount == 2;
+  const int pitch = frame->w + 6;
+  int16_t prev = -1;
+  for (int k = 0; k < sRowCount; k++) {
+    Row& r = sRows[k];
+    const int x = kRowX + (sideBySide ? k * pitch : 0);
+    const int y = kRowY + (sideBySide ? 0 : k * step);
+    r.frame = *frame;
+    r.frame.x = static_cast<int16_t>(x), r.frame.y = static_cast<int16_t>(y), r.frame.spriteId = 0;
+    r.frame.hook = reinterpret_cast<void*>(&FrameHook);
+    r.base = *base;
+    r.base.x = static_cast<int16_t>(x + 3), r.base.y = static_cast<int16_t>(y + 3);
+    r.base.flags &= static_cast<uint8_t>(~0x80);
+    r.text = *text;
+    r.text.x = static_cast<int16_t>(x + 7), r.text.y = static_cast<int16_t>(y + 10), r.text.w = 136;
+    r.text.msgId = 0;
+    r.text.flags &= static_cast<uint8_t>(~0x80);
+    r.text.hook = reinterpret_cast<void*>(&TextHook);
+    r.frame.flags &= static_cast<uint8_t>(~0x40), r.base.flags &= static_cast<uint8_t>(~0x40), r.text.flags &= static_cast<uint8_t>(~0x40);
+    const int16_t idFrame = static_cast<int16_t>(kFrameId + 3 * k), idBase = static_cast<int16_t>(kBaseId + 3 * k), idText = static_cast<int16_t>(kTextId + 3 * k);
+    if (prev < 0) panel->next = idBase;
+    else sRows[k - 1].frame.next = idBase;
+    r.base.next = idText;
+    r.text.next = idFrame;
+    r.frame.next = backNext;
+    prev = idFrame;
+  }
+  if (sRowCount > 2) {
+    const int16_t shift = static_cast<int16_t>((sRowCount - 1) * step);
+    frame->y = static_cast<int16_t>(frame->y + shift), base->y = static_cast<int16_t>(base->y + shift), text->y = static_cast<int16_t>(text->y + shift);
+  }
   frame->hook = reinterpret_cast<void*>(&FrameHook);
   desc->hook = reinterpret_cast<void*>(&DescHook);
   sLaidOut = true;
-  std::fprintf(stderr, "[online lobby] VS MODE: third row added (menu 0x118)\n");
+  std::fprintf(stderr, "[online lobby] VS MODE: %d row(s) added (menu 0x118; %zu of a mod's mode)\n", sRowCount, xd::modmode::Count());
 }
 
 }
 
 extern "C" void* PortXD_VsRowItem(int32_t menuID, uint32_t index) {
-  if (menuID != kMenu || (!sLaidOut && !PortXD_VsRowEnabled())) return nullptr;
+  if (menuID != kMenu || (!sLaidOut && !PortXD_VsRowEnabled() && xd::modmode::Count() == 0)) return nullptr;
   LayOut();
-  if (index == kFrameId) return &sExt[0];
-  if (index == kBaseId) return &sExt[1];
-  if (index == kTextId) return &sExt[2];
-  return nullptr;
+  const int k = RowOfId(static_cast<int>(index));
+  if (k < 0) return nullptr;
+  switch ((static_cast<int>(index) - kFrameId) % 3) {
+  case 0: return &sRows[k].frame;
+  case 1: return &sRows[k].base;
+  default: return &sRows[k].text;
+  }
+}
+
+extern "C" void PortXD_VsRowPad(PADStatus* status, void* window) {
+  auto* w = static_cast<WinWorkLayout*>(window);
+  if (!sLaidOut || w == nullptr || w->menuID != kMenu || w->state != 2 || w->pad_a4 != 0) return;
+  static bool held = false;
+  bool a = false;
+  for (int i = 0; i < PAD_MAX_CONTROLLERS; i++) {
+    if (status[i].err == PAD_ERR_NONE && (status[i].button & PAD_BUTTON_A) != 0) a = true;
+  }
+  const bool pressed = a && !held;
+  held = a;
+  if (!pressed) return;
+  const int pos = w->cursor;
+  if (pos < 2 || pos >= 2 + sRowCount) return;
+  sChosen = pos - 2;
+  if (pos != 2) w->cursor = 2;
+}
+
+extern "C" int PortXD_VsRowChosenMode(void) {
+  if (sChosen < 0 || sChosen >= sRowCount) return sRowCount > 0 ? sRows[0].mode : -2;
+  const int m = sRows[sChosen].mode;
+  sChosen = -1;
+  return m;
 }

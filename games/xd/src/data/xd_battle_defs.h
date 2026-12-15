@@ -64,6 +64,7 @@ enum class BlockKind : uint8_t {
   Moody,
   RestoreBerry,
   Transform,
+  Special,
 };
 
 struct Block {
@@ -80,6 +81,7 @@ struct Block {
   int ability = 0;
   int turns = 0;
   int field = -1;
+  int special = 0;
   int messageId = -1;
   std::string message;
   std::string endMessage;
@@ -113,6 +115,7 @@ struct MoveDef {
   int alsoType = -1;
   int powerFormula = 0;
   bool neverMiss = false;
+  int special = 0;
   bool chargeCarry = false;
   bool chargeUntouchable = false;
   int64_t chargeDonor = 0;
@@ -134,6 +137,8 @@ struct Absorb { int type = 0; int healPermille = 0; int stat = 0; int stages = 0
 
 struct AbilityDef {
   bool replaceExisting = false;
+  bool nativeOverride = false;
+  bool keepNative = false;
   std::string name;
   int id = 0;
   std::string text;
@@ -167,6 +172,7 @@ struct AbilityDef {
   int strongWeather = 0;
   bool strongWind = false;
   bool illusion = false;
+  bool parentalBond = false;
   bool infiltrator = false;
   std::vector<Block> berryEaten;
   std::vector<Block> halfHp;
@@ -192,6 +198,8 @@ struct Defs {
   std::vector<AbilityDef> abilities;
   std::vector<RuleSet> ruleSets;
   std::vector<std::string> fieldNames;
+  struct PendingHidden { std::string mod, file; size_t line = 0; std::string ability; bool national = false; int key = 0; };
+  std::vector<PendingHidden> pendingHidden;
   std::map<int, int> hiddenNat, hiddenRow;
   std::vector<std::string> problems;
 };

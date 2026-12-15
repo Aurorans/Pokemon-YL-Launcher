@@ -79,6 +79,12 @@ Gen 5-7 plan (800 and more) it can.
   says the extension is required and it is gone, the game refuses the save (exit code 6) and the card is not touched. Without the mod the save is
   refused by the setup file as before, card untouched.
 
+## A script mod's own storage (built, EXPERIMENTAL)
+
+Section `modstore` (required; `games/xd/src/script_store.cpp`): the records script mods keep with `store_put` (story-scripts.md "A mod's own
+storage"), per mod, per collection, per key: fields that are whole numbers or short texts. Written only when a mod has stored something. Tested by
+`tests/checks/climb_party_swap.txt` (a record stored, the game saved, the game started again and CONTINUEd: the record is back).
+
 ## For people who write code (a feature with extra data)
 
 A feature registers a *handler* with a section name, a version, whether it is required, and three small functions: "give me your state as

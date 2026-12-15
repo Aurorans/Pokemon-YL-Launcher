@@ -19,7 +19,7 @@ const std::map<std::string, Effect>& Functions() {
   static const std::map<std::string, Effect> table = {
       {"flag", Effect::LooksOnly}, {"party", Effect::LooksOnly}, {"position", Effect::LooksOnly}, {"room", Effect::LooksOnly},
       {"in_zone", Effect::LooksOnly}, {"have_item", Effect::LooksOnly}, {"species_info", Effect::LooksOnly}, {"move_info", Effect::LooksOnly}, {"species_moves", Effect::LooksOnly},
-      {"mail_received", Effect::LooksOnly}, {"shadow_species", Effect::LooksOnly}, {"shiny_odds", Effect::LooksOnly},
+      {"mail_received", Effect::LooksOnly}, {"shadow_species", Effect::LooksOnly}, {"shadow_moves", Effect::LooksOnly}, {"shiny_odds", Effect::LooksOnly},
       {"money", Effect::LooksOnly}, {"battle_id", Effect::LooksOnly}, {"battle_result", Effect::LooksOnly}, {"place_name", Effect::LooksOnly},
       {"field_in_view", Effect::LooksOnly}, {"triggered_by", Effect::LooksOnly}, {"mod_choice", Effect::LooksOnly}, {"notice", Effect::LooksOnly}, {"fill", Effect::LooksOnly},
       {"message_text", Effect::LooksOnly}, {"message_number", Effect::LooksOnly}, {"message_species", Effect::LooksOnly},

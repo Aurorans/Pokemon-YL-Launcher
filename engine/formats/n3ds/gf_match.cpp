@@ -493,6 +493,7 @@ std::unique_ptr<MatchPlan> colour_match_plan(const GfModel& gm, const std::map<s
 }
 
 bool is_fire_material(const GfMaterial& mt) { return contains(mt.shader, "Fire") || contains(mt.name, "Fire"); }
+bool is_flame_mesh(const GfMaterial& mt) { return mt.shader.compare(0, 8, "FireCore") == 0 || mt.shader.compare(0, 8, "FireSten") == 0 || mt.shader.compare(0, 8, "FireGeom") == 0; }
 bool is_lure_glow(const GfMaterial& mt) { return contains(mt.shader, "chonchie_Glow"); }
 int species_of(const GfModel& gm) {
   if (gm.bones.empty()) return 0;
@@ -508,6 +509,27 @@ pbr::Rgba fire_alpha(const pbr::Rgba& in) {
     double g = (double)in.px[i + 1];
     double a = clip((g - 55.0) / 135.0, 0.0, 1.0);
     out.px[i + 3] = u8(std::sqrt(a) * 255.0);
+  }
+  return out;
+}
+
+bool is_shape_picture(const pbr::Rgba& in) {
+  size_t n = in.px.size() / 4, flat = 0;
+  for (size_t i = 0; i < n; i++) { int v = in.px[i * 4]; if (v < 16 || v > 239) flat++; }
+  return n > 0 && flat * 10 >= n * 9;
+}
+pbr::Rgba flame_gradient(const pbr::Rgba& in) {
+  pbr::Rgba out = in;
+  const double top[3] = {240.0, 70.0, 20.0}, mid[3] = {255.0, 160.0, 30.0}, foot[3] = {255.0, 225.0, 110.0};
+  for (int y = 0; y < in.h; y++) {
+    double f = in.h > 1 ? (double)y / (double)(in.h - 1) : 1.0;
+    for (int x = 0; x < in.w; x++) {
+      size_t i = ((size_t)y * in.w + x) * 4;
+      for (int k = 0; k < 3; k++) {
+        double c = f < 0.5 ? top[k] + (mid[k] - top[k]) * (f / 0.5) : mid[k] + (foot[k] - mid[k]) * ((f - 0.5) / 0.5);
+        out.px[i + k] = u8(clip(c, 0, 255));
+      }
+    }
   }
   return out;
 }

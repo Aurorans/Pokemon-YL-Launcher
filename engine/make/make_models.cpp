@@ -54,11 +54,21 @@ void RegisterModelTools(engine::script::Host& host, ToolHost& tools) {
       attachFrom = FromBytes(af->text);
       haveAttachFrom = true;
     }
+    Bytes restFrom;
+    std::string restKey;
+    bool haveRest = false;
+    if (const Value* rf = Field(t, "rest_from"); rf != nullptr && rf->kind == Value::Kind::String) {
+      const Value* rk = Req(t, "model_retarget", "rest_key", Value::Kind::String, error);
+      if (rk == nullptr) return Value();
+      restFrom = FromBytes(rf->text);
+      restKey = rk->text;
+      haveRest = true;
+    }
     std::string scale = "1.0";
     if (const Value* sc = Field(t, "scale"); sc != nullptr && sc->kind == Value::Kind::String) scale = sc->text;
     std::vector<Bytes> pkx;
     std::vector<pbr::swap::BattleJob> jobs;
-    uint64_t cost = body->text.size() + donor->text.size() + attachFrom.size();
+    uint64_t cost = body->text.size() + donor->text.size() + attachFrom.size() + restFrom.size();
     if (const Value* js = Field(t, "jobs"); js != nullptr && js->kind == Value::Kind::List) {
       if (js->fieldValues.size() > 16) {
         error = "model_retarget: at most 16 jobs";
@@ -79,7 +89,7 @@ void RegisterModelTools(engine::script::Host& host, ToolHost& tools) {
     if (!th->charge(cost * 8, error)) return Value();
     try {
       pbr::swap::RetargetResult r = pbr::swap::retarget_model(FromBytes(body->text), bodyName->text, FromBytes(donor->text), donorKey->text, attach,
-                                                              haveAttachFrom ? &attachFrom : nullptr, scale, &jobs);
+                                                              haveAttachFrom ? &attachFrom : nullptr, scale, &jobs, haveRest ? &restFrom : nullptr, restKey);
       Value out = Value::Table();
       out.Set("model", Value::Text(ToBytes(r.model)));
       Value list = Value::List();

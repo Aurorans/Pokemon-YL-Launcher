@@ -11756,6 +11756,13 @@
 = {0F} was trapped by {0D}!
 > {0F}は {0D}で とらわれた!
 
+
+= money
+> おかね
+
+= MONEY
+> おかね
+
 = Preparing the mod "%s" from your game disc...
 > MOD「%s」をゲームディスクから準備しています...
 = The mod "%s" could not be prepared: %s
@@ -12977,3 +12984,204 @@
 
 = The Assault Vest prevents status moves!
 > とつげきチョッキで 変化技が だせない！
+
+= {name}'s {ability} prevents {stat} loss!
+> {name}の　{ability}で　{stat}が　さがらない！
+
+= {name}'s {ability} prevents its stats from being lowered!
+> {name}の　{ability}で　のうりょくが　さがらない！
+
+= accuracy
+> めいちゅうりつ
+
+= evasiveness
+> かいひりつ
+
+= Hit 2 times!
+> ２かい　あたった！
+
+= {name} was cured of its status problem by its partner!
+> {name}は　なかまに　じょうたいいじょうを　なおして　もらった！
+
+= {name} took on its fallen partner's ability!
+> {name}は　たおれた　なかまの　とくせいを　うけついだ！
+
+= {name} avoids attacks by its ally Pokemon!
+> {name}は　みかたの　こうげきを　さけた！
+
+= {name} is protected by an aromatic veil!
+> {name}は　アロマベールに　まもられている！
+
+= {name} surrounded itself with a veil of petals!
+> {name}は　はなびらの　ベールで　みを　つつんだ！
+
+= {11} shared its item with {10}!
+> {11}は　{10}に　どうぐを　わけあたえた！
+
+= {name} received {0E} from {0D}!
+> {name}は {0D}から {0E}を もらった！
+
+= {name} shared its power with the target!
+> {name}は 相手と ちからを わけあった！
+
+= {name} shared its guard with the target!
+> {name}は 相手と まもりを わけあった！
+
+= {name} acquired Simple!
+> {name}の とくせいが たんじゅんに なった！
+
+= {name} acquired {0E}!
+> {name}の とくせいが {0E}に なった！
+
+= {name}'s stat changes were removed!
+> {name}の のうりょくへんかが もとに もどった！
+
+= {name}'s {0E} was burned up!
+> {name}の {0E}は やきつくされた！
+
+= Congratulations!
+> おめでとう！
+
+= {name} concentrated intensely!
+> {name}は しゅうちゅうりょくを たかめた！
+
+= {name} became nimble!
+> {name}は みがるになった！
+
+= {name} burned itself out!
+> {name}の ほのおは もえつきた！
+
+= {name}'s burn was healed!
+> {name}の やけどが なおった！
+
+= {name} fell straight down!
+> {name}は じめんに たたきおとされた！
+
+= {name} was hurled into the air!
+> {name}は ふきとばされて うかびあがった！
+
+= {name} was freed from the telekinesis!
+> {name}は テレキネシスから かいほうされた！
+
+= {name} regained health!
+> {name}は たいりょくを かいふくした！
+
+= Congratulations, {0E}!
+> {0E}、 おめでとう！
+
+= Everyone is caught up in the happy atmosphere!
+> みんな ハッピーな ふんいきに つつまれた！
+
+= It created a bizarre area in which Defense and Sp. Def stats are swapped!
+> ぼうぎょと とくぼうが いれかわる ふしぎな くうかんが あらわれた！
+
+= It created a bizarre area in which Pokemon's held items lose their effects!
+> どうぐの こうかが なくなる ふしぎな くうかんが あらわれた！
+
+= {name}'s stat changes were all reversed!
+> {name}の のうりょくへんかが ぎゃくてんした！
+
+= {name}'s type changed to match {0D}'s!
+> {name}は {0D}と おなじタイプに なった！
+
+= {name}'s moves have been electrified!
+> {name}の わざが でんきタイプに なった！
+
+= A deluge of ions showers the battlefield!
+> ばしょに プラズマシャワーが ふりそそいだ！
+
+= {name} is covered in powder!
+> {name}は ふんじんに つつまれた！
+
+= {name} followed {0D}'s instructions!
+> {name}は {0D}の しじに したがった！
+
+= {name} switched Speed with its target!
+> {name}は 相手と すばやさを いれかえた！
+
+= The effects of Throat Chop prevent {name} from using certain moves!
+> {name}は わざの こうかで 一部の わざが だせなくなった！
+
+= {name} stole the target's stat boosts!
+> {name}は 相手の のうりょくアップを うばいとった！
+
+= {name}'s ability was suppressed!
+> {name}の とくせいが きかなくなった！
+
+= Wonder Room wore off, and Defense and Sp. Def stats returned to normal!
+> ふしぎな くうかんが きえて ぼうぎょと とくぼうが もとに もどった！
+
+= Magic Room wore off, and held items' effects returned to normal!
+> ふしぎな くうかんが きえて どうぐの こうかが もとに もどった！
+
+= When the flame touched the powder on the Pokemon, it exploded!
+> ほのおが ふんじんに ふれて ばくはつした！
+
+= {name} started heating up its beak!
+> {name}は くちばしを かねつしはじめた！
+
+= {name} took the kind offer!
+> {name}は ごこういに あまえた!
+
+= {name}'s move was postponed!
+> {name}の こうどうが あとまわしに なった!
+
+= {name} became the center of attention!
+> {name}は ちゅうもくのまとに なった!
+
+= {name} and {0D} are holding hands!
+> {name}と {0D}は てを つないだ!
+
+= No one will be able to run away during the next turn!
+> つぎの ターンは だれも にげられない!
+
+= A sea of fire enveloped {name}'s side!
+> {name}の まわりに ひのうみが あらわれた!
+
+= A rainbow appeared in the sky over {name}'s side!
+> {name}の うえに にじが かかった!
+
+= A swamp enveloped {name}'s side!
+> {name}の まわりに しっちたいが あらわれた!
+
+= The sea of fire around {name}'s side disappeared!
+> {name}の まわりの ひのうみが きえた!
+
+= The rainbow over {name}'s side disappeared!
+> {name}の うえの にじが きえた!
+
+= The swamp around {name}'s side disappeared!
+> {name}の まわりの しっちたいが きえた!
+
+= {name} was hurt by the sea of fire!
+> {name}は ひのうみの ダメージを うけた!
+
+= {name} is waiting for {0D}'s move...
+> {name}は {0D}の わざを まっている!
+
+= The two moves have become one! It's a combined move!
+> 2つの わざが 1つに なった! れんけいわざだ!
+
+= It doesn't affect {name}...
+> {name}には こうかが ないみたいだ...
+
+= Wide Guard protected {name}'s team!
+> {name}たちは まもられた!
+
+= Quick Guard protected {name}'s team!
+> {name}たちは まもられた!
+
+= Crafty Shield protected {name}'s team!
+> {name}たちは まもられた!
+
+= The mod %s changes %d number(s) that the built-in layer %s also sets (for example %s): the mod's values are used (a mod comes after every built-in layer).
+> MOD「%s」が%d個の値を変更しています。組み込みレイヤー「%s」も同じ値(例: %s)を設定していますが、MODの値が使われます(MODは組み込みレイヤーのあとに適用されます)。
+
+= A mod you turn on wins over the randomizer on the numbers it sets, so share your mods together with the code.
+> 有効にしたMODは、設定した値についてランダマイザーより優先されます。MODはコードといっしょに共有してください。
+
+= Also, Ultra Sun / Ultra Moon models no longer have limbs that flip or twitch, folded bird wings stay hidden, and meshes a move switches on and off (such as Torchic's mouth) follow the move.
+> また、ウルトラサン・ウルトラムーンのモデルで、手足が反転したりぴくついたりしなくなり、たたんだ鳥の翼は見えなくなり、わざで出たり消えたりする部分(アチャモの口など)がわざに合わせて動きます。
+
+= Also, the flames of Alolan Marowak, Mega Charizard and Mega Blaziken look like flames again (see-through, with their own shape) and no longer like flat orange sheets.
+> また、アローラガラガラ、メガリザードン、メガバシャーモの炎が、平らなオレンジ色の板ではなく、透け感のある本来の形の炎として表示されます。

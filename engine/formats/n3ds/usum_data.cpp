@@ -322,6 +322,7 @@ MovesBuilt build_all_moves(Usum& u, const Json& tables, const Json& xd_cache, co
   const Json& range_map = jget(mt, "range");
   const Json& force_partial = jget(mt, "force_partial");
   const Json& partial = jget(mt, "partial");
+  const Json& port_code = jget(mt, "port_code");
   const Json& feature_of_prop = jget(mt, "feature_of_prop");
   std::map<std::vector<int>, std::vector<int>> groups;
   for (int i = 1; i < 355; i++) groups[u.move(i).signature()].push_back(i);
@@ -448,6 +449,11 @@ MovesBuilt build_all_moves(Usum& u, const Json& tables, const Json& xd_cache, co
         }
       }
       if (!e.o.empty()) out.battle.set(key, e);
+    }
+    if (const Json* pc = port_code.find(name); pc != nullptr && !zmove) {
+      status = "full";
+      notes.clear();
+      if (!pc->s.empty()) notes.push_back(pc->s);
     }
     auto status_kind = [&]() -> std::string {
       bool up = false, down = false;

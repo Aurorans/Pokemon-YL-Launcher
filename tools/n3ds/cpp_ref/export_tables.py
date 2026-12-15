@@ -26,7 +26,7 @@ def build():
         anim_status=[MV.ANIM_STATUS_SELF_UP, MV.ANIM_STATUS_FOE_DOWN, MV.ANIM_STATUS_NONE],
         stat={str(k): v for k, v in MV.STAT.items()}, inflict={str(k): v for k, v in MV.INFLICT.items()}, range={str(k): v for k, v in MV.RANGE.items()},
         features_done=sorted(P.FEATURES_DONE), feature_of_prop=P.FEATURE_OF_PROP, ok_pure=sorted(P.OK_PURE), force_partial=P.FORCE_PARTIAL,
-        donor_status_default=P.DONOR_STATUS_DEFAULT, anim=P.ANIM, partial=P.PARTIAL, partial_ok=sorted(P.PARTIAL_OK), plan=P.PLAN)
+        donor_status_default=P.DONOR_STATUS_DEFAULT, anim=P.ANIM, partial=P.PARTIAL, partial_ok=sorted(P.PARTIAL_OK), port_code={k: (v or '') for k, v in P.PORT_CODE.items()}, plan=P.PLAN)
     t['abilities'] = dict(table={str(k): list(v) for k, v in AB.TABLE.items()}, not_built_why={str(k): v for k, v in AB.NOT_BUILT_WHY.items()},
                           form_triggers={str(k): v for k, v in AB.FORM_TRIGGERS.items()})
     t['all'] = dict(spots57=A.SPOTS57, legend57=sorted(A.LEGEND57), fairy_species_old=sorted(A.FAIRY_SPECIES_OLD), evo_notes=A.EVO_NOTES,

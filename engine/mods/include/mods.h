@@ -52,6 +52,10 @@ struct ChoiceDef {
   std::vector<ChoiceOption> options;
   const ChoiceOption* Find(std::string_view value) const;
 };
+struct ModeDef {
+  std::string id, label, info, room;
+  int entrance = 0, story = 0;
+};
 struct MakeStep {
   std::string label, provides, how, done;
   std::string program, programFolder;
@@ -88,6 +92,7 @@ struct Manifest {
   bool appliesGiven = false;
   bool scripts = false;
   int scriptApi = 1;
+  std::vector<ModeDef> modes;
   std::vector<ChoiceDef> choices;
   MakeStep make;
 };
@@ -261,6 +266,7 @@ struct LoadResult {
   std::vector<Message> messages;
   bool listWritten = false;
   bool listWriteSkipped = false;
+  std::vector<ModOverride> dataOverrides;
   std::vector<DataChange> dataChanges;
   std::vector<AddedRow> addedRows;
   std::vector<AddedText> addedTexts;

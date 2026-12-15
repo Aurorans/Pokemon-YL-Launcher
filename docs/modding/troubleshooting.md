@@ -61,6 +61,7 @@ The game names the **mod, file and line** and switches only that mod's scripts o
 | `Conflict: the mods A and B both change X of Y. B is used.` | Two data mods set the same field. Same thing. |
 | `The mod A sets X of Y twice (...); the second is used.` | Two lines in one mod set one field. |
 | `This playthrough was set up with the mod "X", which is not in the mods folder any more.` | A save wants a mod that is gone. Put it back. |
+| (nothing shown) | A place mod (for example the Safari Zone) that is on and was updated to a newer version. CONTINUE takes the new version quietly and writes it into the save's setup; no message. Only a place that is really missing or switched off is asked about, and rows or rooms that moved are still guarded by the labels. | Nothing to do. |
 
 ## Files in the mod
 

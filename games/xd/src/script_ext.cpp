@@ -2,10 +2,13 @@
 #include "xd_bag_look.h"
 #include "script_ext.h"
 #include "xd_rental_box.h"
+#include "xd_mod_mode.h"
 
 #include "i18n.h"
 #include "xd_challenges.h"
 #include "xd_ui.h"
+#include "disc_tables.h"
+#include "data/xd_data_mods.h"
 
 #include <game/pxdvs/app/pokemon/pokemonDB.hpp>
 #include <game/pxdvs/app/waza/wazaData.h>
@@ -29,9 +32,11 @@
 #include <tuple>
 
 extern "C" {
+void PortXD_PlayMenuSound(int event);
 uint32_t PortVI_GetFlipCount(void);
 uint16_t PortInput_DeliveredButtons(int port);
 int PortInput_DeliveredStickY(int port);
+int PortXD_WalkHelperSteering(void);
 void GSthreadSwitch(void);
 void PortInput_LatchHeld(void);
 void msgctrlSetValue(int32_t id, uintptr_t value);
@@ -52,12 +57,17 @@ WazaData* wazaDataBiosGetPtr(uint16_t id);
 uint32_t wazaDataBiosGetName(void* data);
 PokemonData* pokemonDataBiosGetPtr(uint16_t id);
 uint8_t fightIsFight(void);
+int32_t GSfloorGetCurrent(void);
+int8_t fadeCheck(bool wait);
+uint32_t fadeGetType(void);
 int32_t PortXD_SaveForced(void);
 int32_t pokecoloGetRomVersion(void);
 uint32_t memcardTaskCall(int32_t a, int32_t b, int32_t c);
 void* savedataGetStatus(void* save, int32_t kind);
 uint32_t gamedatasaveGetStatus(void* save, int32_t kind);
 uintptr_t heroGetStatus(void* hero, uint32_t selector, uint16_t index);
+void heroDecPokedoru(void* hero, uint32_t offset);
+extern unsigned char xdExpLevelLimit;
 void* memcardMemAllocForSavedata(void);
 void* memcardMemFreeForSavedata(void* p);
 void menuShopOpen(int shop);
@@ -85,6 +95,15 @@ extern int32_t shopmode[7];
 uint16_t* GSmsgGetGSchar(uint32_t key);
 void peopleBlock(void);
 void peopleUnblock(void);
+int32_t menuNameEntryOpen(int32_t mode, void* param);
+extern uint32_t menuNameEntryPortTitle;
+extern int32_t menuNameEntryPortMaxLen;
+}
+
+namespace {
+constexpr const char* kMoney = "money";
+bool IsMoney(const std::string& cur) { return cur == kMoney; }
+int64_t PlayerMoney() { return static_cast<int64_t>(static_cast<uint32_t>(heroGetStatus(nullptr, 0xC, 0))); }
 }
 
 namespace xd::scriptext {
@@ -209,8 +228,17 @@ struct Page {
   enum class Kind { List, Pick, Shop } kind = Kind::List;
   std::string mod, title, text, callback, currency;
   std::vector<std::string> choices;
+  std::vector<std::string> notes;
   std::vector<ShopItem> items;
   int pick = 0;
+  int start = 0;
+  bool bag = false;
+  std::string prompt;
+  std::vector<std::string> kinds, infos;
+  std::vector<bool> startChosen;
+  std::vector<int> need;
+  std::string needNote;
+  int columns = 0;
   bool cancel = true;
   bool real = true;
 };
@@ -228,32 +256,77 @@ struct Runner {
   int picked() const { return static_cast<int>(std::count(chosen.begin(), chosen.end(), true)); }
 };
 
+constexpr uint16_t kLeft = 0x01, kRight = 0x02;
 constexpr uint16_t kUp = 0x08, kDown = 0x04, kA = 0x100, kB = 0x200, kStart = 0x1000;
 std::vector<Page> sPending;
 std::mutex sUiLock;
 std::unique_ptr<Runner> sActive;
 
+bool TalkStripOn() { static const bool on = [] { const char* e = std::getenv("XD_TALK_STYLE"); return e != nullptr && std::strcmp(e, "strip") == 0; }(); return on; }
+std::vector<std::string> StripChunks(const Page& p, const std::string& words = std::string()) {
+  const std::string& text = words.empty() ? p.text : words;
+  std::vector<std::string> out;
+  std::string cur;
+  size_t i = 0;
+  while (i < text.size()) {
+    size_t j = i;
+    while (j < text.size() && text[j] == ' ') j++;
+    size_t e = j;
+    while (e < text.size() && !(text[e] == ' ' && e > j && (text[e - 1] == '.' || text[e - 1] == '!' || text[e - 1] == '?'))) e++;
+    std::string sentence = text.substr(j, e - j);
+    i = e;
+    if (!cur.empty() && cur.size() + 1 + sentence.size() > 58) out.push_back(cur), cur.clear();
+    while (sentence.size() > 58) {
+      size_t cut = sentence.rfind(' ', 58);
+      if (cut == std::string::npos || cut == 0) cut = 58;
+      if (!cur.empty()) out.push_back(cur), cur.clear();
+      out.push_back(sentence.substr(0, cut));
+      sentence = sentence.substr(cut + (sentence[cut] == ' ' ? 1 : 0));
+    }
+    cur += (cur.empty() ? "" : " ") + sentence;
+  }
+  if (!cur.empty()) out.push_back(cur);
+  if (out.empty()) out.push_back(" ");
+  if (!p.title.empty() && words.empty()) out[0] = p.title + ": " + out[0];
+  return out;
+}
+
+int StripPages(const Page& p) { return xd::ui::NpcPages(p.title, p.text); }
+
 void Start(Runner& r, const Page& p) {
   r = Runner();
   r.page = p;
   r.chosen.assign(p.choices.size(), false);
+  for (size_t i = 0; i < p.startChosen.size() && i < r.chosen.size(); i++) r.chosen[i] = p.startChosen[i];
+  r.cursor = std::clamp(p.start, 0, std::max(0, static_cast<int>(p.choices.size()) - 1));
   for (std::string& c : r.page.choices) c = Fill(p.mod, c);
+  for (std::string& c : r.page.notes) c = Fill(p.mod, c);
   r.page.title = Fill(p.mod, p.title);
   r.page.text = Fill(p.mod, p.text);
 }
 
 void Step(Runner& r, uint16_t pressed, uint16_t repeat) {
   const int n = r.rows();
-  if (r.page.kind == Page::Kind::Shop && !r.note.empty() && ((repeat & (kUp | kDown)) || (pressed & (kA | kB | kStart)))) {
+  if (r.page.kind == Page::Kind::List && r.page.columns > 1) {
+    const int c = r.page.columns;
+    if (repeat & kLeft) r.cursor = (r.cursor % c == 0) ? std::min(n - 1, r.cursor + c - 1) : r.cursor - 1;
+    if (repeat & kRight) r.cursor = (r.cursor % c == c - 1 || r.cursor + 1 >= n) ? r.cursor - r.cursor % c : r.cursor + 1;
+    if (repeat & kUp) r.cursor = r.cursor - c >= 0 ? r.cursor - c : std::min(n - 1, r.cursor + ((n - 1 - r.cursor) / c) * c);
+    if (repeat & kDown) r.cursor = r.cursor + c < n ? r.cursor + c : r.cursor % c;
+    if ((pressed & kB) && r.page.cancel) r.done = r.cancelled = true;
+    else if (pressed & kA) r.done = true;
+    return;
+  }
+  if ((r.page.kind == Page::Kind::Shop || r.page.kind == Page::Kind::Pick) && !r.note.empty() && ((repeat & (kUp | kDown)) || (pressed & (kA | kB | kStart)))) {
     std::fprintf(stderr, "[script %s] shop: the message line \"%s\" is cleared\n", r.page.mod.c_str(), r.note.c_str());
     r.note.clear();
   }
   if (repeat & kUp) r.cursor = (r.cursor + n - 1) % n;
   if (repeat & kDown) r.cursor = (r.cursor + 1) % n;
   const bool list = r.page.kind == Page::Kind::List;
-  const int visible = list ? xd::ui::ChoiceRowsFit() : r.page.kind == Page::Kind::Shop ? xd::baglook::ShopRowsShown() : 7;
+  const int visible = list ? xd::ui::ChoiceRowsFit() : (r.page.kind == Page::Kind::Shop || r.page.bag) ? xd::baglook::ShopRowsShown() : 7;
   if (list) {
-    if (r.msgPage + 1 < xd::ui::NpcPages(r.page.title, r.page.text)) {
+    if (r.msgPage + 1 < (TalkStrip() ? StripPages(r.page) : xd::ui::NpcPages(r.page.title, r.page.text))) {
       if (pressed & kA) r.msgPage++;
       else if ((pressed & kB) && r.page.cancel) r.done = r.cancelled = true;
       return;
@@ -271,14 +344,24 @@ void Step(Runner& r, uint16_t pressed, uint16_t repeat) {
     if (r.page.choices.empty() || (pressed & kA)) r.done = true;
     break;
   case Page::Kind::Pick:
+    if (!r.page.need.empty() && ((pressed & kStart) || r.cursor >= static_cast<int>(r.page.choices.size()))) {
+      bool has = false;
+      for (int i : r.page.need) has = has || r.chosen[static_cast<size_t>(i)];
+      if (!has && r.picked() >= 1) {
+        r.note = r.page.needNote.empty() ? std::string(" ") : r.page.needNote;
+        PortXD_PlayMenuSound(3);
+        std::fprintf(stderr, "[script %s] pick: finishing refused (none of the needed choices ticked)\n", r.page.mod.c_str());
+        break;
+      }
+    }
     if (pressed & kStart) {
-      if (r.picked() == r.page.pick) r.done = true;
+      if (r.page.bag ? (r.picked() >= 1 && r.picked() <= r.page.pick) : r.picked() == r.page.pick) r.done = true;
     } else if (r.cursor < static_cast<int>(r.page.choices.size())) {
       const bool was = r.chosen[static_cast<size_t>(r.cursor)];
       if (was) r.chosen[static_cast<size_t>(r.cursor)] = false;
       else if (r.picked() < r.page.pick) r.chosen[static_cast<size_t>(r.cursor)] = true;
-    } else if (r.picked() == r.page.pick) {
-      r.done = true;
+    } else if (r.page.bag ? r.picked() >= 1 : r.picked() == r.page.pick) {
+      if (!r.page.bag || r.picked() >= 1) r.done = true;
     }
     break;
   case Page::Kind::Shop:
@@ -289,16 +372,22 @@ void Step(Runner& r, uint16_t pressed, uint16_t repeat) {
     if (pressed & kA) {
       const ShopItem& it = r.page.items[static_cast<size_t>(r.cursor)];
       std::string why;
-      if (sValues.Balance(r.page.mod, r.page.currency) < it.price) {
+      if ((IsMoney(r.page.currency) ? PlayerMoney() : sValues.Balance(r.page.mod, r.page.currency)) < it.price) {
         const engine::mods::CurrencyInfo* c = sValues.Currency(r.page.mod, r.page.currency);
         char line[96];
-        std::snprintf(line, sizeof line, Tr("Not enough %s."), (c != nullptr ? c->name : r.page.currency).c_str());
+        std::snprintf(line, sizeof line, Tr("Not enough %s."), IsMoney(r.page.currency) ? Tr("money") : (c != nullptr ? c->name : r.page.currency).c_str());
         r.note = line;
       } else {
         const int32_t left = heroItemAddItemDataId(nullptr, it.item, 1, -1);
         if (left != 0) {
           r.note = Tr("The bag is full.");
           std::fprintf(stderr, "[script %s] shop: item %u not sold: the bag has no room (nothing was charged)\n", r.page.mod.c_str(), it.item);
+        } else if (IsMoney(r.page.currency)) {
+          heroDecPokedoru(nullptr, static_cast<uint32_t>(it.price));
+          r.purchases++, r.lastBought = it.item;
+          r.note = Tr("Thank you!");
+          std::fprintf(stderr, "[script %s] shop: bought item %u for %lld money, %lld left\n", r.page.mod.c_str(), it.item, static_cast<long long>(it.price),
+                       static_cast<long long>(PlayerMoney()));
         } else if (!sValues.Spend(r.page.mod, r.page.currency, it.price, why)) {
           r.note = why;
         } else {
@@ -315,8 +404,46 @@ void Step(Runner& r, uint16_t pressed, uint16_t repeat) {
 
 void DrawRunner(const Runner& r) {
   ImDrawList* dl = port_imgui::Foreground();
+  if (r.page.kind == Page::Kind::List && r.page.columns > 1) {
+    xd::ui::Dim(dl, 150);
+    const int c = r.page.columns, n = static_cast<int>(r.page.choices.size()), rowsN = (n + c - 1) / c;
+    const float x0 = 14.f, x1 = 626.f, y0 = 46.f, cellW = (x1 - x0 - 24.f) / static_cast<float>(c), cellH = 30.f;
+    const float gy = y0 + 70.f, y1 = gy + cellH * static_cast<float>(rowsN) + 52.f;
+    xd::ui::TitledWindow(dl, x0, y0, x1, y1, r.page.title.empty() ? std::string(" ") : r.page.title, true);
+    xd::ui::TextC(dl, x0, y0 + 38.f, x1 - x0, r.page.text, xd::ui::kGold, 0.95f);
+    for (int i = 0; i < n; i++) {
+      const float cx = x0 + 12.f + cellW * static_cast<float>(i % c), cy = gy + cellH * static_cast<float>(i / c);
+      const bool sel = i == r.cursor;
+      if (sel) xd::ui::RowSel(dl, cx, cx + cellW - 4.f, cy, cellH - 4.f);
+      xd::ui::TextC(dl, cx, cy + 3.f, cellW - 4.f, r.page.choices[static_cast<size_t>(i)], sel ? xd::ui::kText : xd::ui::kSoft, 0.64f);
+    }
+    const size_t ci = static_cast<size_t>(r.cursor);
+    if (ci < r.page.notes.size()) xd::ui::TextC(dl, x0, y1 - 40.f, x1 - x0, r.page.notes[ci], xd::ui::kSoft, 0.8f);
+    xd::ui::HintBar(dl, r.page.cancel ? Tr("A: choose   B: back") : Tr("A: choose"));
+    return;
+  }
+  if (r.page.kind == Page::Kind::List && TalkStrip()) {
+    const std::vector<std::string> chunks = StripChunks(r.page);
+    const int words = static_cast<int>(chunks.size());
+    const bool atChoices = r.msgPage + 1 >= StripPages(r.page);
+    const size_t ci = static_cast<size_t>(r.cursor);
+    std::string say = chunks[static_cast<size_t>(std::min<int>(r.msgPage, words - 1))];
+    if (atChoices && ci < r.page.notes.size() && !r.page.notes[ci].empty()) say = (r.page.title.empty() ? std::string() : r.page.title + ": ") + StripChunks(r.page, r.page.notes[ci]).front();
+    PortVideo_Notice(say.c_str(), 0.5);
+    if (atChoices && !r.page.choices.empty()) xd::ui::ChoiceBox(dl, r.page.choices, r.cursor, r.top);
+    return;
+  }
   if (r.page.kind == Page::Kind::List) {
-    const bool last = xd::ui::NpcMessage(dl, r.page.title, r.page.text, r.msgPage);
+    const bool atChoices = r.msgPage + 1 >= xd::ui::NpcPages(r.page.title, r.page.text);
+    const size_t ci = static_cast<size_t>(r.cursor);
+    bool last = true;
+    if (atChoices && ci < r.page.notes.size() && !r.page.notes[ci].empty()) {
+      const std::string& note = r.page.notes[ci];
+      if (xd::ui::NpcPages(r.page.title, note) == 1) xd::ui::NpcMessage(dl, r.page.title, note, 0);
+      else xd::ui::NpcMessage(dl, std::string(), note, 0);
+    } else {
+      last = xd::ui::NpcMessage(dl, r.page.title, r.page.text, r.msgPage);
+    }
     if (last && !r.page.choices.empty()) xd::ui::ChoiceBox(dl, r.page.choices, r.cursor, r.top);
     return;
   }
@@ -353,6 +480,30 @@ void DrawRunner(const Runner& r) {
     xd::baglook::DrawShop(dl, shop, first);
     return;
   }
+  if (r.page.kind == Page::Kind::Pick && r.page.bag) {
+    xd::baglook::Shop shop;
+    shop.title = r.page.title.empty() ? std::string(" ") : r.page.title;
+    shop.prompt = r.page.prompt;
+    for (size_t i = 0; i < r.page.choices.size(); i++) shop.rows.push_back({r.page.choices[i], r.chosen[i] ? std::string("X") : std::string()});
+    shop.rows.push_back({Tr("Done"), ""});
+    shop.cursor = r.cursor;
+    shop.currency = r.page.text.empty() ? std::string(" ") : r.page.text;
+    shop.balance = std::to_string(r.picked()) + " / " + std::to_string(r.page.pick);
+    static int lastCursor = -1;
+    static float age = 0.f;
+    if (lastCursor != r.cursor) lastCursor = r.cursor, age = 0.f;
+    age += 1.f / 60.f;
+    shop.descAge = age;
+    const size_t ci = static_cast<size_t>(r.cursor);
+    shop.balanceLabel = ci < r.page.kinds.size() ? r.page.kinds[ci] : std::string();
+    shop.inBag = ci < r.page.infos.size() ? r.page.infos[ci] : std::string();
+    shop.description = ci < r.page.notes.size() ? r.page.notes[ci] : std::string(" ");
+    if (!r.note.empty()) shop.description = r.note, shop.note = true;
+    int first = r.top;
+    xd::ui::Dim(dl, 255);
+    xd::baglook::DrawShop(dl, shop, first);
+    return;
+  }
   xd::ui::Dim(dl, 150);
   const float x0 = 90.f, x1 = 550.f, y0 = 60.f;
   const int n = r.rows(), visible = 7;
@@ -363,7 +514,9 @@ void DrawRunner(const Runner& r) {
   if (!r.page.text.empty()) y += 22.f * static_cast<float>(xd::ui::Para(dl, x0 + 20.f, y, x1 - x0 - 40.f, r.page.text, xd::ui::kSoft, 0.9f, 22.f, 3)) + 6.f;
   if (r.page.kind == Page::Kind::Shop) {
     const engine::mods::CurrencyInfo* c = sValues.Currency(r.page.mod, r.page.currency);
-    xd::ui::Text(dl, x0 + 20.f, y, (c != nullptr ? c->name : r.page.currency) + ": " + std::to_string(sValues.Balance(r.page.mod, r.page.currency)), xd::ui::kGold, 0.9f);
+    const std::string bal = IsMoney(r.page.currency) ? std::string(Tr("MONEY")) + ": " + std::to_string(PlayerMoney())
+                                                     : (c != nullptr ? c->name : r.page.currency) + ": " + std::to_string(sValues.Balance(r.page.mod, r.page.currency));
+    xd::ui::Text(dl, x0 + 20.f, y, bal, xd::ui::kGold, 0.9f);
     y += 26.f;
   }
   for (int i = r.top; i < std::min(n, r.top + visible); i++) {
@@ -416,7 +569,7 @@ void Deliver(const Runner& r) {
 
 uint16_t PageHeld() {
   static int stickDir = 0;
-  const int y = PortInput_DeliveredStickY(0);
+  const int y = PortXD_WalkHelperSteering() ? 0 : PortInput_DeliveredStickY(0);
   if (y >= 56) stickDir = 1;
   else if (y <= -56) stickDir = -1;
   else if (y > -36 && y < 36) stickDir = 0;
@@ -446,7 +599,7 @@ constexpr size_t kTextRoom = 1400, kMeasureRoom = 200, kChoiceRoom = 64;
 constexpr uint8_t kCR = 0x00, kKeyEnd = 0x02, kKeyWait = 0x03;
 
 bool On() {
-  static const bool on = [] { const char* e = std::getenv("XD_MODPAGE_REAL"); return e == nullptr || std::strcmp(e, "0") != 0; }();
+  static const bool on = [] { const char* e = std::getenv("XD_MODPAGE_REAL"); return (e == nullptr || std::strcmp(e, "0") != 0) && !xd::scriptext::TalkStrip(); }();
   return on;
 }
 int LineWidth() {
@@ -882,12 +1035,16 @@ void ShowRealShop(const Page& page, Runner& out) {
     b.Text(t.substr(0, 20));
     sRealShop.titled = !page.title.empty() && talk::Write(talk::kShopTitle, talk::kShopTitleRoom, b);
   }
+  const bool money = IsMoney(page.currency);
+  const int64_t moneyBefore = money ? PlayerMoney() : 0;
   static MenuShopPortGoods goods;
-  goods = MenuShopPortGoods{sRealShop.goods.data(), RealShopPrice, RealShopBalance, RealShopPay, nullptr, texted ? (talk::kBank | talk::kShopMoney) : 0u,
-                         nullptr, sRealShop.titled ? (talk::kBank | talk::kShopTitle) : 0u};
+  goods = MenuShopPortGoods{sRealShop.goods.data(), RealShopPrice, money ? nullptr : RealShopBalance, money ? nullptr : RealShopPay, nullptr,
+                         !money && texted ? (talk::kBank | talk::kShopMoney) : 0u, nullptr, sRealShop.titled ? (talk::kBank | talk::kShopTitle) : 0u};
   static const int shop = [] { const char* e = std::getenv("XD_SHOP_BORROW"); return e != nullptr ? std::atoi(e) : 0; }();
   sRealShop.shop = shop;
-  std::fprintf(stderr, "[script %s] real shop up: %zu goods, the game's shop %d (game frame %u)\n", page.mod.c_str(), page.items.size(), shop, PortVI_GetFlipCount());
+  if (money) std::fprintf(stderr, "[script %s] real shop up: %zu goods, the game's shop %d, money %lld (game frame %u)\n", page.mod.c_str(), page.items.size(), shop,
+                          static_cast<long long>(moneyBefore), PortVI_GetFlipCount());
+  else std::fprintf(stderr, "[script %s] real shop up: %zu goods, the game's shop %d (game frame %u)\n", page.mod.c_str(), page.items.size(), shop, PortVI_GetFlipCount());
   peopleBlock();
   menuShopPortGoods = &goods;
   menuShopOpen(shop);
@@ -895,10 +1052,16 @@ void ShowRealShop(const Page& page, Runner& out) {
   peopleUnblock();
   out.purchases = sRealShop.purchases;
   for (const ShopItem& it : page.items) {
-    if (ItemsInBag(it.item) > before[it.item]) out.lastBought = it.item;
+    const int now = ItemsInBag(it.item);
+    if (now > before[it.item]) {
+      out.lastBought = it.item;
+      if (money) out.purchases += now - before[it.item];
+    }
   }
-  std::fprintf(stderr, "[script %s] real shop closed: %d purchase(s), %lld left\n", page.mod.c_str(), out.purchases,
-               static_cast<long long>(sValues.Balance(page.mod, page.currency)));
+  if (money) std::fprintf(stderr, "[script %s] real shop closed: %d bought, money %lld -> %lld\n", page.mod.c_str(), out.purchases, static_cast<long long>(moneyBefore),
+                          static_cast<long long>(PlayerMoney()));
+  else std::fprintf(stderr, "[script %s] real shop closed: %d purchase(s), %lld left\n", page.mod.c_str(), out.purchases,
+                    static_cast<long long>(sValues.Balance(page.mod, page.currency)));
 }
 
 std::atomic<bool> sShowing{false};
@@ -916,7 +1079,7 @@ void ShowBlocking(const Page& page) {
     Deliver(r);
     return;
   }
-  if (page.kind == Page::Kind::List && InStory() && talk::On()) {
+  if (page.kind == Page::Kind::List && page.real && InStory() && talk::On() && page.notes.empty() && page.columns <= 1) {
     Runner r;
     Start(r, page);
     int answer = 0;
@@ -948,7 +1111,7 @@ void ShowBlocking(const Page& page) {
     static const bool trace = std::getenv("XD_MODPAGE_LOG") != nullptr;
     if (trace && (held != prev || flip % 60 == 0)) std::fprintf(stderr, "[script %s] page trace: game frame %u held 0x%04x\n", page.mod.c_str(), flip, static_cast<unsigned>(held));
     const uint16_t pressed = static_cast<uint16_t>(held & ~prev);
-    uint16_t repeat = pressed & (kUp | kDown);
+    uint16_t repeat = pressed & (kUp | kDown | kLeft | kRight);
     heldUp = (held & kUp) ? heldUp + 1 : 0;
     heldDown = (held & kDown) ? heldDown + 1 : 0;
     if (heldUp > 15 && (heldUp - 15) % 5 == 0) repeat |= kUp;
@@ -1134,6 +1297,7 @@ bool ReadPage(const std::string& mod, const Value& t, Page::Kind kind, Page& pag
   page = Page();
   page.kind = kind;
   page.mod = mod;
+  if (const Value* real = Field(t, "real"); real != nullptr && real->kind == Value::Kind::Bool) page.real = real->boolean;
   Text(t, "title", page.title, 40);
   Text(t, "text", page.text, 1000);
   if (const Value* tx = Field(t, "text"); tx != nullptr && tx->kind == Value::Kind::String && tx->text.size() > 1000) {
@@ -1148,7 +1312,41 @@ bool ReadPage(const std::string& mod, const Value& t, Page::Kind kind, Page& pag
       page.choices.push_back(e.text.substr(0, 60));
     }
   }
+  if (const Value* no = Field(t, "notes"); no != nullptr && no->kind != Value::Kind::Nil) {
+    if ((kind != Page::Kind::List && kind != Page::Kind::Pick) || no->kind != Value::Kind::List || no->fieldValues.size() > page.choices.size()) { why = "notes is a list of texts, at most one per choice (mod_page, mod_pick)"; return false; }
+    for (const Value& e : no->fieldValues) {
+      if (e.kind != Value::Kind::String) { why = "every note is a text"; return false; }
+      page.notes.push_back(e.text.substr(0, kind == Page::Kind::Pick ? 240 : 120));
+    }
+  }
+  if (const Value* st = Field(t, "start"); st != nullptr && st->kind == Value::Kind::Int) page.start = static_cast<int>(std::clamp<int64_t>(st->integer, 1, 64)) - 1;
+  if (const Value* co = Field(t, "columns"); co != nullptr && co->kind == Value::Kind::Int) {
+    if (kind != Page::Kind::List || co->integer < 1 || co->integer > 8) { why = "columns is 1 to 8 (mod_page only)"; return false; }
+    page.columns = static_cast<int>(co->integer);
+  }
   if (kind == Page::Kind::Pick) {
+    if (const Value* lk = Field(t, "look"); lk != nullptr && lk->kind == Value::Kind::String) page.bag = lk->text == "bag";
+    Text(t, "prompt", page.prompt, 20);
+    for (const char* key : {"kinds", "infos"}) {
+      const Value* li = Field(t, key);
+      if (li == nullptr || li->kind != Value::Kind::List) continue;
+      for (const Value& e : li->fieldValues) {
+        if (e.kind != Value::Kind::String) { why = std::string(key) + " is a list of texts"; return false; }
+        (key[0] == 'k' ? page.kinds : page.infos).push_back(e.text.substr(0, 60));
+      }
+    }
+    if (const Value* ch = Field(t, "chosen"); ch != nullptr && ch->kind == Value::Kind::List) {
+      page.startChosen.assign(page.choices.size(), false);
+      for (const Value& e : ch->fieldValues) {
+        if (e.kind == Value::Kind::Int && e.integer >= 1 && e.integer <= static_cast<int64_t>(page.choices.size())) page.startChosen[static_cast<size_t>(e.integer) - 1] = true;
+      }
+    }
+    if (const Value* nd = Field(t, "need"); nd != nullptr && nd->kind == Value::Kind::List) {
+      for (const Value& e : nd->fieldValues) {
+        if (e.kind == Value::Kind::Int && e.integer >= 1 && e.integer <= static_cast<int64_t>(page.choices.size())) page.need.push_back(static_cast<int>(e.integer) - 1);
+      }
+    }
+    Text(t, "need_note", page.needNote, 120);
     const Value* p = Field(t, "pick");
     if (p == nullptr || p->kind != Value::Kind::Int || p->integer < 1 || p->integer > static_cast<int64_t>(page.choices.size())) { why = "pick is how many to choose (1 up to the number of choices)"; return false; }
     page.pick = static_cast<int>(p->integer);
@@ -1175,8 +1373,8 @@ Value ApiModShop(const std::string& mod, const std::vector<Value>& args, std::st
   Page page;
   std::string why;
   if (args.size() != 1 || !ReadPage(mod, args[0], Page::Kind::Shop, page, why)) { error = std::string(usage) + (why.empty() ? "" : ": " + why); return Value(); }
-  if (!Text(args[0], "currency", page.currency, 40) || sValues.Currency(mod, page.currency) == nullptr) {
-    error = "mod_shop: the currency must be declared first with define_currency";
+  if (!Text(args[0], "currency", page.currency, 40) || (!IsMoney(page.currency) && sValues.Currency(mod, page.currency) == nullptr)) {
+    error = "mod_shop: the currency must be \"money\" (the player's own) or declared first with define_currency";
     return Value();
   }
   const Value* items = Field(args[0], "items");
@@ -1199,14 +1397,70 @@ Value ApiModShop(const std::string& mod, const std::vector<Value>& args, std::st
   return Value::Bool(true);
 }
 
+bool sUsesNameEntry = false;
+constexpr uint32_t kNameEntryTitle = 0xFF740;
+constexpr size_t kNameEntryTitleRoom = 48;
+Value ApiNameEntry(const std::string& mod, const std::vector<Value>& args, std::string& error) {
+  const char* usage = "name_entry{title = \"ENTER A CODE\", max = 7, text = \"\"}";
+  if (args.size() != 1 || args[0].kind != Value::Kind::Table) { error = usage; return Value(); }
+  std::string title, text;
+  Text(args[0], "title", title, kNameEntryTitleRoom - 1);
+  Text(args[0], "text", text, 10);
+  int max = 10;
+  if (const Value* m = Field(args[0], "max"); m != nullptr && m->kind == Value::Kind::Int) max = static_cast<int>(std::clamp<int64_t>(m->integer, 1, 10));
+  if (!InStory()) {
+    std::fprintf(stderr, "[script %s] name_entry refused: only from a story function (a person's talk, a room event), where the game can wait\n", mod.c_str());
+    return Value();
+  }
+  uint16_t* at = sUsesNameEntry ? GSmsgGetGSchar((xd::data::kAddedTextGroup << 20) | kNameEntryTitle) : nullptr;
+  if (at != nullptr && !title.empty()) {
+    size_t n = 0;
+    for (unsigned char c : title) if (c >= 0x20 && c < 0x80 && n + 1 < kNameEntryTitleRoom) at[n++] = c;
+    at[n] = 0;
+    menuNameEntryPortTitle = (xd::data::kAddedTextGroup << 20) | kNameEntryTitle;
+  } else if (!title.empty()) {
+    std::fprintf(stderr, "[script %s] name_entry: no room for the title (the game's own title is shown)\n", mod.c_str());
+  }
+  menuNameEntryPortMaxLen = max;
+  static uint16_t buf[12];
+  size_t n = 0;
+  for (unsigned char c : text) if (c >= 0x20 && c < 0x80 && n < static_cast<size_t>(max)) buf[n++] = c;
+  buf[n] = 0;
+  std::fprintf(stderr, "[script %s] name_entry up: \"%s\", %d letters (game frame %u)\n", mod.c_str(), title.c_str(), max, PortVI_GetFlipCount());
+  const int32_t r = menuNameEntryOpen(6, buf);
+  menuNameEntryPortTitle = 0, menuNameEntryPortMaxLen = 0;
+  const std::string typed = Utf8Of(buf);
+  std::fprintf(stderr, "[script %s] name_entry closed: %s \"%s\"\n", mod.c_str(), r != 0 ? "typed" : "unchanged", typed.c_str());
+  if (typed.empty()) return Value();
+  return Value::Text(typed);
+}
+
 Value ApiAddMenuEntry(const std::string& mod, const std::vector<Value>& args, std::string& error) {
   const char* usage = "add_menu_entry{id = \"tower\", label = \"BATTLE TOWER\", run = \"story function\"}";
   if (args.size() != 1 || args[0].kind != Value::Kind::Table) { error = usage; return Value(); }
   MenuEntry e;
   e.mod = mod;
+  if (const Value* where = Field(args[0], "where"); where != nullptr && where->kind == Value::Kind::String && where->text == "vs_mode") {
+    xd::modmode::Entry m;
+    m.mod = mod;
+    if (!Text(args[0], "id", m.id, 40) || !Text(args[0], "label", m.label, 20) || m.label.empty() || !Text(args[0], "room", m.room, 60)) {
+      error = "add_menu_entry{where = \"vs_mode\", id = \"run\", label = \"BATTLE RUN\", info = \"one line\", room = \"my_room\", entrance = 0, story = 25}";
+      return Value();
+    }
+    Text(args[0], "info", m.info, 60);
+    if (const Value* v = Field(args[0], "entrance"); v != nullptr && v->kind == Value::Kind::Int) m.entrance = static_cast<int>(v->integer);
+    if (const Value* v = Field(args[0], "story"); v != nullptr && v->kind == Value::Kind::Int) m.story = static_cast<int>(v->integer);
+    std::string why;
+    if (!xd::modmode::Add(m, why)) {
+      std::fprintf(stderr, "[script %s] add_menu_entry(\"%s\", vs_mode) refused: %s\n", mod.c_str(), m.id.c_str(), why.c_str());
+      return Value::Bool(false);
+    }
+    std::fprintf(stderr, "[script %s] VS MODE row \"%s\" (%s) -> the mode's own save, room %s\n", mod.c_str(), m.label.c_str(), m.id.c_str(), m.room.c_str());
+    return Value::Bool(true);
+  }
   if (!Text(args[0], "id", e.id, 40) || !Text(args[0], "label", e.label, 30) || !Text(args[0], "run", e.run, 60) || e.label.empty()) { error = usage; return Value(); }
   if (const Value* where = Field(args[0], "where"); where != nullptr && !(where->kind == Value::Kind::String && where->text == "field")) {
-    std::fprintf(stderr, "[script %s] add_menu_entry(\"%s\") refused: only where = \"field\" (the field menu) exists; the PC and PDA screens are the game's own\n", mod.c_str(), e.id.c_str());
+    std::fprintf(stderr, "[script %s] add_menu_entry(\"%s\") refused: only where = \"field\" (the field menu) and \"vs_mode\" (the title's VS MODE) exist; the PC and PDA screens are the game's own\n", mod.c_str(), e.id.c_str());
     return Value::Bool(false);
   }
   for (const MenuEntry& o : sEntries) {
@@ -1222,6 +1476,16 @@ Value ApiAddMenuEntry(const std::string& mod, const std::vector<Value>& args, st
   sEntries.push_back(e);
   std::fprintf(stderr, "[script %s] menu entry \"%s\" (%s) -> %s\n", mod.c_str(), e.label.c_str(), e.id.c_str(), e.run.c_str());
   return Value::Bool(true);
+}
+
+Value ApiMode(const std::string&, const std::vector<Value>& args, std::string& error) {
+  if (!args.empty()) { error = "mode()"; return Value(); }
+  return xd::modmode::Active().empty() ? Value() : Value::Text(xd::modmode::Active());
+}
+Value ApiLeaveMode(const std::string& mod, const std::vector<Value>& args, std::string& error) {
+  if (!args.empty()) { error = "leave_mode()"; return Value(); }
+  if (fightIsFight() != 0) { std::fprintf(stderr, "[script %s] leave_mode refused: in a battle\n", mod.c_str()); return Value::Bool(false); }
+  return Value::Bool(xd::modmode::Leave());
 }
 
 Value ApiSaveGame(const std::string& mod, const std::vector<Value>& args, std::string& error) {
@@ -1402,6 +1666,7 @@ struct PickState {
   int count = -1, total = 0;
   std::vector<PickMark> marks;
   bool details = false;
+  bool small = false;
 };
 std::mutex sPickLock;
 PickState sPick;
@@ -1434,6 +1699,8 @@ int PickChoose(int box, int place, Pokemon*) {
   if (native) return native(lb, lp) != 0 ? 1 : 0;
   int64_t out = 0;
   if (sIntCaller == nullptr || fn.empty() || !sIntCaller(mod, fn, {Value::Int(lb), Value::Int(lp)}, out)) return 0;
+  SetInStoryCall(true);
+  RunPending();
   return out != 0 ? 1 : 0;
 }
 void PickSlotDraw(int box, int place, Pokemon*, short x, short y) {
@@ -1492,6 +1759,7 @@ Value ApiPcPick(const std::string& mod, const std::vector<Value>& a, std::string
   if (const Value* t = Field(tb, "of"); t != nullptr && t->kind == Value::Kind::Int) s.total = static_cast<int>(std::max<int64_t>(0, std::min<int64_t>(t->integer, 99)));
   if (const Value* st = Field(tb, "straight"); st != nullptr && st->kind == Value::Kind::Bool && st->boolean) menuPcBoxStartAtPokemon = 1;
   if (const Value* d = Field(tb, "details"); d != nullptr && d->kind == Value::Kind::Bool) s.details = d->boolean;
+  if (const Value* l = Field(tb, "look"); l != nullptr && l->kind == Value::Kind::String) s.small = l->text == "small";
   std::lock_guard<std::mutex> lock(sPickLock);
   if (!sPick.on) std::fprintf(stderr, "[script %s] pc_pick: on (%s, %zu marks)\n", mod.c_str(), s.fn.c_str(), s.marks.size());
   sPick = std::move(s);
@@ -1525,7 +1793,18 @@ void DrawPcPick() {
     const float x = static_cast<float>(it->second.x), y = static_cast<float>(it->second.y);
     if (partyList && m.box > 0 && x > 262.f && x < 490.f) continue;
     if (m.box > 0) dl->PushClipRect(xd::ui::At(226.f, 70.f), xd::ui::At(622.f, 412.f), true);
-    if (m.kind != 0) {
+    if (s.small) {
+      constexpr uint8_t kShadowText[4] = {0xD0, 0x98, 0xFF, 0xFF};
+      if (m.kind != 0) {
+        const ImU32 col = m.kind == 2 ? IM_COL32(0xB0, 0x6C, 0xFF, 255) : IM_COL32(0x98, 0xEC, 0x98, 255);
+        dl->AddRect(xd::ui::At(x - 17.f, y - 17.f), xd::ui::At(x + 17.f, y + 17.f), col, 5.f * sc, 0, 3.f * sc);
+      }
+      if (!m.text.empty()) {
+        const float w = xd::ui::Width(m.text, 0.6f);
+        dl->AddRectFilled(xd::ui::At(x + 17.f - w - 4.f, y + 4.f), xd::ui::At(x + 17.f, y + 18.f), IM_COL32(0, 0, 0, 190), 3.f * sc);
+        xd::ui::Text(dl, x + 17.f - w - 2.f, y + 3.f, m.text, m.kind == 2 ? kShadowText : m.kind == 1 ? xd::ui::kGood : xd::ui::kText, 0.6f);
+      }
+    } else if (m.kind != 0) {
       const ImU32 col = m.kind == 2 ? IM_COL32(0xB0, 0x6C, 0xFF, 255) : IM_COL32(0x98, 0xEC, 0x98, 255);
       const ImU32 fill = m.kind == 2 ? IM_COL32(0xB0, 0x6C, 0xFF, 70) : IM_COL32(0x98, 0xEC, 0x98, 70);
       const float hw = m.box == 0 ? 37.f : 17.f;
@@ -1566,6 +1845,18 @@ void DrawPcPick() {
   bool shown = any;
   for (const auto& e : seen) shown = shown || tick - e.second.tick <= 3;
   if (!shown || (s.header.empty() && s.note.empty())) return;
+  if (s.small) {
+    if (!any) return;
+    constexpr float kSide = 22.f, kLine = 19.f;
+    const float tw = std::max(xd::ui::Width(s.header, 0.7f), xd::ui::Width(s.note, 0.6f));
+    const bool two = !s.note.empty();
+    const float sx1 = 634.f, sx0 = sx1 - tw - 2.f * kSide, sy0 = 2.f, sy1 = sy0 + (two ? 46.f : 30.f);
+    xd::ui::Window(dl, sx0, sy0, sx1, sy1, false);
+    const float ty = sy0 + ((sy1 - sy0) - (two ? kLine + 17.f : kLine)) / 2.f + 1.f;
+    if (!s.header.empty()) xd::ui::TextC(dl, sx0 + kSide, ty, tw, s.header, xd::ui::kGold, 0.7f);
+    if (two) xd::ui::TextC(dl, sx0 + kSide, ty + kLine, tw, s.note, xd::ui::kText, 0.6f);
+    return;
+  }
   const float x0 = 8.f, x1 = 632.f, y0 = 2.f, y1 = 31.f;
   const ImVec2 p0 = xd::ui::At(x0, y0), p1 = xd::ui::At(x1, y1);
   dl->AddRectFilled(p0, p1, IM_COL32(115, 33, 57, 255), 9.f * sc);
@@ -1641,6 +1932,24 @@ void ClearValues(const char* why) {
 std::vector<engine::mods::ModValueSet> ExportValues() { return sValues.Export(sVersions); }
 bool ValuesChanged(const std::vector<engine::mods::ModValueSet>& kept) { return ExportValues() != kept; }
 
+struct Hud {
+  std::string mod, title;
+  std::vector<std::string> lines;
+  int64_t floor = -1;
+  int count = 0, done = 0;
+  std::vector<int> gold, red;
+  std::string right;
+  int ball = -1;
+  bool bar = false;
+  bool left = false;
+  bool on = false;
+};
+Hud sHud;
+
+std::atomic<int> sExpPercent{100};
+std::atomic<int> sModLevelCap{100};
+bool sModCapWrote = false;
+
 void Reset() {
   PickOff();
   sPending.clear();
@@ -1651,11 +1960,86 @@ void Reset() {
   PutTablesBack();
   std::lock_guard<std::mutex> lock(sUiLock);
   sActive.reset();
+  sHud = Hud();
+  sExpPercent = 100;
+  sModLevelCap = 100;
+  if (sModCapWrote) xdExpLevelLimit = 100, sModCapWrote = false;
+}
+
+std::vector<int> IntList(const Value* v, size_t most) {
+  std::vector<int> out;
+  if (v == nullptr || v->kind != Value::Kind::List) return out;
+  for (const Value& e : v->fieldValues) {
+    if (e.kind == Value::Kind::Int && out.size() < most) out.push_back(static_cast<int>(e.integer));
+  }
+  return out;
+}
+
+Value ApiModHud(const std::string& mod, const std::vector<Value>& args, std::string& error) {
+  const char* usage = "mod_hud{title = \"...\", lines = {\"...\"}, floor = room(\"name\"), track = {count = 10, done = 3, gold = {3, 6, 9}, red = {10}}} or mod_hud() to take it away";
+  if (args.empty() || args[0].kind == Value::Kind::Nil) {
+    std::lock_guard<std::mutex> lock(sUiLock);
+    if (sHud.mod == mod) sHud = Hud();
+    return Value::Bool(true);
+  }
+  if (args.size() != 1 || args[0].kind != Value::Kind::Table) { error = usage; return Value(); }
+  const Value& t = args[0];
+  Hud h;
+  h.mod = mod;
+  Text(t, "title", h.title, 40);
+  Text(t, "right", h.right, 16);
+  if (const Value* b = Field(t, "ball"); b != nullptr && b->kind == Value::Kind::Int) h.ball = static_cast<int>(std::clamp<int64_t>(b->integer, 0, 999));
+  std::string layout, corner;
+  if (Text(t, "layout", layout, 8) && layout != "box" && layout != "bar") { error = std::string(usage) + ": layout is \"box\" or \"bar\""; return Value(); }
+  if (Text(t, "corner", corner, 12) && corner != "top_right" && corner != "top_left") { error = std::string(usage) + ": corner is \"top_right\" or \"top_left\""; return Value(); }
+  h.bar = layout == "bar", h.left = corner == "top_left";
+  if (const Value* l = Field(t, "lines"); l != nullptr && l->kind != Value::Kind::Nil) {
+    if (l->kind != Value::Kind::List || l->fieldValues.size() > 5) { error = std::string(usage) + ": lines is a list of up to 5 texts"; return Value(); }
+    for (const Value& e : l->fieldValues) {
+      if (e.kind != Value::Kind::String) { error = std::string(usage) + ": every line is a text"; return Value(); }
+      h.lines.push_back(e.text.substr(0, 48));
+    }
+  }
+  if (const Value* f = Field(t, "floor"); f != nullptr && f->kind == Value::Kind::Int) h.floor = f->integer;
+  if (const Value* tr = Field(t, "track"); tr != nullptr && tr->kind == Value::Kind::Table) {
+    if (const Value* c = Field(*tr, "count"); c != nullptr && c->kind == Value::Kind::Int) h.count = static_cast<int>(std::clamp<int64_t>(c->integer, 0, 20));
+    if (const Value* d = Field(*tr, "done"); d != nullptr && d->kind == Value::Kind::Int) h.done = static_cast<int>(std::clamp<int64_t>(d->integer, 0, h.count));
+    h.gold = IntList(Field(*tr, "gold"), 20);
+    h.red = IntList(Field(*tr, "red"), 20);
+  }
+  if (h.title.empty() && h.lines.empty() && h.count == 0) { error = std::string(usage) + ": nothing to show"; return Value(); }
+  h.on = true;
+  std::lock_guard<std::mutex> lock(sUiLock);
+  sHud = std::move(h);
+  return Value::Bool(true);
+}
+
+Value ApiExpRules(const std::string& mod, const std::vector<Value>& args, std::string& error) {
+  const char* usage = "exp_rules{percent = 100, level_cap = 100}";
+  if (args.size() != 1 || args[0].kind != Value::Kind::Table) { error = usage; return Value(); }
+  const Value* p = Field(args[0], "percent");
+  const Value* c = Field(args[0], "level_cap");
+  if (p != nullptr && p->kind != Value::Kind::Nil) {
+    if (p->kind != Value::Kind::Int || p->integer < 10 || p->integer > 1000) { error = std::string(usage) + ": percent is a whole number 10..1000"; return Value(); }
+    if (sExpPercent.exchange(static_cast<int>(p->integer)) != p->integer)
+      std::fprintf(stderr, "[script %s] exp_rules: experience %d %%\n", mod.c_str(), static_cast<int>(p->integer));
+  }
+  if (c != nullptr && c->kind != Value::Kind::Nil) {
+    if (c->kind != Value::Kind::Int || c->integer < 1 || c->integer > 100) { error = std::string(usage) + ": level_cap is a whole number 1..100"; return Value(); }
+    const int cap = static_cast<int>(c->integer);
+    if (sModLevelCap.exchange(cap) != cap) std::fprintf(stderr, "[script %s] exp_rules: level cap %d\n", mod.c_str(), cap);
+    if (xdExpLevelLimit > cap || (sModCapWrote && xdExpLevelLimit != cap)) {
+      xdExpLevelLimit = static_cast<unsigned char>(cap);
+      sModCapWrote = true;
+    }
+  }
+  return Value::Bool(true);
 }
 
 Value BattleRulesTable(const std::string& mod, const std::vector<Value>& args, std::string& error) { return ApiBattleRules(mod, args, error); }
 
 void RegisterApis(engine::script::Host& host) {
+  host.SetApi("name_entry", ApiNameEntry);
   host.SetApi("pc_pick", ApiPcPick);
   host.SetApi("value_get", ApiValueGet);
   host.SetApi("value_set", ApiValueSet);
@@ -1674,9 +2058,19 @@ void RegisterApis(engine::script::Host& host) {
   host.SetApi("mod_page", ApiModPage);
   host.SetApi("mod_pick", ApiModPick);
   host.SetApi("mod_shop", ApiModShop);
+  host.SetApi("mod_hud", ApiModHud);
+  host.SetApi("exp_rules", ApiExpRules);
   host.SetApi("add_menu_entry", ApiAddMenuEntry);
   host.SetApi("save_game", ApiSaveGame);
+  host.SetApi("mode", ApiMode);
+  host.SetApi("leave_mode", ApiLeaveMode);
   host.SetApi("battle_tables", ApiBattleTables);
+}
+
+bool InStoryCall() { return InStory(); }
+void SetUsesNameEntry(bool on) { sUsesNameEntry = on; }
+void AppendNameEntryTexts(std::vector<std::pair<uint32_t, std::string>>& out) {
+  if (sUsesNameEntry) out.emplace_back((xd::data::kAddedTextGroup << 20) | kNameEntryTitle, std::string(kNameEntryTitleRoom - 1, ' '));
 }
 
 void SetStoryCaller(StoryCaller caller) { sCaller = caller; }
@@ -1686,6 +2080,7 @@ void SetArming(bool on) { sArming = on; }
 
 void AppendTalkTexts(std::vector<std::pair<uint32_t, std::string>>& out) { AppendTalkTextsImpl(out); }
 bool InStoryThread() { return InStory(); }
+bool TalkStrip() { return TalkStripOn(); }
 
 void RunPending() {
   struct Done { ~Done() { sInStory = false; } } done;
@@ -1713,6 +2108,82 @@ bool PageUp() {
   return sActive != nullptr;
 }
 
+void DrawHud(bool gameWindowUp) {
+  Hud h;
+  {
+    std::lock_guard<std::mutex> lock(sUiLock);
+    if (!sHud.on || sActive) return;
+    h = sHud;
+  }
+  if (gameWindowUp || sHub.runner != nullptr || PortMenu_Active() || PortMenu_Pending() || fightIsFight() != 0) return;
+  if (fadeCheck(false) == 1 || (fadeGetType() & 1) != 0) return;
+  if (h.floor >= 0 && static_cast<int64_t>(GSfloorGetCurrent()) != h.floor) return;
+  if (ImGui::GetCurrentContext() == nullptr) return;
+  ImDrawList* dl = port_imgui::Foreground();
+  const float s = xd::ui::Scale();
+  const auto track = [&](float x, float cy, float pitch, float r0) {
+    for (int i = 1; i <= h.count; i++) {
+      const float cx = x + pitch * (static_cast<float>(i) - 0.5f);
+      const bool red = std::find(h.red.begin(), h.red.end(), i) != h.red.end();
+      const bool gold = std::find(h.gold.begin(), h.gold.end(), i) != h.gold.end();
+      const float r = red ? r0 * 1.2f : r0;
+      const ImVec2 a = xd::ui::At(cx, cy - r), b = xd::ui::At(cx + r, cy), c = xd::ui::At(cx, cy + r), d = xd::ui::At(cx - r, cy);
+      if (i <= h.done) dl->AddQuadFilled(a, b, c, d, IM_COL32(0x98, 0xEC, 0x98, 255));
+      else if (i == h.done + 1) dl->AddQuadFilled(a, b, c, d, IM_COL32(0xF0, 0xF0, 0xF0, static_cast<int>(xd::ui::Pulse())));
+      else dl->AddQuadFilled(a, b, c, d, IM_COL32(0x30, 0x30, 0x36, 255));
+      dl->AddQuad(a, b, c, d, red ? IM_COL32(0xFF, 0x60, 0x50, 255) : IM_COL32(0x90, 0x90, 0x98, 255), (red ? 1.8f : 1.f) * s);
+      if (gold) dl->AddCircleFilled(xd::ui::At(cx, cy), r0 * 0.34f * s, IM_COL32(0xFF, 0xD8, 0x68, 255));
+    }
+  };
+  const std::string ballText = h.ball >= 0 ? "\xC3\x97" + std::to_string(h.ball) : std::string();
+  if (h.bar) {
+    constexpr float kH = 30.f, kGap = 12.f, kPitch = 16.f, kTitle = 0.72f, kLine = 0.72f;
+    float w = 16.f;
+    if (!h.title.empty()) w += xd::ui::Width(h.title, kTitle, 1) + kGap;
+    if (!h.right.empty()) w += xd::ui::Width(h.right, kTitle, 1) + kGap;
+    if (h.count > 0) w += kPitch * static_cast<float>(h.count) + kGap;
+    if (h.ball >= 0) w += 18.f + xd::ui::Width(ballText, kLine) + kGap;
+    for (const std::string& l : h.lines) w += xd::ui::Width(l, kLine) + kGap;
+    w = std::min(w + 4.f - kGap, 600.f);
+    const float y0 = 16.f, x0 = h.left ? 20.f : 620.f - w, x1 = x0 + w;
+    dl->AddRectFilled(xd::ui::At(x0, y0), xd::ui::At(x1, y0 + kH), IM_COL32(0x0C, 0x0C, 0x10, 0xC0), 8.f * s);
+    dl->AddRect(xd::ui::At(x0, y0), xd::ui::At(x1, y0 + kH), IM_COL32(0xA0, 0xA0, 0xA8, 0xD0), 8.f * s, 0, 1.2f * s);
+    float x = x0 + 12.f;
+    const float ty = y0 + 7.f, cy = y0 + kH / 2.f;
+    if (!h.title.empty()) { xd::ui::Text(dl, x, ty, h.title, xd::ui::kGold, kTitle, 0.f, 1); x += xd::ui::Width(h.title, kTitle, 1) + kGap; }
+    if (!h.right.empty()) { xd::ui::Text(dl, x, ty, h.right, xd::ui::kText, kTitle, 0.f, 1); x += xd::ui::Width(h.right, kTitle, 1) + kGap; }
+    if (h.count > 0) { track(x, cy, kPitch, 5.5f); x += kPitch * static_cast<float>(h.count) + kGap; }
+    if (h.ball >= 0) {
+      xd::ui::BallMark(dl, x + 7.f, cy, 15.f);
+      xd::ui::Text(dl, x + 17.f, ty + 1.f, ballText, xd::ui::kText, kLine);
+      x += 18.f + xd::ui::Width(ballText, kLine) + kGap;
+    }
+    for (const std::string& l : h.lines) { xd::ui::Text(dl, x, ty + 1.f, l, xd::ui::kSoft, kLine); x += xd::ui::Width(l, kLine) + kGap; }
+    return;
+  }
+  constexpr float kLine = 0.75f, kPitch = 20.f;
+  const float pip = h.ball >= 0 ? 18.f : 21.f;
+  const float ballW = h.ball >= 0 ? 26.f + xd::ui::Width(ballText, kLine) : 0.f;
+  float w = xd::ui::Width(h.title, 0.85f, 1) + 50.f + (h.right.empty() ? 0.f : xd::ui::Width(h.right, 0.85f, 1) + 14.f);
+  for (const std::string& l : h.lines) w = std::max(w, xd::ui::Width(l, kLine) + 44.f);
+  if (h.count > 0 || h.ball >= 0) w = std::max(w, pip * static_cast<float>(h.count) + ballW + 44.f);
+  w = std::clamp(w, 150.f, 300.f);
+  const float x0 = h.left ? 22.f : 618.f - w, x1 = x0 + w, y0 = 14.f;
+  const bool row = h.count > 0 || h.ball >= 0;
+  const float trackY = y0 + 50.f;
+  const float linesY = row ? trackY + 20.f : y0 + 40.f;
+  const float y1 = h.lines.empty() ? (row ? trackY + 22.f : y0 + 40.f) : linesY + kPitch * static_cast<float>(h.lines.size()) + 12.f;
+  if (h.title.empty()) xd::ui::Window(dl, x0, y0, x1, y1);
+  else xd::ui::TitledWindow(dl, x0, y0, x1, y1, h.title);
+  if (!h.right.empty()) xd::ui::Text(dl, x1 - 22.f - xd::ui::Width(h.right, 0.85f, 1), y0 + 10.f, h.right, xd::ui::kText, 0.85f, 0.f, 1);
+  if (h.count > 0) track(x0 + 22.f, trackY, pip, h.ball >= 0 ? 6.f : 7.f);
+  if (h.ball >= 0) {
+    const float bx = x1 - 22.f - xd::ui::Width(ballText, kLine) - 20.f;
+    xd::ui::BallMark(dl, bx + 8.f, trackY, 15.f);
+    xd::ui::Text(dl, bx + 18.f, trackY - 9.f, ballText, xd::ui::kText, kLine);
+  }
+  for (size_t i = 0; i < h.lines.size(); i++) xd::ui::Text(dl, x0 + 22.f, linesY + kPitch * static_cast<float>(i), h.lines[i], xd::ui::kText, kLine);
+}
 bool HasMenuEntries() { return !sEntries.empty(); }
 size_t MenuEntryCount() { return sEntries.size(); }
 const char* MenuEntryLabel(size_t i) { return i < sEntries.size() ? sEntries[i].label.c_str() : ""; }
@@ -1789,6 +2260,9 @@ void BattleEnded() {
 }
 
 }
+
+extern "C" int PortXD_ModExpPercent(void) { return xd::scriptext::sExpPercent.load(std::memory_order_relaxed); }
+extern "C" int PortXD_ModLevelCap(void) { return xd::scriptext::sModLevelCap.load(std::memory_order_relaxed); }
 
 extern "C" void PortXD_ScriptRunPending(void) {
   xd::scriptext::RunPending();

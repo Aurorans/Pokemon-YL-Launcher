@@ -88,6 +88,27 @@ bool ValidChoiceName(std::string_view n) {
   return true;
 }
 
+bool ParseModes(const Value& root, std::vector<ModeDef>& out, std::string& error) {
+  const auto it = root.fields.find("modes");
+  if (it == root.fields.end() || it->second.kind == Value::Kind::Null) return true;
+  const char* shape = "\"modes\" must be a list of blocks like {\"id\": \"run\", \"label\": \"MY MODE\", \"info\": \"one line\", \"room\": \"my_room\"}";
+  if (it->second.kind != Value::Kind::Array) {
+    error = Tr(shape);
+    return false;
+  }
+  for (const Value& m : it->second.items) {
+    ModeDef d;
+    if (m.kind != Value::Kind::Object || !TextField(m, "id", d.id, error) || !TextField(m, "label", d.label, error) ||
+        !TextField(m, "info", d.info, error) || !TextField(m, "room", d.room, error) || !IntField(m, "entrance", d.entrance, error) ||
+        !IntField(m, "story", d.story, error) || !ValidChoiceName(d.id) || d.label.empty() || d.room.empty()) {
+      if (error.empty()) error = Tr(shape);
+      return false;
+    }
+    out.push_back(std::move(d));
+  }
+  return true;
+}
+
 bool ParseChoices(const Value& root, std::vector<ChoiceDef>& out, std::string& error) {
   const auto it = root.fields.find("choices");
   if (it == root.fields.end() || it->second.kind == Value::Kind::Null) return true;
@@ -456,7 +477,7 @@ bool ParseManifest(std::string_view json, Manifest& out, std::string& error) {
       }
     }
   }
-  if (!ParseChoices(root, out.choices, error) || !ParseMake(root, out.make, error)) {
+  if (!ParseChoices(root, out.choices, error) || !ParseModes(root, out.modes, error) || !ParseMake(root, out.make, error)) {
     return false;
   }
   if (!out.labelNamespace.empty() && (!ValidNamespace(out.labelNamespace) || out.labelNamespace == kBaseNamespace)) {

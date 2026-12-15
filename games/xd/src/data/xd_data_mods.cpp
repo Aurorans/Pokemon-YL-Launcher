@@ -679,6 +679,11 @@ void add_decks(const em::EntryReader& read, em::DataCatalog& out) {
             if (f.name == "pokemonDataID") f.values = lower + "_pokemon_row";
           }
         }
+        if (std::strcmp(k.chunk, "DDPK") == 0) {
+          for (em::DataField& f : t.fields) {
+            if (f.name == "deckPokemonID") f.values = "story_pokemon_row";
+          }
+        }
         if (std::strcmp(k.chunk, "DTNR") == 0) {
           for (const DeckChunk& s : first) {
             if (s.id != "DSTR") continue;

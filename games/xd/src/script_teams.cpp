@@ -19,6 +19,13 @@ public:
 class DeckDarkPokemon {
 public:
     static DeckDarkPokemon* getDeckDarkPokemonObj(u32 index);
+    u16 getInitDarkPoint() const;
+};
+struct DarkPokemon {
+    void init();
+    void setDarkPoint(f32 value);
+    void setPokemonID(u16 id);
+    void setDarkPokemonID(u16 id);
 };
 
 extern "C" {
@@ -39,6 +46,8 @@ void* savedataGetStatus(s32, s32);
 void* itemDataBiosGetPtr(u16 index);
 extern u32* pokemon_data_number;
 extern u32* waza_data_number;
+extern u16 darkPokemonList[];
+extern u32 darkPokemonList_number;
 extern u32* __hsd_rand_seed_hold;
 void pokemonCreate(void* pokemon, u16 id, u8 level, intptr_t trainer);
 uintptr_t gamedataGetStatus(void* a, u32 kind);
@@ -52,6 +61,17 @@ void pokemonDoItemSoubi(void* pokemon, u16 item, u32 mode);
 void pokemonWazaCreate(void* pokemon, u16 index, u16 waza);
 void pokemonResetBasisStatus(void* pokemon);
 void PortXD_RealCreateTrainerHero(u16 id, s32 allowNoAi, void* hero, u16 encountId);
+}
+struct Pokemon;
+extern "C" {
+void* heroBiosGetPokemonPtr(void* hero, s32 index);
+uintptr_t heroGetStatus(void* hero, uint32_t selector, uint16_t index);
+u32 pokemonBiosGetRnd(Pokemon*);
+void pokemonBiosSetRnd(Pokemon*, u32);
+void pokemonBiosSetCatchTrainerRnd(Pokemon*, u32);
+u32 pokemonCheckRare(Pokemon*);
+DarkPokemon* darkPokemonGetDarkPokemon(u32 index);
+u16 darkPokemonListBiosGetPokemonID(u16 index);
 }
 
 namespace {
@@ -77,6 +97,7 @@ struct State {
     bool lendUsed = false;
     xd::teams::Team lend;
     std::vector<Undo> undo;
+    std::vector<Undo> listUndo;
     std::set<uint32_t> claimed;
     uint8_t* rowsBase = nullptr;
     uint8_t* trainersBase = nullptr;
@@ -143,6 +164,9 @@ void Restore() {
         std::fprintf(stderr, "[teams] the deck was loaded again: nothing to put back\n");
     }
     sState.undo.clear();
+    for (auto it = sState.listUndo.rbegin(); it != sState.listUndo.rend(); ++it) std::memcpy(it->where, it->was.data(), it->was.size());
+    if (!sState.listUndo.empty()) std::fprintf(stderr, "[teams] %zu Shadow list entr(ies) put back as they were\n", sState.listUndo.size());
+    sState.listUndo.clear();
     sState.claimed.clear();
     sState.rowsBase = sState.trainersBase = nullptr;
 }
@@ -178,6 +202,17 @@ std::string SetFoeTeam(int slot, const Team& team) {
     if (slot < 1 || slot > 3) return "slot is 1 to 3 (1 = the first opponent; the player's own place is 0)";
     const std::string why = Check(team);
     if (!why.empty()) return why;
+    for (size_t i = 0; i < team.members.size(); i++) {
+        const uint16_t row = team.members[i].shadow;
+        if (row == 0) continue;
+        const std::string who = "member " + std::to_string(i + 1) + ": ";
+        if (row >= darkPokemonList_number) return who + "shadow must be a row of the game's Shadow list (1 to " + std::to_string(darkPokemonList_number - 1) + ")";
+        const uint8_t* d = reinterpret_cast<const uint8_t*>(DeckDarkPokemon::getDeckDarkPokemonObj(row));
+        if (d == nullptr || Be32(d + 4) == 0) return who + "Shadow row " + std::to_string(row) + " has no Pokemon entry in the game's data";
+        for (size_t k = 0; k < i; k++) {
+            if (team.members[k].shadow == row) return who + "two members name the same Shadow row";
+        }
+    }
     sState.foe[slot] = team;
     sState.foeArmed[slot] = true;
     return "";
@@ -186,6 +221,9 @@ std::string SetFoeTeam(int slot, const Team& team) {
 std::string LendTeam(const Team& team) {
     const std::string why = Check(team);
     if (!why.empty()) return why;
+    for (const Member& m : team.members) {
+        if (m.shadow != 0) return "a lent team cannot have Shadow members (shadow is for a foe's team)";
+    }
     sState.lend = team;
     sState.lendArmed = true;
     return "";
@@ -324,7 +362,43 @@ extern "C" void fightTrainerCreateFightTrainerDataIdToHero(u16 id, s32 allowNoAi
         const uint16_t v = Be16(tr + 0x1C + 2 * j);
         if (v != 0 && (tr[4] & (1u << j)) == 0 && firstOwn == 0) firstOwn = v;
     }
+    uint8_t shadowBits = 0;
     for (size_t j = 0; j < team.members.size(); j++) {
+        if (const uint16_t sh = team.members[j].shadow; sh != 0) {
+            const uint8_t* d = reinterpret_cast<const uint8_t*>(DeckDarkPokemon::getDeckDarkPokemonObj(sh));
+            uint8_t* r = d != nullptr ? PokemonRow(Be32(d + 4)) : nullptr;
+            if (r == nullptr) {
+                std::fprintf(stderr, "[teams] set_trainer_team: Shadow row %u has no Pokemon entry in this deck; member %zu left out\n", sh, j + 1);
+                continue;
+            }
+            bool shared = false;
+            for (size_t k = 0; k < j; k++) {
+                const uint16_t other = team.members[k].shadow;
+                const uint8_t* od = other != 0 ? reinterpret_cast<const uint8_t*>(DeckDarkPokemon::getDeckDarkPokemonObj(other)) : nullptr;
+                shared = shared || (od != nullptr && Be32(od + 4) == Be32(d + 4));
+            }
+            if (shared) {
+                std::fprintf(stderr, "[teams] set_trainer_team: Shadow row %u names the same Pokemon entry (%u) as an earlier member's row; member %zu left out "
+                                     "(give each Shadow row a Pokemon entry of its own)\n", sh, Be32(d + 4), j + 1);
+                continue;
+            }
+            Remember(r, kPokemonRow);
+            WriteRow(r, team.members[j], true);
+            uint8_t* dw = const_cast<uint8_t*>(d);
+            Remember(dw, 0x18);
+            dw[2] = team.members[j].level;
+            if (team.members[j].catchRate != 0) dw[1] = team.members[j].catchRate;
+            uint8_t* listEntry = reinterpret_cast<uint8_t*>(&darkPokemonList[sh]);
+            bool have = false;
+            for (const Undo& u : sState.listUndo) have = have || u.where == listEntry;
+            if (!have) sState.listUndo.push_back({listEntry, std::vector<uint8_t>(listEntry, listEntry + sizeof(u16))});
+            darkPokemonList[sh] = team.members[j].species;
+            rows[j] = sh;
+            shadowBits = static_cast<uint8_t>(shadowBits | (1u << j));
+            std::fprintf(stderr, "[teams] set_trainer_team: member %zu fights as Shadow row %u (entry %u, species %u, level %u)\n", j + 1, sh, Be32(d + 4),
+                         team.members[j].species, team.members[j].level);
+            continue;
+        }
         const uint16_t own = Be16(tr + 0x1C + 2 * j);
         uint32_t row = (own != 0 && (tr[4] & (1u << j)) == 0) ? own : 0;
         bool fresh = false;
@@ -340,12 +414,50 @@ extern "C" void fightTrainerCreateFightTrainerDataIdToHero(u16 id, s32 allowNoAi
         rows[j] = row;
     }
     for (int j = 0; j < 6; j++) PutBe16(tr + 0x1C + 2 * j, static_cast<uint16_t>(rows[j]));
-    tr[4] &= ~0x3F;
+    tr[4] = static_cast<uint8_t>((tr[4] & ~0x3F) | shadowBits);
     if (team.hasAiItems) {
         for (int i = 0; i < 4; i++) PutBe16(tr + 0x08 + 2 * i, team.aiItems[i]);
     }
     std::fprintf(stderr, "[teams] set_trainer_team: trainer %u (place %d of battle %u) builds a team of %zu\n", id, slot, enc, team.members.size());
     PortXD_RealCreateTrainerHero(id, allowNoAi, hero, encountId);
+    for (size_t j = 0; j < team.members.size() && j < 6; j++) {
+        if (!team.members[j].shiny || rows[j] == 0 || hero == nullptr) continue;
+        void* p = heroBiosGetPokemonPtr(hero, static_cast<s32>(j));
+        const bool ok = p != nullptr && xd::teams::MakeShiny(p, static_cast<u32>(heroGetStatus(nullptr, 2, 0)));
+        std::fprintf(stderr, "[teams] set_trainer_team: member %zu made shiny: %s\n", j + 1, ok ? "yes" : "no (no Pokemon in that slot)");
+    }
+}
+
+namespace xd::teams {
+bool ResetShadowRecord(uint32_t row) {
+    DarkPokemon* dark = darkPokemonGetDarkPokemon(row);
+    const DeckDarkPokemon* deck = DeckDarkPokemon::getDeckDarkPokemonObj(row);
+    if (dark == nullptr || deck == nullptr) return false;
+    dark->init();
+    dark->setDarkPoint(static_cast<f32>(deck->getInitDarkPoint()));
+    dark->setPokemonID(darkPokemonListBiosGetPokemonID(static_cast<u16>(row)));
+    dark->setDarkPokemonID(static_cast<u16>(row));
+    return true;
+}
+
+bool MakeShiny(void* pokemon, uint32_t trainerRnd) {
+    if (pokemon == nullptr) return false;
+    Pokemon* p = static_cast<Pokemon*>(pokemon);
+    const u32 pid = pokemonBiosGetRnd(p);
+    const u32 tsv = (trainerRnd >> 16) ^ (trainerRnd & 0xFFFF);
+    pokemonBiosSetCatchTrainerRnd(p, trainerRnd);
+    for (u32 x = 0; x < 8; x++) {
+        for (u32 b = 0; b < 256; b++) {
+            const u32 lo = (b << 8) | (pid & 0xFF);
+            const u32 hi = (tsv ^ lo ^ x) & 0xFFFF;
+            const u32 np = (hi << 16) | lo;
+            if (np % 25 != pid % 25) continue;
+            pokemonBiosSetRnd(p, np);
+            return pokemonCheckRare(p) != 0;
+        }
+    }
+    return false;
+}
 }
 
 extern "C" void heroBiosCopy(void* dst, void* src);

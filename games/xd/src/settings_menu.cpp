@@ -1,3 +1,4 @@
+#include "xd_mod_mode.h"
 #include "xd_pokedex.h"
 #include "i18n.h"
 #include "xd_font_extra.h"
@@ -59,6 +60,7 @@
 #include <gs_formats.h>
 #include "xd_auto_save.h"
 #include "script_ext.h"
+#include "script_store.h"
 
 #include <SDL3/SDL_clipboard.h>
 #include <SDL3/SDL_misc.h>
@@ -121,6 +123,7 @@ void PortInput_LatchHeld(void);
 s16 menuTitleGetSelect(s32 index);
 void* menuItemBiosGetPtr(s32 menuID, u32 index);
 void* menuDataBiosGetPtr(s32 menuID);
+void PortXD_VsRowPad(PADStatus* status, void* window);
 s32 menuIsCheck(s32 id);
 s32 menuCloseCustom(s32 id, u32 flags, u8 wait);
 void menuSetDisp(s32 id, u8 enable);
@@ -444,16 +447,32 @@ const char* FoldOf(uint32_t cp) {
   }
 }
 
+enum Shape : uint8_t { kNoShape = 0, kStarFull, kStarEmpty, kHeart, kDot };
 struct Cell {
   const Glyph* g = nullptr;
   bool space = false;
+  uint8_t shape = kNoShape;
 };
+Shape ShapeOf(uint32_t cp) {
+  switch (cp) {
+  case 0x2605: return kStarFull;
+  case 0x2606: return kStarEmpty;
+  case 0x2665: return kHeart;
+  case 0x25CF: return kDot;
+  default: return kNoShape;
+  }
+}
+int ShapeW() { return sFontW * 4 / 5; }
 
 template <class F> void EachCell(const char* text, F&& f) {
   for (const char* p = text; *p != '\0';) {
     const uint32_t cp = NextCodePoint(p);
     if (cp == ' ' || cp == 0xA0) {
       f(Cell{nullptr, true});
+      continue;
+    }
+    if (const Shape sh = ShapeOf(cp); sh != kNoShape) {
+      f(Cell{nullptr, false, sh});
       continue;
     }
     if (cp < 0x10000) {
@@ -472,7 +491,7 @@ template <class F> void EachCell(const char* text, F&& f) {
 
 int TextWidth(const char* text) {
   int w = 0;
-  EachCell(text, [&](const Cell& c) { w += c.space ? sFontW / 2 : c.g != nullptr ? c.g->w : sFontW; });
+  EachCell(text, [&](const Cell& c) { w += c.space ? sFontW / 2 : c.shape != kNoShape ? ShapeW() : c.g != nullptr ? c.g->w : sFontW; });
   return w - 1;
 }
 
@@ -612,6 +631,30 @@ void Finish() {
 }
 }
 
+void DrawShape(ImDrawList* dl, const Screen& sc, uint8_t shape, float cx, float cy, float r, ImU32 col) {
+  if (shape == kStarFull || shape == kStarEmpty) {
+    ImVec2 pts[10];
+    for (int i = 0; i < 10; i++) {
+      const float a = -1.5707963f + 3.14159265f * static_cast<float>(i) / 5.f;
+      const float rr = (i & 1) ? r * 0.45f : r;
+      pts[i] = sc.At(cx + std::cos(a) * rr, cy + std::sin(a) * rr);
+    }
+    if (shape == kStarFull) {
+      const ImVec2 mid = sc.At(cx, cy);
+      for (int i = 0; i < 10; i++) dl->AddTriangleFilled(mid, pts[i], pts[(i + 1) % 10], col);
+    } else {
+      dl->AddPolyline(pts, 10, col, ImDrawFlags_Closed, std::max(1.f, 1.3f * sc.s));
+    }
+  } else if (shape == kHeart) {
+    const float k = r * 0.52f;
+    dl->AddCircleFilled(sc.At(cx - k, cy - r * 0.35f), k * sc.s, col, 16);
+    dl->AddCircleFilled(sc.At(cx + k, cy - r * 0.35f), k * sc.s, col, 16);
+    dl->AddTriangleFilled(sc.At(cx - 2.f * k, cy - r * 0.2f), sc.At(cx + 2.f * k, cy - r * 0.2f), sc.At(cx, cy + r), col);
+  } else if (shape == kDot) {
+    dl->AddCircleFilled(sc.At(cx, cy), r * 0.8f * sc.s, col, 16);
+  }
+}
+
 void DrawText(ImDrawList* dl, const Screen& sc, float x, float y, const char* text, const uint8_t rgba[4],
               float squeeze = 1.f, float scale = 1.f) {
   const uint8_t shadowA = static_cast<uint8_t>(rgba[3] * 0xC0 / 0xFF);
@@ -619,13 +662,20 @@ void DrawText(ImDrawList* dl, const Screen& sc, float x, float y, const char* te
   float cx = x;
   if (fit::On()) {
     float w = 0.f;
-    EachCell(text, [&](const Cell& c) { w += (c.space ? static_cast<float>(sFontW / 2) : c.g != nullptr ? static_cast<float>(c.g->w) : static_cast<float>(sFontW)) * xs; });
+    EachCell(text, [&](const Cell& c) { w += (c.space ? static_cast<float>(sFontW / 2) : c.shape != kNoShape ? static_cast<float>(ShapeW()) : c.g != nullptr ? static_cast<float>(c.g->w) : static_cast<float>(sFontW)) * xs; });
     fit::AddText(x, y, w, static_cast<float>(sFontW) * scale, text);
     if (fit::sFit.noDraw) return;
   }
   EachCell(text, [&](const Cell& c) {
     if (c.space) {
       cx += static_cast<float>(sFontW / 2) * xs;
+      return;
+    }
+    if (c.shape != kNoShape) {
+      const float cw = static_cast<float>(ShapeW()) * xs;
+      DrawShape(dl, sc, c.shape, cx + cw / 2.f + 1.f, y + static_cast<float>(sFontW) * 0.42f * scale + 1.f, static_cast<float>(sFontW) * 0.36f * scale, IM_COL32(0, 0, 0, shadowA));
+      DrawShape(dl, sc, c.shape, cx + cw / 2.f, y + static_cast<float>(sFontW) * 0.42f * scale, static_cast<float>(sFontW) * 0.36f * scale, Rgba(rgba));
+      cx += cw;
       return;
     }
     const Glyph* g = c.g;
@@ -3116,7 +3166,8 @@ std::string RowInfo(const SRow& r) {
     return Fmt(Tr("Code: %s. It holds the seed and every switch below, so a friend who uses the same code gets exactly your game: "
                   "same Pokemon, same teams, same items. Share it from the launcher's Save page. Left / right or A: a new random "
                   "seed, which makes a different game. A save keeps its code for good."),
-               s.rCode.c_str());
+               s.rCode.c_str()) + " " +
+           Tr("A mod you turn on wins over the randomizer on the numbers it sets, so share your mods together with the code.");
   case Kind::Starter:
     if (!StarterBlockedWhy().empty()) return StarterBlockedWhy() + " " + Tr("Turn its starter switch off to choose your own.");
     return std::string(Tr("Choosing your starter marks this playthrough as cheats used.")) + " " + Tr("Eevee: the game's own partner Pokemon. Choose: after you name yourself, pick your starter from every Pokemon of this playthrough "
@@ -5345,6 +5396,7 @@ void Filter(PADStatus* status) {
     return;
   }
   const auto* w = static_cast<const WinWorkLayout*>(windowSearchID(windowGetActiveID()));
+  PortXD_VsRowPad(status, const_cast<WinWorkLayout*>(w));
   if (ol::D.on) ol::Drive(status, w);
   if (xd::replay::Watching() || xd::replay::KeysScripted()) xd::replay::PadPoll(status, IsTitleMenu(w) && w->state == 2 && w->pad_a4 == 0);
   ol::lr::PcBoxTick();
@@ -5561,7 +5613,7 @@ void DrawShop(ImDrawList* dl, const Shop& shop, int& first) {
     const UseFont font(1);
     kit::TextC(dl, sc, 62.f, 56.f - std::floor(static_cast<float>(sFontW + 1) / 2.f) + 2.f, 248.f, shop.title, white, 1.f, 1);
   }
-  kit::Prompt(dl, sc, 380.f, 44.f, {"A"}, Tr("EXCHANGE"));
+  kit::Prompt(dl, sc, 380.f, 44.f, {"A"}, shop.prompt.empty() ? std::string(Tr("EXCHANGE")) : shop.prompt);
   const int n = static_cast<int>(shop.rows.size()), shown = std::min(n, ShopRowsShown());
   first = std::clamp(first, std::max(0, shop.cursor - shown + 1), shop.cursor);
   first = std::clamp(first, 0, std::max(0, n - shown));
@@ -5577,7 +5629,11 @@ void DrawShop(ImDrawList* dl, const Shop& shop, int& first) {
     DrawText(dl, sc, 391.f, 108.f, shop.currency.c_str(), gold);
     const float bw = static_cast<float>(TextWidth(shop.balance.c_str()));
     DrawText(dl, sc, 604.f - bw, 136.f, shop.balance.c_str(), white);
-    if (!shop.inBag.empty()) DrawText(dl, sc, 391.f, 164.f, shop.inBag.c_str(), white);
+    if (!shop.balanceLabel.empty()) DrawText(dl, sc, 391.f, 136.f, shop.balanceLabel.c_str(), white);
+    if (!shop.inBag.empty()) {
+      const float w = static_cast<float>(TextWidth(shop.inBag.c_str())), fit = std::min(1.f, 213.f / std::max(1.f, w));
+      DrawText(dl, sc, 391.f, 164.f + (1.f - fit) * 8.f, shop.inBag.c_str(), white, 1.f, fit);
+    }
   }
   bag::DrawDescription(dl, sc, shop.description, shop.descAge);
 }
@@ -5619,6 +5675,7 @@ int ChoiceRowsFit() { return kit::ChoiceRowsFit(); }
 void NpcMessageNote(ImDrawList* dl, const std::string& text) { kit::NpcMessageNote(dl, ScreenNow(), text); }
 bool HasGlyph(uint32_t cp) { return kit::HasGlyph(cp); }
 void ChoiceBox(ImDrawList* dl, const std::vector<std::string>& rows, int cursor, int top) { kit::ChoiceBox(dl, ScreenNow(), rows, cursor, top); }
+void BallMark(ImDrawList* dl, float cx, float cy, float size) { kit::BallMark(dl, ScreenNow(), cx, cy, size); }
 void ShowPlaceName(const std::string& title, const std::string& sub, int style, float seconds, float delay) { pn::Show(title, sub, style, seconds, delay); }
 }
 
@@ -5803,6 +5860,7 @@ void PortXD_SettingsMenuOverlay(void) {
   }
   ProbeItems();
   xd::scriptext::DrawPage();
+  xd::scriptext::DrawHud(sShown.any || windowSearchID(windowGetActiveID()) != nullptr);
   ol::DrawLocalCover();
   if (const char* t = sfxGameTest != nullptr ? sfxGameTest->c_str() : nullptr) {
     static bool done = false;
@@ -5895,7 +5953,12 @@ bool PortXD_OpenNewGameSetup() {
 bool PortXD_OpenSavePicker() { return sp::Open() && PortMenu_Open(&sp::kPage); }
 extern "C" {
 bool PortXD_VsRowEnabled(void) { return sOn && ex::sBattle != nullptr; }
+int PortXD_VsRowChosenMode(void);
+void PortXD_VsRowPad(PADStatus* status, void* window);
 int32_t PortXD_VsMenuExtraSelected(void) {
+  if (const int mode = PortXD_VsRowChosenMode(); mode >= 0) {
+    return xd::modmode::Enter(static_cast<size_t>(mode)) ? 1 : 0;
+  }
   if (!PortXD_VsRowEnabled()) return 0;
   if (menuIsCheck(0x118) == 1) menuCloseCustom(0x118, 2, 1);
   sPageFromTitle = true;

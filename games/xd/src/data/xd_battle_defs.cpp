@@ -163,6 +163,22 @@ bool Num(const js::Value* v, double& out) {
   return true;
 }
 
+bool CheckPlaceholders(Ctx& c, size_t line, const std::string& text) {
+  bool ok = true;
+  for (size_t at = text.find('{'); at != std::string::npos; at = text.find('{', at + 1)) {
+    const size_t end = text.find('}', at);
+    if (end == std::string::npos) break;
+    const std::string word = text.substr(at + 1, end - at - 1);
+    bool letters = !word.empty();
+    for (char ch : word) if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_')) letters = false;
+    if (letters && word != "name" && word != "target" && word != "user" && word != "foe") {
+      c.Problem(line, "unknown {" + word + "} in a message (use {name}, {target}, {user} or {foe})");
+      ok = false;
+    }
+  }
+  return ok;
+}
+
 bool ParseBlock(Ctx& c, const js::Value& v, Block& b, bool moveContext) {
   if (v.kind != js::Value::Kind::Object) { c.Problem(v.line, "an effect must be an object like {\"stat\": \"atk\", \"stages\": 1}"); return false; }
   b.line = static_cast<int>(v.line);
@@ -192,6 +208,7 @@ bool ParseBlock(Ctx& c, const js::Value& v, Block& b, bool moveContext) {
   if (!ParseWhen(c, Get(v, "when"), b.when)) return false;
   if (const js::Value* m = Get(v, "message")) {
     if (!Str(*m, b.message) || b.message.size() > 120) { c.Problem(v.line, "\"message\" is text of at most 120 letters"); return false; }
+    if (!CheckPlaceholders(c, v.line, b.message)) return false;
   }
   if (kindKey == "stat") {
     std::string s;
@@ -261,7 +278,7 @@ bool ParseBlock(Ctx& c, const js::Value& v, Block& b, bool moveContext) {
     if (!Str(*Get(v, "field"), s) || s.empty()) { c.Problem(v.line, "\"field\" is a name you choose"); return false; }
     if (!Num(Get(v, "turns"), n) || n < 1 || n > 10) { c.Problem(v.line, "a field needs \"turns\" from 1 to 10"); return false; }
     b.kind = BlockKind::Field; b.field = FieldIndex(c.defs, s); b.turns = static_cast<int>(n);
-    if (const js::Value* e = Get(v, "end_message")) Str(*e, b.endMessage);
+    if (const js::Value* e = Get(v, "end_message")) { Str(*e, b.endMessage); if (!CheckPlaceholders(c, v.line, b.endMessage)) return false; }
   }
   return true;
 }
@@ -354,7 +371,7 @@ void ParseMove(Ctx& c, const std::string& name, const js::Value& v) {
   if (const js::Value* x = Get(v, "charge")) {
     std::string donor; int64_t did = 0;
     if (x->kind != js::Value::Kind::Object || !Get(*x, "donor") || !Str(*Get(*x, "donor"), donor) || !c.resolve("move", donor, did)) { c.Problem(x->line, "\"charge\" is { \"donor\": \"Razor Wind\", \"message\": \"{name} is charging!\" } (the donor is one of the game's own two-turn moves)"); ok = false; }
-    else { m.chargeDonor = did; if (const js::Value* mm = Get(*x, "message")) Str(*mm, m.chargeMessage); if (const js::Value* u = Get(*x, "untouchable")) m.chargeUntouchable = u->kind == js::Value::Kind::Bool && u->boolean; if (const js::Value* u = Get(*x, "carry")) m.chargeCarry = u->kind == js::Value::Kind::Bool && u->boolean; }
+    else { m.chargeDonor = did; if (const js::Value* mm = Get(*x, "message")) { Str(*mm, m.chargeMessage); if (!CheckPlaceholders(c, x->line, m.chargeMessage)) ok = false; } if (const js::Value* u = Get(*x, "untouchable")) m.chargeUntouchable = u->kind == js::Value::Kind::Bool && u->boolean; if (const js::Value* u = Get(*x, "carry")) m.chargeCarry = u->kind == js::Value::Kind::Bool && u->boolean; }
   }
   if (ok) c.defs.moves.push_back(std::move(m));
 }
@@ -363,22 +380,35 @@ void ParseAbility(Ctx& c, const std::string& name, const js::Value& v) {
   AbilityDef a;
   a.name = name; a.mod = c.mod; a.line = static_cast<int>(v.line);
   if (v.kind != js::Value::Kind::Object) { c.Problem(v.line, "the ability \"" + name + "\" must be an object"); return; }
-  static const std::set<std::string> known = {"id", "override", "text", "switch_in", "end_of_turn", "ko", "contact", "switch_out", "before_move", "damage_dealt",
+  static const std::set<std::string> known = {"id", "override", "keep_native", "text", "switch_in", "end_of_turn", "ko", "contact", "switch_out", "before_move", "damage_dealt",
                                               "damage_taken", "stat_mods", "absorb", "stat_drop_block", "status_block", "priority", "reflect_status",
-                                              "remove_secondary", "script", "acts_as", "_note", "unnerve", "disable_on_hit", "poison_any_type", "strong_wind", "strong_weather", "infiltrator", "illusion", "berry_eaten", "half_hp", "type_by_item", "hit", "hit_dealt", "fainted", "stat_dropped", "any_faint", "convert", "aura", "breaks_auras",
+                                              "remove_secondary", "script", "acts_as", "_note", "unnerve", "disable_on_hit", "poison_any_type", "strong_wind", "strong_weather", "parental_bond", "infiltrator", "illusion", "berry_eaten", "half_hp", "type_by_item", "hit", "hit_dealt", "fainted", "stat_dropped", "any_faint", "convert", "aura", "breaks_auras",
                                               "immune_moves", "dancer", "accuracy_against", "accuracy_dealt", "crit_when", "contrary", "blocks_priority", "no_contact"};
   for (const auto& k : v.order) if (!known.count(k)) { c.Problem(v.line, "unknown key \"" + k + "\" in the ability \"" + name + "\""); return; }
   double n = 0;
+  const js::Value* ov = Get(v, "override");
+  const bool overriding = ov != nullptr && ov->kind == js::Value::Kind::Bool && ov->boolean;
   if (const js::Value* i = Get(v, "id")) {
-    if (!Num(i, n) || (n != 0 && n < 124) || n > 255 || n != std::floor(n)) { c.Problem(v.line, "\"id\" is a whole number from 124 to 255 (0 = the next free number; 77 to 123 belong to the Gen 4 pack)"); return; }
-    a.id = static_cast<int>(n);
-  }
-  if (const js::Value* f = Get(v, "override")) {
-    if (f->kind != js::Value::Kind::Bool || (f->boolean && !a.id)) {
-      c.Problem(f->line, "ability override requires a boolean and an explicit target id");
+    if (!Num(i, n) || (n != 0 && n < (overriding ? 1 : 124)) || n > 255 || n != std::floor(n)) {
+      c.Problem(v.line, overriding ? "\"id\" is a whole number from 1 to 255" : "\"id\" is a whole number from 124 to 255 (0 = the next free number; 1 to 123 are the game's own abilities and the Gen 4 pack's: add \"override\": true to change one)");
       return;
     }
-    a.replaceExisting = f->boolean;
+    a.id = static_cast<int>(n);
+  } else if (overriding) {
+    int64_t named = 0;
+    if (c.resolve("ability", name, named) && named >= 1 && named <= 255) a.id = static_cast<int>(named);
+  }
+  if (ov != nullptr) {
+    if (ov->kind != js::Value::Kind::Bool || (ov->boolean && !a.id)) {
+      c.Problem(ov->line, "ability override requires a boolean and an ability number (\"id\", or a name of an ability that exists)");
+      return;
+    }
+    a.replaceExisting = ov->boolean;
+    a.nativeOverride = ov->boolean && a.id < 124;
+  }
+  if (const js::Value* k = Get(v, "keep_native")) {
+    if (k->kind != js::Value::Kind::Bool || (k->boolean && !a.nativeOverride)) { c.Problem(k->line, "\"keep_native\" is true or false and only goes with \"override\": true on one of the game's own abilities (1 to 123)"); return; }
+    a.keepNative = k->boolean;
   }
   if (const js::Value* t = Get(v, "text")) Str(*t, a.text);
   if (a.text.size() > 60) { c.Problem(v.line, "\"text\" is at most 60 letters"); return; }
@@ -468,7 +498,7 @@ void ParseAbility(Ctx& c, const std::string& name, const js::Value& v) {
         if (!Str(*st, s) || StatNumber(s) == 0 || !Num(Get(x, "stages"), n) || n < 1 || n > 6) { c.Problem(x.line, "\"stat\" + \"stages\" (1 to 6)"); ok = false; continue; }
         o.stat = StatNumber(s); o.stages = static_cast<int>(n);
       }
-      if (const js::Value* m = Get(x, "message")) Str(*m, o.message);
+      if (const js::Value* m = Get(x, "message")) { Str(*m, o.message); if (!CheckPlaceholders(c, x.line, o.message)) { ok = false; continue; } }
       a.absorb.push_back(o);
     }
   }
@@ -494,7 +524,7 @@ void ParseAbility(Ctx& c, const std::string& name, const js::Value& v) {
   flag("breaks_auras", a.breaksAuras);
   flag("remove_secondary", a.removesSecondary);
   flag("script", a.script);
-  flag("unnerve", a.unnerve); flag("poison_any_type", a.poisonAnyType); flag("strong_wind", a.strongWind); flag("infiltrator", a.infiltrator); flag("illusion", a.illusion);
+  flag("unnerve", a.unnerve); flag("poison_any_type", a.poisonAnyType); flag("strong_wind", a.strongWind); flag("infiltrator", a.infiltrator); flag("parental_bond", a.parentalBond); flag("illusion", a.illusion);
   if (const js::Value* w = Get(v, "strong_weather")) {
     const std::string s = w->kind == js::Value::Kind::String ? w->text : std::string();
     a.strongWeather = s == "sun" ? 1 : s == "rain" ? 2 : (s == "wind" || s == "winds") ? 6 : 0;
@@ -509,13 +539,22 @@ void ParseHidden(Ctx& c, const js::Value& v) {
   for (const auto& key : v.order) {
     const js::Value& item = v.fields.at(key);
     int64_t id = 0;
+    bool pending = false;
     if (item.kind == js::Value::Kind::Number) id = static_cast<int64_t>(item.number);
-    else if (item.kind != js::Value::Kind::String || !c.resolve("ability", item.text, id)) { c.Problem(item.line, "the hidden ability of \"" + key + "\" is an ability number or name"); continue; }
-    if (id < 1 || id > 255) { c.Problem(item.line, "hidden ability number out of range"); continue; }
-    if (!key.empty() && std::all_of(key.begin(), key.end(), [](unsigned char ch) { return std::isdigit(ch) != 0; })) { c.defs.hiddenNat[std::atoi(key.c_str())] = static_cast<int>(id); continue; }
-    int64_t row = 0;
-    if (!c.resolve("species", key, row)) { c.Problem(item.line, "no species called \"" + key + "\""); continue; }
-    c.defs.hiddenRow[static_cast<int>(row)] = static_cast<int>(id);
+    else if (item.kind == js::Value::Kind::String && !c.resolve("ability", item.text, id)) pending = true;
+    else if (item.kind != js::Value::Kind::String) { c.Problem(item.line, "the hidden ability of \"" + key + "\" is an ability number or name"); continue; }
+    if (!pending && (id < 1 || id > 255)) { c.Problem(item.line, "hidden ability number out of range"); continue; }
+    const bool national = !key.empty() && std::all_of(key.begin(), key.end(), [](unsigned char ch) { return std::isdigit(ch) != 0; });
+    int target = 0;
+    if (national) {
+      target = std::atoi(key.c_str());
+    } else {
+      int64_t row = 0;
+      if (!c.resolve("species", key, row)) { c.Problem(item.line, "no species called \"" + key + "\""); continue; }
+      target = static_cast<int>(row);
+    }
+    if (pending) { c.defs.pendingHidden.push_back({c.mod, c.file, item.line, item.text, national, target}); continue; }
+    (national ? c.defs.hiddenNat : c.defs.hiddenRow)[target] = static_cast<int>(id);
   }
 }
 
@@ -578,11 +617,17 @@ void Finish(Defs& defs) {
   }
   defs.moves = std::move(moves);
   std::set<int> used;
-  for (const auto& a : defs.abilities) if (a.id != 0 && !a.replaceExisting) used.insert(a.id);
+  for (const auto& a : defs.abilities) if (a.id != 0 && !a.replaceExisting && !a.nativeOverride) used.insert(a.id);
   std::vector<AbilityDef> kept;
   std::set<int> seen;
   int next = 124;
   for (auto& a : defs.abilities) {
+    if (a.nativeOverride) {
+      a.replaceExisting = false;
+      auto target = std::find_if(kept.begin(), kept.end(), [&](const AbilityDef& prior) { return prior.id == a.id; });
+      if (target == kept.end()) kept.push_back(a); else *target = a;
+      continue;
+    }
     if (a.replaceExisting) {
       auto target = std::find_if(kept.begin(), kept.end(), [&](const AbilityDef& prior) { return prior.id == a.id; });
       if (!seen.count(a.id) || target == kept.end()) {
@@ -605,6 +650,16 @@ void Finish(Defs& defs) {
     kept.push_back(a);
   }
   defs.abilities = std::move(kept);
+  for (const auto& p : defs.pendingHidden) {
+    const auto it = std::find_if(defs.abilities.begin(), defs.abilities.end(), [&](const AbilityDef& a) {
+      if (a.name.size() != p.ability.size()) return false;
+      for (size_t i = 0; i < a.name.size(); i++) if (std::tolower(static_cast<unsigned char>(a.name[i])) != std::tolower(static_cast<unsigned char>(p.ability[i]))) return false;
+      return true;
+    });
+    if (it == defs.abilities.end() || it->id < 1 || it->id > 255) { defs.problems.push_back(p.mod + ": " + p.file + " line " + std::to_string(p.line) + ": the hidden ability \"" + p.ability + "\" is not an ability of the game or of a mod"); continue; }
+    (p.national ? defs.hiddenNat : defs.hiddenRow)[p.key] = it->id;
+  }
+  defs.pendingHidden.clear();
 }
 
 namespace {
@@ -653,7 +708,7 @@ uint64_t Digest(const Defs& d) {
     for (const auto& k : a->convert) { h.Add(static_cast<uint64_t>(static_cast<int64_t>(k.from))); h.Add(static_cast<uint64_t>(k.to)); h.Add(static_cast<uint64_t>(k.percent)); h.Add(k.when); }
     h.Add(static_cast<uint64_t>(static_cast<int64_t>(a->auraType))); h.Add(static_cast<uint64_t>(a->auraPercent)); h.Add(a->breaksAuras); h.Add(a->contrary); h.Add(a->blocksPriority);
     for (int m : a->immuneMoves) h.Add(static_cast<uint64_t>(m));
-    h.Add(static_cast<uint64_t>(a->actsAs)); h.Add(a->reflectStatus); h.Add(a->removesSecondary); h.Add(a->script); if (a->noContact) h.Add(0x4C52u); if (a->strongWeather == 1 || a->strongWeather == 2) h.Add(static_cast<uint64_t>(0x5357u + a->strongWeather));
+    h.Add(static_cast<uint64_t>(a->actsAs)); h.Add(a->reflectStatus); h.Add(a->removesSecondary); h.Add(a->script); if (a->noContact) h.Add(0x4C52u); if (a->nativeOverride) h.Add(a->keepNative ? 0x4E4Bu : 0x4E4Fu); if (a->strongWeather == 1 || a->strongWeather == 2) h.Add(static_cast<uint64_t>(0x5357u + a->strongWeather));
   }
   for (const auto& r : d.ruleSets) {
     h.Add(r.name); h.Add(static_cast<uint64_t>(r.levelCap)); h.Add(static_cast<uint64_t>(r.levelAll)); h.Add(r.forceDouble); h.Add(r.inverse); h.Add(static_cast<uint64_t>(r.weather));

@@ -111,6 +111,7 @@ extern "C" void* PortXD_MsgOpen(void* bank) {
   xd::trap::AppendTexts(extra);
   xd::trap::AppendTexts(extra);
   xd::modern::AppendTexts(extra);
+  xd::scriptext::AppendNameEntryTexts(extra);
   xd::worldmap::AppendTexts(extra);
   if (xd::scripts::UsesSafari()) xd::safari::AppendTexts(extra);
   xd::realwin::AppendTexts(extra);

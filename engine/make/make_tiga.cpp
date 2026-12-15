@@ -449,7 +449,7 @@ std::set<int> LabelledIds(const Script& s) {
 struct Plan {
   std::vector<std::pair<std::string, std::string>> texts;
   std::vector<std::string> persons;
-  std::vector<std::string> reach, funcs, heroLoop, heroHead, afterMove;
+  std::vector<std::string> reach, funcs, heroLoop, heroHead, afterMove, replace;
 };
 
 Plan ParsePlan(const std::string& text) {
@@ -472,6 +472,7 @@ Plan ParsePlan(const std::string& text) {
     else if (line == "hero_loop") sect = &p.heroLoop;
     else if (line == "hero_head") sect = &p.heroHead;
     else if (line == "after_move") sect = &p.afterMove;
+    else if (line == "replace") sect = &p.replace;
     else if (line == "end") break;
     else if (sect != nullptr) sect->push_back(line);
     else if (line.compare(0, 5, "text ") == 0) {
@@ -534,6 +535,10 @@ void Emit(Code& c, const std::vector<std::string>& lines, int own, const std::ma
     else if (w == "cleartop") c.Plain(Word(14, uint8_t(num(1)), 0));
     else if (w == "return") c.Return();
     else if (w == "expr") c.Expr(uint8_t(num(1)));
+    else if (w == "store") {
+      const int idx = t.at(2).compare(0, 2, "P+") == 0 ? 128 + own + std::stoi(t[2].substr(2)) : std::stoi(t[2]);
+      c.Plain(Word(4, uint8_t(num(1)), uint16_t(int16_t(idx))));
+    } else if (w == "jnz") c.Jump(10, t.at(1));
     else if (w == "jz") c.Jz(t.at(1));
     else if (w == "jmp") c.Jmp(t.at(1));
     else if (w == "call") {
@@ -567,11 +572,13 @@ Bytes MakeRoom(const Script& house, const Plan& plan) {
     if (s.items[i].func && s.items[i].name == "preprocess") pre = i;
     if (s.items[i].func && s.items[i].name == "hero_main") hero = i;
   }
+  if (!plan.reach.empty()) {
   if (pre == SIZE_MAX || s.items[pre + 1].func || s.items[pre + 1].op.kind != Op::Kind::Plain || s.items[pre + 1].op.word != Word(13, 0, 0) ||
       labelled.count(s.items[pre + 1].op.id))
     throw Fail{"The script does not start its function preprocess as expected: is this the right disc?", 2};
   if (pre + 2 >= s.items.size() || s.items[pre + 2].func) throw Fail{"The script is too short after preprocess: is this the right disc?", 2};
-  {
+  }
+  if (!plan.reach.empty()) {
     Code c{s};
     Emit(c, plan.reach, own, textNo);
     reach = c.Finish(s.items[pre + 2].op.id);
@@ -628,13 +635,25 @@ Bytes MakeRoom(const Script& house, const Plan& plan) {
     Emit(c, plan.afterMove, own, textNo);
     move = c.Finish(moveAt < s.items.size() && !s.items[moveAt].func ? s.items[moveAt].op.id : -1);
   }
+  std::vector<Item> repl;
+  if (!plan.replace.empty()) {
+    Code c{s};
+    Emit(c, plan.replace, own, textNo);
+    repl = c.Finish();
+    if (repl.empty() || !repl[0].func) throw Fail{"A plan's replace section does not start with a func line.", 1};
+    if (!plan.reach.empty()) throw Fail{"A plan has both a reach and a replace section (not supported together).", 1};
+  }
   std::map<std::string, int> funcFirst;
+  for (size_t i = 0; i + 1 < s.items.size(); i++)
+    if (s.items[i].func && !s.items[i + 1].func) funcFirst[s.items[i].name] = s.items[i + 1].op.id;
+  for (size_t i = 0; i + 1 < repl.size(); i++)
+    if (repl[i].func && !repl[i + 1].func) funcFirst[repl[i].name] = repl[i + 1].op.id;
   for (size_t i = 0; i + 1 < added.size(); i++)
     if (added[i].func && !added[i + 1].func) funcFirst[added[i].name] = added[i + 1].op.id;
   for (auto& [id, name] : gCallNames) {
     const auto it = funcFirst.find(name);
     if (it == funcFirst.end()) throw Fail{"A plan calls the function " + name + ", which it does not make.", 1};
-    for (std::vector<Item>* v : {&reach, &added, &loop, &head, &move})
+    for (std::vector<Item>* v : {&reach, &added, &loop, &head, &move, &repl})
       for (Item& x : *v)
         if (!x.func && x.op.id == id) x.op.target = it->second;
   }
@@ -644,12 +663,43 @@ Bytes MakeRoom(const Script& house, const Plan& plan) {
     const std::vector<Item>* what;
   };
   std::vector<Put> puts;
-  puts.push_back({pre + 2, &reach});
+  if (!reach.empty()) puts.push_back({pre + 2, &reach});
   if (!loop.empty()) puts.push_back({loopAt, &loop});
   if (!head.empty()) puts.push_back({headAt, &head});
   if (!move.empty()) puts.push_back({moveAt, &move});
   std::sort(puts.begin(), puts.end(), [](const Put& a, const Put& b) { return a.at > b.at; });
   for (const Put& p : puts) items.insert(items.begin() + std::ptrdiff_t(p.at), p.what->begin(), p.what->end());
+  if (!repl.empty()) {
+    std::map<int, int> moved;
+    std::set<int> removed;
+    std::vector<Item> appended;
+    for (size_t g = 0; g < repl.size();) {
+      size_t e = g + 1;
+      while (e < repl.size() && !repl[e].func) e++;
+      const std::string& name = repl[g].name;
+      size_t at = SIZE_MAX;
+      for (size_t i = 0; i < items.size(); i++)
+        if (items[i].func && items[i].name == name) at = i;
+      if (at == SIZE_MAX) {
+        appended.insert(appended.end(), repl.begin() + std::ptrdiff_t(g), repl.begin() + std::ptrdiff_t(e));
+      } else {
+        size_t end = at + 1;
+        while (end < items.size() && !items[end].func) end++;
+        for (size_t i = at + 1; i < end; i++) removed.insert(items[i].op.id);
+        if (at + 1 < end && g + 1 < e) moved[items[at + 1].op.id] = repl[g + 1].op.id;
+        items.erase(items.begin() + std::ptrdiff_t(at + 1), items.begin() + std::ptrdiff_t(end));
+        items.insert(items.begin() + std::ptrdiff_t(at + 1), repl.begin() + std::ptrdiff_t(g + 1), repl.begin() + std::ptrdiff_t(e));
+      }
+      g = e;
+    }
+    items.insert(items.end(), appended.begin(), appended.end());
+    for (Item& it : items) {
+      if (it.func || (it.op.kind != Op::Kind::Jump && it.op.kind != Op::Kind::Call)) continue;
+      if (const auto m = moved.find(it.op.target); m != moved.end() && it.op.kind == Op::Kind::Call) it.op.target = m->second;
+      else if (removed.count(it.op.target))
+        throw Fail{"The script jumps into a function the plan replaces: is this the right disc?", 2};
+    }
+  }
   items.insert(items.end(), added.begin(), added.end());
   s.items = std::move(items);
   return Build(s);

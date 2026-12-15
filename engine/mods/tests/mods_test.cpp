@@ -564,6 +564,7 @@ int main(int argc, char** argv) {
     check(ParseManifest(manifest("np", "\"needs_port\": \"0.8.2\""), m, error), "needs_port: an older version passes");
     check(ParseManifest(manifest("np"), m, error) && m.needsPort.empty(), "needs_port: missing = any port");
     check(!ParseManifest(manifest("np", "\"needs_port\": \"0.10.0\""), m, error), "needs_port: 0.10.0 is newer than 0.8.17");
+    check(!NeedsPortRefusal("0.9.10", "0.9.9").empty() && NeedsPortRefusal("0.9.10", "0.9.10").empty() && NeedsPortRefusal("0.9.9", "0.9.10").empty(), "needs_port: a mod for 0.9.10 is refused by 0.9.9 and accepted by 0.9.10");
     check(NeedsPortRefusal("0.9.0", "").empty(), "needs_port: an unknown port version accepts everything");
 #ifdef _WIN32
     _putenv_s("XD_PORT_VERSION_FOR_MODS", "");

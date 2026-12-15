@@ -104,7 +104,7 @@ void WalkTree(const fs::path& root, Tree& tree, Report& report, const SafetyLimi
 void CheckManifest(const Options& o, Report& report, const std::string& text) {
   static const std::vector<std::string> kKnown = {"id", "name", "version", "author", "description", "game", "requires", "conflicts",
                                                   "after", "before", "works_with", "recommends", "only_with", "needs_assets", "recommends_assets", "links", "author_key", "label_namespace", "priority", "needs_port", "applies", "scripts", "script_api", "format", "updates",
-                                                  "homepage", "license", "tags", "choices", "make"};
+                                                  "homepage", "license", "tags", "choices", "modes", "make"};
   const std::string file = "mod.json";
   const size_t before = report.Count(Severity::Problem);
   Value root;

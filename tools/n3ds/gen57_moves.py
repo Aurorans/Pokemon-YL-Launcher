@@ -209,6 +209,9 @@ def build_all(u, cache, langs=('en',)):
         if status == 'full' and not zmove and not matched and not plan.get('ok') and name not in P.OK_PURE and name not in P.OK_PURE_EXTRA and m.effect_seq >= 277 and not (plan.get('needs') and not missing):
             status = 'partial' if blocks else ('damage only' if m.power > 0 else 'name only')
             notes.append('effect %d of the dump is not built' % m.effect_seq)
+        if name in P.PORT_CODE and not zmove:
+            status = 'full'
+            notes[:] = [P.PORT_CODE[name]] if P.PORT_CODE[name] else []
         if blocks or plan.get('power_rules') or plan.get('accuracy_rules') or plan.get('props'):
             e = {}
             if blocks:

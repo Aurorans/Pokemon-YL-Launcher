@@ -191,7 +191,9 @@ public:
         continue;
       }
       const auto it = mTexts.find({language, id});
-      if (it != mTexts.end() && it->second.mod != file.mod && !BothBuiltIn(it->second.mod, file)) {
+      if (it != mTexts.end() && !file.builtIn && it->second.mod != file.mod && mBuiltIn.count(it->second.mod) != 0) {
+        NoteOverride(it->second.mod, file, "message #" + std::to_string(id));
+      } else if (it != mTexts.end() && it->second.mod != file.mod && !BothBuiltIn(it->second.mod, file)) {
         Say(Message::Level::Warning, Fmt(Tr("Conflict: the mods %s and %s both change message #%d. %s (further down the list) is "
                                            "used."),
                                          Quote(ModName(it->second.mod)).c_str(), Quote(file.modName).c_str(), static_cast<int>(id),
@@ -385,6 +387,8 @@ public:
 
   DataApplyResult Finish() {
     DataApplyResult out;
+    SayOverrides();
+    for (auto& [key, o] : mOverrides) out.overrides.push_back(std::move(o));
     FinishTexts(out);
     FinishChunkRows();
     for (auto& [key, w] : mWork) {
@@ -1105,6 +1109,8 @@ private:
           continue;
         }
         if (BothBuiltIn(it->mod, file)) {
+        } else if (!file.builtIn && it->mod != file.mod && mBuiltIn.count(it->mod) != 0) {
+          NoteOverride(it->mod, file, label + " of " + EntryText(t, entry));
         } else if (it->mod != file.mod) {
           Say(Message::Level::Warning, Fmt(Tr("Conflict: the mods %s and %s both change %s of %s. %s (further down the list) is used."),
                                            Quote(ModName(it->mod)).c_str(), Quote(file.modName).c_str(), label.c_str(),
@@ -1178,6 +1184,26 @@ private:
     c.after = value;
     c.mod = file.mod;
     c.where = where;
+  }
+
+  std::map<std::pair<std::string, std::string>, ModOverride> mOverrides;
+  void NoteOverride(const std::string& layerMod, const DataModFile& file, const std::string& what) {
+    ModOverride& o = mOverrides[{layerMod, file.mod}];
+    if (o.count++ == 0) {
+      o.layerMod = layerMod;
+      o.layerName = ModName(layerMod);
+      o.mod = file.mod;
+      o.modName = file.modName;
+    }
+    if (o.examples.size() < 3) o.examples.push_back(what);
+  }
+  void SayOverrides() {
+    for (auto& [key, o] : mOverrides) {
+      std::string list;
+      for (const std::string& e : o.examples) list += (list.empty() ? "" : ", ") + e;
+      Say(Message::Level::Info, Fmt(Tr("The mod %s changes %d number(s) that the built-in layer %s also sets (for example %s): the mod's values are used (a mod comes after every built-in layer)."),
+                                    Quote(o.modName).c_str(), static_cast<int>(o.count), Quote(o.layerName).c_str(), list.c_str()));
+    }
   }
 
   std::set<std::string> mBuiltIn;
@@ -1259,7 +1285,10 @@ DataApplyResult ApplyDataMods(const DataCatalog& catalog, const std::vector<Data
     a.Declare(f);
   }
   for (const DataModFile& f : files) {
-    a.File(f);
+    if (f.builtIn) a.File(f);
+  }
+  for (const DataModFile& f : files) {
+    if (!f.builtIn) a.File(f);
   }
   return a.Finish();
 }

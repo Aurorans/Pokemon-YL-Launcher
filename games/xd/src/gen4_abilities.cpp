@@ -2,6 +2,7 @@
 #include "xd_challenges.h"
 #include "xd_gen4.h"
 #include "xd_gen4_abilities.h"
+#include "xd_mod_battle.h"
 #include "xd_xg.h"
 
 #include <cctype>
@@ -178,6 +179,7 @@ void SyncAbilityDescriptions() {
   const bool rules = xd::challenges::Active("gen4_rules");
   auto* rows = reinterpret_cast<uint32_t*>(pokemon_tokusei_data);
   for (const Ability& a : kAbilities) {
+    if (xd::modbattle::DescriptionOverridden(a.id)) continue;
     rows[3 * a.id + 2] = (kGroup << 20) | (rules ? kFirstText + a.id * 2 + 1 : kNoEffectText);
   }
 }

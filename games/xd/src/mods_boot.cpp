@@ -113,6 +113,7 @@ void LooksMissing(const std::string& names);
 void LooksLoaded(const std::string& key);
 std::string LooksKeyOfBoot();
 void RandomizerMade(const std::string& code);
+const std::string& LoadedRandomizer();
 std::string BootMoreShadows();
 std::vector<std::string> BootEditorShadows();
 void MoreShadowsMade(const std::string& text);
@@ -768,6 +769,17 @@ extern "C" bool PortXD_LoadMods(void) {
   }
   xd::modern::Prepare(xd::pt::BootModernTypes(), xd::gen4::Loaded(), gen4Files);
   xd::rulegen::PrepareNumbers(xd::gen4::Loaded() ? xd::pt::BootRuleGen() : 3, gen4Files);
+  {
+    const char* file = std::getenv("XD_TEST_LAYER_DATA");
+    if (file != nullptr && file[0] != 0 && std::getenv("XD_SETTINGS_DIR") != nullptr) {
+      std::ifstream in(file, std::ios::binary);
+      const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      if (!text.empty()) {
+        gen4Files.push_back({"test_layer", "Test layer", "data/test_layer.json", text, true});
+        std::fprintf(stderr, "[mods] test layer: %s\n", file);
+      }
+    }
+  }
   xd::rulegen::PrepareLearnsets(xd::gen4::Loaded() ? xd::pt::BootLearnsetGen() : 3, gen4Files);
 
   if (xd::gen4::Loaded() && xd::pt::BootHeldBattleItems()) xd::helditems::Prepare(gen4Files);
@@ -783,9 +795,10 @@ extern "C" bool PortXD_LoadMods(void) {
       if (const xd::rulesets::SourceFolder* f = xd::rulesets::SourceLayer(id)) layers += std::string(" > ") + f->name;
     }
     if (xd::modern::Loaded()) layers += " > Modern types (Fairy)";
+    if (xd::rulegen::NumbersLoaded() >= 4) layers += " > Generation numbers (Gen " + std::to_string(xd::rulegen::NumbersLoaded()) + ")";
     if (xd::rulegen::LearnsetsLoaded() >= 4) layers += " > Level-up moves (Gen " + std::to_string(xd::rulegen::LearnsetsLoaded()) + ")";
     if (!randomizerCode.empty()) layers += " > Randomizer " + randomizerCode;
-    std::fprintf(stderr, "[mods] built-in layers: %s (user mods are applied before them; conflicts are reported only for user mods)\n",
+    std::fprintf(stderr, "[mods] built-in layers: %s (the player's data mods are applied AFTER all of them, the randomizer included, and win where they set the same number)\n",
                  layers.c_str());
   }
   if (!randomizerCode.empty() || !gen4Files.empty() || !moreShadowsText.empty() || !editorShadows.empty() || xd::xg::restore::Prepared()) {
@@ -949,6 +962,32 @@ extern "C" bool PortXD_LoadMods(void) {
     std::fprintf(stderr, "[mods] data: %s #%u%s%s%s %s = %u (was %u; %s, %s)\n", c.table.c_str(), c.entry,
                  c.entryName.empty() ? "" : " (", c.entryName.c_str(), c.entryName.empty() ? "" : ")", c.field.c_str(), c.after,
                  c.before, c.mod.c_str(), c.where.c_str());
+  }
+  {
+    size_t things = 0;
+    std::string names;
+    for (const em::ModOverride& o : result.dataOverrides) {
+      if (o.layerMod != xd::randomizer::kModId && o.layerMod != "more_shadows" && o.layerMod != "saveedit_shadows") continue;
+      things += o.count;
+      if (names.find(o.modName) == std::string::npos) names += (names.empty() ? "" : ", ") + o.modName;
+    }
+    if (things != 0) {
+      const std::string note = "Mods change " + std::to_string(things) + " thing(s) the randomizer set: " + names +
+                               "; share the code together with these mods for the same game.";
+      std::fprintf(stderr, "[randomizer] %s\n", note.c_str());
+      const std::string code = xd::pt::LoadedRandomizer();
+      if (!code.empty() && !playerFilesReadOnly) {
+        const std::filesystem::path spoiler = xd::CardRoot() / L"playthroughs" / L"randomizer" / std::filesystem::path(code) / L"spoiler.txt";
+        std::string text;
+        if (std::ifstream in(spoiler, std::ios::binary); in) text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        if (!text.empty()) {
+          static const std::string kMark = "\n== MODS CHANGE THE RANDOMIZER'S NUMBERS ==\n";
+          if (const size_t at = text.find(kMark); at != std::string::npos) text.resize(at);
+          text += kMark + note + "\n";
+          if (std::ofstream out(spoiler, std::ios::binary | std::ios::trunc); out) { out << text; std::fprintf(stderr, "[randomizer] the note is in the spoiler log too: %ls\n", spoiler.wstring().c_str()); }
+        }
+      }
+    }
   }
   if (result.listWritten) {
     std::fprintf(stderr, "[mods] wrote %ls\n", options.listFile.wstring().c_str());

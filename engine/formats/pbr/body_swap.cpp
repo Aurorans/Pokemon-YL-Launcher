@@ -518,10 +518,13 @@ Track make_track(int kind, const std::vector<double>& vals, double tol) {
 struct LegR { int rt, tj, mt, ma; double reach, Lm, Lr; };
 
 Animation retarget(const Model& R, const Model& M, const Animation& MA, const Map& mp, const std::set<int>& own_joints,
-                   const std::vector<M4>& rest_L, double k_leg, const Body& body, double fz, bool hold_arms = false) {
+                   const std::vector<M4>& rest_L, double k_leg, const Body& body, double fz, bool hold_arms = false,
+                   const std::map<int, M4>* rest_over = nullptr) {
   double end = MA.end();
   int nf = (int)std::ceil(end) + 1;
   std::vector<M4> Wm0 = pose_ik(M, nullptr, 0.0);
+  if (rest_over)
+    for (const auto& ro : *rest_over) Wm0[ro.first] = ro.second;
   std::vector<M4> Wr0;
   for (auto& x : R.world_static()) Wr0.push_back(m44(x));
   std::map<int, int> mapped;
@@ -925,7 +928,8 @@ const int AURA_SLOT = 63;
 
 std::vector<uint8_t> build_own(const std::vector<uint8_t>& body_file, const std::string& body_name, const std::vector<uint8_t>& mich_file,
                                const std::string& mkey, Snag snag, const std::vector<uint8_t>* snag_from, std::optional<double> scale,
-                               std::vector<BJob>* battles, std::string* log) {
+                               std::vector<BJob>* battles, std::string* log, const std::vector<uint8_t>* rest_file = nullptr,
+                               const std::string& rest_key = std::string()) {
   Model R = hsd_read_archive(body_file, true, true).model;
   Body body(R, body_name);
   Map mp = body.mp(mkey);
@@ -941,7 +945,21 @@ std::vector<uint8_t> build_own(const std::vector<uint8_t>& body_file, const std:
   for (int i = 0; i < (int)R.joints.size(); i++)
     rest_L.push_back(R.joints[i].parent < 0 ? Wr0[i] : mm(inv(Wr0[R.joints[i].parent]), Wr0[i]));
   std::vector<Mat> Wm0 = M.world_static();
-  double k_leg = Wr0[body.leg_top][7] / Wm0[mp.leg_top][7];
+  std::map<int, M4> rest_over;
+  double k_leg_rest = Wm0[mp.leg_top][7];
+  if (rest_file) {
+    Model T = hsd_read_archive(*rest_file, false, true).model;
+    Map tmp = body.mp(rest_key);
+    std::vector<M4> Wt = pose_ik(T, nullptr, 0.0);
+    rest_over[mp.hips] = Wt[tmp.hips];
+    for (auto& p : mp.spine) rest_over[p.second] = Wt[tmp.spine.at(p.first)];
+    for (auto& p : mp.arms) rest_over[p.second] = Wt[tmp.arms.at(p.first)];
+    for (auto& p : mp.thigh) rest_over[p.second] = Wt[tmp.thigh.at(p.first)];
+    for (auto& p : mp.foot) rest_over[p.second] = Wt[tmp.foot.at(p.first)];
+    for (auto& p : mp.ankle) rest_over[p.second] = Wt[tmp.ankle.at(p.first)];
+    k_leg_rest = T.world_static()[tmp.leg_top][7];
+  }
+  double k_leg = Wr0[body.leg_top][7] / k_leg_rest;
   double fz = 1.0 / (scale ? *scale : 1.0);
   std::set<int> own_joints;
   for (auto& a : R.animations)
@@ -963,7 +981,7 @@ std::vector<uint8_t> build_own(const std::vector<uint8_t>& body_file, const std:
       continue;
     }
     first[p] = s;
-    anims.push_back(retarget(R, M, ma, mp, own_joints, rest_L, k_leg, body, fz));
+    anims.push_back(retarget(R, M, ma, mp, own_joints, rest_L, k_leg, body, fz, false, rest_file ? &rest_over : nullptr));
     char b[32];
     snprintf(b, sizeof b, "%s(%d, %d)", retargeted.empty() ? "" : ", ", s, (int)std::nearbyint(ma.end()));
     retargeted += b;
@@ -1191,7 +1209,8 @@ struct DetMath {
 }
 
 RetargetResult retarget_model(const Bytes& body, const std::string& body_name, const Bytes& donor, const std::string& donor_key, Attach attach,
-                              const Bytes* attach_from, const std::string& scale_text, std::vector<BattleJob>* jobs) {
+                              const Bytes* attach_from, const std::string& scale_text, std::vector<BattleJob>* jobs, const Bytes* rest_from,
+                              const std::string& rest_key) {
   DetMath detMath;
   const Snag snag = attach == Attach::Full ? SNAG_ON : attach == Attach::ArmOnly ? SNAG_ARMONLY : SNAG_NONE;
   const double scale = strtod(scale_text.c_str(), nullptr);
@@ -1199,7 +1218,7 @@ RetargetResult retarget_model(const Bytes& body, const std::string& body_name, c
   if (jobs)
     for (const BattleJob& j : *jobs) mine.push_back({j.pkx, j.key, j.attach, j.hold_arms, {}});
   RetargetResult r;
-  r.model = build_own(body, body_name, donor, donor_key, snag, attach_from, scale, jobs ? &mine : nullptr, &r.log);
+  r.model = build_own(body, body_name, donor, donor_key, snag, attach_from, scale, jobs ? &mine : nullptr, &r.log, rest_from, rest_key);
   if (jobs)
     for (size_t k = 0; k < mine.size(); k++) (*jobs)[k].out = std::move(mine[k].out);
   return r;

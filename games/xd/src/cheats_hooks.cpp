@@ -11,6 +11,7 @@ extern "C" {
 extern void* floordata;
 int PortXD_CheatOn(int id);
 int PortXD_CheatExpFactor(void);
+int PortXD_ModExpPercent(void);
 int PortXD_CheatShinyDivisor(void);
 
 enum { kCatch = 0, kTrainers, kBalls, kExp, kLevelCap, kMoney, kCoupons, kShiny, kIvs, kEvs, kNoDamage, kWin };
@@ -72,32 +73,42 @@ const xd::savestate::Feature sStateFeature(
     });
 }
 
+static int ExpPercent() { return PortXD_CheatExpFactor() * PortXD_ModExpPercent(); }
+static uint32_t Scaled(uint32_t plain, int percent) { return static_cast<uint32_t>(std::min<uint64_t>(0xFFFFFFFFu, static_cast<uint64_t>(plain) * percent / 100)); }
+
 extern "C" {
 void PortXD_ExpMsgValue(uint32_t key, uintptr_t value) {
-  const int factor = PortXD_CheatExpFactor();
-  if (factor > 1) {
+  const int percent = ExpPercent();
+  if (percent != 100) {
     if (key == 0xE) {
       sExpState = 0;
     } else if (key == 0x2F && sExpState == 0) {
       sExpPlain = static_cast<uint32_t>(value);
       sExpState = 1;
-      value = static_cast<uintptr_t>(sExpPlain) * static_cast<uintptr_t>(factor);
+      value = static_cast<uintptr_t>(std::max<uint32_t>(1, Scaled(sExpPlain, percent)));
     }
   }
   fightMsgctrlSetValue(key, value);
 }
 
 void PortXD_ExpEffort(void* fp, uint8_t pokerus, uint16_t enemyDataId) {
-  const int factor = PortXD_CheatExpFactor();
-  if (factor > 1 && sExpState == 1 && fp != nullptr) {
-    const uint32_t extra = sExpPlain * static_cast<uint32_t>(factor - 1);
+  const int percent = ExpPercent();
+  if (percent != 100 && sExpState == 1 && fp != nullptr) {
     const uint32_t now = figthPokemonGetExp(fp);
     const uint32_t level = figthPokemonGetLevel(fp);
     if (level < xdExpLevelLimit) {
       const uint32_t most = fightPokemonGetLevelToExp(fp, xdExpLevelLimit);
-      const uint32_t to = std::min<uint64_t>(static_cast<uint64_t>(now) + extra, std::max(most, now));
-      figthPokemonSetExp(fp, to);
-      std::fprintf(stderr, "[cheats] experience x%d: +%u extra (plain gain %u)\n", factor, to - now, sExpPlain);
+      const uint32_t total = std::max<uint32_t>(1, Scaled(sExpPlain, percent));
+      if (total >= sExpPlain) {
+        const uint32_t to = static_cast<uint32_t>(std::min<uint64_t>(static_cast<uint64_t>(now) + (total - sExpPlain), std::max(most, now)));
+        figthPokemonSetExp(fp, to);
+        std::fprintf(stderr, "[exp] experience %d %%: +%u extra (plain gain %u)\n", percent, to - now, sExpPlain);
+      } else {
+        const uint32_t floor = fightPokemonGetLevelToExp(fp, static_cast<uint8_t>(level));
+        const uint32_t cut = std::min(sExpPlain - total, now > floor ? now - floor : 0u);
+        figthPokemonSetExp(fp, now - cut);
+        std::fprintf(stderr, "[exp] experience %d %%: -%u (plain gain %u)\n", percent, cut, sExpPlain);
+      }
     }
   }
   if (sExpState == 1) sExpState = 2;
@@ -105,10 +116,10 @@ void PortXD_ExpEffort(void* fp, uint8_t pokerus, uint16_t enemyDataId) {
 }
 
 void PortXD_PoolExp(void* poke, uint32_t data) {
-  const int factor = PortXD_CheatExpFactor();
-  if (factor > 1 && poke != nullptr) {
+  const int percent = ExpPercent();
+  if (percent != 100 && poke != nullptr) {
     const uint32_t cur = pokemon_GetPoolExp(poke);
-    if (data > cur) data = cur + (data - cur) * static_cast<uint32_t>(factor);
+    if (data > cur) data = cur + Scaled(data - cur, percent);
   }
   pokemon_SetPoolExp(poke, data);
 }

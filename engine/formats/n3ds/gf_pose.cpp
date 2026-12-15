@@ -289,27 +289,26 @@ void Skeleton::sample_at(const GfMotion& mo, const std::vector<double>& frames, 
     R[k] = ps.r;
     T[k] = ps.t;
   }
-  const double period = 2 * PI, lowv = -PI;
-  std::vector<std::vector<V3>> orig = R;
-  for (int i = 0; i < nb; i++)
-    for (int c = 0; c < 3; c++) {
-      double run = 0.0;
-      for (size_t k = 1; k < n; k++) {
-        double dd = orig[k][i][c] - orig[k - 1][i][c];
-        double md = std::fmod(dd - lowv, period);
-        if (md != 0) {
-          if (md < 0) md += period;
-        } else {
-          md = 0.0;
-        }
-        double ddmod = md + lowv;
-        if (ddmod == lowv && dd > 0) ddmod = PI;
-        double ph = ddmod - dd;
-        if (std::fabs(dd) < PI) ph = 0;
-        run = run + ph;
-        R[k][i][c] = orig[k][i][c] + run;
-      }
+  const double period = 2 * PI;
+  auto nearest = [&](double v, double ref) {
+    double d = v - ref;
+    return v - period * std::nearbyint(d / period);
+  };
+  for (int i = 0; i < nb; i++) {
+    V3 prev = R[0][i];
+    for (size_t k = 1; k < n; k++) {
+      V3 c = R[k][i];
+      V3 a = {nearest(c[0], prev[0]), nearest(c[1], prev[1]), nearest(c[2], prev[2])};
+      V3 alt = {nearest(c[0] + PI, prev[0]), nearest(PI - c[1], prev[1]), nearest(c[2] + PI, prev[2])};
+      auto dist = [&](const V3& v) {
+        double d0 = v[0] - prev[0], d1 = v[1] - prev[1], d2 = v[2] - prev[2];
+        return (d0 * d0 + d1 * d1) + d2 * d2;
+      };
+      V3 best = dist(alt) < dist(a) ? alt : a;
+      R[k][i] = best;
+      prev = best;
     }
+  }
 }
 
 std::vector<V3> skin_points(const Skeleton& sk, const std::vector<M4>& W, const std::vector<int>& tab0, const GfVerts& verts) {

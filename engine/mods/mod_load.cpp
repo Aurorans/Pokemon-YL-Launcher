@@ -827,6 +827,7 @@ private:
       summary += ", " + Fmt(Tr("%d message text(s) rewritten"), static_cast<int>(applied.texts.size()));
     }
     Say(Message::Level::Info, summary);
+    mResult.dataOverrides = std::move(applied.overrides);
     mResult.dataChanges = std::move(applied.changes);
     mResult.addedRows = std::move(applied.added);
     mResult.addedTexts = std::move(applied.addedTexts);

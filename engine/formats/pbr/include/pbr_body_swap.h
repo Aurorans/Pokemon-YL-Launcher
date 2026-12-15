@@ -25,7 +25,8 @@ struct RetargetResult {
 };
 
 RetargetResult retarget_model(const Bytes& body, const std::string& body_name, const Bytes& donor, const std::string& donor_key, Attach attach,
-                              const Bytes* attach_from, const std::string& scale_text, std::vector<BattleJob>* jobs);
+                              const Bytes* attach_from, const std::string& scale_text, std::vector<BattleJob>* jobs, const Bytes* rest_from = nullptr,
+                              const std::string& rest_key = std::string());
 
 Bytes battle_from_own(const Bytes& own, const Bytes& donor, const Bytes& extra, const std::map<int, int>& places);
 

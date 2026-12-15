@@ -186,6 +186,38 @@ int main() {
     Finish(invalid);
     CHECK(!invalid.problems.empty() && Digest(invalid) == Digest(base));
   }
+
+  {
+    Defs nat;
+    ParseFile("m", "battle/n1.json", R"({"abilities":{"Marvel Scale":{"id":63,"override":true,"text":"Mine.","switch_in":[{"stat":"atk","stages":1}]}}})", Resolve, nat);
+    ParseFile("m", "battle/n2.json", R"({"abilities":{"Clear Body":{"override":true,"keep_native":true,"switch_in":[{"stat":"def","stages":1}]}}})", Resolve, nat);
+    ParseFile("m", "battle/n3.json", R"({"abilities":{"Anything":{"id":1,"override":true}, "Top":{"id":255,"override":true}}})", Resolve, nat);
+    Finish(nat);
+    CHECK(nat.abilities.size() >= 3);
+    bool found63 = false, found29 = false, found1 = false;
+    for (const auto& a : nat.abilities) {
+      if (a.id == 63) { found63 = a.nativeOverride && !a.keepNative && a.text == "Mine."; }
+      if (a.id == 29) { found29 = a.nativeOverride && a.keepNative; }
+      if (a.id == 1) { found1 = a.nativeOverride; }
+    }
+    CHECK(found63 && found29 && found1);
+    CHECK(nat.problems.size() == 1);
+    Defs again = nat;
+    ParseFile("m2", "battle/n4.json", R"({"abilities":{"Marvel Scale":{"id":63,"override":true}}})", Resolve, again);
+    Finish(again);
+    int count63 = 0;
+    for (const auto& a : again.abilities) if (a.id == 63) { count63++; CHECK(a.mod == "m2" && a.switchIn.empty()); }
+    CHECK(count63 == 1 && Digest(again) != Digest(nat));
+    Defs kn = nat, nk = nat;
+    for (auto& a : kn.abilities) if (a.id == 63) a.keepNative = true;
+    CHECK(Digest(kn) != Digest(nk));
+    for (const char* body : {R"({"id":63})", R"({"id":0,"override":true})", R"({"id":63,"keep_native":true})", R"({"id":130,"override":true,"keep_native":true})", R"({"id":63,"override":true,"keep_native":1})", R"({"id":300,"override":true})"}) {
+      Defs bad;
+      ParseFile("bad", "battle/bad.json", std::string(R"({"abilities":{"Bad":)") + body + "}}", Resolve, bad);
+      Finish(bad);
+      CHECK(!bad.problems.empty() && bad.abilities.empty());
+    }
+  }
   Defs broken;
   ParseFile("m", "battle/c.json", "{ not json", Resolve, broken);
   CHECK(broken.problems.size() == 1);

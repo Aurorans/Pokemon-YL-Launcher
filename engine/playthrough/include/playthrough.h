@@ -139,6 +139,7 @@ bool AddPlace(Setup& setup, const ModUse& place, const std::vector<AddedRowRef>&
               const std::vector<std::pair<std::string, std::string>>& rooms, const std::string& when);
 bool RemovePlace(Setup& setup, const std::string& modId, const std::vector<std::string>& roomNames, const std::string& when);
 std::vector<const ModUse*> PlacesMissing(const Setup& setup, const std::vector<std::string>& loaded);
+std::vector<std::string> AdoptPlaceVersions(Setup& setup, const std::vector<mods::ModFolder>& found, const std::vector<std::string>& loaded);
 
 bool SetModChoice(Setup& setup, const ModUse& use, const std::string& choiceId, const std::string& value, const std::string& when);
 std::string ModChoiceOf(const Setup& setup, const std::string& modId, const std::string& choiceId);

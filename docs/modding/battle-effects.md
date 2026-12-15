@@ -50,7 +50,15 @@ move with power 0 is "the picture, then your effects"; it first has to hit if on
 Each block does one thing. The ones that act on a Pokémon take `"target"`: `"user"` (default for stats, heal, hurt), `"target"` (the one
 the move hit; default for status, remove_item) or `"foes"` (every foe on the field). `"chance": 30` rolls once, with the game's own
 random numbers, when the block runs. `"when"` is a test (see the list below): the block runs only if it is true. A `"message"` is shown
-after the block (`{name}` is the Pokémon's name).
+after the block. Inside a message, these words are filled in with Pokémon names:
+
+- `{name}` or `{target}` is the Pokémon the block acted on. With `"target": "foes"`, the message is said once for each foe, naming that foe.
+- `{user}` is the Pokémon whose ability or move it is: the holder of the ability, or the one using the move.
+- `{foe}` is only for `transform`: the Pokémon it copied.
+
+An Intimidate-like ability that names both:
+`{"stat": "spa", "stages": -1, "target": "foes", "message": "{user}'s Quell cut {target}'s Sp. Atk!"}` says, for example,
+"Garchomp's Quell cut Pikachu's Sp. Atk!". A message with a made-up word in braces (a typo like `{usr}`) is reported by the mod checker.
 
 | Block | What it does |
 |---|---|
@@ -165,7 +173,8 @@ One text or a list (all must be true). `"!"` in front turns it round (`"!contact
 | `unnerve` | `true`: its foes' berries have no effect while it is out (Unnerve) |
 | `disable_on_hit` | `30`: a percent. A damaging move that hits it is disabled for its user (the game's own Disable) (Cursed Body) |
 | `poison_any_type` | `true`: poison from its moves (the poison status moves, Toxic) works on Steel and Poison types (Corrosion). Seen working: the Steel Metagross was badly poisoned and lost HP at the turn end |
-| `infiltrator` | `true`: its moves ignore the foe's Reflect, Light Screen, Aurora Veil, Safeguard and Mist, and its hits go past a Substitute (Infiltrator) |
+| `infiltrator` | `true`: its moves ignore the foe's Reflect, Light Screen, Aurora Veil, Safeguard and Mist, and go past a Substitute: its damage, its status moves and the extra effects of its moves (Infiltrator) |
+| `parental_bond` | (0.9.8) `true`: its damaging moves hit a second time at a quarter of the power, with their own extra-effect roll and the words "Hit 2 times!". Not for multi-hit moves, two-turn moves or one-hit-KO moves (Parental Bond). The second hit never misses once the first one hit |
 | `strong_wind` | `true`: Delta Stream. While it is out the game's 6th weather (strong winds) is on: no other weather can start (a weather move fails) and Flying Pokémon take no extra damage from Rock, Ice and Electric moves. It ends when the last Pokémon with it has left or fainted (0.7.3). Since 0.9.6 the same as `"strong_weather": "wind"` |
 | `strong_weather` | (0.9.6) `"rain"`: Primordial Sea's heavy rain; `"sun"`: Desolate Land's extremely harsh sunlight; `"wind"`: Delta Stream's strong winds. Starts when its owner comes in (also after a Mega Evolution / Primal Reversion), replacing any weather including another strong one, and ends with its own words when no Pokémon with that ability is left on the field. While it is on no other weather can start: weather moves fail with its words ("There is no relief from this heavy rain!"), weather abilities do nothing. Heavy rain is the game's lasting rain (every rain effect) and Fire damaging moves fizzle out; harsh sunlight is the game's lasting sun and Water damaging moves evaporate; strong winds take Flying's weaknesses away in the type answer (no "super effective", "The mysterious strong winds weakened the attack!"). Air Lock / Cloud Nine on the field: the game sees no weather and nothing is stopped. Rules from Pokémon Showdown's data/conditions.ts, data/abilities.ts |
 | `illusion` | `true`: Illusion. Sent out, the Pokémon shows the name, model and status face of the last Pokémon of its party that has not fainted. Its stats, types and moves stay its own. The first damaging hit from another Pokémon ends it (a Substitute that takes the hit, recoil and its own damage do not) and says "... Illusion wore off!" (0.7.3) |
@@ -201,7 +210,43 @@ Load your mod after the pack or mod that declares the ability. Use the same expl
 { "abilities": { "Defiant": { "id": 128, "override": true, "stat_dropped": [{ "stat": "atk", "stages": 3 }] } } }
 ```
 
-This replaces the entire earlier JSON definition. Include any effects you want to keep. The last explicit replacement wins. A missing target, an automatically assigned target or a duplicate without the flag is rejected. This only replaces JSON effects for IDs 124–255. Native behavior and the pack's displayed ability text can still apply.
+This replaces the entire earlier JSON definition. Include any effects you want to keep. The last explicit replacement wins. A missing target, an automatically assigned target or a duplicate without the flag is rejected. For IDs 124 to 255 this only replaces JSON effects. Native behavior and the pack's displayed ability text can still apply. To change one of the game's own abilities, read the next section.
+
+## Changing an ability the game already has (0.9.8)
+
+The game's own abilities (numbers 1 to 76) and the Gen 4 pack's (77 to 123) can be redefined without using up a new ability number. Ability numbers are one byte, so only a few are free. Write the ability's name or its number, and add `"override": true`:
+
+```json
+{ "abilities": {
+    "Marvel Scale": { "id": 63, "override": true, "text": "Raises Speed when it comes in.",
+                      "switch_in": [{ "stat": "spe", "stages": 1, "target": "user" }] }
+} }
+```
+
+You can leave out `"id"` when the name is one the game knows (`"Intimidate": { "override": true, ... }`). Without `"override": true`, a number below 124 is refused.
+
+What happens:
+
+- The game's own effect of that ability is **switched off**, for every Pokemon that has it, wild, trainer or yours. Only your effects run. An override with no effects at all makes the ability do nothing.
+- `"keep_native": true` does the opposite: the game's own effect stays and your effects are added on top. Example: Intimidate that also raises the user's Speed.
+- `"text"` (60 letters at most) replaces the line the summary shows. The ability keeps its name. Without `"text"` the old line stays.
+- The Pokemon's ability does not change. The summary, the Pokedex and saves still show the same ability.
+- Two mods that change the same ability: the later one wins, as above.
+- The change is part of the mod's battle effects, so online rooms, replays and reports see it: a player without the same mod cannot join a battle that uses it.
+- With no mod, or a mod that does not change the ability, nothing changes.
+
+The switch-off also reaches the places the game checks an ability outside its normal battle code:
+
+- The trainer AI: it sees an overridden ability as no ability, so it does not fear an Intimidate or Levitate that no longer exists.
+- Running away: Run Away, Shadow Tag, Magnet Pull and Arena Trap checks.
+- Pickup after a battle: an overridden Pickup finds no items. The game's own Pickup never runs.
+- The same holds for an ability that uses `"acts_as"`: the AI and these checks see the ability it acts as.
+
+What it does not change:
+
+- The text of a battle message the game itself writes for the old ability is gone with the ability. Write your own messages in your blocks.
+- The ability a Pokemon has, shown in the summary and kept in the save, stays the same.
+- The game has no other ability effects outside battle (no encounter or egg abilities).
 
 ## Hidden abilities (a placeholder rule)
 
@@ -212,7 +257,7 @@ Mt. Battle prize desk) gives any Pokémon its hidden ability. A mod says which s
 { "hidden_abilities": { "555": 161, "Eevee": 107, "558": 133 } }
 ```
 
-The keys are a species name or National Dex number (the Gen 5-7 pack goes through 807); the values are an ability name or number. Numeric ability IDs must be 1-255 (0 means no ability and cannot be used here). For example, Darmanitan (555) gets Zen Mode (161), Eevee (133) gets Anticipation (107), and Crustle (558) gets Weak Armor (133). The Gen 5-7 pack already has hidden abilities for every species in the Ultra Sun / Ultra Moon list. The rule itself is in one place
+The keys are a species name or National Dex number (the Gen 5-7 pack goes through 807); the values are an ability name or number (0.9.8: the name can be one of your own abilities, defined in the same file or in another file of your mod). Numeric ability IDs must be 1-255 (0 means no ability and cannot be used here). For example, Darmanitan (555) gets Zen Mode (161), Eevee (133) gets Anticipation (107), and Crustle (558) gets Weak Armor (133). The Gen 5-7 pack already has hidden abilities for every species in the Ultra Sun / Ultra Moon list. The rule itself is in one place
 in the game's code (`games/xd/src/hidden_ability.cpp`, "THE RULE").
 
 ### Give one trainer or Battle CD Pokémon its hidden ability (0.9.7)

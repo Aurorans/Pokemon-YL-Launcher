@@ -547,15 +547,27 @@ void NpcMessageNote(ImDrawList* dl, const Screen& sc, const std::string& text) {
 int ChoiceRowsFit() { return 6; }
 void ChoiceBox(ImDrawList* dl, const Screen& sc, const std::vector<std::string>& rows, int cursor, int top) {
   float w = 0.f;
-  for (const std::string& r : rows) w = std::max(w, Width(r, 1.f, 1));
+  auto split = [](const std::string& r, std::string& left, std::string& right) {
+    const size_t t = r.find('\t');
+    left = t == std::string::npos ? r : r.substr(0, t);
+    right = t == std::string::npos ? std::string() : r.substr(t + 1);
+  };
+  for (const std::string& r : rows) {
+    std::string l, rt;
+    split(r, l, rt);
+    w = std::max(w, Width(l, 1.f, 1) + (rt.empty() ? 0.f : Width(rt, 1.f, 1) + 24.f));
+  }
   const int shown = std::min<int>(static_cast<int>(rows.size()), ChoiceRowsFit());
-  const float bw = std::clamp(w + 100.f, 150.f, 400.f), bh = 23.f + 34.f * static_cast<float>(shown);
+  const float bw = std::clamp(w + 96.f, 150.f, 470.f), bh = 23.f + 34.f * static_cast<float>(shown);
   const float x1 = 604.f, x0 = x1 - bw, y1 = kNpcY0 - 9.f, y0 = y1 - bh;
   if (!Nine(dl, sc, kYesNoMenu, kYesNoFirst, kYesNoLast, x0, y0, x1, y1)) Window(dl, sc, x0, y0, x1, y1);
   for (int i = top; i < top + shown && i < static_cast<int>(rows.size()); i++) {
     const float y = y0 + 12.f + 34.f * static_cast<float>(i - top);
     if (i == cursor) ListPill(dl, sc, x0 + 22.f, x1 - 22.f, y, true);
-    Text(dl, sc, x0 + 22.f + 34.f, y + 4.f, rows[static_cast<size_t>(i)], kText, 1.f, 0.f, 1);
+    std::string l, rt;
+    split(rows[static_cast<size_t>(i)], l, rt);
+    Text(dl, sc, x0 + 22.f + 34.f, y + 4.f, l, kText, 1.f, 0.f, 1);
+    if (!rt.empty()) Text(dl, sc, x1 - 40.f - Width(rt, 1.f, 1), y + 4.f, rt, kGold, 1.f, 0.f, 1);
   }
   if (top > 0) Arrow(dl, sc, x1 - 40.f, y0 + 8.f, true);
   if (top + shown < static_cast<int>(rows.size())) Arrow(dl, sc, x1 - 40.f, y1 - 8.f, false);

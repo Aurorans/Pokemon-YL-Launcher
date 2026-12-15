@@ -1,3 +1,4 @@
+#include "xd_mod_mode.h"
 #include "xd_forms.h"
 #include "xd_playthrough.h"
 #include "i18n.h"
@@ -31,6 +32,7 @@
 #include "xd_extra_shadows.h"
 #include "xd_rental_box.h"
 #include "xd_pc_boxes.h"
+#include "script_store.h"
 #include "xd_user_folder.h"
 #include "xd_test_run.h"
 #include "xd_xg.h"
@@ -382,6 +384,7 @@ extern "C" void PortXD_PlaythroughBoot(void) {
   PortXD_PlaythroughGuardAdvice();
   xd::memo::RegisterSaveExt();
   xd::shadowrows::RegisterSaveExt();
+  xd::scriptstore::RegisterSaveExt();
   xd::pcboxes::Install();
   if (const char* e = std::getenv("XD_PC_BOXES"); e != nullptr && std::atoi(e) > 8) xd::pcboxes::Configure(std::atoi(e));
   PortXD_SetSaveExtHooks(PortXD_SaveExtBeforeWrite, PortXD_SaveExtAfterWrite, PortXD_SaveExtOnRead);
@@ -570,6 +573,18 @@ void AfterModsLoaded(const em::LoadResult& result, const fs::path& modsFolder, c
   for (const auto& [id, on] : list.Active().mods) {
     if (on && FoundMod(id) != nullptr) sLibraryOn.push_back(id);
   }
+  for (const std::string& id : sLibraryOn) {
+    const em::ModFolder* f = FoundMod(id);
+    const bool loaded = std::any_of(result.active.begin(), result.active.end(), [&](const em::Manifest& a) { return Lower(a.id) == Lower(id); });
+    if (f == nullptr || loaded) continue;
+    for (const em::ModeDef& d : f->manifest.modes) {
+      xd::modmode::Entry e;
+      e.mod = f->manifest.id, e.id = d.id, e.label = d.label.substr(0, 20), e.info = d.info.substr(0, 60), e.room = d.room, e.entrance = d.entrance, e.story = d.story;
+      std::string why;
+      if (xd::modmode::Add(e, why)) std::fprintf(stderr, "[mode] VS MODE row \"%s\" (%s/%s) from mod.json: the mod is not loaded in this run\n", e.label.c_str(), e.mod.c_str(), e.id.c_str());
+      else std::fprintf(stderr, "[mode] VS MODE row of %s refused: %s\n", e.mod.c_str(), why.c_str());
+    }
+  }
   for (size_t i = 0; i < result.active.size(); i++) {
     const em::Manifest& m = result.active[i];
     ep::ModUse u{m.id, m.name, m.version, i < result.activeApplies.size() ? result.activeApplies[i].effective : em::Applies::NewPlaythrough, {}};
@@ -598,6 +613,16 @@ void AfterModsLoaded(const em::LoadResult& result, const fs::path& modsFolder, c
     }
     for (const ep::ModUse* p : ep::PlacesMissing(sCardSetup, LoadedModIds())) {
       if (FoundMod(p->id) != nullptr) sContinueProblems.push_back(Fmt(Tr("the place %s is switched off in the mod list"), (p->name.empty() ? p->id : p->name).c_str()));
+    }
+    const std::vector<std::string> updated = ep::AdoptPlaceVersions(sCardSetup, sFound, LoadedModIds());
+    if (!updated.empty()) {
+      std::string list;
+      for (const std::string& u : updated) list += (list.empty() ? "" : ", ") + u;
+      if (WriteSetup(xp::SetupFileFor(sCardId), sCardSetup)) {
+        std::fprintf(stderr, "[playthrough] place version updated in the setup: %s\n", list.c_str());
+      } else {
+        std::fprintf(stderr, "[playthrough] could not write %ls\n", xp::SetupFileFor(sCardId).wstring().c_str());
+      }
     }
     for (const std::string& p : sContinueProblems) std::fprintf(stderr, "[playthrough] the save's setup: %s\n", p.c_str());
     for (const std::string& n : sContinueNotes) std::fprintf(stderr, "[playthrough] the save's setup (note): %s\n", n.c_str());
@@ -2363,6 +2388,7 @@ void PortXD_PlaythroughFrame(void) {
     PortAudio_SetPeakLimiter(plain ? 0 : 1);
   }
   xd::speedrun::Frame();
+  xd::modmode::Frame();
   xd::challenges::Frame();
   xd::mail::Frame();
   xd::forms::PlateFrame();

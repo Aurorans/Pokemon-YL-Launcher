@@ -218,6 +218,23 @@ std::vector<const ModUse*> PlacesMissing(const Setup& setup, const std::vector<s
   return out;
 }
 
+std::vector<std::string> AdoptPlaceVersions(Setup& setup, const std::vector<mods::ModFolder>& found, const std::vector<std::string>& loaded) {
+  std::vector<std::string> said;
+  for (ModUse& m : setup.mods) {
+    if (m.applies != mods::Applies::Place) continue;
+    if (std::none_of(loaded.begin(), loaded.end(), [&](const std::string& id) { return Lower(id) == Lower(m.id); })) continue;
+    for (const mods::ModFolder& f : found) {
+      if (Lower(f.manifest.id) != Lower(m.id) || mods::CompareVersions(f.manifest.version, m.version) == 0) continue;
+      said.push_back((m.name.empty() ? m.id : m.name) + " " + (m.version.empty() ? "(none)" : m.version) + " -> " +
+                     (f.manifest.version.empty() ? "(none)" : f.manifest.version));
+      m.version = f.manifest.version;
+      if (!f.manifest.name.empty()) m.name = f.manifest.name;
+      break;
+    }
+  }
+  return said;
+}
+
 std::vector<const ModUse*> Setup::PlaceMods() const {
   std::vector<const ModUse*> out;
   for (const ModUse& m : mods) {
@@ -779,9 +796,6 @@ Check Compare(const Setup& setup, const std::vector<mods::ModFolder>& found) {
     } else if (m.applies == mods::Applies::Place) {
       if (there == nullptr) {
         check.worldProblems.push_back(Fmt(Tr("the place %s is not in the mods folder any more"), was.c_str()));
-      } else if (mods::CompareVersions(there->manifest.version, m.version) != 0) {
-        check.notes.push_back(Fmt(Tr("the place %s is now version %s"), was.c_str(),
-                                  (there->manifest.version.empty() ? std::string(Tr("(none)")) : there->manifest.version).c_str()));
       }
     } else if (there == nullptr) {
       check.notes.push_back(Fmt(Tr("%s (%s) is not in the mods folder any more"), was.c_str(), mods::AppliesName(m.applies)));

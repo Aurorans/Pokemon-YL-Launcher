@@ -9,11 +9,13 @@
 #include "xd_forms.h"
 #include "xd_gen4_abilities.h"
 #include "xd_mod_battle.h"
+#include "xd_pokedex.h"
 #include "xd_scripts.h"
 #include "online_battle.h"
 #include "script_teams.h"
 #include "xd_rental_box.h"
 #include "script_ext.h"
+#include "script_store.h"
 #include "xd_real_windows.h"
 #include "xd_ui.h"
 #include "xd_pokedex.h"
@@ -152,6 +154,14 @@ uint16_t pokemonDB_GetBasisSpeDef(uint16_t);
 uint16_t pokemonDB_GetBasisNimbleness(uint16_t);
 uint16_t pokemonDB_GetGiveExp(uint16_t);
 int8_t pokemonDB_GetTokuseiDataId(uint16_t, uint16_t);
+void* pokemonDataBiosGetPtr(uint16_t row);
+uint16_t pokemonDataBiosGetKowaza(void* data, uint16_t index);
+uint16_t pokemonDataBiosGetNumPokemon(void* data);
+uint16_t pokemonDataBiosGetNumZukan(void* data);
+uint16_t pokemonDataBiosGetGetWazaDataId(void* data, uint16_t index);
+uint8_t pokemonDataBiosGetGetWazaLevel(void* data, uint16_t index);
+bool pokemonDataBiosGetWazaMcn(void* data, uint16_t index);
+uint32_t itemDataBiosGetWazaIDByWazaMachineNo(uint32_t machineNo);
 uint8_t pokemonDB_GetZokuseiDataId(uint16_t, uint32_t);
 int16_t wazaDB_GetIryoku(uint16_t);
 int32_t wazaDB_GetRangeId(uint16_t);
@@ -205,7 +215,7 @@ constexpr const char* kPrelude =
     "function on_step(f) on('field.step', function(e) f() end) end\n"
     "function on_flag_changed(f) on('field.flag_changed', function(e) f(e.flag, e.old, e.new) end) end\n"
     "function on_money_changed(f) on('field.money_changed', function(e) f(e.old, e.new) end) end\n"
-    "function on_pokemon_caught(f) on('field.pokemon_caught', function(e) f(e.species, e.level, e.slot, e.shadow) end) end\n"
+    "function on_pokemon_caught(f) on('field.pokemon_caught', function(e) f(e.species, e.level, e.slot, e.shadow, e) end) end\n"
     "MENU = {FIELD = 0}\n"
     "function on_menu_open(f) on('field.menu_open', function(e) f(e.menu) end) end\n"
     "AI = {ALLOW = 0, VETO = 1}\n"
@@ -299,6 +309,7 @@ Value PokemonTable(void* p) {
       types.Add(Value::Int(static_cast<int64_t>(pokemonDataBiosGetZokuseiDataId(data, 1) & 0xFF)));
     }
     one.Set("types", types);
+    xd::scriptstore::Describe(p, one);
     const xd::save::Pokemon rec = xd::save::ParsePokemon(static_cast<const uint8_t*>(p), xd::save::ByteOrder::PC);
     one.Set("item", static_cast<int64_t>(rec.heldItem)).Set("nature", static_cast<int64_t>(rec.Nature()));
     one.Set("ability", rec.SecondAbility() ? 1 : 0).Set("friendship", static_cast<int64_t>(rec.friendship));
@@ -501,6 +512,17 @@ Value ApiSpeciesInfo(const std::string&, const std::vector<Value>& args, std::st
     abilities.Add(Value::Int(static_cast<int64_t>(pokemonDB_GetTokuseiDataId(n, i) & 0xFF)));
   }
   v.Set("types", types).Set("abilities", abilities);
+  Value eggs = Value::List();
+  if (void* data = pokemonDataBiosGetPtr(n)) {
+    for (uint16_t i = 0; i < 8; i++) {
+      const uint16_t m = pokemonDataBiosGetKowaza(data, i);
+      if (m != 0) eggs.Add(Value::Int(static_cast<int64_t>(m)));
+    }
+  }
+  v.Set("egg_moves", eggs);
+  if (void* data = pokemonDataBiosGetPtr(n)) {
+    v.Set("dex", static_cast<int64_t>(pokemonDataBiosGetNumPokemon(data))).Set("regional_dex", static_cast<int64_t>(pokemonDataBiosGetNumZukan(data)));
+  }
   if (const engine::pokedex::Species* dex = xd::pokedex::Find(n)) {
     v.Set("national", static_cast<int64_t>(dex->national)).Set("gen", static_cast<int64_t>(dex->gen));
     if (dex->formOf != 0) v.Set("form_of", static_cast<int64_t>(dex->formOf));
@@ -523,6 +545,32 @@ Value ApiSpeciesInfo(const std::string&, const std::vector<Value>& args, std::st
     v.Set("evolutions", evo);
   }
   return v;
+}
+
+Value ApiLearnset(const std::string&, const std::vector<Value>& args, std::string& error) {
+  if (args.size() != 1 || args[0].kind != Value::Kind::Int) { error = "learnset(species): one whole number (SPECIES.EEVEE)"; return Value(); }
+  if (pokemon_data_number == nullptr || args[0].integer < 1 || args[0].integer >= static_cast<int64_t>(*pokemon_data_number)) return Value();
+  Value out = Value::Table(), levels = Value::List(), machines = Value::List(), eggs = Value::List();
+  if (void* data = pokemonDataBiosGetPtr(static_cast<uint16_t>(args[0].integer))) {
+    for (uint16_t i = 0; i < 20; i++) {
+      const uint16_t m = pokemonDataBiosGetGetWazaDataId(data, i);
+      if (m == 0) continue;
+      Value e = Value::Table();
+      e.Set("move", static_cast<int64_t>(m)).Set("level", static_cast<int64_t>(pokemonDataBiosGetGetWazaLevel(data, i)));
+      levels.Add(std::move(e));
+    }
+    for (uint16_t i = 0; i < 50; i++) {
+      if (!pokemonDataBiosGetWazaMcn(data, i)) continue;
+      const uint32_t m = itemDataBiosGetWazaIDByWazaMachineNo(i);
+      if (m != 0) machines.Add(Value::Int(static_cast<int64_t>(m)));
+    }
+    for (uint16_t i = 0; i < 8; i++) {
+      const uint16_t m = pokemonDataBiosGetKowaza(data, i);
+      if (m != 0) eggs.Add(Value::Int(static_cast<int64_t>(m)));
+    }
+  }
+  out.Set("level", levels).Set("machines", machines).Set("egg", eggs);
+  return out;
 }
 
 int32_t MailOfMod(const std::string& mod, const std::string& name) {
@@ -574,6 +622,7 @@ Value ApiMoveInfo(const std::string&, const std::vector<Value>& args, std::strin
   v.Set("power", static_cast<int64_t>(wazaDB_GetIryoku(n))).Set("type", static_cast<int64_t>(wazaDB_GetZokuseiDataId(n) & 0xFF));
   v.Set("pp", static_cast<int64_t>(wazaDB_GetPp(n))).Set("priority", static_cast<int64_t>(wazaDB_GetPri(n)));
   v.Set("accuracy", static_cast<int64_t>(wazaDB_GetAvg(n))).Set("range", static_cast<int64_t>(wazaDB_GetRangeId(n)));
+  v.Set("description", Value::Text(xd::pokedex::MoveDescriptionOf(n)));
   v.Set("category", Value::Text(wazaDB_GetIryoku(n) <= 0 ? "status" : PortXD_MoveCategory(n) == 2 ? "special" : "physical"));
   return v;
 }
@@ -656,10 +705,10 @@ static bool ReadTeam(const Value& list, xd::teams::Team& team, std::string& why)
   if (list.kind != Value::Kind::List || list.fieldValues.empty()) { why = "the team must be a list of members: {{species = SPECIES.EEVEE, level = 50, moves = {MOVE.TACKLE}}, ...}"; return false; }
   for (const Value& m : list.fieldValues) {
     if (m.kind != Value::Kind::Table) { why = "every member of the team is a table: {species = ..., level = ..., moves = {...}}"; return false; }
-    static const char* const kKnown[] = {"species", "level", "item", "moves", "nature", "ability", "friendship", "ivs", "evs"};
+    static const char* const kKnown[] = {"species", "level", "item", "moves", "nature", "ability", "friendship", "ivs", "evs", "shadow", "shiny", "catch_rate"};
     for (const std::string& k : m.fieldNames) {
       if (std::find_if(std::begin(kKnown), std::end(kKnown), [&](const char* n) { return k == n; }) == std::end(kKnown)) {
-        why = "a member has a field called \"" + k + "\" that the game does not know (species, level, item, moves, nature, ability, friendship, ivs, evs)";
+        why = "a member has a field called \"" + k + "\" that the game does not know (species, level, item, moves, nature, ability, friendship, ivs, evs, shadow, shiny, catch_rate)";
         return false;
       }
     }
@@ -671,9 +720,13 @@ static bool ReadTeam(const Value& list, xd::teams::Team& team, std::string& why)
       dest = v->integer;
       return true;
     };
-    int64_t species = 0, level = 50, item = 0, nature = 0, ability = 0, friendship = 0;
+    int64_t species = 0, level = 50, item = 0, nature = 0, ability = 0, friendship = 0, shadow = 0, catchRate = 0;
     if (!whole("species", 1, 0xFFFF, species, true) || !whole("level", 1, 100, level, false) || !whole("item", 0, 0xFFFF, item, false) || !whole("nature", 0, 24, nature, false) ||
-        !whole("ability", 0, 1, ability, false) || !whole("friendship", 0, 255, friendship, false)) return false;
+        !whole("ability", 0, 1, ability, false) || !whole("friendship", 0, 255, friendship, false) || !whole("shadow", 0, 0xFFFF, shadow, false) ||
+        !whole("catch_rate", 0, 255, catchRate, false)) return false;
+    if (catchRate != 0 && shadow == 0) { why = "catch_rate is for a Shadow member (shadow = <row>) only"; return false; }
+    out.catchRate = static_cast<uint8_t>(catchRate);
+    out.shadow = static_cast<uint16_t>(shadow);
     out.species = static_cast<uint16_t>(species), out.level = static_cast<uint8_t>(level), out.item = static_cast<uint16_t>(item), out.nature = static_cast<uint8_t>(nature);
     out.ability = static_cast<uint8_t>(ability), out.friendship = static_cast<uint8_t>(friendship);
     if (const Value* mv = Field(m, "moves"); mv != nullptr && mv->kind != Value::Kind::Nil) {
@@ -684,6 +737,10 @@ static bool ReadTeam(const Value& list, xd::teams::Team& team, std::string& why)
       }
     }
     if (!ReadSix(Field(m, "ivs"), out.iv, 0, 31, "ivs", why) || !ReadSix(Field(m, "evs"), out.ev, 0, 255, "evs", why)) return false;
+    if (const Value* sh = Field(m, "shiny"); sh != nullptr && sh->kind != Value::Kind::Nil) {
+      if (sh->kind != Value::Kind::Bool) { why = "shiny is true or false"; return false; }
+      out.shiny = sh->boolean;
+    }
     team.members.push_back(out);
   }
   return true;
@@ -967,8 +1024,12 @@ Value ApiBattleRules(const std::string& mod, const std::vector<Value>& args, std
 }
 
 Value ApiNotice(const std::string&, const std::vector<Value>& args, std::string& error) {
-  if (args.size() != 1 || args[0].kind != Value::Kind::String) { error = "notice(\"text\")"; return Value(); }
-  if (xd::scriptext::InStoryThread() && xd::realwin::Say(xd::realwin::Win::Field, args[0].text.substr(0, 400))) return Value();
+  if (args.empty() || args.size() > 2 || args[0].kind != Value::Kind::String || (args.size() == 2 && args[1].kind != Value::Kind::String)) {
+    error = "notice(\"text\" [, \"line\"])";
+    return Value();
+  }
+  const bool line = xd::scriptext::TalkStrip() || (args.size() == 2 && args[1].text == "line");
+  if (!line && xd::scriptext::InStoryThread() && xd::realwin::Say(xd::realwin::Win::Field, args[0].text.substr(0, 400))) return Value();
   PortVideo_Notice(args[0].text.substr(0, 120).c_str(), 4.0);
   return Value();
 }
@@ -1086,6 +1147,16 @@ void FieldPokemonCaught(void* pokemon, int32_t slot) {
   Value e = Value::Table();
   e.Set("species", static_cast<int64_t>(pokemonBiosGetPokemonDataId(pokemon) & 0xFFFF)).Set("level", static_cast<int64_t>(pokemonBiosGetLevel(pokemon)));
   e.Set("slot", static_cast<int64_t>(slot >= 0 ? slot + 1 : 0)).Set("shadow", static_cast<int64_t>((pokemonBiosGetDarkFlag(pokemon) & 0xFF) ? 1 : 0));
+  void* now = slot >= 0 ? reinterpret_cast<void*>(heroGetStatus(nullptr, 3, static_cast<uint16_t>(slot))) : nullptr;
+  int box = 0, place = 0;
+  if (slot < 0 && xd::scriptstore::FindInBoxes(pokemon, box, place)) {
+    e.Set("box", static_cast<int64_t>(box)).Set("box_slot", static_cast<int64_t>(place));
+    now = nullptr;
+    xd::scriptstore::Describe(pokemon, e);
+  } else if (now != nullptr) {
+    const bool landed = (pokemonBiosGetPokemonDataId(now) & 0xFFFF) == (pokemonBiosGetPokemonDataId(pokemon) & 0xFFFF);
+    xd::scriptstore::Describe(landed ? now : pokemon, e);
+  }
   sHost->CallInt(kHookFieldCaught, e, "ignored", 0);
   ReportFailures();
 }
@@ -1137,6 +1208,9 @@ void WireFieldHooks(const engine::mods::LoadResult& result) {
   const auto note = [&](const char* name) { wired += (wired.empty() ? "" : ", ") + std::string(name); };
   if (sHost->HasHandlers(kHookFieldRoomReady)) PortXD_OnFloorReady = FieldRoomReady, note("room_ready");
   bool wantsWild = false;
+  bool wantsNameEntry = false;
+  for (const auto& f : result.scripts) wantsNameEntry = wantsNameEntry || f.text.find("name_entry") != std::string::npos;
+  xd::scriptext::SetUsesNameEntry(wantsNameEntry);
   for (const auto& f : result.scripts) wantsWild = wantsWild || f.text.find("wild_battle") != std::string::npos || f.text.find("safari_battle") != std::string::npos;
   bool wantsTeams = false;
   for (const auto& f : result.scripts) wantsTeams = wantsTeams || f.text.find("set_trainer_team") != std::string::npos || f.text.find("lend_team") != std::string::npos ||
@@ -1160,6 +1234,11 @@ void WireFieldHooks(const engine::mods::LoadResult& result) {
 }
 
 namespace xd::scripts {
+
+int OwnFloor(const std::string& mod, const std::string& room) {
+  const engine::mods::AddedRow* r = OwnRow(mod, "floordata", room);
+  return r != nullptr ? static_cast<int>(r->id) : -1;
+}
 
 namespace { std::string sLoadProblems; }
 
@@ -1233,11 +1312,13 @@ void Install(const engine::mods::LoadResult& result) {
   sHost->SetApi("have_item", ApiHaveItem);
   sHost->SetApi("give_pokemon", ApiGivePokemon);
   sHost->SetApi("species_info", ApiSpeciesInfo);
+  sHost->SetApi("learnset", ApiLearnset);
   sHost->SetApi("move_info", ApiMoveInfo);
   sHost->SetApi("species_moves", ApiSpeciesMoves);
   sHost->SetApi("send_mail", ApiSendMail);
   sHost->SetApi("mail_received", ApiMailReceived);
   sHost->SetApi("give_shadow_pokemon", ApiGiveShadow);
+  xd::scriptstore::RegisterApis(*sHost);
   sHost->SetApi("shadow_species", ApiShadowSpecies);
   sHost->SetApi("wild_battle", ApiWildBattle);
   sHost->SetApi("safari_battle", ApiSafariBattle);

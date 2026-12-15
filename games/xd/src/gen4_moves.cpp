@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <initializer_list>
 #include <utility>
 #include "savestate_features.h"
@@ -258,7 +259,8 @@ static thread_local void* sSpecsHolder = nullptr;
 static thread_local void* sHeldDefense = nullptr;
 static thread_local bool sHeldPhysicalDefense = false;
 uint16_t PortXD_HeldSpeAtk(void* pokemon) {
-  const uint16_t value = pokemon_GetSpeAtk(pokemon);
+  const uint16_t split = xd::modbattle::SpeAtkRead(pokemon);
+  const uint16_t value = split != 0 ? split : pokemon_GetSpeAtk(pokemon);
   return sSpecsHolder && pokemon == sSpecsHolder ? static_cast<uint16_t>(value * 3u / 2u) : value;
 }
 bool PortXD_ItemEmbargo(void* holder) { return EmbargoActive(holder); }
@@ -377,6 +379,18 @@ int32_t fightSeqWazaDamageCalc(void* attacker, void* defender, void* attackSide,
   return damage;
 }
 
+int32_t PortXD_AiDamageCalc(void* attacker, void* defender, void* attackSide, uint16_t waza, uint16_t iryoku, int32_t zokusei) {
+  return xd::modbattle::AiParentalBond(attacker, waza, fightSeqWazaDamageCalc(attacker, defender, attackSide, waza, iryoku, zokusei));
+}
+int32_t fightSeqGetNromalWazaDamage(void* floor, uint16_t waza, void* attack, void* defense, uint8_t critical, uint8_t loss, void* before, void* after);
+int32_t PortXD_AiNormalDamage(void* floor, uint16_t waza, void* attack, void* defense, uint8_t critical, uint8_t loss, void* before, void* after) {
+  return xd::modbattle::AiParentalBond(attack, waza, fightSeqGetNromalWazaDamage(floor, waza, attack, defense, critical, loss, before, after));
+}
+int32_t fightSeqWazaDamageCalcHikaePokemon(void* attacker, void* defender, void* attackSide, uint16_t waza, uint16_t iryoku, int32_t zokusei);
+int32_t PortXD_AiDamageCalcHikae(void* attacker, void* defender, void* attackSide, uint16_t waza, uint16_t iryoku, int32_t zokusei) {
+  return xd::modbattle::AiParentalBond(attacker, waza, fightSeqWazaDamageCalcHikaePokemon(attacker, defender, attackSide, waza, iryoku, zokusei));
+}
+
 uint16_t PortXD_Gen4TypeJoutai(uint16_t wazaType, uint16_t defenderType) {
   uint16_t r = zokuseiGetWazaJoutai(wazaType, defenderType);
   if (xd::modbattle::Active()) r = xd::modbattle::StrongWindAnswer(defenderType, xd::modbattle::MoveTypeAnswer(wazaType, defenderType, r));
@@ -411,7 +425,7 @@ uint16_t PortXD_Gen4TypeJoutai(uint16_t wazaType, uint16_t defenderType) {
 }
 
 uint8_t PortXD_XgAddKoukaAvg(uint16_t waza) {
-  const uint8_t chance = wazaDB_GetAddFightKoukaAvg(waza);
+  const uint8_t chance = xd::modbattle::RainbowChance(wazaDB_GetAddFightKoukaAvg(waza));
   if (chance == 0 && XgFixesOn() && XgIs(waza, kXgIceFang)) {
     const int p = XgExtraPercent();
     static int told = 0;
@@ -999,7 +1013,7 @@ int PositiveStages(void* fop) {
   return sum;
 }
 
-bool Asleep(void* fop) { return fightOutPokemonIsJoutaiDataId(fop, 8) != 0; }
+bool Asleep(void* fop) { return fightOutPokemonIsJoutaiDataId(fop, 8) != 0 || xd::modbattle::Comatose(fop); }
 
 uint8_t StatusCode(void* fop) {
   static const uint8_t ids[6] = {8, 3, 6, 7, 5, 4};
@@ -1162,6 +1176,34 @@ uint16_t BerryType(uint16_t item) {
 }
 uint16_t BerryPower(uint16_t item) { return item <= 148 ? 60 : item <= 162 ? 70 : 80; }
 
+extern "C" { void* itemDataBiosGetPtr(uint16_t item); uint32_t itemDataBiosGetName(void* data); const uint16_t* GSmsgGetGSchar(uint32_t id); }
+struct FlingRow { const char* key; uint16_t power; uint8_t effect; };
+const FlingRow kFlingRows[] = {
+    {"ironball", 130, 0}, {"hardstone", 100, 0}, {"rarebone", 100, 0}, {"thickclub", 90, 0}, {"deepseatooth", 90, 0}, {"quickclaw", 80, 0}, {"razorclaw", 80, 0},
+    {"poisonbarb", 70, 2}, {"dragonfang", 70, 0}, {"stick", 60, 0}, {"adamantorb", 60, 0}, {"lustrousorb", 60, 0}, {"griseousorb", 60, 0}, {"sharpbeak", 50, 0},
+    {"lightball", 30, 5}, {"kingsrock", 30, 8}, {"razorfang", 30, 8}, {"toxicorb", 30, 6}, {"flameorb", 30, 3},
+    {"poweranklet", 70, 0}, {"powerband", 70, 0}, {"powerbelt", 70, 0}, {"powerbracer", 70, 0}, {"powerlens", 70, 0}, {"powerweight", 70, 0}, {"machobrace", 60, 0},
+    {"stickybarb", 80, 0},
+};
+std::string ItemKey(uint16_t item) {
+  std::string key;
+  void* data = item != 0 ? itemDataBiosGetPtr(item) : nullptr;
+  const uint16_t* name = data != nullptr ? GSmsgGetGSchar(itemDataBiosGetName(data)) : nullptr;
+  for (int i = 0; name != nullptr && name[i] != 0 && i < 40; i++) {
+    const uint16_t c = name[i];
+    if (c >= 'A' && c <= 'Z') key += static_cast<char>(c + 32);
+    else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) key += static_cast<char>(c);
+  }
+  return key;
+}
+const FlingRow* FlingRowOf(uint16_t item) {
+  const std::string key = ItemKey(item);
+  for (const FlingRow& r : kFlingRows) if (key == r.key) return &r;
+  static const FlingRow plate = {"plate", 90, 0};
+  if (key.size() > 5 && key.compare(key.size() - 5, 5, "plate") == 0) return &plate;
+  return nullptr;
+}
+
 uint16_t PowerOf(uint16_t move, void* atk, void* def) {
   const MonState* am = FindMon(atk);
   if (am != nullptr && am->meFirstTurn == Turn() && move != kMeFirst && wazaDB_GetIryoku(move) > 1) {
@@ -1174,7 +1216,9 @@ uint16_t PowerOf(uint16_t move, void* atk, void* def) {
   }
   case kFling: {
     const uint16_t item = fightOutPokemonGetSoubiItemDataId(atk);
-    return item == 0 ? 0 : IsBerry(item) ? 10 : 30;
+    if (item == 0) return 0;
+    if (const FlingRow* r = FlingRowOf(item)) return r->power;
+    return 10;
   }
   case kGyroBall: {
     const uint32_t us = Speed(atk), them = Speed(def);
@@ -1280,9 +1324,17 @@ void HitExtra(uint16_t move, void* atk, void* def) {
     if (alive && static_cast<int>(HSD_Rand() % 100) < percent) ApplyEffect(3, false);
     break;
   case kFling:
-  case kNaturalGift:
+  case kNaturalGift: {
+    const uint16_t thrown = fightOutPokemonGetSoubiItemDataId(atk);
     fightOutPokemonDoItemSoubi(atk, 0, 0, 0);
+    if (move == kFling && alive) {
+      const FlingRow* r = FlingRowOf(thrown);
+      std::fprintf(stderr, "[gen4] Fling: item %u thrown: power %u, effect %u\n", thrown, r != nullptr ? r->power : 10, r != nullptr ? r->effect : 0);
+      if (r != nullptr && r->effect != 0) ApplyEffect(r->effect, false);
+    }
+    xd::modbattle::ItemConsumed(atk);
     break;
+  }
   case kPluck:
   case kBugBite:
     if (alive) EatBerry(atk, def);
@@ -1439,7 +1491,10 @@ bool PortCommand(uint8_t id) {
       fightSeq_JumpWazaSeq(PortXD_GameAddress(kFailedWithMessage));
       return true;
     }
-    if (move == kNaturalGift) fightWaza_SetZokusei(fightOutPokemon_GetFightWazaPtr(atk), BerryType(item));
+    if (move == kNaturalGift) {
+      fightWaza_SetZokusei(fightOutPokemon_GetFightWazaPtr(atk), BerryType(item));
+      std::fprintf(stderr, "[gen4] Natural Gift: berry %u: type %u, power %u\n", item, BerryType(item), BerryPower(item));
+    }
     if (move == kFireFang) ServerWork[3] = 3;
     else if (move == kIceFang) ServerWork[3] = 4;
     else if (move == kThunderFang) ServerWork[3] = 5;
@@ -1644,7 +1699,10 @@ void PortXD_Gen4CallWazaSeq(void* floor, void* script, uint32_t flag) {
   if (!Gen4On() && xd::gen4::Loaded() && !xd::xg::On()) script = RulesOffScript(script);
   if (xd::modbattle::Active()) {
     xd::modbattle::EnsureInstalled();
-    if (void* mover = fightTargetGetPtrAsNowFightType(0x11, 0)) xd::modbattle::MoveStarting(mover, fightOutPokemon_GetUseWazaDataId(mover));
+    if (void* mover = fightTargetGetPtrAsNowFightType(0x11, 0)) {
+      xd::modbattle::MoveStarting(mover, fightOutPokemon_GetUseWazaDataId(mover));
+      script = xd::modbattle::MoveScriptOverride(mover, fightOutPokemon_GetUseWazaDataId(mover), script);
+    }
   }
   if (XgFixesOn()) {
     XgTick();
@@ -1702,7 +1760,7 @@ void PortXD_Gen4CallWazaSeq(void* floor, void* script, uint32_t flag) {
         std::fprintf(stderr, "[gen4] move %u stopped by Gravity at turn %d\n", used, turn);
         script = PortXD_GameAddress(kFailedWithMessage);
       }
-      if (used == kFeint || used == kShadowForce) {
+      if (used == kFeint || used == kShadowForce || xd::modbattle::BreaksProtect(mover, used)) {
         void* def = fightTargetGetPtrAsNowFightType(0x12, 0);
         if (def != nullptr && fightOutPokemonIsJoutaiDataId(def, 0x2B) != 0) {
           fightOutPokemonInitJoutaiDataId(def, 0x2B);
@@ -1792,11 +1850,13 @@ void PortXD_Gen4TurnEnd(void) {
 uint8_t fightFloorCheckFightActionFightOutPokemonIrekaeSelect(void* floor, void* pokemon, void** out);
 uint8_t EscapeNGCheck(void* pokemon);
 uint8_t PortXD_Gen4IrekaeSelect(void* floor, void* pokemon, void** out) {
+  if (xd::modbattle::FairyLocked()) { static int told = 0; if (told++ < 6) std::fprintf(stderr, "[mod battle] Fairy Lock: the switch question answers 'held' for a Pokemon\n"); return 1; }
   const uint8_t r = fightFloorCheckFightActionFightOutPokemonIrekaeSelect(floor, pokemon, out);
   if (r == 2 && xd::rulegen::TrapImmune(pokemon)) return 0;
   return r;
 }
 uint8_t PortXD_Gen4EscapeNG(void* pokemon) {
+  if (xd::modbattle::FairyLocked()) { static int told = 0; if (told++ < 6) std::fprintf(stderr, "[mod battle] Fairy Lock: running away is refused\n"); ServerWork[5] = 0; return 1; }
   const uint8_t r = EscapeNGCheck(pokemon);
   if (r == 2 && xd::rulegen::TrapImmune(pokemon)) {
     if (fightOutPokemonIsJoutaiDataId(pokemon, 0xE) == 1 || fightOutPokemonIsJoutaiDataId(pokemon, 0x16) == 1 || fightOutPokemonIsJoutaiDataId(pokemon, 0x25) == 1) {
@@ -1856,7 +1916,8 @@ uint16_t PortXD_ModSpeDef(void* pokemon) {
   return boost ? static_cast<uint16_t>(value * 3u / 2u) : value;
 }
 uint16_t PortXD_Gen4PhyDef(void* pokemon) {
-  uint16_t value = pokemon_GetPhyDef(pokemon);
+  const uint16_t split = xd::modbattle::PhyDefRead(pokemon);
+  uint16_t value = split != 0 ? split : pokemon_GetPhyDef(pokemon);
   if (Gen4On() && PowerTricked(pokemon)) {
     static int shown = 0;
     if (shown++ < 4) std::fprintf(stderr, "[gen4] Power Trick: Defense read as Attack (%u instead of %u)\n", pokemon_GetPhyAtk(pokemon), pokemon_GetPhyDef(pokemon));
@@ -1937,6 +1998,14 @@ void PortXD_Gen4Renzoku(void) {
   const auto* cmd = static_cast<const uint8_t*>(fightSeq_GetWazaSeq());
   const bool fixed = cmd != nullptr && cmd[1] != 0;
   WS_RENZOKU();
+  xd::modbattle::NoteMultiHit();
+  if (!fixed) {
+    void* ash = fightTargetGetPtrAsNowFightType(0x11, 0);
+    if (ash != nullptr && fightOutPokemon_GetUseWazaDataId(ash) == 614 && xd::forms::AshGreninja(ash)) {
+      fightWaza_SetKaisuu(fightOutPokemon_GetFightWazaPtr(ash), 3);
+      std::fprintf(stderr, "[gen57] ability: Battle Bond: Water Shuriken hits 3 times\n");
+    }
+  }
   if (!fixed && Gen4On()) {
     void* attacker = fightTargetGetPtrAsNowFightType(0x11, 0);
     if (attacker != nullptr && fightOutPokemonGetTokuseiDataId(attacker) == kSkillLink) {

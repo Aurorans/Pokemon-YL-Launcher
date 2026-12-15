@@ -197,6 +197,8 @@ std::vector<std::string> Split(const std::string& s, char sep) {
 
 }
 
+extern "C" int PortXD_WalkHelperSteering(void) { return sWalking ? 1 : 0; }
+
 extern "C" void PortXD_WalkHelperInit(void) {
   if (const char* v = std::getenv("XD_POS_LOG"); v != nullptr && v[0] != '\0') sPosEvery = static_cast<uint32_t>(std::strtoul(v, nullptr, 10));
   if (const char* v = std::getenv("XD_WALK"); v != nullptr && v[0] != '\0') {

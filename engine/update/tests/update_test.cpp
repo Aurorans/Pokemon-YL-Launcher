@@ -271,6 +271,7 @@ int main(int argc, char** argv) {
         "version order (numbers, not letters)");
   check(IsNewer("0.2.0", "0.1.9") && !IsNewer("0.1.0", "0.1.0") && !IsNewer("0.0.9", "0.1") && !IsNewer("x", "0.1"),
         "IsNewer");
+  check(IsNewer("0.9.10", "0.9.9") && !IsNewer("0.9.9", "0.9.10") && CompareVersions("0.9.10", "0.9.9") == 1, "0.9.10 is newer than 0.9.9 (number by number)");
   check(IsGameFolderName("game") && IsGameFolderName("game-1.2.0") && !IsGameFolderName("game-") &&
             !IsGameFolderName("game-v1") && !IsGameFolderName("game-1.2/..") && !IsGameFolderName("..") &&
             !IsGameFolderName("Game-1.0") && !IsGameFolderName("game-1.0.partial"),

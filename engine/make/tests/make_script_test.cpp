@@ -219,6 +219,7 @@ out.write("x", "y")
   {
     Fixture f("api");
     check(!RunCode(f, "need_make_api(99)").ok, "a script that needs a newer make interface stops");
+    check(kMakeApi == 3 && RunCode(f, "need_make_api(3)\nout.write('x', 'y')").ok && RunCode(f, "need_make_api(2)\nout.write('x', 'y')").ok, "make interface 3 is offered and 1 / 2 scripts still run");
     Env e = f.MakeEnv("out.write('x', 'y')");
     e.makeApi = kMakeApi + 1;
     const Result r = Run(e);

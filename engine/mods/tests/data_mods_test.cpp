@@ -288,9 +288,16 @@ int main(int argc, char** argv) {
     check(it != r.entries.end() && it->second[kHeader + kEntry + 2] == 30, "built-in layers: the later one wins");
     check(m.empty(), "built-in layers: no conflict message among them");
     std::vector<Message> m2;
-    ApplyDataMods(catalog, {{"u", "User mod", "data/u.json", "{ \"things\": { \"#1\": { \"level\": 5 } } }"}, g, rz}, read, m2);
-    check(has_message(m2, Message::Level::Warning, "Conflict: the mods \"User mod\" and \"Gen 4\" both change level of things #1"),
-          "a user mod against a built-in layer is still reported");
+    const DataApplyResult r2 = ApplyDataMods(catalog, {{"u", "User mod", "data/u.json", "{ \"things\": { \"#1\": { \"level\": 5 } } }"}, g, rz}, read, m2);
+    const auto it2 = r2.entries.find({"data.fsys", "table.bin"});
+    check(it2 != r2.entries.end() && it2->second[kHeader + kEntry + 2] == 5, "a user mod wins over built-in layers (level 5)");
+    check(has_message(m2, Message::Level::Info, "The mod \"User mod\" changes 1 number(s) that the built-in layer \"Randomizer\" also sets"),
+          "a user mod over a built-in layer: one Info line says the mod's values are used");
+    check(!has_message(m2, Message::Level::Warning, "Conflict"), "a user mod over a built-in layer: no Conflict warning");
+    check(r2.overrides.size() == 1, "overrides: one entry for the layer whose number the mod replaced (the randomizer set it last)");
+    bool rzNoted = false;
+    for (const ModOverride& o : r2.overrides) rzNoted |= o.layerMod == "randomizer" && o.mod == "u" && o.count == 1;
+    check(rzNoted, "overrides: the randomizer's entry names the mod and says 1 number");
   }
   {
     std::vector<Message> m;

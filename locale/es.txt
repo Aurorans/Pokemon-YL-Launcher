@@ -12026,6 +12026,12 @@
 = %d%%: Pokemon of trainers become Shadow Pokemon, one per evolution line.
 > %d%%: Pokémon de entrenadores se vuelven Oscuros, uno por línea evolutiva.
 
+= money
+> dinero
+
+= MONEY
+> DINERO
+
 = Draft and offers are not built for a battle on one PC yet. Choose another team source.
 > El draft y las ofertas aún no están listos para un combate en un solo PC. Elige otra fuente de equipo.
 
@@ -12954,3 +12960,204 @@
 
 = The Assault Vest prevents status moves!
 > ¡El Chaleco Asalto impide usar movimientos de estado!
+
+= {name}'s {ability} prevents {stat} loss!
+> ¡{ability} de {name} evita la pérdida de {stat}!
+
+= {name}'s {ability} prevents its stats from being lowered!
+> ¡{ability} de {name} evita que sus características bajen!
+
+= accuracy
+> precisión
+
+= evasiveness
+> evasión
+
+= Hit 2 times!
+> ¡Ha golpeado 2 veces!
+
+= {name} was cured of its status problem by its partner!
+> ¡Su compañero curó el problema de estado de {name}!
+
+= {name} took on its fallen partner's ability!
+> ¡{name} adquirió la habilidad de su compañero debilitado!
+
+= {name} avoids attacks by its ally Pokemon!
+> ¡{name} evita los ataques de su aliado!
+
+= {name} is protected by an aromatic veil!
+> ¡{name} está protegido por un velo aromático!
+
+= {name} surrounded itself with a veil of petals!
+> ¡{name} se rodeó de un velo de pétalos!
+
+= {11} shared its item with {10}!
+> ¡{11} compartió su objeto con {10}!
+
+= A mod you turn on wins over the randomizer on the numbers it sets, so share your mods together with the code.
+> Un mod activado se impone al randomizer en los valores que define, así que comparte tus mods junto con el código.
+
+= {name} received {0E} from {0D}!
+> ¡{name} ha recibido {0E} de {0D}!
+
+= {name} shared its power with the target!
+> ¡{name} ha compartido su poder con el objetivo!
+
+= {name} shared its guard with the target!
+> ¡{name} ha compartido su defensa con el objetivo!
+
+= {name} acquired Simple!
+> ¡{name} ha adquirido Simple!
+
+= {name} acquired {0E}!
+> ¡{name} ha adquirido {0E}!
+
+= {name}'s stat changes were removed!
+> ¡Los cambios de características de {name} fueron anulados!
+
+= {name}'s {0E} was burned up!
+> ¡{name} ha quemado su {0E}!
+
+= Congratulations!
+> ¡Felicidades!
+
+= {name} concentrated intensely!
+> ¡{name} se concentró intensamente!
+
+= {name} became nimble!
+> ¡{name} se volvió ágil!
+
+= {name} burned itself out!
+> ¡{name} se consumió por completo!
+
+= {name}'s burn was healed!
+> ¡Se curó la quemadura de {name}!
+
+= {name} fell straight down!
+> ¡{name} cayó a plomo!
+
+= {name} was hurled into the air!
+> ¡{name} salió despedido por los aires!
+
+= {name} was freed from the telekinesis!
+> ¡{name} se liberó de la telequinesis!
+
+= {name} regained health!
+> ¡{name} recuperó salud!
+
+= Congratulations, {0E}!
+> ¡Felicidades, {0E}!
+
+= Everyone is caught up in the happy atmosphere!
+> ¡Todos se contagian del ambiente alegre!
+
+= It created a bizarre area in which Defense and Sp. Def stats are swapped!
+> ¡Se creó una zona extraña en la que se intercambian la Defensa y la Def. Esp.!
+
+= It created a bizarre area in which Pokemon's held items lose their effects!
+> ¡Se creó una zona extraña en la que los objetos equipados pierden su efecto!
+
+= {name}'s stat changes were all reversed!
+> ¡Los cambios de características de {name} se invirtieron!
+
+= {name}'s type changed to match {0D}'s!
+> ¡{name} adoptó el tipo de {0D}!
+
+= {name}'s moves have been electrified!
+> ¡Los movimientos de {name} se electrificaron!
+
+= A deluge of ions showers the battlefield!
+> ¡Una lluvia de iones cae sobre el campo de batalla!
+
+= {name} is covered in powder!
+> ¡{name} quedó cubierto de polvo!
+
+= {name} followed {0D}'s instructions!
+> ¡{name} sigue las instrucciones de {0D}!
+
+= {name} switched Speed with its target!
+> ¡{name} intercambió su Velocidad con el objetivo!
+
+= The effects of Throat Chop prevent {name} from using certain moves!
+> ¡Los efectos del movimiento impiden que {name} use ciertos movimientos!
+
+= {name} stole the target's stat boosts!
+> ¡{name} robó las mejoras de características del objetivo!
+
+= {name}'s ability was suppressed!
+> ¡Se suprimió la habilidad de {name}!
+
+= Wonder Room wore off, and Defense and Sp. Def stats returned to normal!
+> ¡La zona extraña desapareció: la Defensa y la Def. Esp. volvieron a la normalidad!
+
+= Magic Room wore off, and held items' effects returned to normal!
+> ¡La zona extraña desapareció: los objetos equipados vuelven a funcionar!
+
+= When the flame touched the powder on the Pokemon, it exploded!
+> ¡Cuando la llama tocó el polvo que cubría al Pokémon, explotó!
+
+= {name} started heating up its beak!
+> ¡{name} empezó a calentar su pico!
+
+= {name} took the kind offer!
+> ¡{name} acepta la amable oferta!
+
+= {name}'s move was postponed!
+> ¡El movimiento de {name} se ha aplazado!
+
+= {name} became the center of attention!
+> ¡{name} se ha convertido en el centro de atención!
+
+= {name} and {0D} are holding hands!
+> ¡{name} y {0D} se toman de la mano!
+
+= No one will be able to run away during the next turn!
+> ¡Nadie podrá huir durante el próximo turno!
+
+= A sea of fire enveloped {name}'s side!
+> ¡Un mar de fuego envuelve al equipo de {name}!
+
+= A rainbow appeared in the sky over {name}'s side!
+> ¡Ha aparecido un arcoíris en el cielo sobre el equipo de {name}!
+
+= A swamp enveloped {name}'s side!
+> ¡Un pantano envuelve al equipo de {name}!
+
+= The sea of fire around {name}'s side disappeared!
+> ¡El mar de fuego alrededor del equipo de {name} ha desaparecido!
+
+= The rainbow over {name}'s side disappeared!
+> ¡El arcoíris sobre el equipo de {name} ha desaparecido!
+
+= The swamp around {name}'s side disappeared!
+> ¡El pantano alrededor del equipo de {name} ha desaparecido!
+
+= {name} was hurt by the sea of fire!
+> ¡{name} ha sido herido por el mar de fuego!
+
+= {name} is waiting for {0D}'s move...
+> {name} está esperando el movimiento de {0D}...
+
+= The two moves have become one! It's a combined move!
+> ¡Los dos movimientos se han fusionado! ¡Es un movimiento combinado!
+
+= It doesn't affect {name}...
+> No afecta a {name}...
+
+= Wide Guard protected {name}'s team!
+> ¡El equipo de {name} está protegido!
+
+= Quick Guard protected {name}'s team!
+> ¡El equipo de {name} está protegido!
+
+= Crafty Shield protected {name}'s team!
+> ¡El equipo de {name} está protegido!
+
+= The mod %s changes %d number(s) that the built-in layer %s also sets (for example %s): the mod's values are used (a mod comes after every built-in layer).
+> El mod %s cambia %d valor(es) que la capa integrada %s también define (por ejemplo %s): se usan los valores del mod (un mod va después de todas las capas integradas).
+
+= Also, Ultra Sun / Ultra Moon models no longer have limbs that flip or twitch, folded bird wings stay hidden, and meshes a move switches on and off (such as Torchic's mouth) follow the move.
+> Además, en los modelos de Ultrasol / Ultraluna las extremidades ya no se voltean ni se sacuden, las alas plegadas de las aves siguen ocultas y las piezas que un movimiento enciende y apaga (por ejemplo el pico de Torchic) siguen el movimiento.
+
+= Also, the flames of Alolan Marowak, Mega Charizard and Mega Blaziken look like flames again (see-through, with their own shape) and no longer like flat orange sheets.
+> Además, las llamas de Marowak de Alola, Mega-Charizard y Mega-Blaziken vuelven a parecer llamas (translúcidas y con su propia forma) y ya no láminas naranjas planas.

@@ -284,6 +284,7 @@ end)
 
 - `give_item(item, count)`: a count of 0 or less is **refused** (status `"refused"`, a line in the log), not passed to the game.
 - `have_item(item)`: 1 when the player has the item, else 0 (the game's own question; it does not count).
+- `item_count(item)`: how many of the item the bag holds, all its slots together (reading only; `games/xd/src/script_store.cpp`). the example mod tops its POKé BALLS up to 5 at a climb's start with it.
 - `give_pokemon(species, level, [move1..move4], [party_only], [shiny])`. `shiny` = true: the gift is made shiny (its own random number is changed so that the game counts it as shiny; nature, gender and ability stay as the gift made them); the answer then also has `shiny = true`.
 - `start_battle(battle)`: a battle number or the name of a battle your mod adds. The battle begins when the Lua function that called it
   **returns** (the script command that called the function runs it). Afterwards `battle_result()` says how it went:
@@ -409,7 +410,7 @@ Lua file of the mod):
 | `on_step(function() ... end)` | Once per step of the hero (every 7 units walked in the story, not while the hero is locked) | nothing: use `position()` |
 | `on_flag_changed(function(flag, old, new) ... end)` | A story flag **changed value** (a flag set to the value it already has does not count). Fires for every flag, the game's and your own (a handler that sets a flag of its own does not start itself again). | the flag's number (`FLAG.NAME` names it), the old and the new value |
 | `on_money_changed(function(old, new) ... end)` | The player's money changed (shops, prizes, scripts, the dev menu) | the old and the new amount |
-| `on_pokemon_caught(function(species, level, slot, shadow) ... end)` | A Pokémon was caught in a battle (a ball; a Shadow Pokémon snag too). Not gifts (they are yours: you know about them) | species, level, `slot` 1-6 = the party place, 0 = it went to the PC box; `shadow` = 1 for a Shadow snag |
+| `on_pokemon_caught(function(species, level, slot, shadow) ... end)` | A Pokémon was caught in a battle (a ball; a Shadow Pokémon snag too). Not gifts (they are yours: you know about them) | species, level, `slot` 1-6 = the party place, 0 = it went to the PC box; `shadow` = 1 for a Shadow snag; a 5th argument `e` holds them all plus `box` / `box_slot` (where a Pokemon sent to the PC box landed), `ivs`, `shiny`, `shadow_row` ("Party and PC box") |
 | `on_menu_open(function(menu) ... end)` | A menu is about to open. Today only the field menu (the Start button): `MENU.FIELD`. More menus come with their own names | `MENU.FIELD` |
 
 Rules: no clock, no random numbers, the same instruction limits as battle scripts. Everything in this step is for the US game (XD); the Pokémon XG disc does not take added rows, so new battles, trainers and room text are not used there (the log says so). A hook only exists when a mod has a function for it:
@@ -521,9 +522,11 @@ The optional mod Co-op: Player 2 is the example above. Not built yet: a separate
 ## Data API: read the game's tables from Luau
 ```lua
 local s = species_info(SPECIES.EEVEE)   -- {hp, attack, defense, sp_attack, sp_defense, speed, base_exp, catch_rate, height, weight (tenths of a metre / kg),
-                                        --  types = {a, b}, abilities = {a, b},
+                                        --  types = {a, b}, abilities = {a, b}, egg_moves = {...}, dex, regional_dex, national, gen, form_of,
                                         --  evolutions = { {kind, value, species}, ... } (kind = the game's way: 4 = by level, value = that level)} or nil
-local m = move_info(MOVE.TACKLE)        -- {power, type, pp, priority, accuracy, range, category = "physical" | "special" | "status"} or nil
+                                        -- (dex: the national Pokedex number, regional_dex: the Hoenn one, as the game's table holds them; sort by dex for Pokedex order)
+local m = move_info(MOVE.TACKLE)        -- {power, type, pp, priority, accuracy, range, category = "physical" | "special" | "status", description} or nil
+                                        -- (description: the game's own text of the move, one line of words)
 local l = species_moves(SPECIES.EEVEE)  -- every move it can learn in this playthrough: { {move, how = "level" | "machine" | "tutor", level}, ... } or nil
 ```
 
@@ -543,7 +546,7 @@ checked, one by one: `give_item`, `give_pokemon`, `give_shadow_pokemon`, `set_fl
 `set_trainer_team`, `lend_team`, `battle_rules` and `battle_tables`. If you need another one, say what you want to make (see [roadmap.md](roadmap.md)): each new write is built the same way (the game's own function, a plain
 answer, a log line).
 
-**A menu entry for a mod:** `add_menu_entry` puts an action on the MODS page inside the field menu's SETTINGS (see "Pages, picks and shops" below). The PC and PDA screens are the game's own and have no entry for mods.
+**A menu entry for a mod:** `add_menu_entry` puts an action on the MODS page inside the field menu's SETTINGS (see "Pages, picks and shops" below). The PC and PDA screens are the game's own and have no entry for mods. `where = "vs_mode"` makes a row in the title's VS MODE instead (see "A mode of your own").
 
 ## The common script
 Every room's script can call functions of one shared script: doors, elevators, fades, the TVs, the shops' flag checks. The game does not keep it in a file of an archive (it is a resource inside
@@ -606,6 +609,12 @@ local ok = lend_team({ { species = SPECIES.EEVEE, level = 50, moves = { MOVE.TAC
 - A **member** is a table: `species` (needed), `level` (1-100, default 50), `item`, `moves` (a list of 1 to 4; at least one), `nature` (0-24), `ability` (0 or 1: which of the species' two abilities),
   `friendship`, `ivs` and `evs` (a list of 6 in the order HP, Atk, Def, SpA, SpD, Spe, or one number for all six; defaults: IVs 15, EVs 0). A field the game does not know is an error with its name, so a typo cannot pass quietly.
   Teams have 1 to 6 members. The calls return `true`, or `false` with the reason in the log (not a real species, move or item, a level out of range...).
+- **`shadow = <row>`** (a foe's member only; EXPERIMENTAL, branch climb): the member fights as a **Shadow Pokémon**: the Shadow of that row of the game's Shadow list (1 and up; `shadow_species(row)` says which it normally is) with the member's species, level, moves and the rest. The row gives what a Shadow has besides the Pokémon: its heart gauge, Shadow moves, catch rate and its record in the save, so a snag is recorded on that row as for the game's own Shadows. For this battle the row's Pokémon entry and the Shadow list's species are the member's; both are put back when the battle ends. Pick rows the player cannot meet otherwise (a mode with a save of its own, or rows your mod owns): a row the player already snagged is a Shadow the game thinks it has. A lent team cannot have Shadow members. Two Shadow members of one battle need rows that name **different** Pokémon entries (`deckPokemonID`): a member whose row shares the entry of an earlier member's row is left out with a log line (both would be built from the last one written). A mod can fill the disc's empty Shadow rows 84-127 for this (`shadow_pokemon` + `shadow_species` in a data file, each row naming a `trainer_pokemon` row the mod adds: [change-data.md](change-data.md) "Trainers and Shadow Pokémon"). Example `tools/examples/script_mods/shadow-team`, proof `tests/checks/climb_shadow_pair.txt`; a whole area of pads built on it: `tools/story/examples/battle_run.py` (the battle run's step 2: a copy of Mt. Battle's first zone, made by `tools/story/make_battle_run_mod.py`), proof `tests/checks/climb_battle_run.txt`.
+- **`catch_rate = n`** (a Shadow member only, 1 to 255; EXPERIMENTAL, branch climb): the Shadow row's catch rate for this one battle (what the game's snag throw
+  uses; the row's own number comes back with the row when the battle ends). the example mod's Snag Machine parts raise it. Without it the row's own number counts.
+- **`shiny = true`** (a foe's member only; EXPERIMENTAL, branch climb): after the game has built the member (its own random numbers, as always) its personality is changed so the game's shiny test passes for
+  the **player's** trainer id, and its trainer id becomes the player's (a snag gives it the player's id anyway, so a snagged shiny stays shiny). Gender (the personality's low byte), nature (personality mod 25) and
+  ability are kept, so its stats do not change. The battle shows it with the game's own shiny colours and sparkle. Log: `[teams] set_trainer_team: member N made shiny: yes`. The battle run's wild Shadows use it at 1 in 1024.
 - **When**: call them before the battle starts (a story function before `start_battle`, or in `on_battle_start`, which runs before the game builds the trainers). The team lasts for **that one battle**:
   when it ends the call is forgotten, and the game's data was never changed for the next one.
 - **Slot**: the place in the battle row's list of trainers (the log line `[teams] set_trainer_team: trainer N (place P of battle B)` tells which place was used). The player's own place is 0; the opponent of a one-on-one or a plain double battle is 1 (proven in battle 225, a double battle against one trainer); battles with more trainers continue the list (2 and 3), not tried yet. The Pokémon the foe had beyond your team are left out. A battle with a Shadow Pokémon on the foe's side loses
@@ -705,6 +714,18 @@ mod_shop{ currency = "bp", title = "Prize counter", items = { { item = ITEM.LEFT
 
 - A page answers by a story function of **your** mod (`story_function`). A callback may queue the next page: a chain (a list, then a pick, then a shop) is how a menu is built. At most 32 pages in a row.
 - `cancel = false` takes the B button away. A list with no `choices` is a text page with "OK". A pick has an extra "Done" row that works when exactly `pick` are ticked (START also confirms).
+- `real = false` (mod_page): the page keeps the port's own drawn look even where the game's message window could show it (a page with `notes` or `columns` always does). The example mod asks for it on all its pages for now (its checks and the reviews were made with that look).
+- `notes = { "...", ... }` (mod_page only): a line per choice. While the choices are up, the message window shows the title and the **chosen row's note**
+  instead of `text` (the note alone, on two lines, when it does not fit beside the title). It follows the cursor, so a list can say what each row is
+  and what A does with it. `text` still shows first when it is longer than one page. `start = n`: the cursor starts on choice n.
+- A choice written `"LABEL\tRIGHT"` (a tab in it) shows RIGHT at the row's right end, in gold: stars, a cost, a price.
+- **Stars and hearts in texts.** The game's fonts have no star, heart or filled dot, so the port draws these four itself, in the text's colour and with
+  the game's text shadow, wherever its pages, choice rows, notes and the `mod_hud` box draw text: `★` (U+2605), `☆` (U+2606), `♥` (U+2665), `●` (U+25CF).
+  The font's own `○` (U+25CB), `×`, `é` and arrows are drawn by the game's glyphs. A text without them draws exactly as before (draw only).
+- The **shop** sells one item at a time for the currency, checks the money and the bag (a full bag sells nothing and takes no money), and logs each sale. It never touches the player's money.
+- **`currency = "money"`** (EXPERIMENTAL, branch climb): the shop sells for the player's **own money** instead (the game's P$, taken the way the
+  game's own shops take it; the balance line says MONEY). No `define_currency` is needed for it. the example mod's travelling seller uses it (the
+  climb's trainers pay their prize money as in the story). A mod that never names `"money"` sells only for its own currencies, as before.
 - The **shop** looks like the game's own bag (its pictures, read from the player's disc): your `title` in the bag's name plate (short and in capitals reads best, e.g. `"PRIZE COUNTER"`;
   about 20 letters fit), the items in the bag's list with their price at the right, a window with the currency's name and balance and how many of the item the bag holds, and the bag's
   description box with the item's description: an item's own `desc` (`{ item = ITEM.LEFTOVERS, price = 4, desc = "Restores a little HP every turn." }`, up to 240 letters,
@@ -753,6 +774,50 @@ mod_shop{ currency = "bp", title = "Prize counter", items = { { item = ITEM.LEFT
   Like SETTINGS itself this is off in replays and scripted runs, so its effects are not part of a recording: for anything that must replay (a tower run) start it from a story script (a person in a room), not from the menu.
   A PC or PDA screen entry is **not built**: those are the game's own screens with their own layout (a mod can add the field-menu entry only; `where = "field"` is the only value).
 
+### A box in the corner: mod_hud
+
+A few lines of your mod's own in the top right corner of the field while the player walks (a run's progress, a tower's streak). It is **drawn only**:
+the game never reads it, nothing of it goes into a save or a recording, and a mod that never calls `mod_hud` has none.
+
+```lua
+mod_hud{ title = "AREA 2  WINDY LEDGE", floor = room("climb_valley"),
+         lines = { "NEXT: PAD 4  Lv 14", "Prize: after pad 6" },
+         track = { count = 10, done = 3, gold = { 3, 6, 9 }, red = { 10 } } }
+mod_hud()   -- takes your box away
+```
+
+- `title` (gold, up to 40 letters), `lines` (up to 5 texts of up to 48 letters), both optional but not both empty.
+- `floor`: only in that room (use `room("name")`); without it the box shows in any room.
+- `track`: a row of `count` diamonds (up to 20): the first `done` filled green, the next one blinking white, a gold dot under the ones in `gold`
+  (a prize after it), a red rim on the ones in `red` (a boss).
+- `layout = "bar"`: one slim line instead of the box (title, `right`, the track, the ball count and the lines side by side on a see-through dark plate);
+  `"box"` (the default) is the window above. `corner = "top_left"` puts it in the top left corner (default `"top_right"`).
+- `right`: a short text (up to 16 letters) at the right end of the title, in white (`"L4"`, `"3 of 10"`).
+- `ball = n`: the game's own Poke Ball picture and `×n` (any count your mod keeps: `item_count(ITEM.POKE_BALL)` for the balls in the bag).
+- It stays away by itself while a battle runs, while any page is up (yours, the port's, the SETTINGS / MODS pages) and while one of the game's own
+  windows is up (the field menu, a person talking), and while the screen fades or stays faded out (a room change, a battle starting). One box at a time: the last call wins (a call from another mod replaces it; `mod_hud()` only
+  takes away your own).
+- It keeps what you gave it until you change it: set it again when your numbers change (after a battle, from `on_room_ready` for a CONTINUE).
+- Works from a story function and from a hook (it waits for nothing).
+
+### Experience rules: exp_rules
+
+(EXPERIMENTAL, branch climb.) A mode or challenge of your own can change how fast the player's Pokémon grow:
+
+```lua
+exp_rules{ percent = 250, level_cap = 42 }   -- every battle's experience x2.5, nobody gains past level 42
+exp_rules{ percent = 100, level_cap = 100 }  -- back to the game's own
+```
+
+- `percent` (10 to 1000; 100 = the game as it is): every gain from a battle is that percent of what the game works out, and the game's own "gained N EXP. Points!" line
+  shows the new number. It acts where the cheat "more experience" acts (`games/xd/src/cheats_hooks.cpp`) and multiplies with it. Below 100 the difference is taken off,
+  never below the start of the Pokémon's level (nobody ever loses a level). A purified Shadow's stored experience is scaled the same way.
+- `level_cap` (1 to 100): no Pokémon gains experience past that level (and a RARE CANDY "has no effect" there), using the game's own limit, the one the level cap
+  challenge uses; with both, the lower one wins. Pokémon already above it keep their levels.
+- Either field may be left out. The rules stay until changed, the script is switched off or the game starts again: set them again from `on_room_ready` after a CONTINUE.
+- Not in a save, not in a recording; a replay of a run made with them needs the same mod. A mod that never calls `exp_rules` changes nothing.
+- Example: the example mod (`tools/story/examples/battle_run/battle_run.lua`, its `EXP` table; `tools/story/examples/battle_run_exp_sim.py` works out the numbers).
+
 ### Saving from a script
 
 ```lua
@@ -764,6 +829,226 @@ trainer's save is never written over** (the normal save asks the player; a scrip
 with the save, so a "save before every battle" lands both together.
 The game's own "Saving..." and "Saved" messages wait for the player's A button, as in the save menu, and `save_game()` returns when the save is done. A test that saves from a script has to press A a few times after the call
 (`tests/checks/mods_script_save.txt` does).
+
+### A mod's own storage
+
+Saved numbers hold 256 numbers. For a collection of hundreds of things (every Pokemon line caught in a run, a shop's stock, a list of records) a mod keeps
+**records** in collections of its own:
+
+```lua
+store_put("box", 263, { species = 263, caught = 1, iv_hp = 14, shiny = 0, nick = "ZIGGY" })   -- true; key = a whole number or a short text
+store_get("box", 263)      -- the record (a table), or nil
+store_remove("box", 263)   -- true when there was one
+store_keys("box")          -- every key of the collection (texts, in sorted order)
+store_count("box")         -- how many records
+```
+
+- A record is a flat table of fields: whole numbers, `true`/`false` (kept as 1/0) and texts of up to 200 letters; at most 32 fields. Names (collection, key, field)
+  are 1 to 48 characters. A mod has at most 32 collections of at most 5000 records. Only your mod sees its own collections.
+- Where they live: in the **save extension** next to the save (`docs/modding/save-extension.md`, section `modstore`), written with the game's own save (a
+  script's `save_game()` or the player's) and read back at CONTINUE, paired with exactly that save. A record changed after the last save is gone when the
+  player resets, as a flag is. The section is **required**: a save whose mod storage is missing or does not belong to it is refused with a message rather
+  than played without it. Nothing is written while no mod has stored anything, so the plain game and other mods never get the section.
+- `tools/story/examples/battle_run/battle_run.lua` keeps the run's box this way (one record per evolution line, the best IVs of every catch).
+
+### Party and PC box
+
+```lua
+party()                         -- each member also has ivs (6 numbers: HP, Atk, Def, SpA, SpD, Spe), shiny (0/1), shadow_row (0 = not a Shadow) and,
+                                -- for a Shadow Pokemon's record, heart (its heart gauge) and purified (0/1)
+box_pokemon(box, place)         -- the same for a PC box place (1-based), nil when it is empty
+party_box_swap(slot, box, place) -- the party member and that box Pokemon change places: true, or false + a log line
+evolutions(species)             -- the species it evolves into (a list)
+first_evolution(species)        -- the earliest species of its line (itself when nothing evolves into it)
+```
+
+- `party_box_swap` does it the game's way: the party member goes into the box place through the game's own PC call (healed, as a deposit heals; a Shadow
+  Pokemon's record now says "in the box"), the box Pokemon takes the party slot (its Shadow record now says "in the party"). Refused in a battle and for an
+  empty slot or place.
+- **A Pokémon made to measure** (EXPERIMENTAL, branch climb; a run's team, a reward):
+
+  ```lua
+  give_party_pokemon{ species = SPECIES.ZIGZAGOON, level = 10, ivs = { 31, 20, 20, 15, 15, 31 } }          -- plain: the game's gift, moves as learned
+  give_party_pokemon{ species = SPECIES.EEVEE, level = 10, moves = { MOVE.BITE, MOVE.QUICK_ATTACK }, shiny = true }
+  give_party_pokemon{ species = SPECIES.ZIGZAGOON, level = 10, shadow = 84, heart = 2500 }               -- a Shadow Pokémon on Shadow row 84
+  release_party_pokemon(slot)     -- the party member leaves for good: true, or false + a log line
+  reset_shadow_row(row)           -- a Shadow row's record back to "never met": true, or false + a log line
+  give_party_pokemon{ species = SPECIES.EEVEE, level = 10, shiny = true, ability = 1, hidden_ability = true, extra_move = MOVE.WISH }
+  heal_party_pokemon(slot, { hp = 50 })              -- also hp = "full", revive = "half" | "full", status = true, all = true
+  ```
+
+  `give_party_pokemon` puts the Pokémon into the **party** only (never the PC box) and answers `{status = "party" | "no_room" | "already_have" | "bad" | "refused", slot}`. Plain: the game's own gift (as `give_pokemon`),
+  `moves` a list of up to 4 (left out: the moves it would know at that level). `shadow = <row>`: the game's own Shadow gift (as `give_shadow_pokemon`) as **that species** (the row's species is the asked one for
+  the gift and put back after it, as `set_trainer_team` does after its battle), with the row's Shadow moves (`moves` on a Shadow Pokémon: its Shadow moves stay where the game put them, and the asked moves, in order, take the other places; a move asked beyond those goes under the Shadow move, where it shows once the Pokémon is purified; left out: the places stay as the game made them). **`shadow_moves = {a, b, c, d}`** (a Shadow only, up to 4; step 17) is the other way, where the Shadow chooses all four places: each number is the move of that place. A number from `356` to `373` (the game's 18 Shadow moves) is written into that place of the row's own list of Shadow moves (`darkWaza`, the four numbers the game shows while the heart is closed); any other number is the Pokémon's own move of that place. The game's own rule then does the rest: a place with a Shadow move shows it, a place with an own move shows `?????` until the heart's level reveals it (the first place after the first, up to three) and shows itself once the Pokémon is purified. All four Shadow, all four own, or a mix are all allowed. **`under = {x, y, ..}`** gives the Pokémon's own moves (in order) for the places that hold a Shadow move: they are the moves it shows after purification, so there is no empty place and no move twice (leave out moves the Pokémon already has among its picks). A Shadow with no Shadow move at all fights with Struggle until its heart opens enough to show its moves, as the game does when nothing can be used. The row's first Shadow-move list is put back whenever the row is made meetable again (`reset_shadow_row`, a release, `box_clear`) or given without `shadow_moves`, so a trainer's Shadow on a reused row has the data file's moves; `heart` = its heart gauge (the game's raw number: the caught event's and `party()`'s `heart`).
+  Then `ivs` (one number for all six, or a list of 6: HP, Atk, Def, SpA, SpD, Spe) are written and the stats worked out again by the game's own rule (`pokemonResetBasisStatus`; it stays at full HP), and
+  `shiny = true` changes the personality as a team member's `shiny` does (nature and gender kept). Refused in a battle.
+  `ability = 0 | 1` picks which of the species' two abilities it has (XD has two slots). `hidden_ability = true` gives the port's hidden-ability mark
+  ([GEN57.md](../GEN57.md) "Hidden abilities"; `xd_hidden_ability.h`) only where that rule is in force (Gen 5-7 rules with a table) and the species has one: the
+  answer's `hidden` (true / false) says whether it was given, so a script can fall back (the battle run passes `ability = 1` too). `extra_move = <move>` writes one
+  more move into the first empty move slot (the 4th when all are taken; nothing when it already knows it), full PP: for a Shadow Pokémon it is one of the moves it
+  shows once purified. (EXPERIMENTAL, branch climb, step 6.) `species_info(n).egg_moves` lists the species' egg moves as the game's table holds them
+  (`PokemonData.kowaza`, up to 8; usually only a line's first species has any).
+  `heal_party_pokemon(slot, {...})` heals a party member the way a healing item does outside battle, for a mod's own "use it now": `hp = n` adds n HP (never past the
+  maximum; a number below 0 takes HP away, never below 1, answer `"hurt"`: a trap, or a test that needs a hurt team), `hp = "full"`, `revive = "half" | "full"` brings a fainted one back (a fainted one is otherwise not healed: status `"fainted"`), `status = true` cures
+  poison, burn, sleep, freeze, paralysis and confusion (the game's `pokemonInitJoutaiDataId` 3-8), `all = true` is the game's own full heal (`pokemonAllKaihuku`:
+  HP, status, PP; revives too). Answers `{status = "healed" | "no_effect" | "fainted" | "no_pokemon" | "refused", hp, max_hp}`; refused in a battle. Nothing runs unless a
+  script calls it. The battle run (the example mod) uses it for a healing prize's "use now".
+  `release_party_pokemon(slot)` clears the record and moves the members after it up one place (the game's party keeps no gaps); a released Shadow's row goes back to "never met" when no other Pokémon holds it.
+  Give the replacement in the same story function when the party would be empty. Use it only for a party that is the mod's own (a mode with its own save): a story save's Pokémon are the player's.
+  `reset_shadow_row(row)` makes a Shadow row meetable again: its record is made as a New Game makes it (not snagged, not purified, the row's first heart gauge: deck.cpp `deckInitDarkPokemon`); refused while a party or PC box Pokémon holds that row.
+  The battle run uses all three for its **team builder** (below). Proof: `tests/checks/climb_mode.txt` (in the mode: the New Game's Eevee released, a purified shiny Eevee given plain with IVs
+  31/30/29/28/27/26, Shadow Zigzagoon and Rattata given on rows 84 and 85, the Shadow rows 84-127 reset).
+- **The battle run's team builder** (tools/story/examples/battle_run/battle_run.lua, `HEART` table): at every run's start a page lists the run box's lines with a Heart-point price (by the base stat
+  total of the line's LAST evolution, its "strength": under 330 = 1, under 400 = 2, under 460 = 3, under 500 = 4, under 540 = 5, under 600 = 6, else 8 (step 6; the page's
+  last row HOW COSTS WORK explains it); taken as a Shadow 1 less, at least 1; a purified one taken as a normal Pokémon pays full price; a shiny costs
+  nothing extra). Budget 10, +1 for every new boss beaten, at most 20. The first row (START RUN) takes the suggested team (the last run's team when it still fits, else the cheapest lines); choosing a line
+  cycles it: not in the team -> Normal (purified only) -> Shadow -> not in the team; the row before the last switches the moves of normal ones between "as learned" and "strong attacks". In the mode the last run's party leaves
+  (release), the Shadow rows no Pokémon holds are reset, and the team is given with `give_party_pokemon` at level 10; each Shadow's heart gauge is written back to its box line at the run's end (purified at 0).
+  A shiny line (step 6) is given with its hidden ability (else its second ability) and the egg move drawn when it was caught.
+- **the example mod's pads** (step 6): 10 areas of 10 pads in the one room; every pad is a trainer (a double battle) with 0-2 Shadows (a Cipher Peon when it has any; the climb's
+  first pad always 2), team size 2 growing by one every 25 pads (a boss one more, the final boss 6), levels from 8 at pad 1 in even steps to 100 at the final boss (a boss
+  3 above its area). Prizes after pads 3, 6, 9 (1 of 3) and each boss (1 of 5); a healing prize asks USE NOW (which Pokémon: `heal_party_pokemon`) or KEEP FOR BATTLE (the bag).
+  The only free heal: after a boss (and a lost climb) the room's script heals and revives the team (`Hero.recoveryPokemon`). A trainer's Shadow takes the first row of
+  its slot's range (slot 1: 84-97) no Pokémon holds, made "never met" again (`reset_shadow_row`), and is shiny at 1 in 1024.
+- **the example mod step 9**: the player reads LEVELS (L1 .. L10 of an area), never "pads" (the code and its logs keep the old word). Snagging is
+  20 % easier in the mode only: the mod's own Shadow rows 84-127 have catch rate 144 (was 120) in its data file, no port change. Every climb starts with at
+  least 5 POKé BALLS (`item_count`, topped up). The look's variants wait for the pick as saved numbers (`lua ui_hud 1`, `ui_level`, `ui_stars`, `ui_snag`,
+  `ui_runs`, `ui_names`; 0 = the first choice).
+- **Putting a party or a bag away** (EXPERIMENTAL, branch climb, step 7: a mode with several runs at once):
+
+  ```lua
+  party_stash("slot1")        -- the whole party put away under that name, the party is then empty: the number put away (false + a log line when refused)
+  party_restore("slot1")      -- brought back (after any Pokemon already in the party): the number back; the stash is gone after it
+  stashed_party("slot1")      -- what is put away: a list of {species, level, shadow_row} (empty when nothing)
+  bag_stash("slot1")          -- the bag's balls, items, berries, TMs and colognes put away, those pockets emptied: the number of slots put away
+  bag_stash("slot1", { "balls", "items" })   -- only those pockets ("balls", "items", "berries", "tms", "key_items", "colognes")
+  bag_restore("slot1")        -- those pockets emptied and filled from the stash again, slot for slot
+  ```
+
+  A stash keeps each party Pokémon's **whole record** and, for a Shadow Pokémon, its **Shadow row's save record** (heart gauge, purified, where it is), so
+  nothing about it changes while it is away; the row is not reset when the party is put away, and `party_restore` writes it back (left as it is, with a log
+  line, when another Pokémon holds that row by then: give each set of Pokémon rows of its own, as the example mod's slots do). Bag slots keep their places. A
+  name is 1 to 24 letters; stashing under a name already in use is refused (nothing is ever overwritten), restoring into a party without room is refused, and
+  all of them are refused in a battle. The stashes live in your mod's storage (the collection `"~stash"`, saved with the save: `store_*` may read it but
+  should not write it) and hold the PC's in-memory records, so they are read back by the port only. Nothing runs unless a script calls them
+  (`games/xd/src/script_store.cpp`, "STASHES").
+- **the example mod's run slots** (step 7): up to 3 climbs at once in the mode. The slot page (title `the example mod  RUNS`) comes at the first pad stepped on after
+  the mode starts (or CONTINUE), on pad 1 whenever the live run is further up, and from the MODS page's the example mod RUNS: one row per slot,
+  `1: A1 P3 ZIGZAGOON +2` (area, the next pad, the team's first Pokémon and how many more: the choice box holds about 22 letters) or `2: NEW RUN`. Choosing another slot puts the live slot's party and bag away
+  (`party_stash` / `bag_stash` under `slot<n>`) and brings the chosen one's back. Each slot has its own run values (`s<n>_area`, `s<n>_pad`, ...), team, bag
+  (the Luau's `SLOT_BAG = false` shares one bag) and Shadow rows (slot 1 rows 84-97, slot 2 98-111, slot 3 112-125); the box, the bosses beaten (the
+  Heart-point budget), the best pad and the run count are shared. Tests: `lua slot_switch <n>` does what the page's choice does (a free slot starts a run with
+  the builder's suggestion), `lua slot_report 0` logs every slot's line, `lua test_prize 1` makes every prize pick's first prize the plain 3 POKe BALLS with no "You got" page after it (a check's inputs then do not depend on which prizes come).
+- **A catch with a full party.** The game sends the new Pokemon to the PC box. `on_pokemon_caught(function(species, level, slot, shadow, e) ... end)` gets
+  slot 0 then, and `e.box` / `e.box_slot` say where it landed (`e` also has ivs, shiny, shadow_row). The handler runs inside the battle, where nothing can
+  wait: keep the place, and after the battle (a story function) offer a page "who goes to the box?" that calls `party_box_swap`. The battle run's `pad_swap`
+  does exactly that.
+
+### The game's PC box as a chooser, and purifying (step 11, EXPERIMENTAL, branch climb)
+
+```
+box_put(slot, box, place)       -- a party Pokemon into an EMPTY PC box place, the game's deposit (healed; its Shadow record's place = that box); the party closes up
+box_clear(box, place)           -- a PC box place emptied for good (a Shadow row nobody holds any more back to "never met")
+pc_pick{on_choose = "fn", header = "...", note = "...", straight = true, look = "small",
+        marks = {{box = 1, place = 1, text = "...", mark = "normal" | "shadow"}, ...}}   -- on / changed (the one pc_pick, see "The PC box screen as a chooser")
+pc_pick(false)                  -- off: the PC is the game's again
+purify_party_pokemon(slot)      -- {status = "purified" | "not_shadow" | "already" | "refused", level_from, level, exp, learned = {...}, wanted = {...}, moves = {...}}
+evolve_party_pokemon(slot)      -- {status = "evolved" | "stopped" | "none" | "refused", species}: the game's own evolution scene, now, when it should evolve by level
+name_entry{title = "...", max = 7, text = "..."}   -- the game's own name-entry keyboard; the text typed (or `text` when DONE is chosen on an empty field), nil = refused
+mod_shop{currency = "money", ...}                  -- from a story function: the game's REAL Poke Mart screen (real = false: the drawn bag look)
+learnset(species)                                  -- {level = {{move, level}, ...}, machines = {move, ...}, egg = {move, ...}}: what the species can know (read only)
+mod_pick{look = "bag", title, text, choices, notes, chosen = {1, 3}, pick = 4, prompt = "TICK", on_choice}   -- a pick in the bag's look (see below)
+```
+- `pc_pick` is the same call the Battle Tower uses (one implementation in `games/xd/src/script_ext.cpp` since the 0.9.0 merge). Two things the example mod
+  added: `look = "small"` draws its look instead of the Tower's (a frame round a chosen icon with the `text` in a small dark box at the icon's lower right corner;
+  `header` / `note` one small window at the top right, tight round the words, only while the box page shows), and a page the `on_choose` function asks for
+  (`mod_pick`, `mod_page`) is shown over the PC screen before the box goes on (the PC's own game thread waits for it as a story function does).
+- `purify_party_pokemon` does what the Relic Stone does to one party Shadow without its scene and windows (pokemonRelive.cpp `reliveCeremonyAll` /
+  `_expRecover`, steps from the decomp): full heal, the Shadow record purified (its own moves come back), friendship, then the stored EXP + the row's bonus
+  with the game's own level steps (stats worked out again, each level's moves learned into a free slot). With four moves known a move is not learned: it is
+  in `wanted`. The level cap (`exp_rules`) holds. No evolution, no ribbon, no nickname question.
+- `evolve_party_pokemon` (step 12, EXPERIMENTAL, branch climb) runs the decomp's field wrapper `PortXD_FieldEvolve` (menuField.cpp: `pokemonEvolutionCheck`,
+  the field's freeze, `pokemonEvolutionAll`): "What? X is evolving!", B stops it as at any level-up, the scene asks "forget a move?" itself. Only from a story
+  function (a thread that can wait), never in a battle; `none` = nothing to evolve into at its level now. the example mod calls it after a purification page
+  (`tests/checks/climb_purify_evolve.txt`).
+- `name_entry` (step 12, EXPERIMENTAL, branch climb): the game's name-entry keyboard (menuNameEntry.cpp mode 6, the one the Colosseum Battle rule name uses:
+  a plain text, no model behind it) with the mod's `title` (plain letters, digits and marks; a text of the port's message bank, reserved only when a mod's
+  script names `name_entry`) and at most `max` letters (1-10); the game's own "Is X OK?" ends it. The keyboard has no "leave": B takes letters back, DONE
+  on an empty field takes `text` (the game asks "Is `text` OK?"). The answer is what the player sees (capitals and small letters as typed). Only from a story
+  function. The title and length go through the decomp's PC hooks `menuNameEntryPortTitle` / `menuNameEntryPortMaxLen` (snapshot a093892f, the same the
+  online lobby's room code uses) for the one call (the 10 letter boxes stay; the decomp hides the boxes past `max` in a later snapshot). the example mod types its run codes there
+  (`tests/checks/climb_run_code.txt`).
+- `mod_shop{currency = "money"}` from a story function (step 12, EXPERIMENTAL, branch climb): the same real Poke Mart screen as any `mod_shop` (see "The
+  real Mart screen (0.9.0)"), but the money is the game's own: the game's own money window, the game takes the money itself (`tests/checks/climb_seller.txt`).
+- `mod_page{..., columns = n}` (2-8): the choices as a word board in a window of its own (the d-pad moves in both directions). (the example mod typed its run
+  codes on one in step 11; step 12 uses `name_entry`.)
+- the example mod (step 11): in the mode a new climb's page (CHOOSE MY TEAM / RUN CODE / MOVES / HOW HEARTS WORK); CHOOSE MY TEAM fills the PC with every box
+  line as a real Pokémon (`give_party_pokemon` + `box_put`, a Shadow line as the Shadow it is while a row is free), the room opens the PC straight on
+  its box screen, A takes a Pokémon along within the hearts; when it closes the boxes are emptied (`box_clear`) and the team given. Proof:
+  `tests/checks/climb_pc_pick.txt`. A team Shadow whose gauge reaches 0 is purified after the battle (`purify_party_pokemon`) and one page says its new level
+  and moves.
+- `learnset(species)` (step 13, EXPERIMENTAL, branch climb): the species' level-up list (`level`: move + the level it comes at, in the game's table order),
+  the TMs it takes (`machines`: machines 0-49, the HMs left out) and its egg moves (`egg`), from the game's tables. Read only.
+- `mod_pick{..., need = {rows}, need_note = "words"}` (step 18): at least one of the `need` rows must be ticked before the page can end. START or Done with none of them ticked is refused: the game's own "no" sound, and `need_note` shows in the description box until the next press. (the example mod: a Shadow Pokémon must keep a Shadow move.)
+- `shadow_moves(row)` (step 18): the Shadow moves (numbers) the disc gives the Pokémon of that Shadow row, as the disc had them (a list; empty when the row has none or there is no such row).
+- `mod_pick{look = "bag", ...}` (step 13): the pick page in the bag's look (the shop's list: a row per choice with an X on the ticked ones, the window at the
+  upper right with `text` in gold and "n / pick", the chosen row's `notes[i]` in the description box, `prompt` beside the A button). `chosen = {rows}` are
+  ticked when it opens; 1 to `pick` rows may be ticked; START or the Done row ends it; B answers an empty list (leave things as they were). Step 14:
+  `kinds[i]` / `infos[i]` are two small lines in that window for the chosen row (a move: its type beside "n / pick", then POW / ACC / PP).
+- A page asked for from `pc_pick`'s `on_choose` is shown over the PC screen before the box goes on (the answer's function runs on the PC's own game thread, which
+  waits for the page as a story function does): the example mod opens the moves page there.
+- the example mod (step 14, review of step 13): the moves page lists only the POKeMON's OWN level-up moves up to its level; a SHINY also gets its egg moves;
+  no TMs. The row's note is the move's own description text (`move_info(m).description`, the text the summary shows; long ones turn their pages by
+  themselves in the bag's description box). The team plate in the PC has its words centred inside the window's broad sides. When L5's event is the seller, the
+  booth's person is opened again with the PokeMart clerk's model (People.close, then People.floorReadCharacter with 0x17220400 = people_archive's shop_m_0000, as
+  the game's own M6_out script does); the other three events keep the booth's own person. Typing the word TRYBOX on the RUN CODE keyboard puts four purified
+  lines in the box (a try-out aid for testers).
+- the example mod (step 13, review of step 12): taking a purified POKeMON along in the PC opens its MOVES page (the bag look: the level-up moves up to the
+  team's level, its egg moves and the TMs it takes that a foe of that level may have too; four may be ticked; the ticked ones are the moves it had when last chosen,
+  kept in the box line as move1..move4, else the last four it learned). A Shadow chooses too (step 17): its SHADOW MOVES page lists all of the game's Shadow moves first and its own moves after them, and any four may be ticked: all Shadow, all normal or a mix (kept apart as smove1..smove4 in the box line; step 16's three picks beside Shadow Rush are read as Shadow Rush plus those). A normal pick shows `?????` until the heart opens as the game does; when it is purified the picks that are its own moves stay, and the places that held a Shadow move show its own moves not picked (`shadow_moves` / `under` of `give_party_pokemon`, with the shown and kept moves written in the log: `Shadow places ... record (raw) ... shown now ...`). The team's header in the PC is one small plate.
+  L5's event person: stepping up does nothing, the person standing at the booth starts the event when talked to (`talk_battle_trainer5`; tests that cannot face him
+  say `lua test_step_events 1`).
+- the example mod (step 12): the box lines are in NATIONAL POKeDEX ORDER in the PC (`species_info(n).dex`), so a new catch takes its place
+  among them; the hearts are cheaper and the budget bigger (15, +1 a new boss, up to 25; prices 1/2/3/4/5/7/9 by the final form's base stat total at
+  400/460/500/540/600/640; a Shadow 1 less): a normal early team of 4-5 fits, three lines that grow to 600 never do at the start. Run codes are seven
+  letters without vowels (20^7 = 1,280,000,000), typed on the game's keyboard (`name_entry`). The seller is the game's real Mart. A purified Pokémon past
+  its evolution level evolves at once (`evolve_party_pokemon`). BATTLUS is a story-deck trainer row with his look (battle_run_data.py), so he fights with
+  the climb's team. `SNAG_PARTS_ON = false` in battle_run.lua switches the Snag Machine parts off.
+
+### A mode of your own (VS MODE row, its own save)
+
+```lua
+add_menu_entry{ where = "vs_mode", id = "run", label = "BATTLE RUN", info = "One line under the menu.",
+                room = "my_room", entrance = 0, story = 25 }
+mode()            -- "<mod>/<id>" while the game runs in your mode, nil in the player's own game
+leave_mode()      -- (a story function) start the game again on the player's own save, at the title menu
+```
+
+- **The row.** `where = "vs_mode"` puts a row in the title menu's VS MODE submenu, after ONLINE BATTLE (when that is offered); Back moves down.
+  At most 2 such rows in all (the window has room for no more); the label at most 20 letters. Call it at the top of your script (when the
+  script loads), so the row is there when the title menu opens.
+- **Its own save.** Choosing the row starts the game again (as a soft reset does) on a memory card of the mode's own:
+  `<data folder>\mod_modes\<mod id>\` (with `XD_CARD_DIR` set, as in tests: `<XD_CARD_DIR>\mod_modes\<mod id>\`). The first time it holds no save,
+  so the game goes straight to NEW GAME (the game's own "start a new story?" and name entry stay); later it goes straight to CONTINUE. While the
+  mode runs, the player's story save, its PC boxes and its playthrough files are not opened at all, and settings.ini / mods.ini are read but never
+  written (changes made on the SETTINGS page last only for that run). Your mod's own storage (`store_*`, saved numbers) lives with the mode's save.
+- **No story opening.** A New Game in the mode does not go to the story's first floor: the hero arrives in `room` (one of your mod's own rooms, by
+  its name) at `entrance`; a second later the dev menu's story point `story` is set (0 = none; 25 = after the Snag Machine, as the battle run
+  needs) and the hero is brought back into the room. Whenever the hero is on any other floor while the mode runs (a room exit, a story point's own
+  floor), he is brought back to the room's entrance.
+- **Leaving.** `leave_mode()` from a story function (for example an `add_menu_entry{ id = "leave", label = "LEAVE ...", run = "leave_run" }` that
+  you add only `if mode() ~= nil`): the game starts again at the title menu on the player's own save. False when the game is not in a mode or in a
+  battle.
+- **Without loading the mod: `modes` in mod.json (0.9.10).** A mode's mod is a `new_playthrough` mod, so it is not loaded into a story save that was
+  started without it. To show its VS MODE row on any save anyway, write the row in `mod.json` as well:
+  `"modes": [{"id": "run", "label": "MY MODE", "info": "One line.", "room": "my_room", "entrance": 0, "story": 25}]`
+  (the same fields as `add_menu_entry{ where = "vs_mode" }`; `entrance` and `story` may be left out). The game shows the row whenever the mod is
+  switched on, and loads the mod only when the mode starts. Keep the row in the script as well: the script's row is the one used while the mod is loaded.
+- How it is done (src/mod_mode.cpp): the mode is `XD_MOD_MODE=<mod>/<id>` in the environment of the restarted game (the restart intent of
+  save_picker.cpp chooses NEW GAME or CONTINUE); `xd::CardRoot()` answers the mode's folder while it is set. The game hands only the VS MODE
+  row 2 to the port (menuTop.cpp's PC hook), so an A on a later row is answered as row 2 by the controller filter, which remembers the real row.
+  The New Game's first floor is menuTop.cpp's `floorLink` (renamed for that file only); outside a mode it calls the game's own with the same
+  numbers. Nothing here acts while no mod adds a vs_mode row.
 
 ### Numbers and names inside messages
 
@@ -813,7 +1098,9 @@ their level in their table. The same name takes a **word** too: `battle_rules("n
 | Random choices | `random_int` |
 | Numbers bigger than a flag | `value_get` / `value_set` / `value_add` |
 | A pick screen | `mod_page`, `mod_pick` |
+| A few lines in a corner while walking | `mod_hud` (`layout = "bar"` for one slim line) |
 | Save from a script | `save_game()` |
+| Faster or slower growth, a level cap | `exp_rules{percent = .., level_cap = ..}` |
 | Numbers in messages | `message_number` and the codes above, `fill` |
 | A shop with a currency | `define_currency`, `mod_shop` |
 | Know which replay was kept | `on_replay_kept(function(label, battle, won) ... end)`: called when a battle's replay is kept (an automatic one, F7, or an online one). `label` is the replay file's name, `battle` the encounter number (0 online), `won` 1 or 0 |

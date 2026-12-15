@@ -13,8 +13,10 @@ struct ShopRow {
 };
 struct Shop {
   std::string title;
+  std::string prompt;
   std::vector<ShopRow> rows;
   int cursor = 0;
+  std::string balanceLabel;
   std::string currency, balance;
   std::string inBag;
   std::string description;

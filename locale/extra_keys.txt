@@ -265,3 +265,66 @@ Floats until a hit{00}pops the balloon.
 {name} floats in the air with its Air Balloon!
 {name} held on with its Focus Sash!
 The Assault Vest prevents status moves!
+{name}'s {ability} prevents {stat} loss!
+{name}'s {ability} prevents its stats from being lowered!
+evasiveness
+Hit 2 times!
+{name} was cured of its status problem by its partner!
+{name} took on its fallen partner's ability!
+{name} avoids attacks by its ally Pokemon!
+{name} is protected by an aromatic veil!
+{name} surrounded itself with a veil of petals!
+{11} shared its item with {10}!
+
+{name} received {0E} from {0D}!
+{name} shared its power with the target!
+{name} shared its guard with the target!
+{name} acquired Simple!
+{name} acquired {0E}!
+{name}'s stat changes were removed!
+{name}'s {0E} was burned up!
+Congratulations!
+{name} concentrated intensely!
+{name} became nimble!
+{name} burned itself out!
+{name}'s burn was healed!
+{name} fell straight down!
+{name} was hurled into the air!
+{name} was freed from the telekinesis!
+{name} regained health!
+Congratulations, {0E}!
+Everyone is caught up in the happy atmosphere!
+It created a bizarre area in which Defense and Sp. Def stats are swapped!
+It created a bizarre area in which Pokemon's held items lose their effects!
+{name}'s stat changes were all reversed!
+{name}'s type changed to match {0D}'s!
+{name}'s moves have been electrified!
+A deluge of ions showers the battlefield!
+{name} is covered in powder!
+{name} followed {0D}'s instructions!
+{name} switched Speed with its target!
+The effects of Throat Chop prevent {name} from using certain moves!
+{name} stole the target's stat boosts!
+{name}'s ability was suppressed!
+Wonder Room wore off, and Defense and Sp. Def stats returned to normal!
+Magic Room wore off, and held items' effects returned to normal!
+When the flame touched the powder on the Pokemon, it exploded!
+{name} started heating up its beak!
+{name} took the kind offer!
+{name}'s move was postponed!
+{name} became the center of attention!
+{name} and {0D} are holding hands!
+No one will be able to run away during the next turn!
+A sea of fire enveloped {name}'s side!
+A rainbow appeared in the sky over {name}'s side!
+A swamp enveloped {name}'s side!
+The sea of fire around {name}'s side disappeared!
+The rainbow over {name}'s side disappeared!
+The swamp around {name}'s side disappeared!
+{name} was hurt by the sea of fire!
+{name} is waiting for {0D}'s move...
+The two moves have become one! It's a combined move!
+It doesn't affect {name}...
+Wide Guard protected {name}'s team!
+Quick Guard protected {name}'s team!
+Crafty Shield protected {name}'s team!

@@ -161,12 +161,20 @@ struct AddedText {
   std::map<std::string, std::string> lang;
 };
 
+struct ModOverride {
+  std::string layerMod, layerName;
+  std::string mod, modName;
+  size_t count = 0;
+  std::vector<std::string> examples;
+};
+
 struct DataApplyResult {
   std::map<std::pair<std::string, std::string>, std::vector<uint8_t>> entries;
   std::vector<DataChange> changes;
   std::vector<TextChange> texts;
   std::vector<AddedRow> added;
   std::vector<AddedText> addedTexts;
+  std::vector<ModOverride> overrides;
   std::vector<EditedAsset> editedAssets;
 };
 

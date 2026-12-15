@@ -84,6 +84,8 @@ trainers' Pokémon) and `_ai`.
 If you give a Shadow's `_pokemon` entry another species, set the same species in `shadow_species`. If you do not, the
 P★DA still shows the disc's species. It only counts for a New Game.
 
+**Shadow rows of your own** (EXPERIMENTAL, branch climb). The disc's Shadow rows 84-127 are empty and no story Shadow uses them. A data file can fill one: `"shadow_pokemon": {"#84": {"snatchRatio": 120, "playerLevel": 10, "deckPokemonID": "my_zigzagoon", "initDarkPoint": 2500, "darkWaza": ["Shadow Rush", 0, 0, 0]}}` and `"shadow_species": {"#84": {"pokemonID": "Zigzagoon"}}`. `deckPokemonID` (the row's Pokémon, a row of the story deck) may name a `trainer_pokemon` row the mod adds in its "add" block, as a trainer's `pokemonDataID` can; a number works as before. `give_shadow_pokemon(84)` then gives that Pokémon with its Shadow record, and `set_trainer_team`'s `shadow = 84` fights with it ([story-scripts.md](story-scripts.md) "Teams for one battle"). Example: `tools/story/examples/battle_run/data/battle_run.json`.
+
 ### New trainers and battles
 A mod can **add** a trainer, the Pokémon it brings and a battle that uses them. Three "add" blocks in one data file (the same `add` form as
 new Pokémon, moves and items: [add-pokemon-moves-items.md](add-pokemon-moves-items.md)). A story script then starts the battle with
@@ -183,9 +185,26 @@ by number, written the way a `text` block writes them.)
 The mod lower in the list wins, and the player gets a message: "Conflict: the mods A and B both change X of Y." This is
 normal, not an error. Order the list to choose.
 
-The port's own options (Gen 4 pack, Modern types, the randomizer) are built to stack and never report conflicts with
-each other. Their order is fixed:
-base disc, then user mods, then the Gen 4 pack, Poké Spot set, Modern types, and last the Randomizer. Later wins.
+The port's own options (the Gen 4 and Gen 5-7 packs, the rule set's numbers, Modern types, the level-up moves, the randomizer) are
+built to stack and never report conflicts with each other. Their order is fixed, and **your mod comes after all of them, the randomizer too**:
+base disc, then the packs and options (Gen 4 pack, Poké Spot sets, Gen 5-7 pack, Modern types, the rule set's numbers, the randomizer),
+and last your data mods. Later wins. The reason: your mod is a deliberate change by you, and no option the player turned on may quietly undo it.
+
+So when a player plays with Gen 4 to 7 rules and the "numbers" of that rule set, a number your mod sets (a species' abilities,
+stats or types, a move's power ...) is the number the game uses. The rule set never changes it back. The log (F10 report, `[mods]`
+lines) says it once per mod, for example:
+`The mod "dracoceros" changes 4 number(s) that the built-in layer "Generation numbers" also sets (for example tokuseiDataId of Milotic): the mod's values are used.`
+Numbers your mod does not set stay as the rule set made them. In a randomized playthrough your mod wins over the randomizer too, on the
+numbers it sets. The game then notes it in the log and the spoiler log ("Mods change N thing(s) the randomizer set"), and players should share your
+mod together with the randomizer code: the same code with the same mods is the same game.
+
+Two things to know:
+
+- A mod's **ability slots** of a species (`"tokuseiDataId": [240, 63]`, the two normal abilities) are the way to give a Pokémon an ability. The
+  `"hidden_abilities"` part of a battle file is something else: the species' *third* ability, which only a few Pokémon have (a wild Poké Spot
+  Pokémon 1 time in 20, the Ability Patch, or a trainer's Pokémon marked `hiddenAbility`) and only in the Gen 5 to 7 rule sets. It never
+  replaces the normal slots.
+- Items, Pokémon and moves your mod **adds** keep their numbers; they are counted in the order the files are read, as before.
 
 ## Saves and mods
 

@@ -25,7 +25,7 @@ tools below allow.
 
 - `script`: the path of the `.luau` file inside the mod (at most 256 KB). The port's program is implied (`mod_make_script`); naming a `program`
   next to a `script` is an error, and so is `"from": "mod"` (a program inside the mod).
-- `make_api`: the make interface the script is written for (this port: 2; a script that uses only interface 1 says 1). A script that needs a newer one stops with "update the port".
+- `make_api`: the make interface the script is written for (this port: 3; a script that uses only interface 1 or 2 says 1 or 2). A script that needs a newer one stops with "update the port".
   A script can also say `need_make_api(n)` itself.
 - The other fields are the usual make step's (mods.h): the labels, `disc` for a step that reads another disc, `needs_game_disc`,
   `needs_plain_game_disc`, `required` (the game runs the step itself at start-up when the mod is on and its `made/` folder is missing).
@@ -80,7 +80,7 @@ A script that uses these says `need_make_api(2)` (and the mod.json `"make_api": 
 | `disc.extra(name)` -> `{id, dol_sha1, list, read, entries, extract}` | another disc by the name the program was given (`--disc2 name=image`), read only. Without it the run stops with "wrong disc: this mod needs a disc image called ..." (exit 2). `disc.has_extra(name)` asks first |
 | `disc.entries(file)` -> list of `{index, id, type, size, name, full}` | the entries of an archive (FSYS) file of the disc, without its bytes (`nil`: no such file or not an archive); also on `disc.extra(..)` |
 | `disc.extract(file, index)` -> bytes | one entry, unpacked: reading a whole archive into the script is not needed |
-| `model.retarget{body, body_name, donor, donor_key, attach, attach_from?, scale, jobs?}` -> `{model, jobs}` | a body model (HSD archive bytes) wearing the motions of the donor model; `attach` = `"none"`, `"full"` or `"arm"` (the donor's attachment pieces refitted, from `attach_from` or the donor); `scale` as text (`"1.0"`); `jobs` = battle models (`{pkx, key, attach, hold_arms}`) made from the same body. `body_name` / `donor_key` pick the rig tables the port knows (the games' joint numbers) |
+| `model.retarget{body, body_name, donor, donor_key, attach, attach_from?, rest_from?, rest_key?, scale, jobs?}` -> `{model, jobs}` | a body model (HSD archive bytes) wearing the motions of the donor model; `attach` = `"none"`, `"full"` or `"arm"` (the donor's attachment pieces refitted, from `attach_from` or the donor); `scale` as text (`"1.0"`); `jobs` = battle models (`{pkx, key, attach, hold_arms}`) made from the same body. `body_name` / `donor_key` pick the rig tables the port knows (the games' joint numbers). `rest_from` + `rest_key`: for a donor that is not bound in a T pose (its own rest pose is already standing, so its motions would turn nothing and the body would stay in a T pose), another model of the same family that is bound in a T pose and its rig key: the donor's motions are then measured from that T pose |
 | `model.battle_from_own(own, donor, extra, places)` / `model.battle_aura(own, donor)` / `model.part_map(body, body_name, donor, donor_key)` | the battle-model and joint-map pieces of the same builder (`places` = a flat list: donor joint, own joint, ...) |
 | `picture.fit(head, width, height, cut_thousandths?)`, `picture.frames(original, {a, b, c})`, `picture.png(pic)`, `picture.size(pic)` -> `{width, height}` | a "picture" is bytes (`FAC1`, width, height, RGBA: what `render.pictures` and `texture.find` give). `fit` cuts a head render like the game's 2D character pictures; `frames` fills the three frames of a framed texture; `png` gives PNG bytes (`nil` for an empty picture) |
 | `texture.find(archive_name, archive_bytes, stem, width, height)` -> picture or `nil` | a texture of an archive, decoded (named as the HD texture packs name them) |
@@ -103,6 +103,15 @@ Instruction lines: `func <name>`, `<label>:`, `push.int <n|@text name>`, `push.f
 `method <class> <method>`, `pop n`, `reserve n`, `cleartop n`, `return`, `expr <op>`, `jz|jmp <label>`, `call <function>`, `floor <room name>`.
 The Battle Tower's plans (`tools/story/examples/battle_tower.py write_plan`, `plan_ops`) are the worked example. A script that is not
 what the plan expects (another game's disc, a changed one) answers "wrong disc".
+
+### Make interface 3: replacing whole functions
+
+A plan may hold a `replace` section (`need_make_api(3)`, mod.json `"make_api": 3`): whole functions, each starting with `func NAME`, put in
+the place of the script's own function of that name (callers of the old one go to the new one; a function the script lacks is added at its
+end). Calls by name inside the plan reach the new function of that name first, else the script's own. Two more instruction lines: `store SCOPE INDEX`
+and `jnz LABEL` (`plan_ops` in `tools/story/examples/plan_common.py` writes both). A plan with a `replace` needs no `preprocess` start (unless it
+also has a `reach`, which is not allowed together with `replace`). A jump into a function the plan replaces, from outside it, stops the make with "wrong disc".
+Interface 1 and 2 plans work as before. A battle-run example mod's rooms use it (its make script, plans written by `tools/story/examples/battle_run.py --static`): the same bytes as the story tool's whole rooms, 11 of 11.
 
 ## Example: the Battle Tower (`tools/mods/battle-tower/make/make.luau`)
 

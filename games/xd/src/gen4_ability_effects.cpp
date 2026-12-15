@@ -110,6 +110,7 @@ constexpr uint16_t kTangledFeet = xd::gen4::kAbilityTangledFeet, kMotorDrive = 7
                    kUnaware = 109, kSlowStart = 112, kIceBody = 115, kSnowWarning = 117, kFlowerGift = 122, kBadDreams = 123,
                    kInert = 0;
 inline bool IsMold(uint32_t ability) { return ability == kMoldBreaker || ability == 163 || ability == 164; }
+bool MoldAttacker(void* attacker);
 constexpr uint32_t kBlock = 0x8F001000u;
 constexpr uint32_t kWazaEnd = 0x8041410Fu, kKasoku = 0x80417957u, kAmeukezara = 0x8041791Cu, kDokudoku = 0x804174FDu;
 constexpr uint32_t kBank = 0x7D0u << 20;
@@ -123,6 +124,7 @@ bool sInstalled = false;
 
 bool On() { return xd::challenges::Active("gen4_rules"); }
 uint16_t Ab(void* f) { return f != nullptr ? fightOutPokemonGetTokuseiDataId(f) : 0; }
+bool MoldAttacker(void* attacker) { return IsMold(Ab(attacker)) || xd::modbattle::MoveIgnoresAbility(attacker); }
 bool Alive(void* f) { return f != nullptr && fightOutPokemonCheckFightOut(f) != 0; }
 int Weather() { return static_cast<int>(fightFloorGetNowTenkouDataId(nullptr, 1)); }
 
@@ -304,7 +306,7 @@ void TurnAbility(void* fop) {
     void* foes[8] = {};
     const uint16_t n = fightFloorGetFightOutPokemonPtrAry(nullptr, 1, 2, fop, foes);
     for (uint16_t i = 0; i < n && i < 8; i++) {
-      if (Alive(foes[i]) && fightOutPokemonIsJoutaiDataId(foes[i], 8) == 1) Hurt(foes[i], 8, 2, "Bad Dreams tormented the sleeping Pokemon");
+      if (Alive(foes[i]) && (fightOutPokemonIsJoutaiDataId(foes[i], 8) == 1 || xd::modbattle::Comatose(foes[i]))) Hurt(foes[i], 8, 2, "Bad Dreams tormented the sleeping Pokemon");
     }
     break;
   }
@@ -431,7 +433,7 @@ uint32_t AbilitySpeed(void* fop, uint32_t speed) {
 
 uint8_t AbilityAccuracy(void* attacker, void* defender, uint8_t avg) {
   if (!On() || defender == nullptr || avg == 0 || avg == 255) return avg;
-  if (attacker != nullptr && IsMold(Ab(attacker))) return avg;
+  if (attacker != nullptr && MoldAttacker(attacker)) return avg;
   if (Ab(defender) == kTangledFeet && fightOutPokemonIsJoutaiDataId(defender, 9) == 1) {
     std::fprintf(stderr, "[gen4] ability: Tangled Feet while confused: accuracy %d -> %d\n", avg, avg / 2);
     return static_cast<uint8_t>(avg / 2);
@@ -441,7 +443,7 @@ uint8_t AbilityAccuracy(void* attacker, void* defender, uint8_t avg) {
 
 bool MotorDriveHit(void* attacker, void* defender, uint16_t waza, uint8_t* result) {
   if (!On() || attacker == nullptr || defender == nullptr || attacker == defender || Ab(defender) != kMotorDrive) return false;
-  if (IsMold(Ab(attacker)) || waza == 0 || waza == 0x176 || !Alive(defender)) return false;
+  if (MoldAttacker(attacker) || waza == 0 || waza == 0x176 || !Alive(defender)) return false;
   if (fightOutPokemonGetWazaZokuseiDataId(attacker) != 0xD || wazaDB_GetIryoku(waza) == 0) return false;
   Install();
   const bool raised = Raise(defender, 3, 1);
@@ -458,7 +460,7 @@ bool RodDrainHit(void* attacker, void* defender, uint16_t waza, uint8_t* result)
   if (!On() || !xd::rulegen::AtLeast(5) || attacker == nullptr || defender == nullptr || attacker == defender) return false;
   const uint16_t ab = Ab(defender);
   if (ab != kLightningRod && ab != kStormDrain) return false;
-  if (IsMold(Ab(attacker)) || waza == 0 || waza == 0x176 || !Alive(defender)) return false;
+  if (MoldAttacker(attacker) || waza == 0 || waza == 0x176 || !Alive(defender)) return false;
   if (PortXD_Gen4WazaType(attacker) != (ab == kLightningRod ? 0xD : 0xB)) return false;
   if (wazaDB_GetIryoku(waza) == 0 && wazaDB_GetRangeId(waza) != 0) return false;
   Install();
@@ -476,18 +478,35 @@ bool RodDrainHit(void* attacker, void* defender, uint16_t waza, uint8_t* result)
 }
 
 MoldScope::MoldScope(void* attacker, void* defender) {
-  if (!On() || attacker == nullptr || defender == nullptr || attacker == defender || !IsMold(Ab(attacker))) return;
+  if (!On() || attacker == nullptr || defender == nullptr || attacker == defender || !MoldAttacker(attacker)) return;
   def_ = defender;
   old_ = fightOutPokemonGetTokuseiDataId(defender);
   fightOutPokemonSetTokuseiDataId(defender, kInert);
 }
-bool IgnoresFoeAbility(void* attacker) { return On() && attacker != nullptr && IsMold(Ab(attacker)); }
+bool IgnoresFoeAbility(void* attacker) { return On() && attacker != nullptr && MoldAttacker(attacker); }
 MoldScope::~MoldScope() {
   if (def_ != nullptr) fightOutPokemonSetTokuseiDataId(def_, old_);
 }
 
+static bool WeatherDamageImmune() {
+  const auto* seq = static_cast<const uint8_t*>(fightSeq_GetWazaSeq());
+  const auto* script = static_cast<const uint8_t*>(PortXD_GameAddress(0x80416BBBu));
+  if (seq == nullptr || script == nullptr || seq < script || seq >= script + 0xE5) return false;
+  void* attacker = fightTargetGetPtrAsNowFightType(0x11, 0);
+  void* target = fightTargetGetPtrAsNowFightType(seq[1], 0);
+  if (attacker == nullptr || target == nullptr) return false;
+  const uint16_t ab = Ab(target);
+  const int weather = Weather();
+  const bool immune = (weather == 3 && (ab == 142 || ab == 159 || ab == 146)) || (weather == 4 && (ab == 142 || ab == kIceBody || ab == 81));
+  if (!immune) return false;
+  fightWaza_SetDamage(fightOutPokemon_GetFightWazaPtr(attacker), 0);
+  std::fprintf(stderr, "[gen4] ability: no %s damage for ability %u\n", weather == 3 ? "sandstorm" : "hail", static_cast<unsigned>(ab));
+  return true;
+}
+
 void MagicGuardHpDec() {
   if (!On()) return;
+  if (WeatherDamageImmune()) return;
   if ((ServerStatusFlag & 0x20u) == 0) {
     void* a = fightTargetGetPtrAsNowFightType(0x11, 0);
     const auto* c = static_cast<const uint8_t*>(fightSeq_GetWazaSeq());
@@ -574,7 +593,13 @@ void PortXD_Gen4TsuikaIndirect(void) {
     ServerWork[3] = 0;
   }
   xd::modbattle::CorrosionBegin();
+  void* dropAtk = fightTargetGetPtrAsNowFightType(0x11, 0);
+  void* dropDef = fightTargetGetPtrAsNowFightType(0x12, 0);
+  const bool dropTrack = xd::modbattle::Active() && dropAtk != nullptr && dropDef != nullptr && dropAtk != dropDef && (ServerWork[3] & 0x40) == 0;
+  uint8_t dropBefore[7] = {};
+  if (dropTrack) xd::modbattle::SnapshotStages(dropDef, dropBefore);
   WS_TSUIKA_INDIRECT_ACT();
+  if (dropTrack) xd::modbattle::StatsMayHaveFallen(dropDef, dropBefore, dropAtk);
   xd::modbattle::CorrosionEnd();
 }
 void PortXD_Gen4TsuikaDirect(void) {
@@ -583,7 +608,13 @@ void PortXD_Gen4TsuikaDirect(void) {
     ServerWork[3] = 0;
   }
   xd::modbattle::CorrosionBegin();
+  void* dropAtk = fightTargetGetPtrAsNowFightType(0x11, 0);
+  void* dropDef = fightTargetGetPtrAsNowFightType(0x12, 0);
+  const bool dropTrack = xd::modbattle::Active() && dropAtk != nullptr && dropDef != nullptr && dropAtk != dropDef && (ServerWork[3] & 0x40) == 0;
+  uint8_t dropBefore[7] = {};
+  if (dropTrack) xd::modbattle::SnapshotStages(dropDef, dropBefore);
   WS_TSUIKA_DIRECT_ACT();
+  if (dropTrack) xd::modbattle::StatsMayHaveFallen(dropDef, dropBefore, dropAtk);
   xd::modbattle::CorrosionEnd();
 }
 
@@ -612,9 +643,14 @@ int PortXD_StatusBlockedByAbility(void* p, uint8_t effect) {
   return 0;
 }
 
+uint8_t PortXD_ContactRead(uint16_t move) {
+  const uint8_t r = wazaDB_GetDageki(move);
+  return r != 0 && xd::modbattle::Active() && xd::modbattle::NoContact(fightTargetGetPtrAsNowFightType(0x11, 0)) ? 0 : r;
+}
+
 uint16_t PortXD_DamageDefenderTokusei(void* attacker, void* defender, uint16_t tokusei) {
   (void)defender;
-  if (On() && attacker != nullptr && IsMold(Ab(attacker))) return kInert;
+  if (On() && attacker != nullptr && MoldAttacker(attacker)) return kInert;
   return tokusei;
 }
 
@@ -682,7 +718,7 @@ int32_t fightSeqFightOutPokemonTokuseiCheckWazaHitAfter(void* attacker, void* de
       fightSeq_CallWazaSeq(Script(kAtkOff));
       return 1;
     }
-    if (d == kAftermath && landed && wazaDB_GetDageki(fightOutPokemon_GetUseWazaDataId(attacker)) != 0 && Alive(attacker) &&
+    if (d == kAftermath && landed && wazaDB_GetDageki(fightOutPokemon_GetUseWazaDataId(attacker)) != 0 && !xd::modbattle::NoContact(attacker) && Alive(attacker) &&
         pokemon_GetHp(fightOutPokemonGetPokemonPtr(defender)) == 0) {
       int32_t damage = fightOutPokemonMaxHpWaruValue(attacker, 4);
       if (damage < 1) damage = 1;

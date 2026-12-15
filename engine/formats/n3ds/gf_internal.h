@@ -52,6 +52,8 @@ void rgb_to_lab(const double* rgb, double* lab);
 void lab_to_rgb(const double* lab, double* rgb);
 double py_sum(const std::vector<double>& v);
 pbr::Rgba fire_alpha(const pbr::Rgba& in);
+bool is_shape_picture(const pbr::Rgba& in);
+pbr::Rgba flame_gradient(const pbr::Rgba& in);
 pbr::Rgba lure_fill(const pbr::Rgba& in);
 pbr::Rgba steel_tint(const pbr::Rgba& in, double k);
 pbr::Rgba cheek_boost(const pbr::Rgba& in, double k);
@@ -63,6 +65,7 @@ pbr::Rgba register_to_colour(const pbr::Rgba& src, const GfCoord& ck, const GfCo
 const GfCoord* coord_of(const GfMaterial& mt, const std::string& name);
 bool is_lure_glow(const GfMaterial& mt);
 bool is_fire_material(const GfMaterial& mt);
+bool is_flame_mesh(const GfMaterial& mt);
 int species_of(const GfModel& gm);
 constexpr int KEEP_FIRE_MESH = 146;
 pbr::Rgba fire_tint(const pbr::Rgba& in);

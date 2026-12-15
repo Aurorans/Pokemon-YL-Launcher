@@ -215,7 +215,7 @@ and which numbers they are (as before): give the number or the label (`move:base
 | More Player Models (`hero-looks`) | yes, needs port 0.9.3 | made from the plain XD disc and Colosseum; the hero's files sit at the same places on XG. The European copies of `field_common` (read only with a language pack) go into `games/xd/` of each hero's choice folder: XG has no such archives |
 | Battle Tower (`battle-tower`) | yes, needs port 0.9.3 | adds flags, a mail, a battle floor, trainers, battles and rooms (the add rows above); sets by name, with XG's names where XG renamed an item or move (Plates, Feint Attack) |
 | Safari Zone (`safari-zone`) | yes, needs port 0.9.3 | the same; its ball is item 5, which XG calls the Shady Ball: during a safari throw on XG the battle text names it SAFARI BALL (`safari_battle.cpp`; the catch rule is the mod's own). Away from the three Poke Spots XG makes a fixed wild Pokemon per floor: while a mod's wild battle is armed the port makes the mod's Pokemon the XD way (`script_gifts.cpp`) |
-| Orre Ascent (not released) | no (XD only) | it uses the plain disc's EMPTY Shadow rows 84-127, which XG fills with its own Shadow Pokémon |
+| A battle-run mode that fills the empty Shadow rows (a test mod, not released) | no (XD only) | it uses the plain disc's EMPTY Shadow rows 84-127, which XG fills with its own Shadow Pokémon |
 
 A mod whose make step reads the plain game (`"needs_plain_game_disc": true`) is made from the plain XD disc also when XG is played: the
 launcher uses the last plain disc it checked (Disc page), and the game does the same when it makes a mod itself (`plain_game_disc.txt`). What

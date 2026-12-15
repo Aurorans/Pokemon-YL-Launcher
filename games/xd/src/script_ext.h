@@ -29,9 +29,12 @@ engine::script::Value BattleRulesTable(const std::string& mod, const std::vector
 
 using StoryCaller = bool (*)(const std::string& mod, const std::string& name, const std::vector<engine::script::Value>& args);
 void SetStoryCaller(StoryCaller caller);
+void SetUsesNameEntry(bool on);
+void AppendNameEntryTexts(std::vector<std::pair<uint32_t, std::string>>& out);
 using IntCaller = bool (*)(const std::string& mod, const std::string& name, const std::vector<engine::script::Value>& args, int64_t& out);
 void SetIntCaller(IntCaller caller);
 void SetInStoryCall(bool on);
+bool TalkStrip();
 bool InStoryThread();
 void SetArming(bool on);
 
@@ -42,6 +45,7 @@ void PcPickNative(bool on, const std::function<int(int, int)>& choose, const std
                   const std::vector<PcPickMarkNative>& marks);
 void DrawPage();
 bool PageUp();
+void DrawHud(bool gameWindowUp);
 
 bool HasMenuEntries();
 size_t MenuEntryCount();

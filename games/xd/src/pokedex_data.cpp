@@ -739,3 +739,15 @@ extern "C" void PortXD_LogTypesTable() {
     std::fprintf(stderr, "[types table] row %u dex %u types %u %u\n", i, static_cast<unsigned>(pokemon_data[i].numPokemon),
                  static_cast<unsigned>(pokemon_data[i].zokuseiDataId[0]), static_cast<unsigned>(pokemon_data[i].zokuseiDataId[1]));
 }
+
+extern "C" int PortXD_SpeciesEvolvesInto(int id, uint16_t* out, int max) {
+  if (pokemon_data == nullptr || pokemon_data_number == nullptr || id <= 0 || static_cast<u32>(id) >= *pokemon_data_number) return 0;
+  int n = 0;
+  for (const Sinka& e : pokemon_data[id].sinka) {
+    if (e.kind != 0 && e.pokemonDataId != 0 && n < max) out[n++] = e.pokemonDataId;
+  }
+  for (const xd::gen4::ExtraEvolution& e : xd::gen4::ExtraEvolutions()) {
+    if (e.species == id && e.target != 0 && n < max) out[n++] = static_cast<uint16_t>(e.target);
+  }
+  return n;
+}

@@ -31,6 +31,31 @@ FORCE_PARTIAL = {k: v for k, v in FORCE_PARTIAL.items() if v}
 DONOR_STATUS_DEFAULT = 'Splash'
 
 
+
+PORT_CODE = {
+    'Bestow': None, 'Power Split': None, 'Guard Split': None, 'Simple Beam': None, 'Entrainment': None, 'Clear Smog': None, 'Incinerate': None,
+    'Echoed Voice': None, 'Techno Blast': 'the type follows the Genesect Drive forms (the game has no Drive items)',
+    'After You': 'double battles only (fails in single battles, as in the games)', 'Quash': 'double battles only (fails in single battles, as in the games)',
+    'Hold Hands': 'double battles only, aimed at the partner (fails in single battles, as in the games)', 'Spotlight': 'double battles only (fails in single battles, as in the games)',
+    'Aromatic Mist': 'double battles only, aimed at the partner (fails in single battles, as in the games)', 'Pollen Puff': None, 'Fairy Lock': None,
+    'Fire Pledge': "two different Pledges of the partners in one turn make the combined move (power 150, the field); the combined move's STAB is not forced",
+    'Water Pledge': "two different Pledges of the partners in one turn make the combined move (power 150, the field); the combined move's STAB is not forced",
+    'Grass Pledge': "two different Pledges of the partners in one turn make the combined move (power 150, the field); the combined move's STAB is not forced",
+    'Celebrate': None, 'Magnetic Flux': 'Plus / Minus user only (single battles: the user)', 'Gear Up': 'Plus / Minus user only (single battles: the user)',
+    'Laser Focus': None, 'Autotomize': None, 'Shore Up': None, 'Floral Healing': None, 'Strength Sap': None, 'Burn Up': None, 'Sparkling Aria': None,
+    'Smack Down': None, 'Thousand Arrows': None, 'Telekinesis': None,
+
+    'Final Gambit': None, 'Happy Hour': "only the player's side doubles the prize money", 'Wide Guard': "shares Protect's consecutive-use counter; the message when it blocks a move is Protect's",
+    'Quick Guard': "shares Protect's consecutive-use counter; the message when it blocks a move is Protect's", 'Crafty Shield': "the message when it blocks a move is Protect's",
+    'Mat Block': None, 'Wonder Room': None, 'Magic Room': None, 'Topsy-Turvy': None, 'Reflect Type': None, 'Electrify': None, 'Ion Deluge': None,
+    'Powder': None, 'Instruct': None, 'Speed Swap': None, 'Fusion Flare': None, 'Fusion Bolt': None,
+    'Retaliate': None, 'Stomping Tantrum': None, 'Belch': None, 'Throat Chop': None, 'Spectral Thief': None,
+    'Synchronoise': None, 'Moongeist Beam': None, 'Sunsteel Strike': None, 'Core Enforcer': None,
+    'Phantom Force': None, 'Hyperspace Hole': None, 'Revelation Dance': None, 'Steamroller': 'also Stomp, Body Slam and the other moves a Minimized target takes double from',
+    'Beak Blast': None, 'Sky Drop': None,
+}
+
+
 def is_z(name, mid):
     return 622 <= mid <= 658 or 695 <= mid <= 703 or 719 <= mid <= 719 or 723 <= mid <= 728
 
@@ -65,7 +90,7 @@ PARTIAL = {
     
     'Sparkling Aria': 'does not cure a burn', 'Throat Chop': 'does not stop sound moves', 'Pollen Puff': 'cannot heal an ally (plain hit)',
     'Burn Up': 'the user does not lose its Fire type', 'Revelation Dance': 'type does not follow the user (Normal)', 'Core Enforcer': 'does not switch off an ability',
-    'Beak Blast': 'no message when it starts heating up; the burn is as the games', 'Shell Trap': 'its own failure message is the plain "But it failed"; in double battles it hits one foe, not both', 'Stomping Tantrum': 'power not doubled after a failed move',
+    'Beak Blast': 'no message when it starts heating up; the burn is as the games', 'Shell Trap': 'its own failure message is the plain "But it failed"', 'Stomping Tantrum': 'power not doubled after a failed move',
     'Spectral Thief': 'does not steal stat boosts', 'Sunsteel Strike': 'does not ignore abilities', 'Moongeist Beam': 'does not ignore abilities',
     'Disarming Voice': None, 'Boomburst': None, 'Petal Blizzard': None, 'Flame Burst': None, 'Round': None,
 }

@@ -73,7 +73,9 @@ void EntryPrimal(void* fop);
 void BattleFormEntry(void* fop);
 void BattleFormTurnEnd();
 void BattleFormMove(void* attacker, uint16_t move, bool kingsShield, bool damaging);
+bool MiniorInMeteor(void* fop);
 void BattleFormHit(void* attacker, void* defender, uint16_t move, bool ko);
+bool AshGreninja(void* fop);
 bool DisguiseIntact(void* defender);
 void DisguiseBust(void* defender);
 

@@ -1,6 +1,10 @@
 #include "xd_user_folder.h"
 
+#include "xd_mod_mode.h"
+
 #include <save_slots.h>
+
+#include <system_error>
 
 #include <algorithm>
 #include <cctype>
@@ -39,6 +43,15 @@ void LookUp() {
 #else
   const char* dir = std::getenv("XD_CARD_DIR");
 #endif
+  if (const char* mode = std::getenv("XD_MOD_MODE"); mode != nullptr && mode[0] != 0) {
+    const fs::path base = dir != nullptr && dir[0] != 0 ? fs::path(dir) : SaveDataFolder(sXG);
+    sRoot = base / L"mod_modes" / xd::modmode::FolderOf(mode);
+    std::error_code ec;
+    fs::create_directories(sRoot, ec);
+    sName = "mode";
+    sSlots = false;
+    return;
+  }
   if (dir != nullptr && dir[0] != 0) {
     sRoot = fs::path(dir);
     sName.clear();
@@ -122,6 +135,18 @@ CardRootScope::CardRootScope(const std::filesystem::path& root) : mBefore(tRoot)
 CardRootScope::~CardRootScope() {
   tRoot = mBefore;
   tOverride = mHadBefore;
+}
+
+namespace modmode {
+std::string FolderOf(const std::string& modAndId) {
+  std::string mod = modAndId.substr(0, modAndId.find('/'));
+  for (char& c : mod) {
+    const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.';
+    if (!ok) c = '_';
+  }
+  if (mod.empty() || mod == "." || mod == "..") mod = "_";
+  return mod;
+}
 }
 
 }

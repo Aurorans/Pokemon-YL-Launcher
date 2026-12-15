@@ -574,6 +574,13 @@ static void PreloadFormFaces(uint32_t base) {
     if (f.kind == xd::forms::Kind::Battle && f.base == base) PortXD_PreloadFace(f.row, base);
 }
 
+bool MiniorInMeteor(void* fop) {
+  if (!xd::forms::Loaded() || fop == nullptr || fightOutPokemonGetTokuseiDataId(fop) != 197) return false;
+  const uint32_t sp = figthOutPokemonGetPokemonDataId(fop);
+  uint32_t meteor = 0, core = 0;
+  return MiniorPair(sp, xd::forms::BaseOf(sp), &meteor, &core) && sp != core;
+}
+
 void BattleFormEntry(void* fop) {
   if (Loaded() && fop != nullptr && fightOutPokemonCheckFightOut(fop)) {
     const uint32_t sp = figthOutPokemonGetPokemonDataId(fop);
@@ -614,6 +621,13 @@ void BattleFormHit(void* attacker, void* defender, uint16_t move, bool ko) {
       else ChangeTo(attacker, base, kTextAria);
     }
   }
+}
+
+bool AshGreninja(void* fop) {
+  if (!Loaded() || fop == nullptr || fightOutPokemonGetTokuseiDataId(fop) != 210) return false;
+  const uint32_t sp = figthOutPokemonGetPokemonDataId(fop);
+  const Form* ash = AltForm(BaseOf(sp), "Ash");
+  return ash != nullptr && ash->row == sp;
 }
 
 bool DisguiseIntact(void* defender) {

@@ -96,6 +96,7 @@ std::vector<AbilityRow> sAbilities;
 std::set<uint32_t> sEffectIds;
 bool PortCodeAbility(uint32_t id) {
   switch (id) {
+  case 131: case 132: case 140: case 165: case 166: case 180: case 217: case 222: case 223: return true;
   case 134: case 135: case 161: case 176: case 197: case 208: case 209: case 210: case 211: return true;
   case 163: case 164: return xd::challenges::Active("gen4_rules");
   default: return false;
@@ -105,7 +106,7 @@ bool Implemented(uint32_t id) { return sEffectIds.count(id) != 0 || PortCodeAbil
 std::string WithoutNoEffect(uint32_t id, std::string text) {
   if (sEffectIds.count(id) == 0) {
     switch (id) {
-    case 134: case 135: case 161: case 163: case 164: case 176: case 197: case 208: case 209: case 210: case 211: break;
+    case 131: case 132: case 140: case 217: case 222: case 223: case 134: case 135: case 161: case 163: case 164: case 176: case 197: case 208: case 209: case 210: case 211: break;
     default: return text;
     }
   }
@@ -1109,20 +1110,8 @@ void AppendAbilityTexts(std::vector<std::pair<uint32_t, std::string>>& texts) {
   texts.emplace_back((kGroup << 20) | kDoublesText, Tr("Works in double battles only."));
 }
 
-bool AllyOnly(uint32_t id) {
-  static const char* const kNames[] = {"HEALER", "FRIEND GUARD", "TELEPATHY", "AROMA VEIL", "FLOWER VEIL", "SYMBIOSIS", "BATTERY", "RECEIVER", "POWER OF ALCHEMY"};
-  for (const AbilityRow& a : sAbilities) {
-    if (a.id != id) continue;
-    std::string n = a.name[0];
-    for (char& c : n) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-    for (const char* k : kNames) if (n == k) return true;
-  }
-  return false;
-}
-
 uint32_t DescriptionText(uint32_t id) {
   if (xd::xg::On() || Implemented(id)) return kFirstText + id * 2 + 1;
-  if (AllyOnly(id)) return kDoublesText;
   return xd::rulegen::AtLeast(5) ? kNotYetText : kNoEffectText;
 }
 

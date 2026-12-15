@@ -72,10 +72,48 @@ static void reset_exit(void) {
 #ifdef __ANDROID__
 int PortAndroid_RestartApp(void);
 #endif
+static void put_env(const char* name, const char* value) {
+#ifdef _WIN32
+  _putenv_s(name, value != NULL ? value : "");
+#else
+  if (value != NULL && value[0] != 0) setenv(name, value, 1);
+  else unsetenv(name);
+#endif
+}
+static void restart_chain_step(void) {
+  const char* v = getenv("XD_RESTART_CHAIN");
+  char* chain;
+  char* rest;
+  char* pair;
+  if (v == NULL || v[0] == 0) return;
+  chain = (char*)malloc(strlen(v) + 1);
+  if (chain == NULL) return;
+  memcpy(chain, v, strlen(v) + 1);
+  rest = strchr(chain, '|');
+  if (rest != NULL) *rest++ = 0;
+  pair = chain;
+  while (pair != NULL && *pair != 0) {
+    char* next = strchr(pair, '&');
+    char* eq;
+    if (next != NULL) *next++ = 0;
+    eq = strchr(pair, '=');
+    if (eq != NULL) {
+      *eq = 0;
+      put_env(pair, eq + 1);
+      fprintf(stderr, "[platform/sdk] restart chain: %s=%s for the next copy\n", pair, eq + 1);
+    }
+    pair = next;
+  }
+  put_env("XD_RESTART_CHAIN", rest);
+  fflush(stderr);
+  free(chain);
+}
+
 void OSResetSystem(int reset, u32 resetCode, BOOL forceMenu) {
   if (reset == OS_RESET_SHUTDOWN || forceMenu) {
     reset_exit();
   }
+  restart_chain_step();
 #ifdef __ANDROID__
   {
     char code[16];

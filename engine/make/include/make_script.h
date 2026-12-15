@@ -10,7 +10,7 @@
 
 namespace engine::make {
 
-constexpr int kMakeApi = 2;
+constexpr int kMakeApi = 3;
 
 struct DiscAccess {
   std::string id;
