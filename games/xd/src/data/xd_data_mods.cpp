@@ -871,6 +871,21 @@ void add_menu_module(const em::EntryReader& read, em::DataCatalog& out) {
       out.text.places.push_back({lang, name, 0, id});
     }
   }
+{
+    std::vector<uint8_t> bytes;
+    if (read("battle_disk.fsys", "#1", bytes) && looks_like_messages(bytes)) {
+      out.text.places.push_back({"battle_disk.fsys", "#1", 0});
+    }
+    if (find_entry(read, "M5_labo_2F.fsys", false, name, bytes)) {
+      out.text.places.push_back({"M5_labo_2F.fsys", name, 0});
+    }
+    for (const char* id : kLanguageIds) {
+      const std::string lang = language_copy_name("battle_disk.fsys", id);
+      if (read(lang.c_str(), "#1", bytes) && looks_like_messages(bytes)) {
+        out.text.places.push_back({lang, "#1", 0, id});
+      }
+    }
+  }
 }
 
 }
@@ -1221,6 +1236,14 @@ bool BuildDataCatalog(const em::EntryReader& read, em::DataCatalog& out, std::st
           f.note = "the room shown behind the battle: its floor number, or the name of a room (\"D4_tower_1F_1_bf\", or a room your mod adds)";
         }
       }
+	//PR Patch: Add Tutorial Teams New
+	} else if (t.name == "deckdata_virtual") {
+		  t.addable = true;
+		  t.addMax = 64;
+		} else if (t.name == "tutorialdata") {
+		  t.addable = true;
+		  t.addMax = 64;
+	//End
     } else if (t.name == "fight_encount_data") {
       t.addable = true;
       t.addMax = 256;

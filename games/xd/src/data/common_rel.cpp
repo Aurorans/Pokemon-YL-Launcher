@@ -1080,6 +1080,9 @@ bool apply_added_rows(Loaded* l, XDCommonTables* out, const RelPrologStore* stor
     return true;
   };
   uint32_t sndFileRows = 0, sndDataRows = 0, faceRows = 0, species = 0, moves = 0, itemRows = 0, itemIds = 0, flags = 0, firstFlag = 0xFFFFFFFFu, floors = 0, doorRows = 0, chestRows = 0, eventRows = 0, soundRows = 0, battleRows = 0, battleFloorRows = 0;
+  //PR Patch: Add Tutorial Teams New
+  uint32_t deckVirtualRows = 0, tutorialRows = 0;
+  //End
   for (const AddedRowCopy& r : sAddedRows) {
     if (r.table == "flag_data") {
       flags = std::max(flags, r.row + 1);
@@ -1089,8 +1092,12 @@ bool apply_added_rows(Loaded* l, XDCommonTables* out, const RelPrologStore* stor
     else if (r.table == "floor_tresure_list") chestRows = std::max(chestRows, r.row + 1);
     else if (r.table == "floor_event_list") eventRows = std::max(eventRows, r.row + 1);
     else if (r.table == "floorsoundTbl") soundRows = std::max(soundRows, r.row + 1);
-    else if (r.table == "fight_encount_data") battleRows = std::max(battleRows, r.row + 1);
+	else if (r.table == "fight_encount_data") battleRows = std::max(battleRows, r.row + 1);
     else if (r.table == "fight_floor_data") battleFloorRows = std::max(battleFloorRows, r.row + 1);
+	//PR Patch: Add Tutorial Teams New
+    else if (r.table == "deckdata_virtual") deckVirtualRows = std::max(deckVirtualRows, r.row + 1);
+    else if (r.table == "tutorialdata") tutorialRows = std::max(tutorialRows, r.row + 1);
+	//End
     else if (r.table == "floor_chars" || r.table == "floor_zone" || r.table == "floor_positions_append" || r.table == "floor_positions" || r.table == "floor_camera" || r.table == "worldmap_place" || r.table == "mailData") continue;
     else if (r.table == "pokemon_pkx_data" || r.table == "pokemon_nakigoe_data" || r.table == "waza_wzx_data") continue;
     else if (r.table == "snd_file") sndFileRows = std::max(sndFileRows, r.row + 1);
@@ -1137,6 +1144,10 @@ bool apply_added_rows(Loaded* l, XDCommonTables* out, const RelPrologStore* stor
   if (faceRows != 0 && !grow("poke_face", faceRows, "poke_face", &AddedRowCopy::row)) return false;
   if (battleRows != 0 && !grow("fight_encount_data", battleRows, "fight_encount_data", &AddedRowCopy::row)) return false;
   if (battleFloorRows != 0 && !grow("fight_floor_data", battleFloorRows, "fight_floor_data", &AddedRowCopy::row)) return false;
+  //PR Patch: Add Tutorial Teams New
+  if (deckVirtualRows != 0 && !grow("deckdata_virtual", deckVirtualRows, "deckdata_virtual", &AddedRowCopy::row)) return false;
+  if (tutorialRows != 0 && !grow("tutorialdata", tutorialRows, "tutorialdata", &AddedRowCopy::row)) return false;
+  //End
   if (species != 0 && !grow("pokemon_data", species, "pokemon_data", &AddedRowCopy::row)) return false;
   if (moves != 0 && !grow("waza_data", moves, "waza_data", &AddedRowCopy::row)) return false;
   if (itemRows != 0) {
