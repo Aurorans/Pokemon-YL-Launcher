@@ -670,6 +670,18 @@ void PortXD_Gen4SideCheck(void) {
   xd::modbattle::EndOfTurn();
 }
 
+extern "C" int32_t figthOutPokemonGetSoubiItemBuff(void* fop);
+extern "C" uint16_t fightOutPokemonGetSoubiItemDataId(void* fop);
+extern "C" int32_t PortXD_Gen4GetSoubiBuff(void* fop) {
+  const int32_t buff = figthOutPokemonGetSoubiItemBuff(fop);
+  if (fop != nullptr && xd::rulegen::AtLeast(4) && buff == 30 &&
+      fightOutPokemonGetSoubiItemDataId(fop) == 0x8E) {
+    const int32_t quarter = static_cast<int32_t>(fightOutPokemonMaxHpWaruValue(fop, 4));
+    return quarter > 0 ? quarter : 1;
+  }
+  return buff;
+}
+
 extern "C" uint32_t PortXD_Gen4SoubiKind(void* fop);
 uint16_t PortXD_Gen4GetSoubi(void* fop) {
   uint16_t item = fightOutPokemonGetSoubiItemSoubiDataId(fop);
