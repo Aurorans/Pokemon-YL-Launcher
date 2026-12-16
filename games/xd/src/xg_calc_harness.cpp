@@ -114,6 +114,7 @@ void PortXD_CalcHarness(void* attacker, void* defender, void* attackSide) {
 
 extern "C" {
 void PortXD_RealWsDamageLoss(void);
+void PortXD_SturdyAfterLoss(void);
 void PortXD_RealWsDamageLossOnly(void);
 void WS_CRITICAL_CHECK(void);
 void WS_DAMAGE_CALC(void);
@@ -246,8 +247,10 @@ static void ScriptHarness() {
 extern "C" void WS_DAMAGE_LOSS(void) {
   ScriptHarness();
   PortXD_RealWsDamageLoss();
+  PortXD_SturdyAfterLoss();
 }
 extern "C" void WS_DAMAGE_LOSS_ONLY(void) {
   ScriptHarness();
   PortXD_RealWsDamageLossOnly();
+  PortXD_SturdyAfterLoss();
 }

@@ -182,6 +182,11 @@ void MenuTopFloorLink(int floor, int pos) {
       std::fprintf(stderr, "[mode] New Game in the mode: the opening skipped, first floor = the mod's room \"%s\" (floor %d, entrance %d)\n", e->room.c_str(), room,
                    e->entrance);
       sNewGame = true;
+      if (e->story > 0 && flag_etc_number != nullptr && static_cast<u32>(e->story) < *flag_etc_number) {
+        std::fprintf(stderr, "[mode] story point %d set before the first floor (no detour through the story's place)\n", e->story);
+        dbgMenuFlagSetEtc(e->story);
+        sStoryDone = true;
+      }
       floorLink(static_cast<u32>(room), static_cast<u32>(e->entrance));
       return;
     }

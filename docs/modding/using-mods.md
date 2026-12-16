@@ -43,7 +43,7 @@ Every mod says how it works with saves in the `applies` field of `mod.json`:
 |---|---|
 | `any_time` | Looks and sound only (textures, fonts). Can be switched at any time |
 | `restart` | Read when the game starts and not kept in the save (for example text). Switch it on the title menu; the game restarts. Saves are not touched |
-| `place` | A mod that only adds a place (Safari Zone, Battle Tower). Can be added to a game that is already going. Taking it out again asks first (it can break that save) and makes a copy of the save. The Save page's "Places" line and the Continue question say when a place a save uses is missing |
+| `place` | A mod that only adds a place (Safari Zone, Battle Tower), or only adds things to a room of the game (a door, a person, a spot that starts something: [rooms.md](rooms.md) "Adding to a room of the game"). Can be added to a game that is already going. Taking it out again asks first (it can break that save) and makes a copy of the save. The Save page's "Places" line and the Continue question say when a place a save uses is missing |
 | `new_playthrough` | Anything that changes the world, the rules or what is stored in a save (stats, trainers, new Pokémon, scripts). Chosen on the New Game setup screen; the save then remembers which mods it was made with. This is the default and the safe choice |
 
 The port does not just believe the claim: it looks at what the mod really changes, and a mod that claims less than it does is treated

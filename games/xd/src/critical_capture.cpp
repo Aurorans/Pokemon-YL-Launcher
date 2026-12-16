@@ -41,6 +41,7 @@ struct Throw {
   bool caught = false;
   bool hideMiss = false;
   uint32_t value = 0, threshold = 0;
+  uint32_t exact = 0;
 };
 Throw sThrow;
 
@@ -79,11 +80,19 @@ void ThrowBegin(bool shadow) {
 }
 
 uint32_t ShakeRand() {
-  if (!sThrow.critical) return HSD_Rand();
+  if (!sThrow.critical) {
+    const uint32_t raw = HSD_Rand();
+    if (sThrow.begun && sThrow.exact != 0 && sThrow.threshold != 0) {
+      const uint32_t mapped = static_cast<uint32_t>((static_cast<uint64_t>(raw & 0xFFFFu) * sThrow.threshold) / sThrow.exact);
+      std::fprintf(stderr, "[catch] shake check: roll %u against %u (the game's threshold %u)\n", raw & 0xFFFFu, sThrow.exact, sThrow.threshold);
+      return mapped > 0xFFFFu ? 0xFFFFu : mapped;
+    }
+    return raw;
+  }
   if (sThrow.checked) return 0;
   sThrow.checked = true;
   const uint32_t r = HSD_Rand();
-  sThrow.caught = (r & 0xFFFFu) < sThrow.threshold;
+  sThrow.caught = (r & 0xFFFFu) < (sThrow.exact != 0 ? sThrow.exact : sThrow.threshold);
   std::fprintf(stderr, "[catch] critical capture: one shake check, roll %u against %u -> %s\n", r & 0xFFFFu, sThrow.threshold,
                sThrow.caught ? "caught" : "broke free");
   return r;
@@ -150,6 +159,12 @@ extern "C" double PortXD_CatchSqrt(double x) {
   } else if (t.phase == 1) {
     t.phase = 2;
     t.threshold = 0xFFFF0u / static_cast<uint32_t>(r);
+    t.exact = 0;
+    if (xd::rulegen::AtLeast(6) && t.value > 0 && t.value < 255) {
+      const double b = 65536.0 / std::pow(255.0 / static_cast<double>(t.value), 0.1875);
+      t.exact = b >= 65535.0 ? 65535u : static_cast<uint32_t>(b);
+      std::fprintf(stderr, "[catch] gen %d: shake threshold %u (3/16 power) instead of %u\n", xd::rulegen::Gen(), t.exact, t.threshold);
+    }
   }
   return r;
 }

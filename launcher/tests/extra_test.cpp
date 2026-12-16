@@ -421,6 +421,31 @@ static void TestUnfinishedLogs(const fs::path& root) {
   CHECK(ex::UnfinishedLogs(dir / "none").empty());
 }
 
+
+static void TestUpdatePlan() {
+  const std::string json = R"({
+    "0.2.18": {"all": true},
+    "0.2.19": {"models": ["Alolan Marowak", "Mega Blaziken"], "files": ["usum_gen57/files/pkx_n3f_105_1.fsys", "usum_gen57/files/pkx_n3f_257_1.fsys"]},
+    "0.2.20": {"models": ["Primal Kyogre", "Torracat"], "files": ["usum_gen57/files/pkx_n3f_382_1.fsys", "usum_gen57/files/pkx_n3_726.fsys", "usum_gen57/files/pkx_n3f_257_1.fsys"]},
+    "0.2.21": {"all": true}
+  })";
+  ex::UpdatePlan p = ex::PlanUpdate(json, "0.2.19", "0.2.20");
+  CHECK(p.possible && p.files.size() == 3 && p.models.size() == 2 && p.Count() == 2);
+  p = ex::PlanUpdate(json, "0.2.18", "0.2.20");
+  CHECK(p.possible && p.files.size() == 4 && p.models.size() == 4);
+  p = ex::PlanUpdate(json, "0.2.18", "0.2.21");
+  CHECK(!p.possible && !p.why.empty());
+  p = ex::PlanUpdate(json, "0.2.17", "0.2.20");
+  CHECK(!p.possible);
+  p = ex::PlanUpdate(json, "0.2.19", "0.2.22");
+  CHECK(!p.possible);
+  p = ex::PlanUpdate(json, "0.2.20", "0.2.20");
+  CHECK(!p.possible);
+  CHECK(!ex::PlanUpdate("{ not json", "0.2.19", "0.2.20").possible && !ex::PlanUpdate("", "0.2.19", "0.2.20").possible);
+  CHECK(ex::PlanUpdate(R"({"1.6.0": {"all": true}, "1.6.1": {"files": []}})", "1.6.0", "1.6.1").possible == false);
+  CHECK(ex::UpdateMinutes(2, 120, 60) == 4 && ex::UpdateMinutes(0, 10, 10) == 1);
+}
+
 int main(int argc, char** argv) {
   const fs::path self = fs::absolute(argv[0]);
   const fs::path root = argc > 1 ? fs::absolute(argv[1]) : self.parent_path() / "launcher_extra_test_work";
@@ -432,6 +457,7 @@ int main(int argc, char** argv) {
   standin += ".exe";
 #endif
   TestLines();
+  TestUpdatePlan();
   TestTable();
   TestGen57Pieces(root);
   TestStatus(root);

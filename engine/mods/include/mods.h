@@ -93,6 +93,8 @@ struct Manifest {
   bool scripts = false;
   int scriptApi = 1;
   std::vector<ModeDef> modes;
+  bool alsoInStory = false;
+  bool ModeOnly() const { return !modes.empty() && !alsoInStory; }
   std::vector<ChoiceDef> choices;
   MakeStep make;
 };
@@ -231,6 +233,8 @@ struct LoadOptions {
   CheckEntry checkEntry;
   LooksOrSound looksOrSound;
   bool usePlaythroughMods = false;
+  bool skipModeOnly = false;
+  std::string modeMod;
   std::vector<std::string> playthroughMods;
   std::function<bool(const DataCatalog& catalog, const EntryReader& read, std::vector<DataModFile>& out, std::string& error)>
       generateData;
@@ -270,10 +274,13 @@ struct LoadResult {
   std::vector<DataChange> dataChanges;
   std::vector<AddedRow> addedRows;
   std::vector<AddedText> addedTexts;
+  std::vector<TextChange> longTexts;
   uint32_t addedTextGroup = 0;
   std::shared_ptr<const DataCatalog> catalog;
   std::vector<uint8_t> program;
   std::vector<ScriptFile> scripts;
+  std::vector<std::pair<std::string, std::filesystem::path>> modFolders;
+  std::string layoutTarget;
   struct AssetBlock {
     std::string id, name;
     std::vector<std::string> assets;
@@ -315,6 +322,9 @@ bool WriteModListFile(const std::filesystem::path& file, const ModList& list);
 std::vector<std::string> AddNewMods(ModList& list, const std::vector<ModFolder>& found);
 
 AppliesVerdict CheckApplies(const ModFolder& mod, const LooksOrSound& looks, const DiscView* disc = nullptr);
+
+bool ObjectsAreAdditive(const std::string& text, std::string* why);
+bool RecipeIsAdditive(const std::string& text, std::string* why);
 
 std::vector<std::string> AddedRooms(const ModFolder& mod);
 

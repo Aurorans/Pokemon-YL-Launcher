@@ -229,6 +229,28 @@ std::string LendTeam(const Team& team) {
     return "";
 }
 
+namespace {
+FoeEditHook sEditHook = nullptr;
+struct Staging {
+    bool open = false;
+    std::vector<FoeEdit> edits;
+} sStaging;
+}
+
+void SetFoeEditHook(FoeEditHook hook) { sEditHook = hook; }
+
+std::string StageFoeEdit(const FoeEdit& edit) {
+    if (!sStaging.open) return "only while the field.foe_team hook runs (on_foe_team)";
+    if (edit.member < 1 || edit.member > 6) return "member is 1 to 6";
+    if (pokemon_data_number == nullptr || edit.species < 1 || edit.species >= *pokemon_data_number) return "not a real species";
+    for (uint16_t mv : edit.moves) {
+        if (mv != 0 && (waza_data_number == nullptr || mv >= *waza_data_number)) return "not a real move";
+    }
+    if (edit.moves[0] == 0 && edit.moves[1] == 0 && edit.moves[2] == 0 && edit.moves[3] == 0) return "needs at least one move";
+    sStaging.edits.push_back(edit);
+    return "";
+}
+
 void Clear() {
     Restore();
     for (bool& b : sState.foeArmed) b = false;
@@ -303,10 +325,53 @@ static void ShadowRematch(u16 id, u16 encountId) {
     }
 }
 
+static void BuildFoe(u16 id, s32 allowNoAi, void* hero, u16 encountId) {
+    using namespace xd::teams;
+    uint8_t* tr = nullptr;
+    if (sEditHook == nullptr || id >= deckGetTrainerSize() || fightTrainerDB_GetKindDataId(id) == 1 || (tr = TrainerRow(id)) == nullptr) {
+        PortXD_RealCreateTrainerHero(id, allowNoAi, hero, encountId);
+        return;
+    }
+    const u16 enc = encountId != 0 ? encountId : fightGetFightEncountDataId();
+    std::vector<FoeMember> members;
+    for (int j = 0; j < 6; j++) {
+        const uint16_t row = Be16(tr + 0x1C + 2 * j);
+        if (row == 0) continue;
+        FoeMember m;
+        m.slot = j + 1, m.row = row, m.shadow = (tr[4] & (1u << j)) != 0;
+        const uint8_t* r = m.shadow ? nullptr : PokemonRow(row);
+        if (r != nullptr) m.species = Be16(r), m.level = r[2];
+        members.push_back(m);
+    }
+    void* battle = fightEncountDataBiosGetPtr(enc);
+    const int kind = battle != nullptr ? fightEncountDataBiosGetFightKind(battle) : 0;
+    sStaging.edits.clear();
+    sStaging.open = true;
+    sEditHook(enc, id, kind, Be16(tr + 0x2A), members);
+    sStaging.open = false;
+    std::vector<Undo> put;
+    for (const FoeEdit& e : sStaging.edits) {
+        const uint16_t row = Be16(tr + 0x1C + 2 * (e.member - 1));
+        const std::string who = "[teams] field.foe_team: trainer " + std::to_string(id) + " member " + std::to_string(e.member) + ": ";
+        uint8_t* r = (row != 0 && (tr[4] & (1u << (e.member - 1))) == 0) ? PokemonRow(row) : nullptr;
+        if (r == nullptr) { std::fprintf(stderr, "%sno plain Pokemon there (empty or Shadow): left alone\n", who.c_str()); continue; }
+        if (e.was != 0 && e.was != row) { std::fprintf(stderr, "%sthe slot holds deck row %u, not %u: left alone\n", who.c_str(), row, e.was); continue; }
+        bool seen = false;
+        for (const Undo& u : put) seen = seen || u.where == r;
+        if (!seen) put.push_back({r, std::vector<uint8_t>(r, r + kPokemonRow)});
+        PutBe16(r, e.species);
+        for (int i = 0; i < 4; i++) PutBe16(r + 0x14 + 2 * i, e.moves[i]);
+        std::fprintf(stderr, "[teams] field.foe_team: battle %u trainer %u member %d (row %u, level %u) is species %u for this build\n", enc, id, e.member, row, r[2], e.species);
+    }
+    sStaging.edits.clear();
+    PortXD_RealCreateTrainerHero(id, allowNoAi, hero, encountId);
+    for (auto it = put.rbegin(); it != put.rend(); ++it) std::memcpy(it->where, it->was.data(), it->was.size());
+}
+
 extern "C" void fightTrainerCreateFightTrainerDataIdToHero(u16 id, s32 allowNoAi, void* hero, u16 encountId) {
     ShadowRematch(id, encountId);
     if (!xd::teams::Armed()) {
-        PortXD_RealCreateTrainerHero(id, allowNoAi, hero, encountId);
+        BuildFoe(id, allowNoAi, hero, encountId);
         return;
     }
     const u16 enc = encountId != 0 ? encountId : fightGetFightEncountDataId();
@@ -350,7 +415,7 @@ extern "C" void fightTrainerCreateFightTrainerDataIdToHero(u16 id, s32 allowNoAi
     }
     uint8_t* tr = TrainerRow(id);
     if (slot < 0 || tr == nullptr) {
-        PortXD_RealCreateTrainerHero(id, allowNoAi, hero, encountId);
+        BuildFoe(id, allowNoAi, hero, encountId);
         return;
     }
     const xd::teams::Team& team = sState.foe[slot];

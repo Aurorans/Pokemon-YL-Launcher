@@ -70,9 +70,9 @@ disc.extra = function(name)
   }
 end
 disc.has_extra = disc2_has
-model = {retarget = model_retarget, battle_from_own = model_battle_from_own, battle_aura = model_battle_aura, part_map = model_part_map}
+model = {graft_hair = model_graft_hair, retarget = model_retarget, battle_from_own = model_battle_from_own, battle_aura = model_battle_aura, part_map = model_part_map}
 picture = {fit = picture_fit, frames = picture_frames, png = picture_png, size = picture_size}
-texture = {find = texture_find}
+texture = {find = texture_find, list = texture_list}
 render = {pictures = render_pictures}
 mod = {read = mod_read, list = mod_list}
 out = {write = out_write}

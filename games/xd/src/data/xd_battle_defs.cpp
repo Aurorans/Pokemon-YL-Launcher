@@ -190,7 +190,7 @@ bool ParseBlock(Ctx& c, const js::Value& v, Block& b, bool moveContext) {
   if (found == 0) { c.Problem(v.line, "an effect needs one of: stat, status, heal, hurt, recoil, drain, switch_out, force_switch, weather, remove_item, message, set_type, field, set_ability, terrain, cure_status"); return false; }
   if (found > 1 && !(Get(v, "message") && found == 2)) { c.Problem(v.line, "an effect holds only one action (put the others in their own { }); \"message\" may go with it"); return false; }
   static const std::set<std::string> known = {"stat", "stages", "status", "heal", "hurt", "recoil", "drain", "switch_out", "force_switch", "weather", "remove_item",
-                                              "message", "set_type", "field", "set_ability", "terrain", "cure_status", "hurt_dealt", "moody", "side", "steal_item", "restore_berry", "transform", "turns", "end_message", "target", "chance", "when"};
+                                              "message", "set_type", "field", "set_ability", "terrain", "cure_status", "hurt_dealt", "moody", "side", "steal_item", "restore_berry", "transform", "turns", "end_message", "target", "chance", "when", "message_replaces"};
   for (const auto& k : v.order) if (!known.count(k)) { c.Problem(v.line, "unknown key \"" + k + "\" in an effect"); return false; }
   std::string t;
   if (const js::Value* tv = Get(v, "target")) {
@@ -209,6 +209,12 @@ bool ParseBlock(Ctx& c, const js::Value& v, Block& b, bool moveContext) {
   if (const js::Value* m = Get(v, "message")) {
     if (!Str(*m, b.message) || b.message.size() > 120) { c.Problem(v.line, "\"message\" is text of at most 120 letters"); return false; }
     if (!CheckPlaceholders(c, v.line, b.message)) return false;
+  }
+  if (const js::Value* mr = Get(v, "message_replaces")) {
+    if (mr->kind != js::Value::Kind::Bool) { c.Problem(v.line, "\"message_replaces\" is true or false"); return false; }
+    if (kindKey != "stat") { c.Problem(v.line, "\"message_replaces\" works on a \"stat\" effect only"); return false; }
+    if (mr->boolean && b.message.empty()) { c.Problem(v.line, "\"message_replaces\" needs a \"message\" (the line that takes the game's place)"); return false; }
+    b.messageReplaces = mr->boolean;
   }
   if (kindKey == "stat") {
     std::string s;

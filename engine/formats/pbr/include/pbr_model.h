@@ -182,6 +182,7 @@ struct Model {
   std::vector<Image> images;
   std::vector<Tlut> tluts;
   std::vector<Animation> animations;
+  bool share_extra_tails = false;
   std::vector<ExtraMotion> extra_motions;
   std::optional<std::vector<int>> bound_head;
   std::set<int> eye_images;
@@ -195,6 +196,7 @@ std::vector<Seg> track_segments(const Track& t);
 double track_value_segs(const std::vector<Seg>& segs, double track_start, double frame);
 double track_value(const Track& t, double frame);
 double foot_stride(const std::vector<double>& pts, int frames, int n);
+double body_stride(const std::vector<double>& pts, int frames, int n);
 
 std::vector<Mat> pose_at(const Model& model, const Animation* anim, double frame);
 

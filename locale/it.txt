@@ -525,6 +525,9 @@
 = "scripts" must be true or false
 > "scripts" deve essere true o false
 
+= "also_in_story" must be true or false
+> "also_in_story" deve essere true o false
+
 = made for a newer script interface than this port has (script_api %d)
 > fatto per un'interfaccia di script più recente di quella di questo port (script_api %d)
 
@@ -13161,3 +13164,24 @@
 
 = Also, the flames of Alolan Marowak, Mega Charizard and Mega Blaziken look like flames again (see-through, with their own shape) and no longer like flat orange sheets.
 > Inoltre le fiamme di Marowak di Alola, Mega-Charizard e Mega-Blaziken tornano a sembrare fiamme (trasparenti, con la loro forma) e non più lastre arancioni piatte.
+
+= Small update available: %d changed
+> Piccolo aggiornamento disponibile: %d modificati
+
+= Made by converter %s, now %s. Only the models that changed are made again (about %d minutes), the rest stays as it is.
+> Creato con il convertitore %s, ora %s. Vengono rifatti solo i modelli cambiati (circa %d minuti), il resto resta com'è.
+
+= Can't start: there is nothing to update.
+> Impossibile avviare: non c'è niente da aggiornare.
+
+= Update %d models (about %d minutes)
+> Aggiorna %d modelli (circa %d minuti)
+
+= Make everything again
+> Rifai tutto
+
+= Changed: %s
+> Modificati: %s
+
+= Heads-up: this copy is from before the models kept their walking and running animations, so a follower, the Safari Zone's Pokemon and other mods move these Pokemon with a plain bounce. Making it again gives them real walking and running.
+> Attenzione: questa copia è di prima che i modelli conservassero le animazioni di camminata e di corsa, perciò un compagno, i Pokémon della Zona Safari e altre mod muovono questi Pokémon con un semplice saltello. Rifacendola avranno una vera camminata e una vera corsa.

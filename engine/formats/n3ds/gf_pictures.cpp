@@ -303,6 +303,10 @@ const GfCoord* colour_coord(const GfMaterial& mt) {
 }
 
 static bool effect_layer_before_0213(const GfMaterial& mt);
+static bool is_solid_layer(const GfMaterial& mt) {
+  const bool layered = mt.shader.find("_Lay") != std::string::npos || mt.shader.find("_lay") != std::string::npos;
+  return layered && mt.has_blend && ((mt.blend >> 16) & 0xFu) == 1u && ((mt.blend >> 20) & 0xFu) == 0u && mt.has_depth && ((mt.depth >> 12) & 1u);
+}
 bool is_additive_glow(const GfMaterial& mt) {
   return mt.has_blend && ((mt.blend >> 20) & 0xFu) == 1u && contains(mt.name, "Inc") && !effect_layer_before_0213(mt);
 }
@@ -313,6 +317,10 @@ bool is_constant_glow(const GfMaterial& mt) {
   return true;
 }
 
+bool is_inner_glow(const GfMaterial& mt) {
+  return mt.has_blend && ((mt.blend >> 16) & 0xFu) == 6u && mt.has_depth && !(mt.depth & 1u);
+}
+
 bool is_effect_layer(const GfMaterial& mt) { return effect_layer_before_0213(mt) || is_additive_glow(mt); }
 
 static bool effect_layer_before_0213(const GfMaterial& mt) {
@@ -321,7 +329,7 @@ static bool effect_layer_before_0213(const GfMaterial& mt) {
   std::string n0 = c0 ? c0->name : "";
   if (mt.coords.empty() && contains(mt.shader, "Mask")) return true;
   if (contains(mt.shader, "_Thunder") || starts(mt.name, "AuraEf") || (starts(mt.name, "GlowInc") && contains(mt.shader, "_Glow"))) return true;
-  return contains(n0, "Mask") || contains(mt.shader, "pokabu_Tail") ||
+  return (contains(n0, "Mask") && !is_solid_layer(mt)) || contains(mt.shader, "pokabu_Tail") ||
          (contains(mt.shader, "Fire") && contains(mt.name, "Inc") && !contains(mt.name, "Fire"));
 }
 

@@ -197,6 +197,100 @@ Saves, settings, mods, logs and bug reports live in one data folder: {p['data']}
 """
 
 
+NEW_0912 = """New in 0.9.12
+------------
+- Ultra Sun / Ultra Moon models: Primal Kyogre's fins and body are solid (make the models again to get it): the
+  patterned windows on Primal Kyogre's fins, head and body showed the arena wall behind them. Now the glowing red,
+  yellow and teal patterns sit on a solid body, as in the real model. Torracat's bell now shows the little clapper
+  inside it. Press Make on the Gen 5-7 pack to get it; no other Pokemon looks different.
+- Gen 4-7 rules: Struggle, Roar and Whirlwind could never hit; fixed. (They are meant to never miss; the number
+  written for that made every attempt miss.)
+- Gen 4, 5, 6 and 7 rule sets: many more battle rules now match the real games (the Original rule set is unchanged,
+  move for move). Moves: Struggle's recoil is a quarter of the user's own HP; spread moves (Rock Slide, Earthquake,
+  Surf ...) do three quarters of their damage when they hit two Pokemon; Surf also hits your partner; Waterfall can
+  make the foe flinch; Acid lowers Sp. Def; Explosion and Self-Destruct no longer halve the target's Defense from Gen
+  5; Tailwind lasts four turns from Gen 5; Knock Off hits harder against a held item from Gen 6; Facade is not
+  weakened by a burn from Gen 6; Recover has 10 PP; Mind Reader, Lock-On, Foresight, Odor Sleuth, Bide and Struggle
+  can no longer miss; Roar and Whirlwind never miss and go through Protect from Gen 6; Bide goes first; Water Shuriken
+  is a physical move in Gen 6; a few moves are contact moves (or stop being) and can be copied by Magic Coat, Snatch
+  or Mirror Move as in their generation.
+- Abilities and items: Static, Flame Body, Poison Point and Cute Charm trigger 30 % of the time and Effect Spore 30 %
+  from Gen 4; Rough Skin takes an eighth of the attacker's HP in Gen 4 and 7, a sixteenth in Gen 5 and 6; Sturdy also
+  keeps the holder at 1 HP from full HP (Gen 5 on); Pixilate, Aerilate and Refrigerate boost by 30 % in Gen 6; Gale
+  Wings works at any HP in Gen 6; Prankster's status moves fail against Dark Pokemon in Gen 7; Weak Armor raises Speed
+  by one stage (not two) and Iron Barbs hurts for a sixteenth in Gen 5 and 6; Parental Bond's second hit is half as
+  strong in Gen 6; Normalize boosts its moves by 20 % in Gen 7; Light Ball also doubles Pikachu's Attack;
+  type-boosting items (Charcoal, Mystic Water ...) give +20 % and the Sitrus Berry heals a quarter of the HP.
+- Gen 4, 5, 6 and 7 rule sets, second round (the Original rule set is unchanged): Growth also raises Attack from Gen 5
+  (twice as much in sun); Minimize raises evasion by two and Tail Glow Sp. Atk by three from Gen 5; String Shot and
+  Sweet Scent lower by two from Gen 6; Volt Tackle can paralyse (Gen 4 on); Protect, Detect and Endure used again and
+  again fail by thirds, not halves (Gen 5 on); binding moves (Wrap, Fire Spin ...) hurt an eighth each turn and last 4
+  or 5 turns (Gen 6 on); Toxic from a Poison Pokemon never misses and sound moves go through a Substitute (Gen 6 on);
+  Volt Absorb takes Thunder Wave (Gen 4 on); Stench makes the foe flinch one time in ten (Gen 5 on); Overcoat does not
+  stop powder moves in Gen 5; Fell Stinger gives +2 Attack in Gen 6; in Gen 7 the Figy-type berries are eaten at a
+  quarter of the HP and heal half, and Soul Dew gives Latias and Latios stronger Dragon and Psychic moves instead of
+  more Sp. Atk and Sp. Def. Also: the Exp. Share for the whole team is on in Gen 6 and 7, the Poke Ball shakes use the
+  later games' formula in Gen 6 and 7, and each generation has its own EV yields.
+- Gen 4: the sandstorm raises the Sp. Def of Rock Pokemon (it started in Gen 5 here; the real Gen 4 games already had
+  it).
+- The launcher updates only the models that changed: when a new version only changes a few Ultra Sun / Ultra Moon or
+  Battle Revolution models, the Extra assets page offers "Update N models (about M minutes)" and makes just those
+  again, instead of the whole pack (the Gen 5-7 pack takes over an hour). "Make everything again" stays next to it.
+  This update itself changes the cries, so the first time you do need the full make for the Gen 5-7 pack (see the
+  cries line below); after that, small changes are quick.
+- Porygon-Z has its eyes in the Gen 4 pack made from your Battle Revolution disc (make the Gen 4 pack again to get it;
+  only Porygon-Z is drawn again).
+- Gen 5, 6 and 7 move priorities are right: Fake Out goes first with +3, Protect, Detect and Endure +4, Extreme Speed
+  +2, and the other moves that go early or late as in their games. Only the Gen 4-7 rule sets are affected; the
+  Original rule set is unchanged.
+- Gen 5-7 cries: Woobat, Blitzle, Swoobat, Reuniclus, Joltik, Drapion and 7 more Gen 4-5 Pokemon had another Pokemon's
+  cry (Woobat used Mew's). They now have their own. Make the Gen 5-7 pack again to get it.
+- Walking Pokemon keep their walk: some big Ultra Sun / Ultra Moon and Battle Revolution models (Arcanine, Kangaskhan,
+  Ninetales and others) lost their walk and run to make room in the file; now they keep them. Pokemon with no legs
+  move their own way: snakes and worms slither, balls and boulders roll, floating Pokemon glide. Make the packs again
+  to get it (the launcher tells you when).
+- With the Pokemon Follow mod: a Pokemon put away just as you go through a door no longer gets stuck half put away in
+  the next room.
+- A mod's own mode now uses the newest rules your packs allow (it played with the Gen 3 rules since 0.9.11), starts
+  without a detour through another place first, and a Shadow Pokemon there lists its Shadow moves first, as in the
+  game.
+- A sound effect that buzzed is fixed (the sound player waited wrongly for a note to end; it is part of the game's
+  updated source).
+- The stream overlay's moving-picture helper stays out of the way: it runs at the lowest priority so it does not slow
+  the game, and gives up for the session after two runs that make no picture.
+- For mod makers: a room change that only adds a door now counts as a place mod; a mod can add its own people (their
+  own rows in the people table); a mod can have its own minigame screen, entered like Battle Bingo; and the people of
+  the rooms no longer get mixed up when a mod adds a room. See docs/modding (rooms, change-data, minigames).
+- For mod makers, also: a mod's message texts can be longer than the game's own (the Battle Sim's training programs
+  too); a stat-change block can show its own line instead of the game's "rose / fell" line; a mod can change a foe's
+  team just before a battle, change how people and Pokemon look and give a model another model's hair; story scripts
+  can empty the bag, set the money and give a Pokemon's moves their PP; a single battle can be made a double battle, and
+  the teams of the opening Battle Sim can be changed. See docs/modding.
+- Rowlet's head is round again (Gen 5-7 pack): since 0.9.8 a Pokemon with a second body that only shows in some moves
+  (Rowlet's open wings) had its normal body slimmed too hard, so it looked lumpy. Make the Gen 5-7 pack again to get
+  it.
+- Mods that add moves or Pokemon work with the Gen 4 and Gen 5-7 packs: a mod's new moves took the numbers the packs'
+  moves use, so every Pokemon's level-up moves were wrong (often the mod's own move). Now the mod's rows come after
+  the packs'. If you played with such a mod and the packs, start a new game. The mod checker no longer calls a pack's
+  move "not found".
+- Mods together can add up to 256 new trainers (it was 64, too few for several story mods at once).
+- Android: starting a mod's own mode from VS MODE works (the restart forgot it was the mode and began a normal New
+  Game).
+- A mod that only adds its own mode stays out of the story: it is no longer loaded into a story New Game or Continue,
+  only into its own mode (VS MODE). A mod with a mode and story content says "also_in_story": true in mod.json.
+- For mod makers: pictures from your own disc in a minigame: a mod's make script can list an archive's pictures
+  (texture.list, make interface 5) and write them into the mod's own folder when the mod is added, and the minigame
+  screen draws them like the mod's own pictures (for example the Pokemon faces). Nothing from the disc goes in the
+  shared mod.
+- Online: a 0.9.12 game only battles another 0.9.12 game (battle version 14), because the Gen 4-7 rules and the move
+  priorities now work out differently. An older game is refused with a message that the other player needs the same
+  game version. Trades are not affected.
+- Still as in XD, waiting for the decomp: how long sleep, confusion, Taunt, Encore and Disable last, the confusion
+  self-hit chance, the experience formula and Hidden Power's power (the request is written). Online rooms played with
+  these rule sets need both players on this version.
+"""
+
+
 NEW_0911 = """New in 0.9.11
 ------------
 - A fix for mods that add their own mode (it starts straight in its own room): choosing a mod's own mode on the title's
@@ -1471,7 +1565,7 @@ The full history is on the GitHub releases page: """ + RELEASES_URL + """
 
 
 def new_in():
-    return NEW_0911 + chr(10) + NEW_0910 + chr(10) + NEW_099 + chr(10) + NEW_098 + chr(10) + NEW_097 + chr(10) + NEW_096 + chr(10) + NEW_095 + chr(10) + NEW_094 + chr(10) + NEW_093 + chr(10) + NEW_092 + chr(10) + NEW_091 + chr(10) + NEW_090 + chr(10) + NEW_0817 + chr(10) + NEW_0816 + chr(10) + NEW_0815 + chr(10) + NEW_0814 + chr(10) + NEW_0813 + chr(10) + NEW_0812 + chr(10) + NEW_0811 + chr(10) + NEW_0810 + chr(10) + NEW_089 + chr(10) + NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
+    return NEW_0912 + chr(10) + NEW_0911 + chr(10) + NEW_0910 + chr(10) + NEW_099 + chr(10) + NEW_098 + chr(10) + NEW_097 + chr(10) + NEW_096 + chr(10) + NEW_095 + chr(10) + NEW_094 + chr(10) + NEW_093 + chr(10) + NEW_092 + chr(10) + NEW_091 + chr(10) + NEW_090 + chr(10) + NEW_0817 + chr(10) + NEW_0816 + chr(10) + NEW_0815 + chr(10) + NEW_0814 + chr(10) + NEW_0813 + chr(10) + NEW_0812 + chr(10) + NEW_0811 + chr(10) + NEW_0810 + chr(10) + NEW_089 + chr(10) + NEW_088 + chr(10) + NEW_087 + chr(10) + NEW_086 + chr(10) + NEW_085 + chr(10) + NEW_084 + chr(10) + NEW_083 + chr(10) + NEW_082 + chr(10) + NEW_081 + chr(10) + NEW_080 + chr(10) + NEW_077 + chr(10) + NEW_076 + chr(10) + NEW_075 + chr(10) + NEW_074 + chr(10) + NEW_073 + chr(10) + NEW_072 + chr(10) + NEW_071 + chr(10) + NEW_070 + chr(10) + NEW_061 + chr(10) + NEW_060 + chr(10) + NEW_05X
 
 
 def known_issues(system):

@@ -524,6 +524,9 @@
 = "scripts" must be true or false
 > "scripts" は true か false にしてください
 
+= "also_in_story" must be true or false
+> "also_in_story" は true か false にしてください
+
 = made for a newer script interface than this port has (script_api %d)
 > このポートより新しいスクリプトインターフェース用です(script_api %d)
 
@@ -13185,3 +13188,24 @@
 
 = Also, the flames of Alolan Marowak, Mega Charizard and Mega Blaziken look like flames again (see-through, with their own shape) and no longer like flat orange sheets.
 > また、アローラガラガラ、メガリザードン、メガバシャーモの炎が、平らなオレンジ色の板ではなく、透け感のある本来の形の炎として表示されます。
+
+= Small update available: %d changed
+> 小さなアップデートがあります：%d件が変更されました
+
+= Made by converter %s, now %s. Only the models that changed are made again (about %d minutes), the rest stays as it is.
+> コンバーター%sで作成されました（現在は%s）。変更されたモデルだけを作り直します（約%d分）。そのほかはそのままです。
+
+= Can't start: there is nothing to update.
+> 開始できません：更新するものがありません。
+
+= Update %d models (about %d minutes)
+> %d個のモデルを更新（約%d分）
+
+= Make everything again
+> すべて作り直す
+
+= Changed: %s
+> 変更：%s
+
+= Heads-up: this copy is from before the models kept their walking and running animations, so a follower, the Safari Zone's Pokemon and other mods move these Pokemon with a plain bounce. Making it again gives them real walking and running.
+> ご注意：このコピーは、モデルが歩きと走りのアニメーションを保持する前のものです。そのため、お供のポケモンやサファリゾーンのポケモン、その他のMODでは、これらのポケモンは単純な跳ねる動きで移動します。作り直すと、本物の歩きと走りになります。

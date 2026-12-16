@@ -18,6 +18,7 @@ bool CheckModEntry(int fsysType, const std::string& mod, std::vector<uint8_t>& d
 bool CheckModScript(const std::string& mod, std::vector<uint8_t>& data, const std::vector<engine::mods::AddedRow>& rows, std::string& why);
 void BuildRooms(engine::mods::RowsJob& job);
 bool CheckMessageText(const std::string& text, std::string& why);
+bool EncodeMessageText(const std::string& text, std::vector<uint8_t>& out);
 void SetFlagRowsTaken(uint32_t count);
 
 void AddDeckTables(const engine::mods::EntryReader& read, engine::mods::DataCatalog& out);

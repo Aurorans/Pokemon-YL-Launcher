@@ -431,8 +431,10 @@ int main(int argc, char** argv) {
           "the label mistakes are said");
     check(labelOf("Epsilon Too").empty() && has_message(m, Message::Level::Problem, "has the label thing:ada.pack/epsilon"), "two rows with one label: the second has none, it is said");
     check(has_message(m, Message::Level::Problem, "no row has the label \"thing:base/nothing\" on this disc"), "an unknown base label is refused");
-    check(r.added.size() == 9 && r.added[0].copyOf == 1 && r.added[1].copyOf == 1 && r.added[2].copyOf == 1,
+    check(r.added.size() == 9 && r.added[1].copyOf == 1 && r.added[2].copyOf == 1 && r.added[3].copyOf == 1,
           "copy by label (base/ and a mod's own) finds the rows");
+    check(!r.added.empty() && r.added[0].key == "Ice Stone" && r.added[0].id == 6 && labelOf("Delta Two") != "(none)" && r.added[1].id == 7,
+          "the built-in layer's row gets the first number, the mods' rows follow it");
     check(AddedRowsJson(r.added).find("\"label\": \"thing:ada.pack/delta-two\"") != std::string::npos, "the mod -> numbers map has the labels");
   }
   {
@@ -960,6 +962,65 @@ int main(int argc, char** argv) {
     const DataApplyResult r2 = ApplyDataMods(tc, {{"t", "T", "data/t.json", "{ \"text\": { \"#1.ge\": \"hallo\" } }"}}, disc_reader(tdisc), m2);
     check(r2.texts.empty() && r2.entries.empty() && !has_message(m2, Message::Level::Problem, ""),
           "text: a language whose copy is not there (German): nothing changed, no problem said");
+  }
+
+  {
+    FakeDisc ldisc;
+    const std::string plain = "1:hello|2:world|";
+    ldisc.files["msg.fsys"] = make_fsys({{"msg", "msg.bin", std::vector<uint8_t>(plain.begin(), plain.end()), false}});
+    const auto find = [](const std::string& s, uint32_t id, size_t& at, size_t& end) {
+      const std::string key = std::to_string(id) + ":";
+      for (size_t p = 0; p < s.size();) {
+        const size_t bar = s.find('|', p);
+        if (bar == std::string::npos) return false;
+        if (s.compare(p, key.size(), key) == 0) {
+          at = p + key.size(), end = bar;
+          return true;
+        }
+        p = bar + 1;
+      }
+      return false;
+    };
+    DataCatalog lc;
+    lc.text.places.push_back({"msg.fsys", "msg.bin", 0});
+    lc.text.read = [find](const uint8_t* t, size_t room, uint32_t id, std::string& out) {
+      const std::string s(reinterpret_cast<const char*>(t), room);
+      size_t a = 0, e = 0;
+      if (!find(s, id, a, e)) return false;
+      out = s.substr(a, e - a);
+      return true;
+    };
+    lc.text.write = [find](uint8_t* t, size_t room, const std::map<uint32_t, std::string>& texts, std::vector<uint32_t>& written, std::string& error) {
+      std::string s(reinterpret_cast<const char*>(t), room);
+      for (const auto& [id, words] : texts) {
+        size_t a = 0, e = 0;
+        if (!find(s, id, a, e)) continue;
+        if (words.size() > e - a) {
+          error = "too long";
+          written.clear();
+          return false;
+        }
+        s.replace(a, e - a, words + std::string(e - a - words.size(), ' '));
+        written.push_back(id);
+      }
+      std::memcpy(t, s.data(), room);
+      return true;
+    };
+    lc.text.existsOutside = [](const EntryReader&, uint32_t id) { return id == 500; };
+    std::vector<Message> m;
+    const DataApplyResult r = ApplyDataMods(
+        lc, {{"t", "T", "data/t.json", "{ \"text\": { \"#1\": \"hello there, a much longer text\", \"#2\": \"hi\", \"#500\": \"a room's text\", \"#99\": \"nobody\" } }"}},
+        disc_reader(ldisc), m);
+    std::string got;
+    for (const auto& [place, bytes] : r.entries) got.assign(bytes.begin(), bytes.end());
+    std::vector<uint32_t> longIds;
+    for (const TextChange& c : r.longTexts) longIds.push_back(c.id);
+    check(got == "1:hello|2:hi   |", "long text: the text that fits goes in place, the table keeps its size (got \"" + got + "\")");
+    check(longIds == std::vector<uint32_t>({1, 500}), "long text: the too-long text and the room's text come back as longTexts");
+    check(has_message(m, Message::Level::Problem, "#99"), "long text: a number nothing has is still a problem");
+    std::vector<Message> m2;
+    const DataApplyResult r2 = ApplyDataMods(lc, {{"t", "T", "data/t.json", "{ \"text\": { \"#1\": \"hi\" } }"}}, disc_reader(ldisc), m2);
+    check(r2.longTexts.empty() && r2.texts.size() == 1, "long text: a text that fits is never handed to the game (same bytes as before)");
   }
 
   std::printf(sOk ? "data_mods_test: all passed\n" : "data_mods_test: FAILED\n");
