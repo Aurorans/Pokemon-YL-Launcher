@@ -163,6 +163,8 @@ public:
     std::vector<const FoundMod*> on = ChooseMods(list);
     for (const FoundMod* mod : on) {
       mResult.active.push_back(mod->manifest);
+      mResult.modFolders.emplace_back(mod->manifest.id, mod->folder);
+      mResult.layoutTarget = mOpt.disc.gameId;
       mResult.activeApplies.push_back(VerdictOf(*mod));
       if (!mod->texturePack) CollectFiles(*mod);
     }
@@ -267,6 +269,9 @@ private:
         enabled = InPlaythrough(id);
       }
       if (!enabled) {
+        continue;
+      }
+      if (mOpt.skipModeOnly && found != nullptr && found->manifest.ModeOnly() && !EqualNoCase(found->manifest.id, mOpt.modeMod)) {
         continue;
       }
       const FoundMod* mod = found;
@@ -831,6 +836,7 @@ private:
     mResult.dataChanges = std::move(applied.changes);
     mResult.addedRows = std::move(applied.added);
     mResult.addedTexts = std::move(applied.addedTexts);
+    mResult.longTexts = std::move(applied.longTexts);
     mEditedAssets = std::move(applied.editedAssets);
     mResult.addedTextGroup = catalog->addedTextGroup;
     if (!mResult.addedRows.empty()) {
@@ -1307,6 +1313,62 @@ void SetLooksOnlyColumns(std::map<std::string, std::vector<std::string>> columns
   sLooksColumns = std::move(columns);
 }
 
+namespace {
+bool AdditiveFail(std::string* why, const std::string& text) {
+  if (why != nullptr) *why = text;
+  return false;
+}
+}
+
+bool ObjectsAreAdditive(const std::string& text, std::string* why) {
+  json::Value doc;
+  json::Reader reader(text);
+  if (!reader.Document(doc) || doc.kind != json::Value::Kind::Object) return AdditiveFail(why, std::string("it is not a { ... } block"));
+  for (const std::string& key : doc.order) {
+    const json::Value& v = doc.fields.at(key);
+    if (key.empty() || key[0] == '_') continue;
+    if (key == "replace_people") {
+      if (v.kind == json::Value::Kind::Bool && !v.boolean) continue;
+      return AdditiveFail(why, std::string("\"replace_people\" leaves out the room's own people"));
+    }
+    if (key == "doors") return AdditiveFail(why, std::string("it changes the room's doors"));
+    if (key == "music") return AdditiveFail(why, std::string("it changes the room's music"));
+    if (key == "people") {
+      for (const json::Value& p : v.items) {
+        for (const char* own : {"talk", "move"}) {
+          const auto it = p.fields.find(own);
+          if (it != p.fields.end() && it->second.kind == json::Value::Kind::String && !it->second.text.empty())
+            return AdditiveFail(why, Fmt("a person's \"%s\" names a function of the room's own script (use \"%s_lua\", a story function of the mod)", own, own));
+        }
+      }
+      continue;
+    }
+    if (key == "zones") {
+      for (const json::Value& z : v.items) {
+        if (z.fields.find("area") == z.fields.end()) return AdditiveFail(why, std::string("a zone uses one of the room's own map events (use an \"area\")"));
+        if (const auto run = z.fields.find("run"); run != z.fields.end() && !(run->second.kind == json::Value::Kind::String && run->second.text.empty()))
+          return AdditiveFail(why, std::string("a zone's \"run\" names a function of the room's own script (use \"run_lua\", a story function of the mod)"));
+      }
+      continue;
+    }
+    if (key == "chests") continue;
+    return AdditiveFail(why, Fmt("\"%s\" is not something a room of the game can be given", key.c_str()));
+  }
+  return true;
+}
+
+bool RecipeIsAdditive(const std::string& text, std::string* why) {
+  json::Value doc;
+  json::Reader reader(text);
+  if (!reader.Document(doc) || doc.kind != json::Value::Kind::Object) return AdditiveFail(why, std::string("it is not a { ... } block"));
+  for (const std::string& key : doc.order) {
+    if (key.empty() || key[0] == '_') continue;
+    if (key == "format" || key == "version" || key == "name" || key == "base" || key == "base_hash" || key == "pieces" || key == "entrances") continue;
+    return AdditiveFail(why, Fmt("\"%s\" changes what the room already has", key.c_str()));
+  }
+  return true;
+}
+
 AppliesVerdict CheckApplies(const ModFolder& mod, const LooksOrSound& looks, const DiscView* disc) {
   AppliesVerdict v;
   v.claimed = v.effective = mod.manifest.applies;
@@ -1440,6 +1502,19 @@ AppliesVerdict CheckApplies(const ModFolder& mod, const LooksOrSound& looks, con
   for (const char* sub : {"objects", "texts", "rooms"}) {
     for (const std::string& f : filesIn(sub)) {
       if (place && addedFloors.count(roomName(f)) != 0) continue;
+      if (place && std::string(sub) == "objects" && f.find('/') == std::string::npos && Lower(fs::path(f).extension().string()) == ".json") {
+        std::string text, why;
+        if (readText("objects", f, text) && ObjectsAreAdditive(text, &why)) continue;
+        return downgrade(Fmt(Tr("it changes a room the game already has (%s/%s)"), "objects", (f + (why.empty() ? "" : ": " + why)).c_str()));
+      }
+      if (place && std::string(sub) == "rooms") {
+        const bool recipe = f == roomName(f) + "/room.json";
+        const bool part = f.compare(0, roomName(f).size() + 7, roomName(f) + "/parts/") == 0;
+        if (part) continue;
+        std::string text, why;
+        if (recipe && readText("rooms", f, text) && RecipeIsAdditive(text, &why)) continue;
+        return downgrade(Fmt(Tr("it changes a room the game already has (%s/%s)"), "rooms", (f + (recipe && !why.empty() ? ": " + why : std::string())).c_str()));
+      }
       if (place) return downgrade(Fmt(Tr("it changes a room the game already has (%s/%s)"), sub, f.c_str()));
       if (std::string(sub) == "objects") return downgrade(Tr("it adds people, zones, chests or music to rooms (objects/)"));
       if (std::string(sub) == "texts") return downgrade(Tr("it adds text to rooms (texts/)"));

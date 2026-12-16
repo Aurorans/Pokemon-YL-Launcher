@@ -34,8 +34,8 @@ mc::GameRules Rules() {
   r.gameIds = {"GXXE01", "GXXP01", "GXXJ01"};
   r.scriptHooks = {"battle.damage", "battle.damage_predict", "battle.move_used", "battle.turn_start", "battle.turn_end", "battle.end",
                   "field.room_ready", "field.battle_start", "field.battle_end", "field.item_use", "field.step", "field.flag_changed", "field.money_changed", "field.pokemon_caught",
-                  "field.menu_open", "battle.ability", "battle.ai_switch", "battle.ai_item", "field.replay_kept", "battle.controller"};
-  r.gameOnlyLua = {"story_function", "position", "room", "in_zone", "FLAG", "STORY", "set_trainer_team", "lend_team", "battle_tables"};
+                  "field.menu_open", "battle.ability", "battle.ai_switch", "battle.ai_item", "field.replay_kept", "battle.controller", "field.foe_team"};
+  r.gameOnlyLua = {"story_function", "position", "room", "in_zone", "FLAG", "STORY", "set_trainer_team", "lend_team", "battle_tables", "edit_foe_member", "model_looks"};
   r.checkMessageText = [](const std::string& text, std::string& why) { return xd::data::CheckMessageText(text, why); };
   xd::scripteffects::Install();
   r.looksOrSound = xd::playthrough::LooksOrSound;

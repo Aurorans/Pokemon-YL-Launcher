@@ -734,6 +734,11 @@ extern "C" bool PortXD_LoadMods(void) {
   options.looksOrSound = xd::playthrough::LooksOrSound;
   xd::scripteffects::Install();
   options.usePlaythroughMods = xd::pt::BootWorldMods(options.playthroughMods);
+  {
+    const char* inStory = std::getenv("XD_TEST_MODE_MOD_IN_STORY");
+    options.skipModeOnly = !(inStory != nullptr && inStory[0] == '1' && std::getenv("XD_SETTINGS_DIR") != nullptr);
+    if (const char* v = std::getenv("XD_MOD_MODE")) { options.modeMod = v; options.modeMod = options.modeMod.substr(0, options.modeMod.find('/')); }
+  }
   em::SetChoiceValues(xd::pt::BootModChoices());
   {
     xd::modassets::Context assets;

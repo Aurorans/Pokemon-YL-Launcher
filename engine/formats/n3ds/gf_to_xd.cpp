@@ -586,8 +586,27 @@ Built build(const Species& sp, const std::vector<uint8_t>& xd_bytes, const Opts&
     j.scale = sk.bind_s[i]; j.rot = sk.bind_r[i]; j.pos = sk.bind_t[i];
     m.joints.push_back(j);
   }
+  std::vector<const GfMesh*> mesh_order;
+  {
+    bool has_inner = false;
+    for (auto& mt : gm.materials) if (gfi::is_inner_glow(mt)) has_inner = true;
+    auto layer_of = [&](const GfMesh& me) {
+      if (me.subs.empty()) return 0;
+      for (auto& mt : gm.materials) {
+        if (mt.name != me.subs[0].name) continue;
+        for (int d = 0; d <= 9; d++) {
+          std::string a = "_Lay" + std::to_string(d), c = "_lay" + std::to_string(d);
+          if (mt.shader.find(a) != std::string::npos || mt.shader.find(c) != std::string::npos) return d;
+        }
+      }
+      return 0;
+    };
+    for (auto& me : gm.meshes) mesh_order.push_back(&me);
+    if (has_inner) std::stable_sort(mesh_order.begin(), mesh_order.end(), [&](const GfMesh* x, const GfMesh* y) { return layer_of(*x) < layer_of(*y); });
+  }
   std::map<std::string, int> holder;
-  for (auto& me : gm.meshes) {
+  for (const GfMesh* mp : mesh_order) {
+    const GfMesh& me = *mp;
     if (holder.count(me.name)) continue;
     pbr::Joint j;
     j.name = me.name;
@@ -766,6 +785,7 @@ Built build(const Species& sp, const std::vector<uint8_t>& xd_bytes, const Opts&
       ma.textures.push_back(tx);
     } else {
       ma.rendermode = 0x2005;
+      if (gfi::is_inner_glow(mt)) ma.rendermode |= 0x08000000;
       const uint8_t* c = gfi::is_constant_glow(mt) ? mt.colors[3] : (mt.coords.empty() && mt.shader.find("Core") != std::string::npos) ? mt.colors[4] : mt.colors[11];
       ma.ambient = ma.diffuse = {(double)c[0], (double)c[1], (double)c[2], 255.0};
     }
@@ -793,6 +813,7 @@ Built build(const Species& sp, const std::vector<uint8_t>& xd_bytes, const Opts&
     long long tot = 0;
     for (auto& me_ : gm.meshes) {
       if (hidden_mesh(me_)) continue;
+      if (mesh_hidden_at_idle(idle, me_.name)) continue;
       for (auto& sm : me_.subs) {
         auto mit = mat_index.find(sm.name);
         if (mit != mat_index.end() && gfi::is_additive_glow(gm.materials[mit->second])) continue;
@@ -828,7 +849,8 @@ Built build(const Species& sp, const std::vector<uint8_t>& xd_bytes, const Opts&
       for (int c = 0; c < 3; c++) { eye_lo[c] = eye_lo[c] - 0.05 * my_h; eye_hi[c] = eye_hi[c] + 0.05 * my_h; }
   }
   std::vector<std::string> hidden;
-  for (auto& me_ : gm.meshes) {
+  for (const GfMesh* mp_ : mesh_order) {
+    const GfMesh& me_ = *mp_;
     if (hidden_mesh(me_)) { hidden.push_back(me_.name); continue; }
     for (auto& sm : me_.subs) {
       auto mit = mat_index.find(sm.name);
@@ -1320,9 +1342,10 @@ Built build(const Species& sp, const std::vector<uint8_t>& xd_bytes, const Opts&
           flat.insert(flat.end(), fp.begin(), fp.end());
         }
         em.stride = flat.empty() ? 0.0 : pbr::foot_stride(flat, n + 1, npts);
+        if (!(em.stride > 0.0) && !flat.empty()) em.stride = pbr::body_stride(flat, n + 1, npts);
       }
       log(sf("INFO: kept field motion \"%s\" for followers: %d frames, stride %.1f (%s)", fm.first.c_str(), n, em.stride,
-             em.stride_measured ? "its own travel" : em.stride > 0 ? "from the feet" : "unknown"));
+             em.stride_measured ? "its own travel" : em.stride > 0 ? "estimated" : "unknown"));
       m.extra_motions.push_back(std::move(em));
     }
   } catch (const std::exception& e) {
@@ -1462,17 +1485,25 @@ std::vector<uint8_t> convert(const Species& sp, const std::vector<uint8_t>& xd_b
       continue;
     }
     std::vector<uint8_t> data = B.pkx.build();
+    bool kept = false;
     if (!extras.empty() && data.size() <= FILE_CAP_BYTES) {
       const size_t plain = data.size();
 
       size_t last = 0;
-      bool kept = false;
       for (const auto& tr : pbr::kThinTries) {
         B.m.extra_motions = pbr::thin_extra_motions(extras, tr.k, tr.walk_only);
+        B.m.share_extra_tails = tr.prune;
+        if (tr.prune) B.m.extra_motions = pbr::prune_extra_motions(std::move(B.m.extra_motions), B.m, tr.k);
+        if (B.m.extra_motions.empty()) continue;
         pbr::WriteReport rep2;
         B.pkx.archive = pbr::hsd_write_archive(B.m, &rep2);
         std::vector<uint8_t> with = B.pkx.build();
         last = with.size();
+        if (std::getenv("N3DS_SIZE_LOG")) {
+          size_t nt = 0, nk = 0, nc = 0;
+          for (auto& em : B.m.extra_motions) for (auto& jo : em.anim.joints) for (auto& t : jo.second.tracks) { nt++, nk += t.keys.size(); bool fl = true; for (auto& k : t.keys) if (std::fabs(k.value - t.keys[0].value) > 1e-4) fl = false; if (fl) nc++; }
+          std::fprintf(stderr, "[n3ds size] kept try%s: %zu bytes (plain %zu), %zu tracks, %zu keys, %zu constant\n", tr.how, with.size(), plain, nt, nk, nc);
+        }
         if (with.size() <= FILE_CAP_BYTES) {
           log(sf("INFO: + %d bytes of kept walk / run motions (past the game's animation list)%s", (int)(with.size() - plain), tr.how));
           data = std::move(with);
@@ -1490,6 +1521,7 @@ std::vector<uint8_t> convert(const Species& sp, const std::vector<uint8_t>& xd_b
       info->shiny = B.shiny;
       info->iris2 = B.iris2;
       info->report = rep;
+      info->kept_left_out = !extras.empty() && !kept;
     }
     log(sf("written %d bytes (XD original %d)", (int)data.size(), (int)xd_bytes.size()));
     if (std::getenv("N3DS_SIZE_LOG"))
@@ -1532,12 +1564,25 @@ std::vector<uint8_t> convert_ladder(const Species& sp, const std::vector<uint8_t
   start = std::max(0, std::min(start, (int)L.size() - 1));
   std::vector<uint8_t> pkx;
   int step = start;
+  std::vector<uint8_t> fallback;
+  int fallback_step = -1;
+  ConvertInfo fallback_info;
   for (step = start; step < (int)L.size(); step++) {
     Opts o;
     o.ground = true; o.fire = true; o.fire_fx = true; o.light = 1.0; o.eyes = true; o.size_rule = 2; o.size_flat = true; o.max_side = L[step].side; o.height_cm = height_cm;
     o.shiny = true; o.hover_model = true; o.anim_tol = L[step].atol; o.chan_tol = L[step].ctol; o.quant = L[step].quant; o.decimate = L[step].dec;
-    pkx = convert(sp, xd_bytes, o, [](const std::string&) {}, info);
-    if (pkx.size() <= FILE_CAP_BYTES) break;
+    ConvertInfo li;
+    pkx = convert(sp, xd_bytes, o, [](const std::string&) {}, &li);
+    if (info) *info = li;
+    if (pkx.size() <= FILE_CAP_BYTES) {
+      if (!li.kept_left_out) break;
+      if (fallback_step < 0) fallback = pkx, fallback_step = step, fallback_info = li;
+      if (step - fallback_step >= 4 || step + 1 >= (int)L.size()) {
+        pkx = fallback, step = fallback_step;
+        if (info) *info = fallback_info;
+        break;
+      }
+    }
   }
   if (step >= (int)L.size()) step = (int)L.size() - 1;
   if (info) info->step = step;

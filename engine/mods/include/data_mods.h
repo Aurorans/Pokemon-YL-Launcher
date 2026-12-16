@@ -80,6 +80,7 @@ struct NameList {
   std::vector<std::string> notes;
 };
 
+using EntryReader = std::function<bool(const std::string& archive, const std::string& entry, std::vector<uint8_t>& out)>;
 struct TextStore {
   std::vector<DataPlace> places;
   std::function<bool(const uint8_t* table, size_t room, uint32_t id, std::string& out)> read;
@@ -88,6 +89,7 @@ struct TextStore {
       write;
   std::function<bool(std::vector<uint8_t>& entry, const std::map<uint32_t, std::string>& texts, std::vector<uint32_t>& written, std::string& error)>
       writeGrow;
+  std::function<bool(const EntryReader& read, uint32_t id)> existsOutside;
 };
 
 struct DataCatalog {
@@ -101,7 +103,6 @@ struct DataCatalog {
   const NameList* FindList(std::string_view name) const;
 };
 
-using EntryReader = std::function<bool(const std::string& archive, const std::string& entry, std::vector<uint8_t>& out)>;
 inline constexpr const char* kEntryTypes = "?types";
 inline constexpr const char* kEntryDiscOwn = "?disc_own";
 using CatalogBuilder = std::function<bool(const EntryReader& read, DataCatalog& out, std::string& error)>;
@@ -179,6 +180,7 @@ struct DataApplyResult {
   std::map<std::pair<std::string, std::string>, std::vector<uint8_t>> entries;
   std::vector<DataChange> changes;
   std::vector<TextChange> texts;
+  std::vector<TextChange> longTexts;
   std::vector<AddedRow> added;
   std::vector<AddedText> addedTexts;
   std::vector<ModOverride> overrides;

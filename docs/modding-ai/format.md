@@ -16,6 +16,7 @@ The mods folder (open it from the launcher's Mods page): Windows `%APPDATA%\Poke
   files/<disc path>      replaces a whole disc file (advanced)
   fsys/<archive>.fsys/<entry>   replaces one entry in a disc archive (advanced; entry by name or "#N" number)
   textures/              HD texture files (Dolphin names)
+  minigame/              a minigame screen's own PNG pictures and WAV cues (XD only; see ../modding/minigames.md)
   sounds/effects.json    single sound effects of the author's own WAV / OGG (sounds/ also holds the sound files; see [content.md](content.md))
   sounds/songs.json      NEW songs (same)
   objects/<room>.json    people, zones, chests, music, doors of rooms (XD only, see story-objects.md)
@@ -78,11 +79,12 @@ Texture packs may also sit in `<data folder>\textures\GXXE01\<pack>\` and appear
 | `id` | yes | Letters, digits, `-`, `_`, `.` |
 | `game` | yes | `"GXXE01"` or a list. A mod for another game ID is not used |
 | `name`, `version`, `author`, `description` | no | Shown in the mod list. Versions compare number by number (1.10 > 1.9) |
-| `applies` | no | `any_time` (looks and sound only), `restart` (read at start, not kept in saves, e.g. text), `place` (a mod that ONLY adds a place: new rooms with their own people, flags, mails, battles and scripts; may be added to a playthrough already going, taken out after a warning), `new_playthrough` (default; anything that changes rules, data or what is saved). The port checks every claim but `new_playthrough` against the mod's files and scripts and uses what the mod really does |
+| `applies` | no | `any_time` (looks and sound only), `restart` (read at start, not kept in saves, e.g. text), `place` (a mod that ONLY adds a place: new rooms with their own people, flags, mails, battles and scripts, person rows, or additions to a room of the game: a door piece, people, zones, chests, entrances; may be added to a playthrough already going, taken out after a warning), `new_playthrough` (default; anything that changes rules, data or what is saved). The port checks every claim but `new_playthrough` against the mod's files and scripts and uses what the mod really does |
 | `needs_port` | no | The oldest port version the mod works with (`"0.9.0"`). An older port refuses the mod with a plain sentence |
 | `choices` | no | Rows the mod adds to the New Game setup screen: `[{"id", "label", "help", "default", "options": [{"value", "label", "help"}], "change_later"}]`. A value's files are the folder `choices/<id>/<value>/` (laid out like the mod's top); scripts read the value with `mod_choice("id")`. See [hero-looks.md](../modding/hero-looks.md) |
-| `modes` | no | The VS MODE rows of a `new_playthrough` mod that has its own mode (0.9.10): `[{"id", "label", "info", "room", "entrance", "story"}]` (`entrance` and `story` default 0; same fields as `add_menu_entry{where = "vs_mode"}`). The game shows the row on any story save while the mod is on, without loading the mod; the mod loads when the mode starts. Keep the script's own `add_menu_entry` too |
-| `make` | no | A make step: a make script (`"script": "make/make.luau"`, `"make_api"`) the port's `mod_make_script` runs on the player's PC to build pieces from the player's own disc into `made/`. Programs in mods are refused. See [building-from-the-disc.md](../modding/building-from-the-disc.md) |
+| `modes` | no | The VS MODE rows of a `new_playthrough` mod that has its own mode (0.9.10): `[{"id", "label", "info", "room", "entrance", "story"}]` (`entrance` and `story` default 0; same fields as `add_menu_entry{where = "vs_mode"}`). The game shows the row on any story save while the mod is on, without loading the mod; the mod loads when the mode starts. Keep the script's own `add_menu_entry` too. A mod with `modes` is mode-only: the story (NEW GAME, CONTINUE of a story save) never loads it (a note line in the log; an older save that lists it just does not load it) unless `"also_in_story": true` |
+| `also_in_story` | no | `true`: a mod with `modes` that also has story content: loaded into the story playthrough as well as its mode (0.9.12). Default false: `modes` means mode-only |
+| `make` | no | A make step: a make script (`"script": "make/make.luau"`, `"make_api"`) the port's `mod_make_script` runs on the player's PC to build pieces from the player's own disc into `made/`. Programs in mods are refused. `texture.list` / `texture.find` + `picture.png` + `out.write("minigame/x.png", ...)` (make_api 5) cut a disc picture (XD's Pokemon faces: `poke_face.fsys`, `faceNNN`, stacked normal over shiny) into `made/minigame/`, where `mg_image` finds it. See [building-from-the-disc.md](../modding/building-from-the-disc.md) |
 | `homepage`, `license`, `tags` | no | Text shown to players (`tags` a list) |
 | `scripts` | for Lua | `true` to run `scripts/*.luau` |
 | `script_api` | no | `1` is the only value |
@@ -123,6 +125,8 @@ species row has no description to translate.
 ## Data file format (`data/*.json`)
 
 One JSON object. Keys starting with `_` are comments.
+
+Message text (`"text": {"#N": "words"}`, `xd_data_mods <disc> --text <from> [to]` lists the common and menu tables): since 0.9.12 a text may be ANY length. A text that fits the old one's bytes is written there (unchanged behaviour). A longer one, or one in a table data files have no place for (every room's own message table, e.g. the Battle Sim programs 57002..57039 in M5_labo_2F / battle_disk), is returned in `LoadResult::longTexts` and served by `games/xd/src/long_texts.cpp`: when the game opens a message table (`GSmsgOpen`, renamed in pokecolo.cpp and floorRead.cpp; `GSmsgClose` in floorRead.cpp) holding that number, a copy of the table with the text appended and the entry re-pointed is opened instead. Existence of a room number is found by a lazy scan of the disc's type-5 entries (`TextStore::existsOutside`). Language texts (`#N.fr`) are served only when the game runs in that language. Screen fit is the mod maker's job.
 
 ```json
 {
@@ -180,6 +184,7 @@ One JSON object. Keys starting with `_` are comments.
   Why 4096 (1024 before 0.7.1): the decomp's PC-only spare rows (`include/game/pcspare.h`, `PC_SPARE_SPECIES/MOVES/ITEMS` = 4096) in the
   compiled tables the port cannot grow (model, cry, move-animation, item-parameter tables). The Gen 4 pack and all
   mods share the 4096 (models and cries too: the pack's rows come first). Rooms stay at 32 (see story-scripts.md).
+- Battle Sim teams (0.9.12): the New Game opening Sim is Battle CD 0 = `deckdata_virtual` `#0`; the player's team is `virtual_trainers` `#1` (`pokemonDataID`, entries of `virtual_pokemon`, default [1] Salamence), the foe's `#2` (default [2] Metagross). `"unk0..unk3": [0, 0, N, 0]` in `deckdata_virtual` `#0` = Pokemon out per side (1 single, 2 double; the battle row's `pokemon` is overridden). Add `virtual_pokemon` rows (`add`, `copy` 1 or 2) and name them in `pokemonDataID`; give BOTH sides 2 Pokemon for a real double. No mod = unchanged. Same layout for the Battle CDs `#1`+. Example `tools/examples/data_mods/test-sim-team`; details change-data.md "Your team in the New Game Battle Sim". A single story battle made a double: change-data.md "Make a single battle a double battle" (`pokemon: 2`, foe trainer with 2 Pokemon; example `test-double-battle`).
 - Any field naming a species, move or item is checked against the table's end. A non-existent number is refused.
 
 Problems (unknown table, entry, field or name, a value that does not fit, a broken file) are reported at start-up and

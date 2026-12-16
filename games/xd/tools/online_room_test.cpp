@@ -534,15 +534,15 @@ int main(int argc, char** argv) {
       fs::remove_all(b, ec);
     }
     {
-    CHECK(kBattleProtocol == 13);
+    CHECK(kBattleProtocol == 14);
     Fingerprint cur;
     cur.caps.protocol = kBattleProtocol;
     const std::vector<uint8_t> blob = Encode(cur);
-    CHECK(std::string(blob.begin(), blob.end()).find("cap=13\n") != std::string::npos);
+    CHECK(std::string(blob.begin(), blob.end()).find("cap=14\n") != std::string::npos);
     Fingerprint back4;
-    CHECK(Decode(blob, back4) && back4.caps.protocol == 13);
+    CHECK(Decode(blob, back4) && back4.caps.protocol == 14);
     Capabilities now, old3;
-    now.protocol = 13;
+    now.protocol = 14;
     old3.protocol = 3;
     RoomRules classic;
     for (const char* rs : {"classic", "gen4pokemon", "gen4", "gen4mt"}) {
@@ -580,6 +580,10 @@ int main(int argc, char** argv) {
     rev10.protocol = 10;
     rev10.version = "0.8.13";
     CHECK(Has(Judge(rev10, classic, now, true).refuse, "same game version") && Has(Judge(now, classic, rev10, false).refuse, "same game version"));
+    Capabilities rev13 = now;
+    rev13.protocol = 13;
+    rev13.version = "0.9.11";
+    CHECK(Has(Judge(rev13, classic, now, true).refuse, "same game version") && Has(Judge(now, classic, rev13, false).refuse, "same game version"));
     Capabilities rev11 = now;
     rev11.protocol = 11;
     rev11.version = "0.9.6";

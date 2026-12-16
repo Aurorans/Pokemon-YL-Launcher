@@ -1090,3 +1090,5 @@ test: `python tools/test_launcher_pad.py --build <bin> --only overlay`.
 A mod may say `"needs_port": "0.9.0"` (docs/MODDING.md). Adding such a zip to an older launcher (Installed tab, Add a mod; the Browse tab installs through the same path) is refused with
 "This mod needs Pokemon XD PC 0.9.0 or newer; you have X. It was not added."; a folder put into the mods folder by hand is listed by the game as not usable with the same sentence. The Thunderstore
 details show the warning before the install when the description starts with "Needs Pokemon XD PC <version> or newer." and this launcher is older. Tests: `XD_PORT_VERSION_FOR_MODS=<version>`.
+
+**Update only what changed** (docs/MODEL_UPDATES.md): an out-of-date Ultra Sun / Ultra Moon or Battle Revolution copy whose converter versions all have a file list in `usum_changes.json` / `pbr_changes.json` shows "Update N models (about M minutes)" next to "Make everything again"; the converter is run with `--update-files`. Script verb: `extraupdate:<id>`.

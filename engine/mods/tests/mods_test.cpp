@@ -645,7 +645,7 @@ int main(int argc, char** argv) {
     check(!CheckApplies(folder("none", "new_playthrough"), looks, &view).Downgraded(),
           "CheckApplies: new_playthrough stays");
 
-    SetPlaceTables({"floors", "flags", "mails"});
+    SetPlaceTables({"floors", "flags", "mails", "peopleInfoData"});
     const auto folderWith = [&](const std::string& id, const std::string& extra) {
       ModFolder f;
       f.folder = dir / id;
@@ -675,9 +675,27 @@ int main(int argc, char** argv) {
     check(v.Downgraded() && v.reason.find("species") != std::string::npos, "place: new Pokemon are not a place");
     ModFolder placeRoom = folder("place_room", "place");
     write_file(placeRoom.folder / "data" / "rooms.json", placeData);
-    write_file(placeRoom.folder / "objects" / "M1_gym_B1.json", "{}");
+    write_file(placeRoom.folder / "objects" / "M1_gym_B1.json", "{\"people\": [{\"name\": \"x\", \"model\": 1, \"talk\": \"town_func\"}]}");
     v = CheckApplies(placeRoom, looks, &view);
-    check(v.Downgraded() && v.reason.find("room the game already has") != std::string::npos, "place: people in a room the game already has count as new_playthrough");
+    check(v.Downgraded() && v.reason.find("room the game already has") != std::string::npos, "place: people who run the room's own script in a room the game already has count as new_playthrough");
+    ModFolder placeAdd = folder("place_add", "place");
+    write_file(placeAdd.folder / "data" / "rooms.json", placeData);
+    write_file(placeAdd.folder / "objects" / "M1_gym_B1.json",
+               "{\"people\": [{\"name\": \"x\", \"model\": 1, \"talk_lua\": \"f\"}], \"zones\": [{\"name\": \"z\", \"area\": {\"x\": 0, \"y\": 0, \"z\": 0, \"radius\": 9}, \"run_lua\": \"g\"}], \"chests\": []}");
+    write_file(placeAdd.folder / "rooms" / "M1_gym_B1" / "room.json", "{\"format\": \"xd-room\", \"version\": 1, \"name\": \"a\", \"base\": \"M1_gym_B1\", \"pieces\": [], \"entrances\": []}");
+    write_file(placeAdd.folder / "rooms" / "M1_gym_B1" / "parts" / "a.glb", "x");
+    v = CheckApplies(placeAdd, looks, &view);
+    check(!v.Downgraded() && v.effective == Applies::Place, "place: people with talk_lua, area zones with run_lua and a recipe of only pieces and entrances in a room of the game stay a place");
+    write_file(placeAdd.folder / "rooms" / "M1_gym_B1" / "room.json", "{\"format\": \"xd-room\", \"version\": 1, \"name\": \"a\", \"base\": \"M1_gym_B1\", \"hide\": []}");
+    v = CheckApplies(placeAdd, looks, &view);
+    check(v.Downgraded() && v.reason.find("hide") != std::string::npos, "place: a recipe that hides something is not an addition, and the reason names it");
+    write_file(placeAdd.folder / "rooms" / "M1_gym_B1" / "room.json", "{\"format\": \"xd-room\", \"version\": 1, \"name\": \"a\", \"base\": \"M1_gym_B1\"}");
+    write_file(placeAdd.folder / "objects" / "M1_gym_B1.json", "{\"replace_people\": true}");
+    check(CheckApplies(placeAdd, looks, &view).Downgraded(), "place: replace_people is not an addition");
+    write_file(placeAdd.folder / "objects" / "M1_gym_B1.json", "{\"zones\": [{\"name\": \"z\", \"event\": 3, \"run\": \"f\"}]}");
+    check(CheckApplies(placeAdd, looks, &view).Downgraded(), "place: a zone on the room's own map event is not an addition");
+    write_file(placeAdd.folder / "objects" / "M1_gym_B1.json", "{\"music\": \"none\"}");
+    check(CheckApplies(placeAdd, looks, &view).Downgraded(), "place: changing the room's music is not an addition");
     ModFolder placeFile = folder("place_file", "place");
     write_file(placeFile.folder / "files" / "x.bin", "x");
     check(CheckApplies(placeFile, looks, &view).Downgraded(), "place: replacing a file of the game counts as new_playthrough");
@@ -1105,6 +1123,24 @@ int main(int argc, char** argv) {
       check(sc == make_script({0x01, 0, 0, 0}, {{0, 0x64}, {5001, 128}, {5001, 0}}), "people: only the group and object fields asked for changed (the hero's pair stays)");
       std::vector<uint8_t> junk(100, 7);
       check(Tiga_RemapPeople(junk.data(), junk.size(), 0, gf, gt, 2) == 0, "people: a file that is no script is left alone");
+    }
+    {
+      std::vector<uint8_t> sc = make_script({0x01, 0, 0, 0}, {{0, 0x64}});
+      const uint32_t before = Tiga_FunctionCount(sc.data(), sc.size());
+      const TigaLuaCall calls[2] = {{"pxa_talk_0", "my-mod:host", 0, 0, 0, 0}, {"pxa_zone_0", "my-mod:door", 1, 7, 0, 0}};
+      const uint32_t people[2] = {5001, 128};
+      size_t grownSize = 0;
+      uint8_t* grown = Tiga_AppendLuaCalls(sc.data(), sc.size(), calls, 2, people, 1, &grownSize);
+      check(grown != nullptr && Tiga_Validate(grown, grownSize, why, sizeof(why)), "added functions: the grown script is a valid script");
+      if (grown != nullptr) {
+        check(Tiga_FunctionCount(grown, grownSize) == before + 2 && Tiga_FindFunction(grown, grownSize, "pxa_talk_0") == int32_t(before) &&
+                  Tiga_FindFunction(grown, grownSize, "pxa_zone_0") == int32_t(before) + 1 && Tiga_FindFunction(grown, grownSize, "main") == 0,
+              "added functions: new ones are numbered after the old ones, the old ones keep their place");
+        const uint32_t from[1] = {128}, to[1] = {129};
+        check(Tiga_RemapPeople(grown, grownSize, 1, from, to, 1) == 1, "added functions: the person's pair is in the people table");
+        std::free(grown);
+      }
+      check(Tiga_AppendLuaCalls(sc.data(), 50, calls, 2, people, 1, &grownSize) == nullptr, "added functions: a file that is no script is refused");
     }
     std::vector<uint8_t> room = make_fsys({{"room", "room.scd", std::string(good.begin(), good.end()), true},
                                            {"text", "room.msg", "some text", true}});

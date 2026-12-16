@@ -15,6 +15,7 @@
 #include "script_teams.h"
 #include "xd_rental_box.h"
 #include "script_ext.h"
+#include "minigame.h"
 #include "script_store.h"
 #include "xd_real_windows.h"
 #include "xd_ui.h"
@@ -60,6 +61,7 @@ int Member();
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include "xd_mod_looks.h"
 #include <memory>
 #include <string>
 
@@ -203,6 +205,7 @@ constexpr const char* kHookAbility = "battle.ability";
 constexpr const char* kHookAiSwitch = "battle.ai_switch";
 constexpr const char* kHookAiItem = "battle.ai_item";
 constexpr const char* kHookReplayKept = "field.replay_kept";
+constexpr const char* kHookFoeTeam = "field.foe_team";
 constexpr const char* kHookController = "battle.controller";
 
 constexpr const char* kPrelude =
@@ -220,7 +223,8 @@ constexpr const char* kPrelude =
     "function on_menu_open(f) on('field.menu_open', function(e) f(e.menu) end) end\n"
     "AI = {ALLOW = 0, VETO = 1}\n"
     "CONTROLLER = {ONE = 1, TWO = 2}\n"
-    "function on_replay_kept(f) on('field.replay_kept', function(e) f(e.label, e.battle, e.won) end) end\n";
+    "function on_replay_kept(f) on('field.replay_kept', function(e) f(e.label, e.battle, e.won) end) end\n"
+    "function on_foe_team(f) on('field.foe_team', function(e) f(e.battle, e.trainer, e.members, e) end) end\n";
 
 struct LastBattle {
   bool known = false;
@@ -228,6 +232,7 @@ struct LastBattle {
   int32_t lost = 0;
   int won = 0;
 } sLastBattle;
+struct PendingRoom { uint32_t floor = 0, entrancePlusOne = 0; } sPendingRoom;
 uint32_t sPendingBattle = 0;
 int sItemCode = 0, sItemConsume = 0;
 
@@ -314,15 +319,15 @@ Value PokemonTable(void* p) {
     one.Set("item", static_cast<int64_t>(rec.heldItem)).Set("nature", static_cast<int64_t>(rec.Nature()));
     one.Set("ability", rec.SecondAbility() ? 1 : 0).Set("friendship", static_cast<int64_t>(rec.friendship));
     one.Set("shadow", rec.shadowId != 0 ? 1 : 0).Set("egg", rec.IsEgg() ? 1 : 0);
-    Value moves = Value::List(), ivs = Value::List(), evs = Value::List();
+    Value moves = Value::List(), pps = Value::List(), ivs = Value::List(), evs = Value::List();
     for (const auto& m : rec.moves) {
-      if (m.id != 0) moves.Add(Value::Int(static_cast<int64_t>(m.id)));
+      if (m.id != 0) { moves.Add(Value::Int(static_cast<int64_t>(m.id))); pps.Add(Value::Int(static_cast<int64_t>(m.pp))); }
     }
     for (int i = 0; i < 6; i++) {
       ivs.Add(Value::Int(static_cast<int64_t>(rec.ivs[static_cast<size_t>(i)])));
       evs.Add(Value::Int(static_cast<int64_t>(rec.evs[static_cast<size_t>(i)])));
     }
-    one.Set("moves", moves).Set("ivs", ivs).Set("evs", evs);
+    one.Set("moves", moves).Set("pp", pps).Set("ivs", ivs).Set("evs", evs);
     return one;
 }
 
@@ -371,7 +376,7 @@ int ZoneInside(const std::string& name) {
   if (!HeroPosition(p)) return 0;
   const uint32_t floor = static_cast<uint32_t>(GSfloorGetCurrent());
   for (const engine::mods::AddedRow& r : xd::added::Rows()) {
-    if (r.table != "floor_zone" || r.id != floor || r.bytes.size() != 16) continue;
+    if (r.table != "floor_zone" || r.id != floor || (r.bytes.size() != 16 && r.bytes.size() != 36)) continue;
     const size_t dot = r.key.find('.');
     if (dot == std::string::npos || r.key.compare(dot + 1, std::string::npos, name) != 0) continue;
     const auto be = [&](size_t at) {
@@ -396,6 +401,54 @@ int ZoneInside(const std::string& name) {
 Value ApiInZone(const std::string&, const std::vector<Value>& args, std::string& error) {
   if (args.size() != 1 || args[0].kind != Value::Kind::String) { error = "in_zone(\"name\")"; return Value(); }
   return Value::Int(ZoneInside(args[0].text));
+}
+
+extern "C" uint8_t floorExecScriptIntegerThread(int func, int32_t a, int32_t b, int32_t c, int32_t d);
+extern "C" bool floorIsRunningThread(int32_t handle);
+void ZoneWatchStep() {
+  float p[3];
+  const uint32_t floor = static_cast<uint32_t>(GSfloorGetCurrent());
+  static std::map<std::string, std::pair<uint32_t, int>> seen;
+  static int32_t running = 0;
+  static uint32_t lastStart = 0;
+  const uint32_t frameNow = static_cast<uint32_t>(pokecoloFrameCounter);
+  if (lastStart != 0 && frameNow - lastStart < 150) return;
+  if (running != 0 && floorIsRunningThread(running)) return;
+  running = 0;
+  if (!HeroPosition(p)) return;
+  static float prev[3];
+  static uint32_t prevFloor = 0;
+  static bool havePrev = false;
+  const float now[3] = {p[0], p[1], p[2]};
+  struct Remember { float* to; const float* from; uint32_t* floorTo; uint32_t floorNow; bool* flag; ~Remember() { to[0] = from[0], to[1] = from[1], to[2] = from[2]; *floorTo = floorNow; *flag = true; } } remember{prev, now, &prevFloor, floor, &havePrev};
+  for (const engine::mods::AddedRow& r : xd::added::Rows()) {
+    if (r.table != "floor_zone" || r.id != floor || r.bytes.size() != 36) continue;
+    const auto be = [&](size_t at) { return static_cast<uint32_t>(r.bytes[at]) << 24 | static_cast<uint32_t>(r.bytes[at + 1]) << 16 | static_cast<uint32_t>(r.bytes[at + 2]) << 8 | r.bytes[at + 3]; };
+    const auto bf = [&](size_t at) { const uint32_t bits = be(at); float f; std::memcpy(&f, &bits, 4); return f; };
+    const float dx = p[0] - bf(0), dy = p[1] - bf(4), dz = p[2] - bf(8), rad = bf(12);
+    int inside = dx * dx + dy * dy + dz * dz <= rad * rad ? 1 : 0;
+    auto it = seen.find(r.key);
+    if (it == seen.end() || it->second.first != floor || !havePrev || prevFloor != floor) {
+      seen[r.key] = {floor, inside};
+      continue;
+    }
+    const int was = it->second.second;
+    it->second.second = inside;
+    bool crossed = false;
+    if (inside == 0 && was == 0) {
+      const float sx = p[0] - prev[0], sz = p[2] - prev[2], len2 = sx * sx + sz * sz;
+      float t = len2 > 0 ? ((bf(0) - prev[0]) * sx + (bf(8) - prev[2]) * sz) / len2 : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const float cx = prev[0] + t * sx - bf(0), cz = prev[2] + t * sz - bf(8), cy = p[1] - bf(4);
+      crossed = cx * cx + cz * cz + cy * cy <= rad * rad;
+    }
+    if ((inside == 1 && was == 0) || crossed) {
+      std::fprintf(stderr, "[script] zone %s: the hero walked in (%.0f %.0f %.0f): starting its story function\n", r.key.c_str(), p[0], p[1], p[2]);
+      lastStart = frameNow;
+      running = static_cast<int32_t>(floorExecScriptIntegerThread(static_cast<int>(be(16)), static_cast<int32_t>(be(20)), static_cast<int32_t>(be(24)), static_cast<int32_t>(be(28)), static_cast<int32_t>(be(32))));
+      return;
+    }
+  }
 }
 
 Value ApiRoom(const std::string& mod, const std::vector<Value>& args, std::string& error) {
@@ -778,6 +831,88 @@ Value ApiLendTeam(const std::string& mod, const std::vector<Value>& args, std::s
   return Value::Bool(why.empty());
 }
 
+Value ApiEditFoeMember(const std::string& mod, const std::vector<Value>& args, std::string& error) {
+  const char* usage = "edit_foe_member{member = 2, species = SPECIES.LUDICOLO, moves = {MOVE.WATER_GUN}, was = 27}";
+  if (args.size() != 1 || args[0].kind != Value::Kind::Table) { error = usage; return Value(); }
+  xd::teams::FoeEdit e;
+  const auto whole = [&](const char* name, int64_t lo, int64_t hi, int64_t& dest, bool required) {
+    const Value* v = Field(args[0], name);
+    if (v == nullptr || v->kind == Value::Kind::Nil) return !required;
+    if (v->kind != Value::Kind::Int || v->integer < lo || v->integer > hi) return false;
+    dest = v->integer;
+    return true;
+  };
+  int64_t member = 0, species = 0, was = 0;
+  if (!whole("member", 1, 6, member, true) || !whole("species", 1, 0xFFFF, species, true) || !whole("was", 0, 0xFFFF, was, false)) { error = usage; return Value(); }
+  e.member = static_cast<int>(member), e.species = static_cast<uint16_t>(species), e.was = static_cast<uint16_t>(was);
+  const Value* mv = Field(args[0], "moves");
+  if (mv == nullptr || mv->kind != Value::Kind::List || mv->fieldValues.empty() || mv->fieldValues.size() > 4) { error = usage; return Value(); }
+  for (size_t i = 0; i < mv->fieldValues.size(); i++) {
+    if (mv->fieldValues[i].kind != Value::Kind::Int || mv->fieldValues[i].integer < 0 || mv->fieldValues[i].integer > 0xFFFF) { error = "edit_foe_member: moves are move numbers"; return Value(); }
+    e.moves[i] = static_cast<uint16_t>(mv->fieldValues[i].integer);
+  }
+  const std::string why = xd::teams::StageFoeEdit(e);
+  if (!why.empty()) std::fprintf(stderr, "[script %s] edit_foe_member: refused: %s\n", mod.c_str(), why.c_str());
+  return Value::Bool(why.empty());
+}
+
+void ReportFailures();
+Value ApiModelLooks(const std::string& mod, const std::vector<Value>& args, std::string& error) {
+  const char* usage = "model_looks{level = \"story function\", people = {{group, person, need}}, trainers = {{trainer, need, first battle, last battle}}}";
+  if (args.size() != 1 || args[0].kind != Value::Kind::Table) { error = usage; return Value(); }
+  xd::modlooks::Set set;
+  set.mod = mod;
+  const Value* level = Field(args[0], "level");
+  if (level == nullptr || level->kind != Value::Kind::String) { error = usage; return Value(); }
+  set.levelFn = level->text;
+  const auto whole = [](const Value& v, int64_t lo, int64_t hi, int64_t& out) { out = v.integer; return v.kind == Value::Kind::Int && v.integer >= lo && v.integer <= hi; };
+  if (const Value* people = Field(args[0], "people"); people != nullptr && people->kind == Value::Kind::List) {
+    if (people->fieldValues.size() > 600) { error = "model_looks: at most 600 people"; return Value(); }
+    for (const Value& e : people->fieldValues) {
+      int64_t g = 0, p = 0, n = 0;
+      if (e.kind != Value::Kind::List || e.fieldValues.size() != 3 || !whole(e.fieldValues[0], 0, 0xFFFFF, g) || !whole(e.fieldValues[1], 0, 0xFFFF, p) || !whole(e.fieldValues[2], 1, 1000, n)) { error = usage; return Value(); }
+      xd::modlooks::Person q;
+      q.group = static_cast<uint32_t>(g), q.person = static_cast<uint32_t>(p), q.need = static_cast<int>(n);
+      set.people.push_back(q);
+    }
+  }
+  if (const Value* trainers = Field(args[0], "trainers"); trainers != nullptr && trainers->kind == Value::Kind::List) {
+    if (trainers->fieldValues.size() > 600) { error = "model_looks: at most 600 trainers"; return Value(); }
+    for (const Value& e : trainers->fieldValues) {
+      int64_t n = 0, a = 0, b = 0xFFFF, id = 0;
+      if (e.kind != Value::Kind::List || e.fieldValues.size() < 2 || e.fieldValues.size() > 4 || !whole(e.fieldValues[1], 1, 1000, n)) { error = usage; return Value(); }
+      if (e.fieldValues.size() > 2 && !whole(e.fieldValues[2], 0, 0xFFFF, a)) { error = usage; return Value(); }
+      if (e.fieldValues.size() > 3 && !whole(e.fieldValues[3], 0, 0xFFFF, b)) { error = usage; return Value(); }
+      xd::modlooks::Trainer t;
+      if (e.fieldValues[0].kind == Value::Kind::String) t.named = e.fieldValues[0].text;
+      else if (whole(e.fieldValues[0], 0, 0xFFFF, id)) t.trainer = static_cast<uint32_t>(id);
+      else { error = usage; return Value(); }
+      t.need = static_cast<int>(n), t.firstBattle = static_cast<uint32_t>(a), t.lastBattle = static_cast<uint32_t>(b);
+      set.trainers.push_back(t);
+    }
+  }
+  const std::string why = xd::modlooks::Register(set);
+  if (!why.empty()) { error = "model_looks: " + why; return Value(); }
+  std::fprintf(stderr, "[script %s] model_looks: %zu people, %zu trainers, level from %s\n", mod.c_str(), set.people.size(), set.trainers.size(), set.levelFn.c_str());
+  return Value::Bool(true);
+}
+
+void FoeTeamHook(uint16_t battle, uint16_t trainer, int fightKind, int fixedAction, const std::vector<xd::teams::FoeMember>& members) {
+  if (!sHost) return;
+  Value e = Value::Table();
+  e.Set("battle", static_cast<int64_t>(battle)).Set("trainer", static_cast<int64_t>(trainer)).Set("kind", static_cast<int64_t>(fightKind)).Set("fixed_action", static_cast<int64_t>(fixedAction));
+  Value list = Value::List();
+  for (const xd::teams::FoeMember& m : members) {
+    Value one = Value::Table();
+    one.Set("slot", static_cast<int64_t>(m.slot)).Set("row", static_cast<int64_t>(m.row)).Set("species", static_cast<int64_t>(m.species));
+    one.Set("level", static_cast<int64_t>(m.level)).Set("shadow", Value::Bool(m.shadow));
+    list.Add(one);
+  }
+  e.Set("members", list);
+  sHost->CallInt(kHookFoeTeam, e, "ignored", 0);
+  ReportFailures();
+}
+
 Value ApiRentalBox(const std::string& mod, const std::vector<Value>& args, std::string& error) {
   const char* usage = "rental_box(members [, \"name\"]) or rental_box(false)";
   if (args.size() == 1 && args[0].kind == Value::Kind::Bool && !args[0].boolean) {
@@ -1001,6 +1136,32 @@ Value ApiStartBattle(const std::string& mod, const std::vector<Value>& args, std
   return Value::Bool(true);
 }
 
+Value ApiEnterRoom(const std::string& mod, const std::vector<Value>& args, std::string& error) {
+  if (args.empty() || args.size() > 2 || (args.size() == 2 && args[1].kind != Value::Kind::Int)) { error = "enter_room(room, entrance): a room name of this mod or a floor number, and an entrance number"; return Value(); }
+  int64_t floor = -1;
+  if (args[0].kind == Value::Kind::Int) {
+    floor = args[0].integer;
+  } else if (args[0].kind == Value::Kind::String) {
+    const engine::mods::AddedRow* r = OwnRow(mod, "floordata", args[0].text);
+    if (r == nullptr) { error = "enter_room(\"" + args[0].text + "\"): this mod has no room of that name"; return Value(); }
+    floor = r->id;
+  } else {
+    error = "enter_room(room, entrance): a room name or a floor number";
+    return Value();
+  }
+  const int64_t entrance = args.size() == 2 ? args[1].integer : 0;
+  if (floor < 1 || floor > 0xFFFF || entrance < 0 || entrance > 255) {
+    std::fprintf(stderr, "[script %s] enter_room(%lld, %lld) refused: no such room or entrance number\n", mod.c_str(), static_cast<long long>(floor), static_cast<long long>(entrance));
+    return Value::Bool(false);
+  }
+  if (!xd::scriptext::InStoryThread()) {
+    std::fprintf(stderr, "[script %s] enter_room refused: only from a story function (a person's talk, a zone), where the game can wait\n", mod.c_str());
+    return Value::Bool(false);
+  }
+  sPendingRoom = {static_cast<uint32_t>(floor), static_cast<uint32_t>(entrance) + 1};
+  return Value::Bool(true);
+}
+
 Value ApiBattleId(const std::string& mod, const std::vector<Value>& args, std::string& error) {
   if (args.size() != 1 || args[0].kind != Value::Kind::String) { error = "battle_id(\"name\")"; return Value(); }
   const engine::mods::AddedRow* r = OwnRow(mod, "fight_encount_data", args[0].text);
@@ -1201,6 +1362,7 @@ void WireFieldHooks(const engine::mods::LoadResult& result) {
   PortXD_OnFloorReady = nullptr, PortXD_OnBattleStart = nullptr, PortXD_OnBattleEnd = nullptr, PortXD_FieldItemUseFunc = nullptr, PortXD_OnHeroStep = nullptr;
   PortXD_ScriptOnFlag = nullptr, PortXD_ScriptOnMoney = nullptr, PortXD_ScriptOnCaught = nullptr, PortXD_ScriptOnMenu = nullptr;
   PortXD_FieldItemUseFunc = PortXD_HiddenItemUse;
+  xd::teams::SetFoeEditHook(nullptr);
   if (!sHost) return;
   bool wantResult = false;
   for (const auto& f : result.scripts) wantResult = wantResult || f.text.find("battle_result") != std::string::npos;
@@ -1227,7 +1389,16 @@ void WireFieldHooks(const engine::mods::LoadResult& result) {
     note("battle_start/end");
   }
   if (sHost->HasHandlers(kHookFieldItemUse)) PortXD_FieldItemUseFunc = FieldItemUse, note("item_use");
-  if (sHost->HasHandlers(kHookFieldStep)) PortXD_OnHeroStep = FieldStep, note("step");
+  bool zones = false;
+  for (const engine::mods::AddedRow& r : xd::added::Rows()) zones = zones || (r.table == "floor_zone" && r.bytes.size() == 36);
+  const bool stepHook = sHost->HasHandlers(kHookFieldStep);
+  if (stepHook || zones) {
+    static bool sStepHook = false, sZones = false;
+    sStepHook = stepHook, sZones = zones;
+    PortXD_OnHeroStep = [] { if (sZones) ZoneWatchStep(); if (sStepHook) FieldStep(); };
+    note(zones ? (stepHook ? "step, zone" : "zone") : "step");
+  }
+  if (sHost->HasHandlers(kHookFoeTeam)) xd::teams::SetFoeEditHook(FoeTeamHook), note("foe_team");
   std::fprintf(stderr, "[script] field hooks wired: %s\n", wired.empty() ? "none" : wired.c_str());
 }
 
@@ -1264,26 +1435,28 @@ void Install(const engine::mods::LoadResult& result) {
   sLoadProblems.clear();
   sNames = engine::script::Names();
   sActiveText.clear();
-  sPendingBattle = 0, sLastBattle = LastBattle{};
+  sPendingBattle = 0, sLastBattle = LastBattle{}, sPendingRoom = PendingRoom{};
   PortXD_OnFloorReady = nullptr, PortXD_OnBattleStart = nullptr, PortXD_OnBattleEnd = nullptr, PortXD_FieldItemUseFunc = nullptr, PortXD_OnHeroStep = nullptr;
   PortXD_ScriptOnFlag = nullptr, PortXD_ScriptOnMoney = nullptr, PortXD_ScriptOnCaught = nullptr, PortXD_ScriptOnMenu = nullptr;
   PortXD_FieldItemUseFunc = PortXD_HiddenItemUse;
   PortXD_WildDisarm();
   xd::teams::Clear();
   xd::scriptext::Reset();
+  xd::minigame::SetModFolders(result.modFolders, result.layoutTarget);
   {
     std::map<std::string, std::string> versions;
     for (const engine::mods::Manifest& m : result.active) versions[m.id] = m.version;
     xd::scriptext::SetVersions(versions);
     sActiveManifests = result.active;
   }
+  xd::modlooks::Clear();
   if (result.scripts.empty()) {
     return;
   }
   using engine::script::Value;
   sHost = std::make_unique<engine::script::Host>(
       std::vector<std::string>{kHookDamage, kHookPredict, kHookMoveUsed, kHookTurnStart, kHookTurnEnd, kHookBattleEnd, kHookFieldRoomReady, kHookFieldBattleStart,
-                               kHookFieldBattleEnd, kHookFieldItemUse, kHookFieldStep, kHookFieldFlag, kHookFieldMoney, kHookFieldCaught, kHookFieldMenu, kHookAbility, kHookAiSwitch, kHookAiItem, kHookReplayKept, kHookController},
+                               kHookFieldBattleEnd, kHookFieldItemUse, kHookFieldStep, kHookFieldFlag, kHookFieldMoney, kHookFieldCaught, kHookFieldMenu, kHookAbility, kHookAiSwitch, kHookAiItem, kHookReplayKept, kHookController, kHookFoeTeam},
       engine::script::Limits{},
       [](const std::string& line) { std::fprintf(stderr, "%s\n", line.c_str()); });
   sHost->SetFrameClock([] { return static_cast<uint64_t>(static_cast<uint32_t>(pokecoloFrameCounter)); });
@@ -1335,9 +1508,12 @@ void Install(const engine::mods::LoadResult& result) {
   sHost->SetApi("pay", ApiPay);
   sHost->SetApi("set_trainer_team", ApiSetTrainerTeam);
   sHost->SetApi("lend_team", ApiLendTeam);
+  sHost->SetApi("edit_foe_member", ApiEditFoeMember);
+  sHost->SetApi("model_looks", ApiModelLooks);
   sHost->SetApi("rental_box", ApiRentalBox);
   sHost->SetApi("random_int", ApiRandomInt);
   sHost->SetApi("start_battle", ApiStartBattle);
+  sHost->SetApi("enter_room", ApiEnterRoom);
   sHost->SetApi("battle_id", ApiBattleId);
   sHost->SetApi("battle_result", ApiBattleResult);
   sHost->SetApi("notice", ApiNotice);
@@ -1416,6 +1592,13 @@ uint32_t PortXD_TakePendingBattle(void) {
   const uint32_t id = sPendingBattle;
   sPendingBattle = 0;
   return id;
+}
+
+int32_t PortXD_TakePendingRoom(int32_t* floor, int32_t* entrance) {
+  if (sPendingRoom.floor == 0) return 0;
+  *floor = static_cast<int32_t>(sPendingRoom.floor), *entrance = static_cast<int32_t>(sPendingRoom.entrancePlusOne) - 1;
+  sPendingRoom = PendingRoom{};
+  return 1;
 }
 
 int32_t PortXD_BattleWon(void) { return fightFloorIsGcHeroWin(nullptr, fightGetFightResultId()) ? 1 : 0; }

@@ -149,6 +149,30 @@ int main() {
     check(MergePeople(many.data(), 129, mod, kModPeopleBase, false, why).empty() && why.find("already has 129") != std::string::npos,
           "people list: a room with more people than the mod's first number is refused");
   }
+  {
+    Room r;
+    std::vector<std::string> p;
+    Parse(R"({"people": [ {"name": "host", "model": "host_row", "x": 1, "y": 2, "z": 3, "talk_lua": "host_talk"} ],
+              "zones": [ {"name": "door", "area": {"x": 0, "y": 0, "z": 0, "radius": 9}, "run_lua": "door_walk", "args": [1, 2, 3]} ]})", r, p);
+    check(p.empty() && r.people.size() == 1 && r.people[0].talkLua == "host_talk" && r.people[0].modelName == "host_row", "additive: talk_lua and a model by name parse");
+    check(r.zones.size() == 1 && r.zones[0].area && r.zones[0].runLua == "door_walk" && r.zones[0].args[2] == 3, "additive: an area zone with run_lua and args parses");
+    Lookups ask = lookups();
+    std::vector<std::pair<int, std::string>> calls;
+    ask.luaFunction = [&](int kind, const std::string& lua, const long args[3]) { calls.emplace_back(kind, lua + std::to_string(args[1])); return 20 + static_cast<int>(calls.size()) - 1; };
+    ask.peopleRow = [](const std::string& n, long& row) { if (n == "host_row") { row = 279; return true; } return false; };
+    Built bb;
+    Build(r, ask, bb, p);
+    check(p.empty() && bb.people.size() == kPersonSize && be16(bb.people.data() + 6) == 279 && be32(bb.people.data() + 0x14) == 0x01000014u &&
+              bb.personTalks.size() == 1 && bb.personTalks[0],
+          "additive: the person's model row comes from its name, its talk id is the function the port adds");
+    check(bb.areas.size() == 1 && bb.areas[0].script == 0x01000015u && bb.areas[0].args[1] == 2 && calls.size() == 2 && calls[0].first == 0 && calls[1].first == 1,
+          "additive: the zone's function is added as a zone function (kind 1) and its id is kept");
+    Lookups none = lookups();
+    Built cc;
+    std::vector<std::string> q;
+    Build(r, none, cc, q);
+    check(cc.people.empty() && has(q, "host_row"), "additive: an unknown person row name is told and the person left out");
+  }
   std::printf("%s\n", failures == 0 ? "ALL PASSED" : "FAILED");
   return failures == 0 ? 0 : 1;
 }

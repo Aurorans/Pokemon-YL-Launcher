@@ -193,6 +193,30 @@ er::Choice LauncherDefaults(bool gen4Ready) {
   return er::Normalize(c, reg);
 }
 
+er::Choice NewestForPacks(bool gen4Pack, bool gen57Pack, std::string& why) {
+  er::Choice c = LauncherDefaults(gen4Pack);
+  if (gen57Pack && gen4Pack) {
+    c.ruleSet = "gen7";
+    c.gens = {3, 4, 5, 6, 7};
+    c.mechanics[kLearnsets] = "on";
+    why = "the Gen 5-7 pack and the Gen 4 pack are installed: Gen 7 rules with the Gen 1-7 Pokemon (gen numbers, learnsets, modern types, Mega)";
+  } else if (gen4Pack) {
+    c.ruleSet = "gen4";
+    c.gens = {3, 4};
+    c.mechanics[kLearnsets] = "on";
+    why = gen57Pack ? "the Gen 5-7 pack needs the Gen 4 pack and that is missing: Gen 4 rules are not possible, plain Gen 3 rules"
+                    : "only the Gen 4 pack is installed: Gen 4 rules with the Gen 1-4 Pokemon";
+    if (gen57Pack) { c.ruleSet = "xd"; c.gens = {3}; c.mechanics.clear(); }
+  } else {
+    c.ruleSet = "xd";
+    c.gens = {3};
+    c.mechanics.clear();
+    why = "no pack is installed: the plain XD (Gen 3) rules";
+  }
+  c.present = true;
+  return er::Normalize(c, Registry());
+}
+
 namespace {
 const char* Env(const char* name) {
   const char* v = std::getenv(name);

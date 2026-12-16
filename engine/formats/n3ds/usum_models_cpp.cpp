@@ -326,7 +326,7 @@ int main(int argc, char** argv) {
   std::string write_sounds, write_learnsets;
   int jobs = 0, lo = 0, hi = 100;
   bool plan_only = false, data_only = false, eol_crlf = false, no_models = false;
-  std::string gen4_pack, pack_out, work, data_mods, dex_out, pbr_models_exe, gen4_values = "on", gen57_pack, xd_exe, data_folder, pictures_out, usum_py, gen57_only, gen57_skip;
+  std::string gen4_pack, pack_out, work, data_mods, dex_out, pbr_models_exe, gen4_values = "on", gen57_pack, xd_exe, data_folder, pictures_out, usum_py, gen57_only, gen57_skip, update_files;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
     auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
@@ -347,6 +347,7 @@ int main(int argc, char** argv) {
     else if (a == "--pictures-out") pictures_out = next();
     else if (a == "--usum-models") usum_py = next();
     else if (a == "--gen57-only") gen57_only = next();
+    else if (a == "--update-files") update_files = next();
     else if (a == "--gen57-skip") gen57_skip = next();
     else if (a == "--decimate") next();
     else if (a == "--pbr-models") pbr_models_exe = next();
@@ -407,6 +408,7 @@ int main(int argc, char** argv) {
         for (const fs::path& cand : {selfdir / dm, selfdir.parent_path() / "pbr_models" / dm, selfdir.parent_path() / dm})
           if (fa.data_mods_exe.empty() && fs::is_regular_file(cand)) fa.data_mods_exe = cand.string();
       }
+      if (!update_files.empty()) { fa.update_files = update_files; return run_update(fa); }
       return run_full(fa);
     }
     if (jobs <= 0) jobs = (int)std::max(1u, std::thread::hardware_concurrency());

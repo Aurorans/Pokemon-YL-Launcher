@@ -521,6 +521,14 @@ void MagicGuardHpDec() {
   void* attacker = fightTargetGetPtrAsNowFightType(0x11, 0);
   void* target = cmd != nullptr ? fightTargetGetPtrAsNowFightType(cmd[1], 0) : nullptr;
   if (attacker == nullptr || target == nullptr) return;
+  if (xd::rulegen::AtLeast(6)) {
+    const auto* shime = static_cast<const uint8_t*>(PortXD_GameAddress(0x80417643u));
+    if (shime != nullptr && cmd >= shime && cmd < shime + 0x1E) {
+      const int32_t eighth = static_cast<int32_t>(fightOutPokemonMaxHpWaruValue(target, 8));
+      fightWaza_SetDamage(fightOutPokemon_GetFightWazaPtr(attacker), eighth < 1 ? 1 : eighth);
+      std::fprintf(stderr, "[rules] gen %d: binding damage is an eighth of the maximum HP (%d)\n", xd::rulegen::Gen(), eighth < 1 ? 1 : eighth);
+    }
+  }
   const uint16_t tab = Ab(target);
   const bool burnOnly = fightOutPokemonIsJoutaiDataId(target, 6) == 1 && fightOutPokemonIsJoutaiDataId(target, 3) == 0 &&
                         fightOutPokemonIsJoutaiDataId(target, 4) == 0 && fightOutPokemonIsJoutaiDataId(target, 0x1C) == 0 &&
@@ -559,6 +567,10 @@ void* fightSeqSelectDefensePokemonPtr(void* p, uint16_t waza, uint32_t type, voi
 }
 
 uint8_t PortXD_Gen4NokoriHp(void* fop, uint16_t waru) {
+  if (waru == 2 && fop != nullptr && xd::rulegen::AtLeast(7)) {
+    const uint16_t kind = fightOutPokemonGetSoubiItemSoubiDataId(fop);
+    if (kind >= 10 && kind <= 14) waru = 4;
+  }
   if (waru == 4 && On() && fop != nullptr && Ab(fop) == kGluttony) return fightOutPokemonIsNokoriHpFollowing(fop, 2);
   return fightOutPokemonIsNokoriHpFollowing(fop, waru);
 }
@@ -700,10 +712,52 @@ int32_t fightSeqFightOutPokemonTokuseiCheckWazaHitBefore(void* attacker, void* d
   return PortXD_RealWazaHitBefore(attacker, defender);
 }
 
+uint8_t fightOutPokemon_GetKonranMyselfAttackFlag(void* fop);
+uint8_t fightOutPokemonCheckWriteJoutaiDataId(void* fop, uint16_t id);
+void* fightTargetGetTragetPtrToRelativeHostSideFightTargetId(void* fop, uint8_t type);
+uint8_t fightFloor_GetFightType(void* floor);
+static bool ContactAbilityGen4(void* attacker, void* defender, uint16_t ability) {
+  if (ability != 9 && ability != 0x18 && ability != 0x1B && ability != 0x26 && ability != 0x31 && ability != 0x38) return false;
+  void* fw = fightOutPokemon_GetFightWazaPtr(attacker);
+  const uint16_t move = fightOutPokemon_GetUseWazaDataId(attacker);
+  const bool landed = fightWazaIsHit(fw) == 1 && (fightOutPokemon_GetMyselfDamageAtkValue(defender) != 0 || fightOutPokemon_GetMyselfDamageSpeValue(defender) != 0);
+  const bool contact = wazaDB_GetDageki(move) != 0 && !xd::modbattle::NoContact(attacker);
+  if (!landed || !contact || !Alive(attacker) || fightOutPokemon_GetKonranMyselfAttackFlag(attacker) != 0) return false;
+  const int g = xd::rulegen::Gen();
+  if (ability == 0x18) {
+    const uint16_t divisor = (g == 5 || g == 6) ? 16 : 8;
+    fightWaza_SetDamage(fw, fightOutPokemonMaxHpWaruValue(attacker, divisor));
+    fightSeq_CallWazaSeq(PortXD_GameAddress(0x80417BE1));
+    std::fprintf(stderr, "[rules] gen %d: Rough Skin hurts the attacker for 1/%u of its HP\n", g, divisor);
+    return true;
+  }
+  const bool effectSpore = ability == 0x1B;
+  if (HSD_Rand() % 10 >= 3) return false;
+  if (effectSpore) {
+    static const uint8_t kValues[3] = {1, 2, 5};
+    ServerWork[3] = kValues[HSD_Rand() % 3];
+    ServerStatusFlag |= 0x2000;
+    ServerWork[3] += 0x40;
+    fightSeq_CallWazaSeq(PortXD_GameAddress(0x80417C0B));
+  } else if (ability == 0x38) {
+    const uint8_t sa = fightOutPokemonGetSex(attacker), sd = fightOutPokemonGetSex(defender);
+    if (sa == sd || sa == 2 || sd == 2 || !Alive(defender) || fightOutPokemonGetTokuseiDataId(attacker) == 0xC ||
+        fightOutPokemonCheckWriteJoutaiDataId(attacker, 0xA) != 2) return false;
+    fightOutPokemonWriteJoutaiDataId(attacker, 0xA, reinterpret_cast<uintptr_t>(fightTargetGetTragetPtrToRelativeHostSideFightTargetId(defender, fightFloor_GetFightType(nullptr))));
+    fightSeq_CallWazaSeq(PortXD_GameAddress(0x80417C10));
+  } else {
+    ServerWork[3] = ability == 0x26 ? 0x42 : ability == 9 ? 0x45 : 0x43;
+    ServerStatusFlag |= 0x2000;
+    fightSeq_CallWazaSeq(PortXD_GameAddress(0x80417C0B));
+  }
+  std::fprintf(stderr, "[rules] gen %d: contact ability %u answered with a 30 %% chance\n", g, ability);
+  return true;
+}
 int32_t fightSeqFightOutPokemonTokuseiCheckWazaHitAfter(void* attacker, void* defender) {
   if (xd::modbattle::Active()) xd::modbattle::HitAfter(attacker, defender);
   if (!On() || attacker == nullptr || defender == nullptr || attacker == defender) return PortXD_RealWazaHitAfter(attacker, defender);
   const uint16_t d = Ab(defender);
+  if (xd::rulegen::AtLeast(4) && ContactAbilityGen4(attacker, defender, d)) return 1;
   if (d == kAngerPoint || d == kAftermath) {
     Install();
     void* fw = fightOutPokemon_GetFightWazaPtr(attacker);

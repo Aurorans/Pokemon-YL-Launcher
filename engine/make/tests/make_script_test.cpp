@@ -219,7 +219,8 @@ out.write("x", "y")
   {
     Fixture f("api");
     check(!RunCode(f, "need_make_api(99)").ok, "a script that needs a newer make interface stops");
-    check(kMakeApi == 3 && RunCode(f, "need_make_api(3)\nout.write('x', 'y')").ok && RunCode(f, "need_make_api(2)\nout.write('x', 'y')").ok, "make interface 3 is offered and 1 / 2 scripts still run");
+    check(kMakeApi == 5 && RunCode(f, "need_make_api(5)\nout.write('x', 'y')").ok && RunCode(f, "need_make_api(4)\nout.write('x', 'y')").ok && RunCode(f, "need_make_api(3)\nout.write('x', 'y')").ok && RunCode(f, "need_make_api(2)\nout.write('x', 'y')").ok, "make interface 5 is offered and 1 / 2 scripts still run");
+    check(RunCode(f, "need_make_api(5)\nlocal l = texture.list('x.fsys', 'garbage')\nout.write('n', tostring(#l))").ok, "texture.list of bytes that are no archive gives an empty list");
     Env e = f.MakeEnv("out.write('x', 'y')");
     e.makeApi = kMakeApi + 1;
     const Result r = Run(e);
@@ -342,6 +343,9 @@ assert(none.ok == false and none.why ~= nil)
     Fixture f("models");
     check(!RunCode(f, "model.retarget{body = 'x', body_name = 'b', donor = 'y', donor_key = '0000'}").ok, "model.retarget refuses garbage bytes");
     check(!RunCode(f, "model.retarget{body = 'x'}").ok, "model.retarget wants its fields");
+    check(!RunCode(f, "need_make_api(4)\nmodel.graft_hair{model = 'x', donor = 'y'}").ok, "model.graft_hair refuses garbage bytes");
+    check(RunCode(f, "need_make_api(4)\nmodel.graft_hair{model = 'x', donor = 'y', optional = true}\nout.write('x', 'y')").ok, "model.graft_hair with optional = true gives nil for a model it can not take apart");
+    check(!RunCode(f, "need_make_api(4)\nmodel.graft_hair{model = 'x'}").ok, "model.graft_hair wants its fields");
     check(!RunCode(f, "model.part_map('x', 'b', 'y', '0000')").ok, "model.part_map refuses garbage bytes");
     check(!RunCode(f, "model.battle_aura('x', 'y')").ok, "model.battle_aura refuses garbage bytes");
     check(!RunCode(f, "model.battle_from_own('x', 'y', 'z', {1, 2, 3})").ok, "model.battle_from_own wants pairs");
