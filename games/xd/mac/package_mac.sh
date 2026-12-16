@@ -135,6 +135,7 @@ fi
 if [ -x "$BIN/pbr_models" ]; then
   mkdir -p "$APP/Contents/Resources/pbr_models"
   cp "$BIN/pbr_models" "$APP/Contents/Resources/pbr_models/pbr_models"
+  cp "$ROOT/tools/pbr_convert/pbr_changes.json" "$APP/Contents/Resources/pbr_models/pbr_changes.json"   # what each converter version changed (the launcher's short update)
   bundle_needs "$APP/Contents/Resources/pbr_models/pbr_models" "@executable_path/../../Frameworks"
   # beside it: the Colosseum characters converter (engine/formats/colo, docs/COLOSSEUM_MODELS.md)
   if [ -x "$BIN/colo_models" ]; then
@@ -213,7 +214,7 @@ if [ -x "$BIN/usum_models_cpp" ]; then
   [ -e "$APP/Contents/MacOS/usum_models" ] || ln -s "../Resources/usum_models" "$APP/Contents/MacOS/usum_models"
   cp "$BIN/usum_models_cpp" "$APP/Contents/Resources/usum_models/usum_models_cpp"
   chmod +x "$APP/Contents/Resources/usum_models/usum_models_cpp"
-  for f in usum_gen4_plan.json gen57_forms.json gen57_model_numbers.json gen57_cry_waves.json gen57_speed_numbers.json usum_dex_map.json gen57_tables.json gen4_tables.json; do
+  for f in usum_gen4_plan.json gen57_forms.json gen57_model_numbers.json gen57_cry_waves.json gen57_speed_numbers.json usum_dex_map.json gen57_tables.json gen4_tables.json usum_changes.json; do
     cp "$ROOT/tools/n3ds/$f" "$APP/Contents/Resources/usum_models/$f"
   done
   echo "  usum_models_cpp: included (the C++ converter)"

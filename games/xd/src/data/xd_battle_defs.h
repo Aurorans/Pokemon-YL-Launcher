@@ -83,6 +83,7 @@ struct Block {
   int field = -1;
   int special = 0;
   int messageId = -1;
+  bool messageReplaces = false;
   std::string message;
   std::string endMessage;
   std::vector<Condition> when;

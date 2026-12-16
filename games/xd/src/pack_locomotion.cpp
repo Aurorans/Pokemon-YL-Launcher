@@ -1,4 +1,5 @@
 #include "xd_locomotion.h"
+#include "xd_pokedex.h"
 
 #include <cmath>
 #include <cstdint>
@@ -35,6 +36,13 @@ bool ModelStillThere(_GSmodel* model, int floor, void* root) {
 }
 
 namespace {
+constexpr int kSlither[] = {23, 24, 95, 147, 148, 206, 208, 336, 350, 384, 497, 602, 603, 604, 0};
+constexpr int kRoll[] = {100, 101, 204, 205, 363, 364, 0};
+bool Listed(const int* table, int national) {
+  for (; *table != 0; table++)
+    if (*table == national) return true;
+  return false;
+}
 struct KeptFix { float fix[2] = {1.0f, 1.0f}; int seen[2] = {0, 0}; };
 std::map<int, KeptFix>& KeptFixes() {
   static std::map<int, KeptFix> m;
@@ -50,9 +58,13 @@ Walker::~Walker() {
 
 void Walker::Attach(_GSmodel* model, int species, int national, float scale, float height, float hero, bool upright, bool hover, const char* who) {
   Detach();
+  if (national <= 0)
+    for (const engine::pokedex::Species& sp : xd::pokedex::All())
+      if (static_cast<int>(sp.index) == species) national = sp.national;
+  national_ = national;
   model_ = model, species_ = species, who_ = who != nullptr ? who : "";
   floor_ = CurrentFloor(), root_ = RootJoint(model);
-  scale_ = scale, height_ = height, hero_ = hero, upright_ = upright, hover_ = hover;
+  scale_ = scale, height_ = height, hero_ = hero, upright_ = upright, hover_ = hover, roll_ = 0.0f;
   phase_ = move_ = speed_ = time_ = 0.0f, rate_ = 1.0f;
   waitRate_ = GSmodelGetAnimRate(model);
   static const bool packOff = [] { const char* e = std::getenv("XD_FOLLOWER_PACK_MOTIONS"); return e != nullptr && e[0] == '0'; }();
@@ -173,16 +185,45 @@ void Walker::Step(float d, Vec3& p, Vec3& r, Vec3& s, bool oldRule) {
     const bool pack = packWalk || (runOnly && playing_ == 2);
     const float mv = packWalk ? 0.0f : move_ * (1.0f - runMix_);
     const int legKind = xd::puppet::legs::Kind(rig_);
+    const bool legless = legKind == 0 && !hover_ && !pack && !xd::puppet::legs::Pending(rig_);
     xd::puppet::legs::HopPhase(rig_, phase_);
     const float legBob = hover_ ? 0.0f : xd::puppet::legs::Step(rig_, d / std::fmax(scale_, 1e-3f), pack ? 0.0f : mv, scale_);
     if (pack) r.x += move_ * 0.03f * speed_ * (packWalk ? 1.0f : runMix_);
+    {
+      const int gait = packWalk ? -2 : (!hover_ && legKind != 0 && legKind != 3) ? -3 : hover_ ? 1
+                       : (legless && Listed(kSlither, national_)) ? 2
+                       : (legless && Listed(kRoll, national_)) ? 3 : 0;
+      if (gait != gait_ && !(legKind == 0 && xd::puppet::legs::Pending(rig_))) {
+        gait_ = gait;
+        std::fprintf(stderr, "[%s] species %d: gait %s (legs kind %d, national %d)\n", who_, species_,
+                     gait == -2 ? "the pack's walk" : gait == -3 ? "the legs" : gait == 1 ? "glide (floats)" : gait == 2 ? "slither (legless snake / worm)" : gait == 3 ? "roll (ball)" : "whole-body trot", legKind, national_);
+      }
+    }
     if (packWalk) {
     } else if (!hover_ && legKind != 0 && legKind != 3) {
       if (!pack) p.y += legBob * scale_;
       r.x += mv * 0.03f * speed_;
     } else if (hover_) {
-      p.y += 0.04f * height_ * std::sin(time_ * 0.1f);
+      p.y += height_ * (0.04f + 0.015f * speed_ * move_) * std::sin(time_ * 0.1f);
       r.x += 0.18f * speed_ * move_;
+      r.z += 0.05f * move_ * std::sin(time_ * 0.07f);
+    } else if (legless && Listed(kSlither, national_)) {
+      const float sw = std::sin(phase_ * 1.3f);
+      r.y += mv * (0.16f + 0.08f * speed_) * sw;
+      s.z *= 1.0f + mv * 0.03f * std::cos(phase_ * 2.6f);
+      s.x *= 1.0f - mv * 0.015f * std::cos(phase_ * 2.6f);
+    } else if (legless && Listed(kRoll, national_)) {
+      const float cy = 0.5f * height_;
+      roll_ += d / std::fmax(cy, 1e-3f);
+      const float a = std::fmod(roll_, 6.2831853f);
+      static const bool rollLog = std::getenv("XD_PACK_LOG") != nullptr;
+      if (rollLog) std::fprintf(stderr, "[%s] roll: moved %.3f, turned %.3f rad\n", who_, d, a);
+      r.x += a;
+      const float ly = cy * (1.0f - std::cos(a)), lz = -cy * std::sin(a);
+      const float yaw = r.y, sy = std::sin(yaw), cyw = std::cos(yaw);
+      p.y += ly;
+      p.x += sy * lz;
+      p.z += cyw * lz;
     } else {
       const float arc = std::sin(phase_) * std::sin(phase_);
       if (upright_ && legKind != 3) {

@@ -85,10 +85,16 @@ std::optional<ConvertOut> convert(const sdr::Sdr& sdr, const Pkx& xd_pkx, const 
 void set_keep_motions(bool on);
 bool keep_motions_on();
 std::vector<ExtraMotion> thin_extra_motions(std::vector<ExtraMotion> v, double k, bool walk_only);
-struct ThinTry { double k; bool walk_only; const char* how; };
-inline constexpr ThinTry kThinTries[4] = {{1.0, false, ""}, {4.0, false, " (keys thinned x4)"}, {10.0, false, " (keys thinned x10)"},
-                                          {10.0, true, " (the walk alone, keys thinned x10)"}};
-
+std::vector<ExtraMotion> prune_extra_motions(std::vector<ExtraMotion> v, const Model& model, double k);
+struct ThinTry { double k; bool walk_only; bool prune; const char* how; };
+inline constexpr ThinTry kThinTries[] = {
+    {1.0, false, false, ""}, {4.0, false, false, " (keys thinned x4)"}, {10.0, false, false, " (keys thinned x10)"},
+    {10.0, true, false, " (the walk alone, keys thinned x10)"},
+    {10.0, false, true, " (keys thinned x10, unmoved joints left out)"}, {30.0, false, true, " (keys thinned x30, unmoved joints left out)"},
+    {100.0, false, true, " (keys thinned x100, unmoved joints left out)"},
+    {10.0, true, true, " (the walk alone, keys thinned x10, unmoved joints left out)"},
+    {30.0, true, true, " (the walk alone, keys thinned x30, unmoved joints left out)"},
+    {100.0, true, true, " (the walk alone, keys thinned x100, unmoved joints left out)"}};
 void graft_xd_pieces(Model& m, const Model& xd, const std::vector<GraftRegion>& regions, int idle_slot,
                      std::vector<std::string>& alpha, const Logger& log, double step);
 

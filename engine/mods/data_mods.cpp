@@ -282,7 +282,7 @@ public:
     for (const auto& [key, t] : mTexts) {
       texts[key.first].emplace(key.second, t.text);
     }
-    std::set<std::pair<std::string, uint32_t>> taken;
+    std::set<std::pair<std::string, uint32_t>> taken, runtime;
     for (const DataPlace& p : mCatalog.text.places) {
       const auto mine = texts.find(p.language);
       if (mine == texts.end()) {
@@ -301,6 +301,42 @@ public:
         std::string growError;
         ok = mCatalog.text.writeGrow(copy, mine->second, written, growError);
         if (!ok) error = growError;
+      } else if (!ok && p.language.empty() && mCatalog.text.existsOutside) {
+        std::vector<std::pair<int64_t, uint32_t>> growth;
+        for (const auto& [id, text] : mine->second) {
+          std::string was;
+          const int64_t old = mCatalog.text.read(w.now.data() + p.offset, w.now.size() - p.offset, id, was) ? static_cast<int64_t>(was.size()) : -1;
+          if (old >= 0) growth.emplace_back(static_cast<int64_t>(text.size()) - old, id);
+        }
+        std::stable_sort(growth.begin(), growth.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        const auto tryDrop = [&](size_t k, std::vector<uint8_t>& out, std::vector<uint32_t>& got) {
+          std::map<uint32_t, std::string> keep = mine->second;
+          for (size_t i = 0; i < k; i++) keep.erase(growth[i].second);
+          out = w.now;
+          std::string e;
+          got.clear();
+          return mCatalog.text.write(out.data() + p.offset, out.size() - p.offset, keep, got, e);
+        };
+        size_t lo = 1, hi = growth.size();
+        std::vector<uint8_t> best;
+        std::vector<uint32_t> bestWritten;
+        if (!growth.empty() && tryDrop(hi, best, bestWritten)) {
+          while (lo < hi) {
+            const size_t mid = (lo + hi) / 2;
+            std::vector<uint8_t> c;
+            std::vector<uint32_t> g;
+            if (tryDrop(mid, c, g)) hi = mid;
+            else lo = mid + 1;
+          }
+          tryDrop(hi, best, bestWritten);
+          for (size_t i = 0; i < hi; i++) {
+            taken.insert({p.language, growth[i].second});
+            runtime.insert({p.language, growth[i].second});
+          }
+          copy = std::move(best);
+          written = std::move(bestWritten);
+          ok = true;
+        }
       }
       if (!ok) {
         Say(Message::Level::Problem, Fmt(Tr("The mod %s: its message texts can't be used (%s)."),
@@ -313,8 +349,12 @@ public:
     for (const auto& [key, t] : mTexts) {
       if (taken.count(key) != 0) {
         out.texts.push_back(t);
+        if (runtime.count(key) != 0) out.longTexts.push_back(t);
       } else if (!key.first.empty()) {
-        continue;
+        out.longTexts.push_back(t);
+      } else if (mCatalog.text.existsOutside && mRead && mCatalog.text.existsOutside(mRead, key.second)) {
+        out.texts.push_back(t);
+        out.longTexts.push_back(t);
       } else {
         Say(Message::Level::Problem, Fmt(Tr("The mod %s, %s: the game has no message #%d that can be changed."),
                                          Quote(mTextFiles.at(key)).c_str(), t.where.c_str(), static_cast<int>(key.second)));
@@ -1282,7 +1322,10 @@ DataApplyResult ApplyDataMods(const DataCatalog& catalog, const std::vector<Data
     if (f.builtIn) a.MarkBuiltIn(f.mod);
   }
   for (const DataModFile& f : files) {
-    a.Declare(f);
+    if (f.builtIn) a.Declare(f);
+  }
+  for (const DataModFile& f : files) {
+    if (!f.builtIn) a.Declare(f);
   }
   for (const DataModFile& f : files) {
     if (f.builtIn) a.File(f);

@@ -307,6 +307,7 @@ struct GameInfo {
     std::string converterOverrideEnv;
     std::vector<std::string> converterArguments;
     std::string updateReason;
+    std::string fieldClipsSince;
     std::string secondFolder;
     std::string secondManifestFile;
     std::string secondManifestId;
@@ -323,6 +324,9 @@ struct GameInfo {
     std::string thirdRecipeReason;
     std::function<std::string(const std::filesystem::path& assets)> thirdRecipeWhy;
     std::string thirdWarning;
+    std::string changesFile;
+    std::function<std::filesystem::path(const std::filesystem::path& converterFolder)> changesLocator;
+    int updateBaseSeconds = 60, updatePerModelSeconds = 30;
     std::function<std::pair<int, std::string>(const std::filesystem::path&)> thirdCheck;
     std::filesystem::path outFolder, converterDir;
     std::string modId;

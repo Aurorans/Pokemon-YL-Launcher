@@ -6,6 +6,7 @@
 #include "hd_textures.h"
 #include "make_internal.h"
 #include "pbr_body_swap.h"
+#include "pbr_model_graft.h"
 #include "pbr_portrait_compose.h"
 
 namespace engine::make::detail {
@@ -98,6 +99,44 @@ void RegisterModelTools(engine::script::Host& host, ToolHost& tools) {
       return out;
     } catch (const std::exception& ex) {
       error = std::string("model_retarget: ") + ex.what();
+      return Value();
+    }
+  });
+
+  host.SetApi("model_graft_hair", [th](const std::string&, const std::vector<Value>& a, std::string& error) {
+    if (a.empty() || a[0].kind != Value::Kind::Table) { error = "model_graft_hair: give a table {model, donor, pkx, donor_mesh, head, height, depth, size, hat}"; return Value(); }
+    const Value& t = a[0];
+    const Value *model = Req(t, "model_graft_hair", "model", Value::Kind::String, error), *donor = model ? Req(t, "model_graft_hair", "donor", Value::Kind::String, error) : nullptr;
+    if (donor == nullptr) return Value();
+    pbr::graft::HairFit fit;
+    bool pkx = false;
+    int64_t donorMesh = 2;
+    const auto number = [&](const char* name, double& out) {
+      const Value* v = Field(t, name);
+      if (v == nullptr) return true;
+      try {
+        if (v->kind == Value::Kind::String) { out = std::stod(v->text); return true; }
+        if (v->kind == Value::Kind::Int) { out = static_cast<double>(v->integer); return true; }
+      } catch (const std::exception&) {}
+      error = std::string("model_graft_hair: \"") + name + "\" is a number (text for one with a point)";
+      return false;
+    };
+    if (!number("height", fit.height) || !number("depth", fit.depth) || !number("size", fit.size)) return Value();
+    if (const Value* v = Field(t, "pkx"); v != nullptr && v->kind == Value::Kind::Bool) pkx = v->boolean;
+    if (const Value* v = Field(t, "donor_mesh"); v != nullptr && v->kind == Value::Kind::Int) donorMesh = v->integer;
+    if (const Value* v = Field(t, "head"); v != nullptr && v->kind == Value::Kind::Int) fit.head = static_cast<int>(v->integer);
+    if (const Value* v = Field(t, "hat"); v != nullptr && v->kind == Value::Kind::Int) fit.hat = static_cast<int>(v->integer);
+    if (const Value* v = Field(t, "replace"); v != nullptr && v->kind == Value::Kind::Int) fit.replace = static_cast<int>(v->integer);
+    if (const Value* v = Field(t, "replace_vertices"); v != nullptr && v->kind == Value::Kind::Int) fit.replaceVertices = static_cast<int>(v->integer);
+    if (const Value* v = Field(t, "vertices"); v != nullptr && v->kind == Value::Kind::List) {
+      for (const Value& e : v->fieldValues) fit.vertices.push_back(e.kind == Value::Kind::Int ? static_cast<int>(e.integer) : -1);
+    }
+    if (!th->charge((model->text.size() + donor->text.size()) * 8, error)) return Value();
+    try {
+      return Value::Text(ToBytes(pbr::graft::graft_hair(FromBytes(model->text), pkx, FromBytes(donor->text), static_cast<int>(donorMesh), fit)));
+    } catch (const std::exception& ex) {
+      if (const Value* o = Field(t, "optional"); o != nullptr && o->kind == Value::Kind::Bool && o->boolean) return Value();
+      error = std::string("model_graft_hair: ") + ex.what();
       return Value();
     }
   });
@@ -244,6 +283,33 @@ void RegisterModelTools(engine::script::Host& host, ToolHost& tools) {
     }
     if (pic.w == 0) return Value();
     return Value::Text(ToBytes(pp::write_blob(pic)));
+  });
+
+  host.SetApi("texture_list", [th](const std::string&, const std::vector<Value>& a, std::string& error) {
+    const std::string *name = nullptr, *bytes = nullptr;
+    if (!Text(a, 0, "texture_list", "the archive's name", error, name) || !Text(a, 1, "texture_list", "the archive's bytes", error, bytes)) return Value();
+    if (!th->charge(bytes->size() * 16, error)) return Value();
+    Value list = Value::List();
+    try {
+      engine::hdtex::FileSource fsrc;
+      fsrc.list = [&] { return std::vector<std::string>{*name}; };
+      fsrc.read = [&](const std::string&, std::vector<uint8_t>& out) {
+        out = FromBytes(*bytes);
+        return true;
+      };
+      int count = 0;
+      engine::hdtex::ForEachDiscTexture(
+          fsrc,
+          [&](engine::hdtex::DiscTexture& t) {
+            if (count++ >= 4000) return;
+            Value row = Value::Table();
+            row.Set("stem", Value::Text(t.stem)).Set("member", Value::Text(t.member)).Set("width", int64_t(t.width)).Set("height", int64_t(t.height));
+            list.Add(row);
+          },
+          {}, nullptr);
+    } catch (...) {
+    }
+    return list;
   });
 
   host.SetApi("render_pictures", [th](const std::string&, const std::vector<Value>& a, std::string& error) {

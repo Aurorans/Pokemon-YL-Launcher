@@ -36,4 +36,21 @@ bool MakeShiny(void* pokemon, uint32_t trainerRnd);
 bool ResetShadowRecord(uint32_t row);
 int MakeRecords(const std::vector<Member>& members, std::vector<std::vector<uint8_t>>& out, size_t recordBytes, uint32_t* stream = nullptr);
 
+struct FoeMember {
+  int slot = 0;
+  uint16_t row = 0;
+  uint16_t species = 0;
+  uint8_t level = 0;
+  bool shadow = false;
+};
+struct FoeEdit {
+  int member = 0;
+  uint16_t species = 0;
+  uint16_t moves[4] = {0, 0, 0, 0};
+  uint16_t was = 0;
+};
+using FoeEditHook = void (*)(uint16_t battle, uint16_t trainer, int fightKind, int fixedAction, const std::vector<FoeMember>& members);
+void SetFoeEditHook(FoeEditHook hook);
+std::string StageFoeEdit(const FoeEdit& edit);
+
 }

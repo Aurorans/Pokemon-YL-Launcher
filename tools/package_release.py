@@ -29,7 +29,7 @@ import readme_text
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FOLDER_NAME = 'Pokemon XD PC'
-USUM_CPP_DATA = ('usum_gen4_plan.json', 'gen57_forms.json', 'gen57_model_numbers.json', 'gen57_cry_waves.json', 'gen57_speed_numbers.json', 'usum_dex_map.json', 'gen57_tables.json', 'gen4_tables.json')
+USUM_CPP_DATA = ('usum_gen4_plan.json', 'gen57_forms.json', 'gen57_model_numbers.json', 'gen57_cry_waves.json', 'gen57_speed_numbers.json', 'usum_dex_map.json', 'gen57_tables.json', 'gen4_tables.json', 'usum_changes.json')
 
 
 PROGRAMS = ['xd_launcher.exe', 'xd.exe', 'xd_hd_make.exe', 'mod_make_script.exe']
@@ -302,6 +302,7 @@ def main():
         for f in RUNTIME if crt else []:
             if os.path.isfile(os.path.join(crt, f)):
                 shutil.copy2(os.path.join(crt, f), pbr_dir)
+        shutil.copy2(os.path.join(ROOT, 'tools', 'pbr_convert', 'pbr_changes.json'), pbr_dir)
         print('pbr_models: the C++ converter (game/pbr_models)')
 
 

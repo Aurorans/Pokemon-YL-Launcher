@@ -14,6 +14,7 @@
 #include <cctype>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <set>
 
 extern "C" size_t PortXD_DescribedTables(const TableDesc* const** out);
@@ -668,7 +669,7 @@ void add_decks(const em::EntryReader& read, em::DataCatalog& out) {
         if ((trainerRows || pokemonRows) && c.size == 0x10 + static_cast<uint64_t>(c.count) * k.size) {
           t.addable = true;
           t.addInChunk = true;
-          t.addMax = trainerRows ? 64 : 256;
+          t.addMax = 256;
           if (pokemonRows) {
             t.entryNames = lower + "_pokemon_row";
             out.lists.push_back(em::NameList{t.entryNames, {}, 0});
@@ -927,6 +928,8 @@ bool CheckModScript(const std::string& mod, std::vector<uint8_t>& data, const st
   return true;
 }
 
+bool EncodeMessageText(const std::string& text, std::vector<uint8_t>& out) { return text_encode(text, out); }
+
 bool CheckMessageText(const std::string& text, std::string& why) {
   std::vector<uint8_t> out;
   if (text_encode(text, out)) return true;
@@ -1156,6 +1159,7 @@ bool BuildDataCatalog(const em::EntryReader& read, em::DataCatalog& out, std::st
   }
 
   if (table_named(out, "fight_floor_data") != nullptr) out.lists.push_back(em::NameList{"battle_floor", {}});
+  if (table_named(out, "peopleInfoData") != nullptr) out.lists.push_back(em::NameList{"people_row", {}});
 
   {
     em::DataTable t;
@@ -1211,6 +1215,11 @@ bool BuildDataCatalog(const em::EntryReader& read, em::DataCatalog& out, std::st
       t.addKeySize = 2;
       t.entryNames = "floor";
       t.keyNames = "room";
+    } else if (t.name == "peopleInfoData") {
+      t.addable = true;
+      t.addMax = 32;
+      t.entryNames = "people_row";
+      t.assetKeys = {"model"};
     } else if (t.name == "fight_floor_data") {
       t.addable = true;
       t.addMax = 32;
@@ -1280,6 +1289,49 @@ bool BuildDataCatalog(const em::EntryReader& read, em::DataCatalog& out, std::st
     t.fields.push_back(m);
   }
   out.addedTextGroup = kAddedTextGroup;
+
+  struct Outside {
+    bool done = false;
+    std::set<uint32_t> keys;
+  };
+  auto outside = std::make_shared<Outside>();
+  out.text.existsOutside = [outside](const em::EntryReader& read, uint32_t id) {
+    if (!outside->done) {
+      outside->done = true;
+      size_t tocSize = 0;
+      uint8_t* toc = PortDisc_ReadOriginalFile("GSfsys.toc", &tocSize);
+      std::vector<std::string> archives;
+      if (toc != nullptr && tocSize >= 0x20) {
+        const uint32_t groups = be32(toc + 8), go = be32(toc + 0x10);
+        for (uint32_t i = 0; i < groups && static_cast<uint64_t>(go) + 16ull * (i + 1) <= tocSize; i++) {
+          const uint32_t nameAt = be32(toc + go + i * 16 + 4);
+          if (nameAt >= tocSize) continue;
+          const std::string name = reinterpret_cast<const char*>(toc + nameAt);
+          const size_t n = name.size();
+          const bool languageCopy = n > 3 && name[n - 3] == '_' && (name.compare(n - 2, 2, "fr") == 0 || name.compare(n - 2, 2, "ge") == 0 ||
+                                                                     name.compare(n - 2, 2, "it") == 0 || name.compare(n - 2, 2, "sp") == 0);
+          if (!name.empty() && !languageCopy && std::find(archives.begin(), archives.end(), name) == archives.end()) archives.push_back(name);
+        }
+      }
+      if (toc != nullptr) PortDisc_Free(toc);
+      for (const std::string& stem : archives) {
+        const std::string archive = stem + ".fsys";
+        std::vector<uint8_t> types;
+        if (!read(archive, em::kEntryTypes, types)) continue;
+        for (size_t k = 0; k < types.size() / 4 && k < 64; k++) {
+          uint32_t type = 0;
+          std::memcpy(&type, types.data() + 4 * k, 4);
+          if (type != 5) continue;
+          std::vector<uint8_t> b;
+          if (!read(archive, "#" + std::to_string(k), b) || b.size() < 0x10 || be16(b.data()) != 0) continue;
+          const uint32_t count = be16(b.data() + 4);
+          if (0x10 + static_cast<size_t>(count) * 8 > b.size()) continue;
+          for (uint32_t i = 0; i < count; i++) outside->keys.insert(be32(b.data() + 0x10 + i * 8));
+        }
+      }
+    }
+    return outside->keys.count(id) != 0;
+  };
 
   for (em::DataTable& t : out.tables) {
     for (const Alias& a : kAliases) {

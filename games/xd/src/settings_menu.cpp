@@ -6214,6 +6214,7 @@ void DrawCoopTag(ImDrawList* dl) {
   kit::Text(dl, sc, dx + 385.f - 8.f - w, 334.f, t, light, 0.8f, 0.f, 1);
 }
 
+extern "C" void PortLog_Flush(void);
 void PortXD_TextFitAudit(const char* path) {
   FILE* out = std::fopen(path, "w");
   if (out == nullptr) return;
@@ -6319,6 +6320,7 @@ void PortXD_TextFitAudit(const char* path) {
   std::fclose(out);
   std::fprintf(stderr, "[textfit] audit written to %s: %ld cases, %ld problems\n", path, cases, problems);
   std::fflush(stderr);
+  PortLog_Flush();
   std::_Exit(problems == 0 ? 0 : 3);
 }
 

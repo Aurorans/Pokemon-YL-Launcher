@@ -15,8 +15,10 @@ inline constexpr size_t kMaxPeople = 48, kMaxChests = 48, kMaxZones = 64, kMaxDo
 struct Person {
   std::string name;
   long model = -1;
+  std::string modelName;
   double x = 0, y = 0, z = 0, angle = 0;
   std::string talk, move;
+  std::string talkLua;
   std::string behavior = "stand";
   bool solid = true, visible = true, lookAtHero = false, talkThroughWalls = false;
   bool blend = true;
@@ -33,6 +35,7 @@ struct Zone {
   bool area = false;
   double x = 0, y = 0, z = 0, radius = 0;
   std::string run;
+  std::string runLua;
   long args[4] = {0, 0, 0, 0};
   size_t line = 0;
 };
@@ -80,6 +83,8 @@ bool Parse(const std::string& text, Room& out, std::vector<std::string>& problem
 struct Lookups {
   uint32_t floorId = 0;
   std::function<int(const std::string&)> function;
+  std::function<int(int kind, const std::string& lua, const long args[3])> luaFunction;
+  std::function<bool(const std::string&, long&)> peopleRow;
   std::function<bool(const std::string&, uint32_t&)> flag;
   std::function<bool(const std::string&, uint32_t&)> item;
   std::function<bool(long, std::vector<uint8_t>&)> doorRow;
@@ -90,11 +95,14 @@ struct Lookups {
 struct AreaZone {
   std::string name;
   float x = 0, y = 0, z = 0, radius = 0;
+  uint32_t script = 0;
+  long args[4] = {0, 0, 0, 0};
 };
 
 struct Built {
   std::vector<uint8_t> people;
   std::vector<std::string> personNames;
+  std::vector<bool> personTalks;
   std::vector<std::vector<uint8_t>> chests;
   std::vector<std::string> chestNames;
   std::vector<std::vector<uint8_t>> events;

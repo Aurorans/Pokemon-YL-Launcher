@@ -30,8 +30,10 @@ my-mod/
   objects/D1_labo_1F.json        by the name of its archive (see below)
 ```
 
-The name of a disc room is the name of its archive: `xd_data_mods <your disc> --names floor` lists them. A mod with an `objects` folder
-counts as a "new playthrough" mod (it is chosen when you start a New Game), because it adds table rows the save has to agree with.
+The name of a disc room is the name of its archive: `xd_data_mods <your disc> --names floor` lists them. A mod with an `objects` folder for a room of
+the game counts as a "new playthrough" mod (it is chosen when you start a New Game), **unless it only adds**: people with `talk_lua`, area zones with
+`run_lua` and chests, no `replace_people`, no `doors`, no `music`. Then it is a **place** mod and can join a game that is going
+([rooms.md](rooms.md) "Adding to a room of the game"). Objects of a room your mod adds itself are always fine.
 
 ## The file
 
@@ -60,9 +62,10 @@ Every list is optional. Names are letters, digits and `_` (up to 40), and are us
 | Field | Meaning |
 |---|---|
 | `name` | the name you use in the room's script: `person @guide` |
-| `model` | a row of the game's `peopleInfoData` table: the person's model and how close you must be to talk. `xd_data_mods <disc> --show peopleInfoData 10` |
+| `model` | a row of the game's `peopleInfoData` table: the person's model and how close you must be to talk. `xd_data_mods <disc> --show peopleInfoData 10`. Or the **name** of a row your mod adds (`"model": "host"`: [change-data.md](change-data.md) "Adding a person row"): then only this person has that look |
 | `x`, `y`, `z`, `angle` | where the person stands and which way they face (degrees) |
 | `talk` | a function in the room's script that runs when the hero talks to the person |
+| `talk_lua` | instead of `talk`: the name of a **story function of your mod** (`story_function("host_talk", ...)` in `scripts/*.luau`). The port adds a small function to the room's script that calls yours, so the room's own script stays the game's (no `person @name` line is needed: the port puts the person into the script's people table). This is what a mod that only adds to a room of the game uses. Your function can use `notice`, `mod_page`, `give_item`, `enter_room` ... ([story-scripts.md](story-scripts.md)) |
 | `move` | a function that runs when the room loads (the person's own behaviour); optional |
 | `behavior` | `stand` (default), `wander` (walks about) or `look` (turns about) |
 | `solid`, `visible` | default `true` |
@@ -76,8 +79,8 @@ Every list is optional. Names are letters, digits and `_` (up to 40), and are us
 
 To talk to a person the hero must stand within about 10 units (the model row's talk distance plus both collision balls) AND face her: the game only looks 40 degrees to each side of where the hero looks. Pressing A beside her with your back turned does nothing (the same as any person in the game).
 
-`"replace_people": true` (at the top of the file) leaves out the room's own people. Otherwise yours are added to them. Only one mod
-can add people to a room.
+`"replace_people": true` (at the top of the file) leaves out the room's own people. Otherwise yours are added to them. Only one mod can add people to a room,
+unless every mod that does only adds (`talk_lua`, no `replace_people`): then each mod's people are numbered after the ones before it.
 
 In the room's `.xds` script, declare each person once and use it like the game's own people:
 
@@ -98,7 +101,17 @@ An **event zone** uses an event number that the room's map already has (the map'
 across it), `touch` (the hero touches it) or `check` (the hero presses A facing it). `run` is a function of the room's script, `args`
 are up to four numbers it gets. You can only use event numbers that the map has: a new map is not possible yet.
 
-An **area zone** needs no map support: you give a centre and a radius. The room's script asks the game whether the hero stands inside:
+An **area zone** needs no map support: you give a centre and a radius. It can start a story function of your mod by itself (`run_lua`), or the room's script
+can ask the game whether the hero stands inside.
+
+**Starting your own function (`run_lua`)**: `{ "name": "gate", "area": { "x": -217.5, "y": 40, "z": 20, "radius": 8 }, "run_lua": "door_walk", "args": [1, 0, 0] }`.
+When the hero **walks into** the area, the game holds him, runs your story function `door_walk(1, 0, 0)` (up to three numbers from `args`) and lets him go again
+(unless the function entered another room: `enter_room`). It does not need the room's own script to ask. A hero who arrives in the room already inside
+the area (back from your room, standing at the door) starts nothing until he has stepped out and in again. The zone is looked at each time the hero has walked 7 units (the game's own step count), and a walk straight through it counts too. So the hero must be able
+to walk **at least 7 units inside the zone** before he is stopped (by the door's wall, say): put the zone's middle at the wall and make its radius 9 or more, and the
+entrance of the way back outside it. `run_lua` is the way to start something in a room of the game without changing its script.
+
+The other way, for a room whose script you write yourself: the room's script asks the game whether the hero stands inside:
 
 ```
 func hall_watch
@@ -156,7 +169,7 @@ them for you. A bare function number never runs.
 - A chest without a `flag`: refused (the game could not remember it).
 - Positions: a room's size is not written down anywhere. Put the hero where you want to see things, read their place with
   Luau's `position()` (it logs `x y z`) and write those numbers.
-- Two mods adding people to the same room: the second is left out with a message.
+- Two mods adding people to the same room: the second is left out with a message, unless both only add (their people are then numbered one after the other).
 - An event number the map does not have: nothing happens.
 
 ## Limits

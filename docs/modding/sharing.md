@@ -69,7 +69,7 @@ Do include: `mod.json`, your `data/*.json`, your `scripts/*.luau`, your own new 
    - `homepage`, `license`, `tags`: shown to players; the checker only checks they are text.
 
    - Choose `applies` honestly: `any_time` (only looks and sound), `restart`, `place` (a mod that ONLY adds a place: new rooms with their
-     own people, flags, mails, battles and scripts; it can be added to a game that is going and taken out after a warning), or
+     own people, flags, mails, battles and scripts, person rows with a model of your own, or things added to a room of the game that change nothing of it: a door piece, people, zones, chests, entrances; it can be added to a game that is going and taken out after a warning), or
      `new_playthrough` (anything that goes in a save or changes the rules). If you leave it out, it is `new_playthrough`. The port
      looks at what the mod really contains and uses the strictest kind it finds, so a wrong claim only costs you the reason on the mod
      list (docs/PLAY_SETUP.md, "Mods: when they can apply").

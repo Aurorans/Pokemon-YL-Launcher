@@ -11,7 +11,7 @@
 
 namespace pbr {
 
-constexpr const char* CONVERTER_VERSION = "1.6.0";
+constexpr const char* CONVERTER_VERSION = "1.6.2";
 constexpr const char* MOD_ID = "battle-revolution-models";
 constexpr const char* PBR_ID = "RPBE01";
 constexpr const char* PBR_ID_EUROPE = "RPBP01";
@@ -68,6 +68,7 @@ struct RunArgs {
   std::string gen4_out;
   std::string gen4_pack;
   std::string gen4_source;
+  std::string update_files;
 };
 class XdTables;
 using XdTablesFactory = std::function<std::unique_ptr<XdTables>(const DiscSource& xd)>;

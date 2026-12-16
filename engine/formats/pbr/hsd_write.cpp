@@ -897,13 +897,15 @@ std::vector<uint8_t> Writer::write() {
   }
   if (anim_list && !m.extra_motions.empty()) {
     std::vector<Blob*> roots;
+    Share share_x;
     for (const ExtraMotion& em : m.extra_motions) {
-      auto aj = tree([&](int i) {
+      auto mk = [&](int i) {
         Blob* o = b_.make(0x14);
         o->ptr(8, aobj_blob(em.anim.joint(i), tol_joint));
         put32(o->b, 16, em.anim.jflags(i));
         return o;
-      });
+      };
+      auto aj = m.share_extra_tails ? tree_shared(mk, [&](int i) { return em.anim.joint(i) == nullptr && !em.anim.jflags(i); }, share_x) : tree(mk);
       if (aj.empty()) fail("list index out of range");
       roots.push_back(aj[0]);
     }

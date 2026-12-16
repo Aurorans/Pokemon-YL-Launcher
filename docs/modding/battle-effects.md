@@ -63,6 +63,7 @@ An Intimidate-like ability that names both:
 | Block | What it does |
 |---|---|
 | `{"stat": "atk", "stages": 1}` | A stat stage changes by that much (-6 to 6). Stats: `atk def spe spa spd acc eva`. The game's own message, and the game's own protection (Mist, Clear Body ...) work |
+| `{"stat": "atk", "stages": 1, "message": "{name} stood up to it!", "message_replaces": true}` | (0.9.12) Same, but your `"message"` **takes the place of** the game's own "rose / fell" line (Defiant / Competitive style). It needs a `"message"`, and it works on `stat` blocks only (the other blocks' game lines, such as a status's "was burned", are always shown). If the stat really changes, only your line is said. If it cannot change (Mist, Clear Body, Big Pecks, already at +6 / -6) the game says its own reason ("... won't go higher", "... prevents stat loss") and your line is **not** said |
 | `{"status": "burn"}` | `sleep poison toxic burn freeze paralysis confusion flinch`; the game's own rules apply (a Pokémon with a status problem is not given another) |
 | `{"heal": 50}` | The Pokémon gets 50 percent of its maximum HP back (the game's own heal picture) |
 | `{"hurt": 12.5}` | It loses 12.5 percent of its maximum HP |

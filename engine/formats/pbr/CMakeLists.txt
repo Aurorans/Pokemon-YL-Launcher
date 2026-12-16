@@ -1,6 +1,6 @@
 add_library(engine_pbr STATIC gx_tex.cpp sdr_read.cpp model.cpp hsd_write.cpp hsd_read.cpp model_io.cpp model_anim.cpp pbr_eval.cpp pbr_conv_util.cpp pbr_to_xd.cpp pbr_conv_file.cpp pbr_batch.cpp pbr_gen4.cpp
   pbr_pack_json.cpp pbr_pack_pbrdata.cpp pbr_pack_rules.cpp pbr_pack_moves.cpp pbr_pack_cry.cpp pbr_pack_face.cpp pbr_pack_species.cpp pbr_pack_items.cpp pbr_pack_machines.cpp pbr_pack_move_text.cpp pbr_pack.cpp
-  body_swap.cpp portrait_compose.cpp ../n3ds/detmath.cpp)
+  body_swap.cpp model_graft.cpp portrait_compose.cpp ../n3ds/detmath.cpp)
 target_include_directories(engine_pbr PUBLIC include ../n3ds/include)
 target_compile_features(engine_pbr PUBLIC cxx_std_17)
 find_package(Threads REQUIRED)

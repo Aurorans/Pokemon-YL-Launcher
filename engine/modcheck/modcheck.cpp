@@ -104,7 +104,7 @@ void WalkTree(const fs::path& root, Tree& tree, Report& report, const SafetyLimi
 void CheckManifest(const Options& o, Report& report, const std::string& text) {
   static const std::vector<std::string> kKnown = {"id", "name", "version", "author", "description", "game", "requires", "conflicts",
                                                   "after", "before", "works_with", "recommends", "only_with", "needs_assets", "recommends_assets", "links", "author_key", "label_namespace", "priority", "needs_port", "applies", "scripts", "script_api", "format", "updates",
-                                                  "homepage", "license", "tags", "choices", "modes", "make"};
+                                                  "homepage", "license", "tags", "choices", "modes", "also_in_story", "make"};
   const std::string file = "mod.json";
   const size_t before = report.Count(Severity::Problem);
   Value root;
@@ -830,6 +830,9 @@ Report CheckMod(const Options& o) {
   DataSummary data;
   size_t luaCount = 0, luaCompiled = 0, makeScripts = 0;
   bool sawMakeScript = false;
+  struct LuaRef { std::string file, name, kind; size_t line; };
+  std::vector<LuaRef> luaRefs;
+  std::set<std::string> storyFunctions;
   std::vector<GameRules::ExtraFolder> extras;
   if (o.rules != nullptr) extras = o.rules->extraFolders;
   uint64_t totalBytes = 0;
@@ -918,6 +921,18 @@ Report CheckMod(const Options& o) {
           const int line = SplitReaderError(reader.Error(), what);
           report.Problem("json-invalid", f.rel, line, "this is not valid JSON: " + what);
         }
+        if (LowerAscii(top) == "objects" && root.kind == Value::Kind::Object) {
+          const auto collect = [&](const char* list, const char* key) {
+            const auto it = root.fields.find(list);
+            if (it == root.fields.end() || it->second.kind != Value::Kind::Array) return;
+            for (const Value& item : it->second.items) {
+              const auto fn = item.fields.find(key);
+              if (fn != item.fields.end() && fn->second.kind == Value::Kind::String && !fn->second.text.empty()) luaRefs.push_back({f.rel, fn->second.text, key, fn->second.line});
+            }
+          };
+          collect("people", "talk_lua");
+          collect("zones", "run_lua");
+        }
         if (LowerAscii(top) == "sounds") { soundFiles++; used("sounds"); }
         else if (LowerAscii(top) != "mod.json" && f.rel.find('/') != std::string::npos) { storyFiles++; used("story"); }
       }
@@ -935,6 +950,11 @@ Report CheckMod(const Options& o) {
         report.Note("lua-old-name", f.rel, 0, "the older .lua name: it still runs, as Luau (not Lua 5.4). Rename it to .luau");
       }
       CheckLuaFile(o.rules, report, f.rel, std::string(bytes.begin(), bytes.end()), compiles, scope.empty() && otherGames);
+      {
+        const std::string text(bytes.begin(), bytes.end());
+        static const std::regex story(R"(story_function\s*\(\s*["']([^"']+)["'])");
+        for (std::sregex_iterator it(text.begin(), text.end(), story), end; it != end; ++it) storyFunctions.insert((*it)[1].str());
+      }
       luaCompiled += compiles ? 1 : 0;
       break;
     }
@@ -985,6 +1005,12 @@ Report CheckMod(const Options& o) {
   }
   if (totalBytes > limits.maxTotalBytes) {
     report.Unsafe(Severity::Problem, "mod-too-big", "", 0, Fmt("the mod is %llu MB; the most the port accepts is %llu MB", static_cast<unsigned long long>(totalBytes >> 20), static_cast<unsigned long long>(limits.maxTotalBytes >> 20)));
+  }
+  for (const LuaRef& ref : luaRefs) {
+    std::string name = ref.name;
+    if (const size_t colon = name.find(':'); colon != std::string::npos) name = name.substr(colon + 1);
+    if (storyFunctions.count(name) == 0)
+      report.Warn("lua-function-missing", ref.file, static_cast<int>(ref.line), Fmt("\"%s\" names the story function \"%s\", and no script of the mod has story_function(\"%s\", ...): the person or zone does nothing", ref.kind.c_str(), ref.name.c_str(), name.c_str()));
   }
   if (report.manifestOk && !report.manifest.make.script.empty() && !sawMakeScript)
     report.Problem("make-script-missing", report.manifest.make.script, 0, "mod.json names this make script, and it is not in the mod");
@@ -1175,6 +1201,13 @@ Report CheckMod(const Options& o) {
         if (std::regex_search(msg.text, m, where)) {
           file = m[1].str();
           if (m[2].matched) line = std::atoi(m[2].str().c_str());
+        }
+        if (msg.level == em::Message::Level::Problem && msg.text.find(" is called \"") != std::string::npos && msg.text.find(" on this disc") != std::string::npos &&
+            std::any_of(report.manifest.needsAssets.begin(), report.manifest.needsAssets.end(), [](const std::string& a) { return a == "gen4_pack" || a == "gen57_pack"; })) {
+          report.Add(Severity::Note, "name-from-pack", file, line,
+                     "this check does not load the Gen 4 / Gen 5-7 packs, so a name that comes from a pack is not found here; the mod needs the pack (\"needs_assets\"), and the game looks "
+                     "the name up again with the pack in it: " + msg.text);
+          continue;
         }
         report.Add(msg.level == em::Message::Level::Problem ? Severity::Problem : msg.level == em::Message::Level::Warning ? Severity::Warning : Severity::Note,
                    "game-loader", file, line, "the game's loader says: " + msg.text);

@@ -1080,6 +1080,8 @@ class App {
     extra::SecondStatus second;
     extra::SecondStatus third;
     bool workLeft = false;
+    extra::UpdatePlan update;
+    int updateMinutes = 0;
     std::vector<std::string> contents;
     bool converterFound = false;
     bool looked = false;
@@ -1103,7 +1105,7 @@ class App {
   void ExtraStop();
   void ExtraLook(int index);
   void ExtraSelectDisc(int index, const std::string& path);
-  void ExtraMake(int index, bool confirmed = false);
+  void ExtraMake(int index, bool confirmed = false, bool updateOnly = false);
   void ExtraCancel(int index);
   void ExtraRemove(int index);
   int extraAsk_ = -1;
@@ -3919,7 +3921,7 @@ bool App::DoStep(const std::string& step) {
     Log("no such page: " + arg);
     return false;
   } else if (verb == "extradisc" || verb == "extramake" || verb == "extraconfirm" || verb == "extracancel" || verb == "extraask" ||
-             verb == "extraremove") {
+             verb == "extraremove" || verb == "extraupdate") {
     page_ = Page::Extra;
     int index = 0;
     std::string rest = arg;
@@ -3941,6 +3943,9 @@ bool App::DoStep(const std::string& step) {
     }
     if (verb == "extradisc") {
       ExtraSelectDisc(index, rest);
+    } else if (verb == "extraupdate") {
+      ExtraMake(index, true, true);
+      return extras_[index]->note.empty();
     } else if (verb == "extramake" || verb == "extraconfirm") {
       ExtraMake(index, verb == "extraconfirm");
       return extras_[index]->note.empty();
@@ -5966,11 +5971,65 @@ void App::ExtraLook(int index) {
         }
       }
     }
+    extra::UpdatePlan update;
+    int updateMinutes = 0;
+    if (status.kind == extra::Status::Kind::OutOfDate && !src.changesFile.empty() && found && !version.empty()) {
+      const fs::path listFile = src.changesLocator ? src.changesLocator(converter.parent_path()) : converter.parent_path() / PathOf(src.changesFile);
+      std::string json;
+      {
+        std::ifstream in(listFile, std::ios::binary);
+        json.assign((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      }
+      update = extra::PlanUpdate(json, status.version, version);
+      if (update.possible) {
+        extra::SecondStatus second2, third2;
+        bool other = false;
+        if (!src.secondFolder.empty()) {
+          second2 = extra::ComputeSecondStatus(ExtraFolder2(src), src.secondManifestFile, src.secondManifestId, src.secondVersion,
+                                               src.secondProvides, false, src.secondRecipe > 0 ? "recipe" : "", src.secondRecipe, src.secondRecipeReason);
+          other = other || second2.kind != extra::SecondStatus::Kind::Ready;
+        }
+        if (!src.thirdFolder.empty()) {
+          third2 = extra::ComputeSecondStatus(ExtraFolder3(src), src.thirdManifestFile, src.thirdManifestId, src.thirdVersion,
+                                              src.thirdProvides, false, src.thirdRecipe > 0 ? "make" : "", src.thirdRecipe, src.thirdRecipeReason);
+          other = other || third2.kind != extra::SecondStatus::Kind::Ready || workLeft;
+          if (src.thirdCheck && !other) other = src.thirdCheck(game_.settingsFolder / "extra_assets").first != 0;
+          {
+            std::ifstream in(ExtraFolder3(src) / PathOf(src.thirdManifestFile), std::ios::binary);
+            const std::string manifest((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            const size_t at = manifest.find("\"converter\"");
+            if (at != std::string::npos) {
+              const size_t q = manifest.find('"', manifest.find(':', at) + 1);
+              const size_t e = q == std::string::npos ? q : manifest.find('"', q + 1);
+              if (e == std::string::npos || manifest.substr(q + 1, e - q - 1) != status.version) other = true;
+            }
+          }
+        }
+        if (other) {
+          update.possible = false;
+          update.why = "another reason to make it again as a whole";
+        } else {
+          second = second2;
+          third = third2;
+          updateMinutes = extra::UpdateMinutes(update.Count(), src.updateBaseSeconds, src.updatePerModelSeconds);
+          status.text = Fmt(Tr("Small update available: %d changed"), update.Count());
+          status.detail = Fmt(Tr("Made by converter %s, now %s. Only the models that changed are made again (about %d minutes), the rest stays as it is."),
+                              status.version.c_str(), version.c_str(), updateMinutes);
+        }
+      }
+      Log("extra: " + src.id + ": update " + (update.possible ? "possible: " + std::to_string(update.files.size()) + " files" : "not possible (" + update.why + ")"));
+    }
+    if (status.kind == extra::Status::Kind::OutOfDate && !src.fieldClipsSince.empty() && !status.version.empty() &&
+        engine::mods::CompareVersions(status.version, src.fieldClipsSince) < 0)
+      status.detail += std::string(status.detail.empty() ? "" : " ") +
+                       Tr("Heads-up: this copy is from before the models kept their walking and running animations, so a follower, the Safari Zone's Pokemon and other mods move these Pokemon with a plain bounce. Making it again gives them real walking and running.");
     {
       std::lock_guard<std::mutex> lock(state.mutex);
       state.status = status;
       state.second = second;
       state.third = third;
+      state.update = update;
+      state.updateMinutes = updateMinutes;
       state.workLeft = workLeft;
       state.contents = contents;
       state.converterFound = found;
@@ -5997,7 +6056,7 @@ void App::ExtraSelectDisc(int index, const std::string& path) {
   extras_[index]->check.Start(src, path, game_.extra);
 }
 
-void App::ExtraMake(int index, bool confirmed) {
+void App::ExtraMake(int index, bool confirmed, bool updateOnly) {
   if (index < 0 || index >= static_cast<int>(extras_.size())) return;
   ExtraState& st = *extras_[index];
   const GameInfo::ExtraSource& src = sources_[index];
@@ -6043,7 +6102,16 @@ void App::ExtraMake(int index, bool confirmed) {
     return;
   }
   if (confirmed) extraWarnClose_ = true;
-  if (!src.thirdWarning.empty() && !confirmed) {
+  extra::UpdatePlan plan;
+  if (updateOnly) {
+    std::lock_guard<std::mutex> lock(st.mutex);
+    plan = st.update;
+  }
+  if (updateOnly && !plan.possible) {
+    st.note = Tr("Can't start: there is nothing to update.");
+    return;
+  }
+  if (!updateOnly && !src.thirdWarning.empty() && !confirmed) {
     bool needed;
     {
       std::lock_guard<std::mutex> lock(st.mutex);
@@ -6063,6 +6131,16 @@ void App::ExtraMake(int index, bool confirmed) {
   request.logFile = game_.settingsFolder / "extra_assets" / PathOf(src.id + ".log");
   request.arguments = extra::ConverterArguments(src, disc, gameDisc, request.outFolder, request.outFolder2, request.outFolder3,
                                                 Utf8(game_.program), game_.settingsFolder);
+  if (updateOnly) {
+    const fs::path listFile = game_.settingsFolder / "extra_assets" / PathOf(src.id + ".update.txt");
+    {
+      std::ofstream out(listFile, std::ios::binary | std::ios::trunc);
+      for (const std::string& f : plan.files) out << f << "\n";
+    }
+    request.arguments.push_back("--update-files");
+    request.arguments.push_back(Utf8(listFile));
+    Log("extra: " + src.id + ": updating " + std::to_string(plan.files.size()) + " files of " + plan.from + " to " + plan.to);
+  }
   std::string error;
   st.note.clear();
   if (!st.job.Start(request, error)) {
@@ -6308,7 +6386,24 @@ void App::DrawExtraRow(int i) {
     const bool running = st.job.Running();
     if (!running) {
       const bool resume = workLeft && !src.thirdFolder.empty();
-      if (ImGui::Button(resume ? Lbl(Tr("Continue"), "Continue").c_str() : Lbl(Tr(src.makeLabel).c_str(), src.makeLabel.c_str()).c_str())) ExtraMake(i);
+      extra::UpdatePlan update;
+      int updateMinutes = 0;
+      {
+        std::lock_guard<std::mutex> lock(st.mutex);
+        update = st.update;
+        updateMinutes = st.updateMinutes;
+      }
+      if (update.possible) {
+        const std::string label = Fmt(Tr("Update %d models (about %d minutes)"), update.Count(), updateMinutes);
+        if (ImGui::Button(Lbl(label.c_str(), "Update models").c_str())) ExtraMake(i, true, true);
+        ImGui::SameLine();
+        if (ImGui::Button(Lbl(Tr("Make everything again"), "Make everything again").c_str())) ExtraMake(i);
+        if (!update.models.empty()) {
+          std::string names;
+          for (const std::string& n : update.models) names += (names.empty() ? "" : ", ") + n;
+          Dim(Fmt(Tr("Changed: %s"), names.c_str()));
+        }
+      } else if (ImGui::Button(resume ? Lbl(Tr("Continue"), "Continue").c_str() : Lbl(Tr(src.makeLabel).c_str(), src.makeLabel.c_str()).c_str())) ExtraMake(i);
       if (Hot() && !src.gameDiscOnly) ImGui::SetTooltip("%s", src.dump ? Tr("Needs your own game disc (Disc page) and this dump file.") : Tr("Needs your own game disc (Disc page) and this disc."));
     } else {
 #if defined(__ANDROID__)
