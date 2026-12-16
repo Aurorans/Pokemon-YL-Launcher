@@ -890,10 +890,17 @@ private:
       const Work& w = WorkFor(p);
       ok = ok && w.ok && static_cast<uint64_t>(p.offset) + static_cast<uint64_t>(t.count) * t.entrySize <= w.before.size();
     }
-    for (const DataField& f : t.fields) {
+	//Original Code
+/*     for (const DataField& f : t.fields) {
       ok = ok && (f.size == 1 || f.size == 2 || f.size == 4) && f.count != 0 &&
            f.offset + static_cast<uint64_t>(f.count - 1) * f.Stride() + f.size <= t.entrySize;
+    } */
+	//Sleep turns implementation
+    for (const DataField& f : t.fields) {
+      ok = ok && (f.size == 1 || f.size == 2 || f.size == 4) && f.count != 0 &&
+           (f.IsRuntime() || f.offset + static_cast<uint64_t>(f.count - 1) * f.Stride() + f.size <= t.entrySize);
     }
+	//END
     mUsable[t.name] = ok;
     return ok;
   }
@@ -1142,8 +1149,12 @@ private:
       if (bits == 0) {
         continue;
       }
-      auto& owners = mOwners[{t.name, entry, at + b, f.runtimeBool ? f.name : std::string()}];
-      for (auto it = owners.begin(); it != owners.end();) {
+	  //Original Code
+      // auto& owners = mOwners[{t.name, entry, at + b, f.runtimeBool ? f.name : std::string()}];
+	  //Sleep=Turns Implementation
+      auto& owners = mOwners[{t.name, entry, at + b, f.IsRuntime() ? f.name : std::string()}];
+      //END
+	  for (auto it = owners.begin(); it != owners.end();) {
         if ((it->bits & bits) == 0) {
           ++it;
           continue;
@@ -1167,10 +1178,18 @@ private:
     }
     mModNames[file.mod] = file.modName;
 
-    if (f.runtimeBool) {
+	//Original Code
+/*     if (f.runtimeBool) {
       RecordChange(file, t, entry, f, label, at, 0, value, where);
       return;
     }
+	 */
+	//Sleep-Turns Implementation
+    if (f.IsRuntime()) {
+      RecordChange(file, t, entry, f, label, at, 0, value, where);
+      return;
+    }
+	//END
 
     if (added != nullptr) {
       uint8_t* e = added->row.bytes.data();
@@ -1208,7 +1227,11 @@ private:
 
   void RecordChange(const DataModFile& file, const DataTable& t, uint32_t entry, const DataField& f, const std::string& label,
                     uint32_t at, uint32_t before, uint32_t value, const std::string& where) {
-    DataChange& c = mChanges[{t.name, entry, at, f.bitShift, f.runtimeBool ? f.name : std::string()}];
+//Original Code
+//    DataChange& c = mChanges[{t.name, entry, at, f.bitShift, f.runtimeBool ? f.name : std::string()}];
+//Sleep-Turns Implementation
+  DataChange& c = mChanges[{t.name, entry, at, f.bitShift, f.IsRuntime() ? f.name : std::string()}];
+//END
     if (c.mod.empty()) {
       c.table = t.name;
       c.entry = entry;
@@ -1219,6 +1242,9 @@ private:
       c.bitWidth = f.bitWidth;
       c.before = before;
       c.runtimeBool = f.runtimeBool;
+//Sleep-Turns Implementation
+	  c.runtimeOnly = f.runtimeOnly;
+//END	
     }
     c.field = label;
     c.after = value;
@@ -1266,7 +1292,13 @@ uint32_t DataField::MaxValue() const {
   return size >= 4 ? 0xFFFFFFFFu : (1u << (8 * size)) - 1;
 }
 
+
+//Sleep-Turns Implementation
 uint32_t ReadDataField(const uint8_t* entry, const DataField& f, uint32_t element) {
+  if (f.IsRuntime()) return 0;
+  //END
+//Original Code
+// uint32_t ReadDataField(const uint8_t* entry, const DataField& f, uint32_t element) {
   if (f.runtimeBool) return 0;
   const uint8_t* p = entry + f.offset + element * f.Stride();
   uint32_t raw = 0;
