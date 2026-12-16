@@ -1099,6 +1099,21 @@ bool BuildDataCatalog(const em::EntryReader& read, em::DataCatalog& out, std::st
     error = "common_rel's tables weren't found";
     return false;
   }
+//Sleep-Turns Implementation
+  for (em::DataTable& t : out.tables) {
+    if (t.name == "deckdata_virtual") {
+      em::DataField st;
+      st.name = "sleep.turns";
+      st.size = 1;
+      st.offset = 0;
+      st.count = 12;
+      st.runtimeOnly = true;
+      st.note = "full turns asleep for status 8 slots [ally 0..5, enemy 0..5]; 0 = random";
+      t.fields.push_back(std::move(st));
+      break;
+    }
+  }
+//END
   add_menu_module(read, out);
   add_decks(read, out);
   add_program_tables(read, out);

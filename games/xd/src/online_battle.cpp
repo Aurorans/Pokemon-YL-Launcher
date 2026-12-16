@@ -4,7 +4,9 @@
 #include "xd_ruleset_texts.h"
 #include "xd_rulesets.h"
 #include "xd_forms.h"
-
+//Sleep-Turns Implementation
+#include "xd_virtual_sleep.h"
+//END
 #include "i18n.h"
 
 #include "online_commit.h"
@@ -2943,6 +2945,9 @@ void PortXD_NetPokemonCreate(void* trainer, void* fightPokemon, void* pokemon, i
       }
     }
   }
+  //Sleep-Turns Implementation
+  xd::virtualsleep::Apply(pokemon);
+  //END
   fightPokemonCreate(trainer, fightPokemon, pokemon, entryId);
   if (fightPokemon != nullptr) xd::modbattle::ForgetCopy(fightPokemon_GetPokemonBuffPtr(fightPokemon));
   if (xd::modbattle::Rules() && fightPokemon != nullptr) xd::modbattle::RuleLevel(fightPokemon_GetPokemonBuffPtr(fightPokemon));

@@ -24,6 +24,9 @@
 #include "xd_gen_rules.h"
 #include "xd_held_items.h"
 #include "xd_gen4_xg.h"
+//Sleep-Turns Implementation
+#include "xd_virtual_sleep.h"
+//END
 #include "xd_deck_hidden_ability.h"
 #include "xd_modern_types.h"
 #include "xd_languages.h"
@@ -544,7 +547,10 @@ static void LogLowMemory(const char* when) {
 
 extern "C" bool PortXD_LoadMods(void) {
   xd::helditems::AfterLoad({});
-  xd::deckhidden::Load({});
+  //Sleep-Turns Implementation
+  xd::deckhidden::Load({});  
+  //END
+  xd::virtualsleep::Load({});
   namespace em = engine::mods;
   const char* off = std::getenv("XD_MODS");
   if (off != nullptr && std::strcmp(off, "0") == 0) {
@@ -1015,7 +1021,11 @@ extern "C" bool PortXD_LoadMods(void) {
                         "The game starts without mods."));
     return false;
   }
+  
   xd::deckhidden::Load(result.dataChanges);
+//Sleep-Turns Implementatiom
+  xd::virtualsleep::Load(result.dataChanges);
+//END
   sActive = result.ActiveText();
   sBattleMods.clear();
   sBattleModsWhy.clear();

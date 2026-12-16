@@ -686,9 +686,18 @@ foreach (_src ${XD_GAME_SOURCES})
   if (_src MATCHES "/fight/fightMenu[.]cpp$")
     list(APPEND _defs "fightFloorSetMenuFightAction=PortXD_MenuSetAction" "fightFloorGetStatus=PortXD_MenuStatus")
   endif ()
+  #Original
+  # if (_src MATCHES "/fight/fightActionFlow[.]cpp$")
+    # list(APPEND _defs "fightPokemonCreate=PortXD_NetPokemonCreate")
+  # endif ()
+  #Sleep-Turns Implementation
   if (_src MATCHES "/fight/fightActionFlow[.]cpp$")
-    list(APPEND _defs "fightPokemonCreate=PortXD_NetPokemonCreate")
+    list(APPEND _defs
+      "fightPokemonCreate=PortXD_NetPokemonCreate"
+      "deckDataVirtualDB_GetAllyJoutai=PortXD_VirtualAllyJoutai"
+      "deckDataVirtualDB_GetEnemyJoutai=PortXD_VirtualEnemyJoutai")
   endif ()
+  #END
   if (_src MATCHES "/fight/fightActionFlow[.]cpp$")
     list(APPEND _defs "fightTrainerBackFightPokemonToTemotiPokemon=PortXD_ModBackFightPokemon")
   endif ()
@@ -1430,6 +1439,9 @@ set(XD_PROGRAM_PORT_SOURCES src/boot.c src/cli_boot.cpp src/disc_tables.cpp src/
   src/renderdoc_capture.c src/screenshot.cpp src/bug_report.cpp src/report_scrub.cpp src/settings_boot.cpp src/mods_boot.cpp src/languages_boot.cpp src/menu_sprite_map.cpp src/gslog_port.cpp src/state_dump.cpp src/timing_log.cpp src/cpu_cost_hooks.cpp src/fsys_unpack_cost.cpp src/dvd_open_cost.cpp src/bound_walk_cost.cpp src/perf_marks.cpp src/cpu_counters.cpp src/warp.cpp src/render_icon.cpp src/pack_motions.cpp src/shader_prep.cpp src/pc_load.cpp src/dsp_coef.cpp src/layer_fifo.cpp
   src/data/rel_link.cpp src/data/main_program_map.cpp src/dev_menu.cpp src/task_stacks.cpp src/input_ticks.cpp src/text_guard.cpp src/cheats.cpp src/cheats_hooks.cpp
   src/deck_hidden_ability.cpp
+  #Sleep-Turns Implementation
+  src/virtual_sleep.cpp
+  #END
   src/held_items.cpp
   src/choice_lock.cpp
   src/particle_check.cpp src/settings_menu.cpp src/ui_kit2.cpp src/speedups.cpp src/move_split.cpp src/gen4_moves.cpp src/xg_calc_harness.cpp src/xg_calc_questions.cpp src/gen4_abilities.cpp src/gen4_ability_effects.cpp src/mod_battle.cpp src/script_hooks.cpp src/field_pokemon.cpp src/script_global_ext.cpp src/script_gifts.cpp src/safari_battle.cpp src/script_events.cpp src/script_teams.cpp src/script_follower.cpp src/people_share.cpp src/follower_menu.cpp src/script_player2.cpp src/script_puppet.cpp src/script_puppet_legs.cpp src/pack_locomotion.cpp src/script_ext.cpp src/script_store.cpp src/common_script.cpp src/online_battle.cpp src/tables_file.cpp src/battle_replay.cpp src/trainer_card.cpp src/trainer_card_game.cpp src/trainer_card_page.cpp src/online_lobby.cpp src/online_setups.cpp src/online_mirror.cpp src/online_room.cpp src/online_team.cpp src/online_commit.cpp src/online_draft.cpp src/online_draft_game.cpp src/online_vs_row.cpp src/added_rows.cpp src/worldmap_places.cpp src/mod_mail.cpp src/species_tables.cpp src/gen4_pack.cpp src/gen57_pack.cpp src/xd_move_targets.cpp src/pack_match.cpp src/pack_tables.cpp src/gen4_machines.cpp src/gen4_xg.cpp src/replay_pacing.cpp src/audio_categories.cpp src/button_icons.cpp src/settings_switches.cpp src/hook_defaults.cpp src/menu_face_flush.cpp src/tm_names.cpp src/move_doc_fit.cpp src/shiny_odds.cpp src/hd_textures.cpp src/texture_observers.cpp src/type_icons.cpp src/modern_types.cpp src/speedrun.cpp src/mods_reload.cpp src/pokedex_data.cpp src/pokedex_decks.cpp src/pokedex_page.cpp src/memo_sprites.cpp src/trap_message.cpp src/mod_automake.cpp

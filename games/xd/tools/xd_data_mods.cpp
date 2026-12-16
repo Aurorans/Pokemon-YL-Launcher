@@ -124,11 +124,26 @@ std::string name_of(const em::DataCatalog& c, const std::string& list, uint32_t 
 }
 
 const em::DataField* field_at(const em::DataTable& t, const em::DataChange& c) {
-  for (const em::DataField& f : t.fields) {
+//Original Code
+/*   for (const em::DataField& f : t.fields) {
     if (c.runtimeBool || f.runtimeBool) {
       if (c.runtimeBool && f.runtimeBool && c.field == f.name) return &f;
       continue;
+    } */
+//Sleep-Turns Implementation
+  for (const em::DataField& f : t.fields) {
+    const bool cRuntime = c.runtimeBool || c.runtimeOnly;
+    const bool fRuntime = f.IsRuntime();
+    if (cRuntime || fRuntime) {
+      if (cRuntime && fRuntime &&
+          (c.field == f.name || (c.field.size() > f.name.size() &&
+                                 c.field.compare(0, f.name.size(), f.name) == 0 &&
+                                 c.field[f.name.size()] == '['))) {
+        return &f;
+      }
+      continue;
     }
+//END
     for (uint32_t e = 0; e < f.count; e++) {
       if (f.offset + e * f.Stride() == c.offset && f.size == c.size && f.bitShift == c.bitShift && f.bitWidth == c.bitWidth) {
         return &f;
@@ -312,12 +327,26 @@ int list_fields(const em::DataCatalog& cat, const char* name) {
     std::fprintf(stderr, "no table %s (--tables lists them)\n", name);
     return 1;
   }
-  std::printf("%s: %u entries of %u bytes\n", t->name.c_str(), t->count, t->entrySize);
+//Original Code
+/*   std::printf("%s: %u entries of %u bytes\n", t->name.c_str(), t->count, t->entrySize);
   for (const em::DataField& f : t->fields) {
     if (f.runtimeBool) {
       std::printf("  %-32s       %-18s %s\n", f.name.c_str(), "boolean", f.note.c_str());
       continue;
+    } */
+//Sleep-Turns Implementation
+// In list_fields() (around line 317):
+    if (f.runtimeBool) {
+      std::printf("  %-32s       %-18s %s\n", f.name.c_str(), "boolean", f.note.c_str());
+      continue;
     }
+    if (f.runtimeOnly) {
+      const std::string kind = std::to_string(f.size) + " byte(s) (port)";
+      std::printf("  %-32s       %-18s %s%s\n", f.name.c_str(), kind.c_str(),
+                  f.count > 1 ? (std::to_string(f.count) + " values  ").c_str() : "", f.note.c_str());
+      continue;
+    }
+//END
     std::string kind = f.bitWidth != 0 ? std::to_string(f.bitWidth) + " bit(s) of a byte" : std::to_string(f.size) + " byte(s)";
     std::printf("  %-32s @0x%02X %-18s %s%s%s%s\n", f.name.c_str(), f.offset, kind.c_str(),
                 f.count > 1 ? (std::to_string(f.count) + " values  ").c_str() : "",

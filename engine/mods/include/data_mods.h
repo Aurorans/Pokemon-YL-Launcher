@@ -24,7 +24,11 @@ struct DataField {
   std::string values;
   std::string note;
   bool runtimeBool = false;
+  //Sleep turns implementation
+  bool runtimeOnly = false;
 
+  bool IsRuntime() const { return runtimeBool || runtimeOnly; }
+  //End
   uint32_t Stride() const { return stride != 0 ? stride : size; }
   uint32_t MaxValue() const;
 };
@@ -113,6 +117,9 @@ struct DataChange {
   std::string mod;
   std::string where;
   bool runtimeBool = false;
+  //Sleep-Turns implementation
+  bool runtimeOnly = false;
+  //END
 };
 
 struct DataModFile {
