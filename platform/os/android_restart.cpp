@@ -10,7 +10,7 @@
 extern "C" int PortAndroid_RestartApp(void) {
   static const char* const kCarry[] = {"PORT_RESET_CODE", "XD_NEWGAME_SETUP", "XD_RESTART_INTENT", "XD_SPEEDRUN_NEWGAME_AT", "XD_SPEEDRUN_CARRY",
                                        "XD_RANDOMIZER", "XD_SETTINGS", "XD_PRESET", "XD_SETTINGS_ENTRY", "XD_BATTLE_REPLAY_TURN", "XD_BATTLE_REPLAY_AGAIN",
-                                       "XD_CARD_DIR", "XD_SETTINGS_DIR", "XD_CACHE_DIR"};
+                                       "XD_CARD_DIR", "XD_SETTINGS_DIR", "XD_CACHE_DIR", "XD_MOD_MODE"};
   std::string text = "XD_NO_LAUNCHER=1\nXD_ANDROID_RESTART=1\n";
   for (const char* name : kCarry) {
     const char* value = std::getenv(name);

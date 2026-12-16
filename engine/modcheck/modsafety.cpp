@@ -348,6 +348,7 @@ Kind KindOf(const std::string& path, const std::vector<GameRules::ExtraFolder>* 
   if (top == "scripts") return (ext == "luau" || ext == "lua") && segs.size() == 2 ? Kind::Lua : Kind::Unknown;
   if (top == "make") return ext == "luau" ? Kind::MakeScript : (ext == "plan" || text) ? Kind::Text : Kind::Unknown;
   if (top == "sounds") return ext == "json" ? Kind::Json : (ext == "wav" || ext == "ogg") ? Kind::Sound : Kind::Unknown;
+  if (top == "minigame") return ext == "png" ? Kind::Png : (ext == "wav" || ext == "ogg") ? Kind::Sound : Kind::Unknown;
   if (top == "textures") return ext == "png" ? Kind::Png : ext == "dds" ? Kind::Dds : Kind::Unknown;
   if (extras != nullptr) {
     for (const GameRules::ExtraFolder& f : *extras) {

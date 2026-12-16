@@ -1,6 +1,9 @@
 #include "xd_extra_sources.h"
 
 #include "xd_battle_models.h"
+#ifdef __ANDROID__
+#include "xd_builtin_converters.h"
+#endif
 #include "xd_n3ds_dump.h"
 #include "xd_languages.h"
 #include "pack_match.h"
@@ -86,8 +89,14 @@ const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
     pbr.secondManifestId = "battle-revolution-gen4";
     pbr.secondProvides = Tr("Gen 4 Pokemon");
     pbr.secondVersion = 2;
-    pbr.secondRecipe = 7;
+    pbr.secondRecipe = 8;
     pbr.secondRecipeReason = Tr("It was made by an older version of the converter. Made again, the Gen 4 Pokemon's attacks and faints play smoothly (they held a pose and then jumped). It still works as it is; press Make to make it again.");
+    pbr.fieldClipsSince = "1.3.0";
+    pbr.changesFile = "pbr_changes.json";
+    pbr.updateBaseSeconds = 30; pbr.updatePerModelSeconds = 20;
+#ifdef __ANDROID__
+    pbr.changesLocator = [](const std::filesystem::path&) { return xd::BuiltinListsFolder() / "pbr_changes.json"; };
+#endif
     pbr.tab = "models";
     pbr.tabOrder = 1;
     v.push_back(pbr);
@@ -193,6 +202,7 @@ const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
     usum.thirdRecipe = kGen57Make;
     usum.thirdRecipeWhy = [](const std::filesystem::path& assets) { return Gen57RemakeWhy(assets / "usum_gen57"); };
     usum.thirdRecipeReason = Tr("It was made by an older version of the converter. It still works (the Gen 7 level-up moves then come from the built-in table, the same lists); press Make to make it again.");
+    usum.fieldClipsSince = "0.2.11";
     usum.updateReason = std::string(Tr("It was made by an older version of the converter. Made again, Ho-Oh and Articuno stay at their places in battle (not high up in the sky), shiny Gen 4 Pokemon such as Gible, Shinx and Lucario wear their real shiny colours (their own shiny models), Kyogre, Zygarde and Golett / Golurk look right (no dark bands or white patches, Primal Kyogre's own colour), Metagross has its eyes, Cutiefly's face picture shows its head and not only its wings, and the Gen 5-7 Pokemon can learn the TMs and tutor moves they can learn in Ultra Sun / Ultra Moon (also on Pokemon XG). It still works as it is; press Make to make it again.")) + " " + Tr("Also, Pansage, Pansear and a few other Gen 5-7 Pokemon blink with a properly closed eye, and the East Sea Shellos and Gastrodon show their own face.") + " " + Tr("Also, every form has its own face picture (the Alolan forms, the East Sea Shellos and Gastrodon, Rotom's forms ...), and Aegislash's Blade Forme, Mimikyu's Busted Form, Minior's Core and Zygarde's Complete Forme show their own models in battle.") + " " + Tr("Also, Ultra Sun / Ultra Moon models no longer have limbs that flip or twitch, folded bird wings stay hidden, and meshes a move switches on and off (such as Torchic's mouth) follow the move.") + " " + Tr("Also, the flames of Alolan Marowak, Mega Charizard and Mega Blaziken look like flames again (see-through, with their own shape) and no longer like flat orange sheets.");
     usum.thirdWarning = Tr("There are a lot of assets to unpack and convert for the Gen 5, 6 and 7 Pokemon. This may take a while "
                            "(often 45 minutes to 1.5 hours, longer on slower PCs). You can keep using the launcher or play while it works; "
@@ -225,6 +235,11 @@ const std::vector<launcher::GameInfo::ExtraSource>& ExtraSources() {
                   "(the folder extra_assets/usum), makes the Gen 4 pack and the Gen 5-7 pack from it (models, forms, moves, abilities, cries, faces and "
                   "Pokedex pictures). The dump must be decrypted: a cartridge dump (.3ds or .cci) or a digital copy (.cia). It is read where it is "
                   "(not copied). Your XD disc (the Disc page) is needed too. The first part takes minutes, the Gen 5-7 pack much longer.");
+#endif
+    usum.changesFile = "usum_changes.json";
+    usum.updateBaseSeconds = 120; usum.updatePerModelSeconds = 60;
+#ifdef __ANDROID__
+    usum.changesLocator = [](const std::filesystem::path&) { return xd::BuiltinListsFolder() / "usum_changes.json"; };
 #endif
     usum.tab = "models";
     usum.tabOrder = 0;

@@ -72,6 +72,16 @@ uint32_t Tiga_PersonPlaceholder(const char* name);
 int32_t Tiga_FindFunction(const uint8_t* data, size_t size, const char* name);
 size_t Tiga_RemapPeople(uint8_t* data, size_t size, int field, const uint32_t* from, const uint32_t* to, size_t n);
 
+typedef struct {
+  const char* name;
+  const char* lua;
+  int kind;
+  int32_t a, b, c;
+} TigaLuaCall;
+uint8_t* Tiga_AppendLuaCalls(const uint8_t* data, size_t size, const TigaLuaCall* calls, size_t nCalls, const uint32_t* people, size_t nPeople,
+                             size_t* outSize);
+uint32_t Tiga_FunctionCount(const uint8_t* data, size_t size);
+
 enum {
   REL_R_ADDR32 = 1,
   REL_R_ADDR16_LO = 4,

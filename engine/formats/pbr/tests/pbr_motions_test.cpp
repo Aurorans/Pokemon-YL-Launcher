@@ -143,6 +143,30 @@ static int run() {
     }
   }
   {
+    ExtraMotion em;
+    em.kind = "walk";
+    AnimObj ao;
+    ao.end = 32.0;
+    ao.tracks.push_back(ramp(J_ROTX, 0.0, 0.0, 32));
+    ao.tracks.push_back(ramp(J_TRAZ, 0.0, 0.0, 32));
+    ao.tracks.push_back(ramp(J_ROTY, 0.0, 0.0, 32));
+    em.anim.set_joint(3, ao);
+    AnimObj ao2;
+    ao2.end = 32.0;
+    ao2.tracks.push_back(ramp(J_ROTX, 0.0, 0.0, 32));
+    em.anim.set_joint(2, ao2);
+    std::vector<ExtraMotion> v{em};
+    auto pr = prune_extra_motions(v, with, 10.0);
+    CHECK(pr.size() == 1 && pr[0].anim.joint(3) == nullptr, "pruned joint 3 gone");
+    CHECK(pr.size() == 1 && pr[0].anim.joint(2) && pr[0].anim.joint(2)->tracks.size() == 1, "joint 2's track kept");
+  }
+  {
+    std::vector<double> pts = {-1, 0, -1, 1, 2, 1};
+    CHECK(std::fabs(body_stride(pts, 1, 2) - 2.0) < 1e-9, "ball stride %g", body_stride(pts, 1, 2));
+    std::vector<double> tall = {0, 0, 0, 0, 3, 0.1};
+    CHECK(std::fabs(body_stride(tall, 1, 2) - 2.01) < 1e-6, "tall stride %g", body_stride(tall, 1, 2));
+  }
+  {
     const int frames = 40, n = 3;
     std::vector<double> pts((size_t)frames * n * 3, 0.0);
     for (int f = 0; f < frames; f++) {

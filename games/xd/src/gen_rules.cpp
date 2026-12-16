@@ -60,6 +60,62 @@ struct CatchRateDiff {
 };
 constexpr CatchRateDiff kCatchRates[] = {{483, "Dialga", 7, 3}, {484, "Palkia", 7, 3}};
 
+struct MoveExtra {
+  int fromGen;
+  int toGen;
+  uint16_t id;
+  const char* name;
+  const char* field;
+  int value;
+};
+constexpr int kSeqBiteFlinch = 31;
+constexpr int kSeqSpDefDown = 72;
+constexpr MoveExtra kMoveExtras[] = {
+    {4, 7, 105, "Recover", "pp", 10},
+    {4, 7, 117, "Bide", "pri", 1},
+    {4, 7, 117, "Bide", "avg", 0},
+    {4, 7, 165, "Struggle", "avg", 0},
+    {4, 7, 170, "Mind Reader", "avg", 0},
+    {4, 7, 199, "Lock-On", "avg", 0},
+    {4, 7, 193, "Foresight", "avg", 0},
+    {4, 7, 316, "Odor Sleuth", "avg", 0},
+    {6, 7, 18, "Whirlwind", "avg", 0},
+    {6, 7, 46, "Roar", "avg", 0},
+    {6, 7, 18, "Whirlwind", "mamoru", 0},
+    {6, 7, 46, "Roar", "mamoru", 0},
+    {6, 7, 212, "Mean Look", "mamoru", 0},
+    {6, 7, 335, "Block", "mamoru", 0},
+    {6, 6, 0, "Water Shuriken", "pad37", 1},
+    {4, 7, 57, "Surf", "rangeId", 6},
+    {4, 7, 127, "Waterfall", "seqId", kSeqBiteFlinch},
+    {4, 7, 127, "Waterfall", "addFightKoukaAvg", 20},
+    {4, 7, 51, "Acid", "seqId", kSeqSpDefDown},
+    {5, 7, 139, "Poison Gas", "rangeId", 4},
+    {6, 7, 178, "Cotton Spore", "rangeId", 4},
+    {6, 7, 305, "Poison Fang", "addFightKoukaAvg", 50},
+    {4, 7, 252, "Fake Out", "dageki", 1},
+    {4, 7, 185, "Feint Attack", "dageki", 1},
+    {4, 7, 343, "Covet", "dageki", 1},
+    {4, 7, 246, "Ancient Power", "dageki", 0},
+    {4, 7, 315, "Overheat", "dageki", 0},
+    {4, 7, 269, "Taunt", "monomane", 1},
+    {4, 7, 298, "Teeter Dance", "monomane", 1},
+    {5, 7, 46, "Roar", "majikku", 1},
+    {5, 7, 18, "Whirlwind", "majikku", 1},
+    {5, 7, 50, "Disable", "majikku", 1},
+    {5, 7, 227, "Encore", "majikku", 1},
+    {5, 7, 269, "Taunt", "majikku", 1},
+    {5, 7, 259, "Torment", "majikku", 1},
+    {5, 7, 180, "Spite", "majikku", 1},
+    {5, 7, 191, "Spikes", "majikku", 1},
+    {5, 7, 193, "Foresight", "majikku", 1},
+    {5, 7, 316, "Odor Sleuth", "majikku", 1},
+    {5, 7, 160, "Conversion", "yokodori", 1},
+    {5, 7, 273, "Wish", "yokodori", 1},
+    {5, 7, 278, "Recycle", "yokodori", 1},
+    {5, 7, 286, "Imprison", "yokodori", 1},
+};
+
 void Note(const char* what, int a, int b) {
   if (sLogged++ < 40) std::fprintf(stderr, "[rules] gen %d: %s (%d -> %d)\n", xd::rulegen::Gen(), what, a, b);
 }
@@ -108,6 +164,10 @@ void PrepareNumbers(int gen, std::vector<engine::mods::DataModFile>& files) {
       const auto one = [](uint8_t v) { return v == 255 ? std::string("null") : std::to_string(v); };
       body += std::string(body.empty() ? "" : ", ") + "\"zokuseiDataId\": [" + one(d.type[0]) + ", " + one(d.type[1]) + "]";
     }
+    static const char* const kEv[6] = {"maxHp", "phyAtk", "phyDef", "speAtk", "speDef", "nimbleness"};
+    for (int k = 0; k < 6; k++) {
+      if (d.ev[k] != 255) body += std::string(body.empty() ? "" : ", ") + "\"basisStatus[1]." + kEv[k] + "\": " + std::to_string(d.ev[k]);
+    }
     if (body.empty()) continue;
     rows.emplace_back(key, body);
   }
@@ -148,6 +208,7 @@ void PrepareNumbers(int gen, std::vector<engine::mods::DataModFile>& files) {
     pokemon += std::string(pokemon.empty() ? "" : ",\n") + "  \"" + r.first + "\": {" + r.second + "}";
     ns++;
   }
+  std::vector<std::pair<std::string, std::string>> moveRows;
   for (size_t i = 0; i < t->nMoves; i++) {
     const gennum::MoveDiff& d = t->moves[i];
     const bool own = d.id <= 354;
@@ -156,10 +217,28 @@ void PrepareNumbers(int gen, std::vector<engine::mods::DataModFile>& files) {
     const auto add = [&](const char* f, int v) { body += std::string(body.empty() ? "" : ", ") + "\"" + f + "\": " + std::to_string(v); };
     if (d.power != 65535) add("iryoku", d.power);
     if (d.pp != 0) add("pp", d.pp);
-    if (d.accuracy != 255) add("avg", d.accuracy);
+    if (d.accuracy != 255) add("avg", d.accuracy == 0 ? 255 : d.accuracy);
     if (d.type != 255) add("zokuseiDataId", d.type);
+    if (d.priority != 127) add("pri", d.priority & 0xFF);
     if (body.empty()) continue;
-    moves += std::string(moves.empty() ? "" : ",\n") + "  \"" + (own ? "#" + std::to_string(d.id) : std::string(d.name)) + "\": {" + body + "}";
+    moveRows.emplace_back(own ? "#" + std::to_string(d.id) : std::string(d.name), body);
+  }
+  for (const MoveExtra& e : kMoveExtras) {
+    if (gen < e.fromGen || gen > e.toGen) continue;
+    const bool own = e.id != 0 && e.id <= 354;
+    if (!own && !PackHas(packs, e.name)) continue;
+    const std::string key = own ? "#" + std::to_string(e.id) : std::string(e.name);
+    const bool never = e.value == 0 && std::string(e.field) == "avg";
+    const std::string field = std::string("\"") + e.field + "\": " + std::to_string(never ? 255 : e.value);
+    auto it = std::find_if(moveRows.begin(), moveRows.end(), [&](const auto& r) { return r.first == key; });
+    if (it != moveRows.end()) {
+      it->second += ", " + field;
+    } else {
+      moveRows.emplace_back(key, field);
+    }
+  }
+  for (const auto& r : moveRows) {
+    moves += std::string(moves.empty() ? "" : ",\n") + "  \"" + r.first + "\": {" + r.second + "}";
     nm++;
   }
   engine::mods::DataModFile f;
@@ -300,7 +379,7 @@ uint32_t ParalysisSpeed(void* fop, uint32_t speed) {
 
 int32_t DamageRules(void* attacker, void* defender, uint16_t waza, uint16_t type, int32_t damage) {
   const int g = Gen();
-  if (g < 5 || attacker == nullptr || defender == nullptr || damage <= 2) return damage;
+  if (g < 4 || attacker == nullptr || defender == nullptr || damage <= 2) return damage;
   if (g >= 6 && fightWaza_GetCritical(fightOutPokemon_GetFightWazaPtr(attacker)) == 2) {
     const int32_t was = damage;
     damage = Scale(damage, 3, 4);

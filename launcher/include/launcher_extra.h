@@ -69,6 +69,17 @@ SecondStatus ComputeSecondStatus(const std::filesystem::path& folder, const std:
                                  int wantedVersion, const std::string& provides, bool firstOutOfDate, const std::string& recipeKey = std::string(),
                                  int wantedRecipe = 0, const std::string& recipeReason = std::string());
 
+struct UpdatePlan {
+  bool possible = false;
+  std::vector<std::string> files;
+  std::vector<std::string> models;
+  std::string from, to;
+  std::string why;
+  int Count() const { return models.empty() ? static_cast<int>(files.size()) : static_cast<int>(models.size()); }
+};
+UpdatePlan PlanUpdate(const std::string& changesJson, const std::string& packVersion, const std::string& converterVersion);
+int UpdateMinutes(int models, int baseSeconds, int perModelSeconds);
+
 std::string QueryVersion(const std::filesystem::path& converter, const std::filesystem::path& logFile, int waitMs,
                          const std::string& versionArgument = {});
 

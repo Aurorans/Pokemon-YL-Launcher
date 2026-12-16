@@ -382,6 +382,16 @@ bool ParseManifest(std::string_view json, Manifest& out, std::string& error) {
     return false;
   }
   {
+    const auto it = root.fields.find("also_in_story");
+    if (it != root.fields.end() && it->second.kind != Value::Kind::Null) {
+      if (it->second.kind != Value::Kind::Bool) {
+        error = Tr("\"also_in_story\" must be true or false");
+        return false;
+      }
+      out.alsoInStory = it->second.boolean;
+    }
+  }
+  {
     const auto it = root.fields.find("scripts");
     if (it != root.fields.end() && it->second.kind != Value::Kind::Null) {
       if (it->second.kind != Value::Kind::Bool) {

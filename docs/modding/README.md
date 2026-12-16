@@ -69,8 +69,10 @@ Using an AI helper? It has its own guide: [../modding-ai/README.md](../modding-a
 | [story-scripts.md](story-scripts.md) | Story and event scripts, new rooms, followers, a second player |
 | [story-objects.md](story-objects.md) | People, zones, chests, music and doors |
 | [rooms.md](rooms.md) | Your own rooms: walls, furniture, pieces of other rooms, entrances, camera |
+| [model-looks.md](model-looks.md) | Hair and other optional model pieces that come and go with the story, changed trainer teams |
 | [room-format.md](room-format.md) | The room recipe format (for a program that makes rooms) |
 | [building-from-the-disc.md](building-from-the-disc.md) | Make scripts: how a mod builds pieces from the player's own disc |
+| [minigames.md](minigames.md) | A full-screen minigame of your own (slots, roulette, cards): pictures, buttons, sounds, a result |
 | [safari-zone.md](safari-zone.md) | The Safari Zone optional mod: a whole new place, as an example |
 | [hero-looks.md](hero-looks.md) | The More Player Models optional mod: New Game choices and a make step, as an example |
 

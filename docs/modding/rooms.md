@@ -109,7 +109,67 @@ are numbered from 32 up (the room's own list is padded to 32 first, so the numbe
 Room's door is a door piece borrowed from another house (`M3_houseD_1F`, model 2, joint 1) placed on the front wall of an Agate Village house at
 `[-217.5, 40, 17.8]` (the hero's ground level there is 40), with a zone of `objects/M3_out.json` in front of it that sends the hero into the new room,
 and the entrance `{ "x": -217.5, "y": 40, "z": 30, "angle": 0, "exit_of": "reading_room" }` where the room's exit brings the hero back out, in front of
-that door (without it the exit is that of the room it copies: the house door next to it). Two mods may not change the same room; the second is refused.
+that door (without it the exit is that of the room it copies: the house door next to it). Two mods may not change the same room; the second is refused (the exception, mods that only add, is below).
+
+## Adding to a room of the game, without changing it (a place that can join a game that is going)
+
+A mod that only **adds** to a town (a door, a person, a spot that starts something) is still a **place** mod. It can be switched on in a playthrough
+that is going, and switched off again, and the town is exactly the game's own whenever it is off. The test is simple: the mod may put things into the
+town, and may not change, move, hide or replace anything the town already has. Set `"applies": "place"` in `mod.json`.
+
+What counts as an addition, and what does not:
+
+| You may | You may not (the mod then counts as `new_playthrough`) |
+|---|---|
+| `rooms/<town>/room.json` with only `pieces` (a door or a marker borrowed from another room of the game, or a model of your own) and `entrances` | `hide`, `move`, `walls`, `shape`, `camera`, `effects`, `world_map`, `base_transform`, `exits` in that recipe; any other file in `rooms/<town>/` (your models go in `rooms/<town>/parts/`) |
+| `objects/<town>.json` with `people`, area `zones` and `chests` | `replace_people`, `doors`, `music`; a person's `talk` / `move` or a zone's `run` that name a function of the town's own script; a zone that uses one of the town's own map events |
+| a data file that adds rows (your own room, your own flags, your own person rows: [change-data.md](change-data.md) "Adding a person row") | a data file that changes a row the game already has |
+| scripts (Luau) that give, take and start your own things | `fsys/` or `files/` that replace a file of the game, `texts/<town>.json`, `common_script/` |
+
+`xd_mod_check` says which of your files made the mod a `new_playthrough` one, and why.
+
+### The pieces of it
+
+1. **A door you can see**: a piece in the town's recipe, `rooms/<town>/room.json`:
+
+   ```json
+   { "format": "xd-room", "version": 1, "name": "agate_door", "base": "M3_out",
+     "pieces": [ { "from": "M3_houseD_1F", "model": 2, "joint": 1, "at": [-217.5, 40, 17.8], "collide": "none" } ],
+     "entrances": [ { "x": -217.5, "y": 40, "z": 44, "angle": 0, "exit_of": "my_room" } ] }
+   ```
+
+   The piece is drawn in the town, nothing of the town moves. The entrance is added after the town's own (number 32 up); `"exit_of": "my_room"`
+   makes the exit of **your** room (the room your mod adds in `data/`) come out there, so the hero walks out of your room and stands at that spot of the street.
+   Put the entrance in front of the door, **outside** the zone that starts the way in (see below): a hero who arrives inside the zone starts nothing
+   until he has stepped out and in again.
+2. **A person who talks**, and **a spot that starts something**: `objects/<town>.json` ([story-objects.md](story-objects.md)). They run **your own Luau story
+   function** (`talk_lua`, `run_lua`), not a function of the town's script. The town's script stays as the game has it; the port puts two small generated
+   functions beside it that call yours.
+3. **The way in**: your story function calls `enter_room("my_room", 0)`. The hero goes to the entrance of your room when the function ends, with the game's
+   own fade. **The way back** is your room's exit and the entrance with `exit_of`: the hero stands at the street spot again.
+
+A first example you can run, `tools/examples/additive_room`: a door and a person with a look of their own in Agate Village, leading into a small room of the
+mod and back.
+
+### Saves
+
+- A save made while the mod was on stays valid with the mod off, and the other way round: the town's script, people, doors and chests were never touched.
+  The mod's door and person are simply not there when it is off.
+- An additive recipe is **not** pinned in the playthrough's setup file, so CONTINUE never asks "this room changed" because of it. (A recipe that
+  hides, moves or replaces something is pinned and asked about, as below.)
+- **A person who is added while the hero stands in that room** (switching the mod on, then CONTINUE with the hero in the town) is not there yet: the game
+  brings back the people the save knew. The person is there the next time the room is entered (walk through any door and come back, or use your zone's way in
+  and out). The door piece, the zone and everything else are there at once.
+- A save whose hero stands inside your door piece (or where your person stands) when the mod is on has the hero there with the mod off too: the town
+  has no door there, so he is simply standing in the street. Put pieces against a wall, not on the middle of a path.
+- If the save stands **inside your own room** and the mod is off, that is the same question as for any place: the launcher asks before taking a place out.
+
+### Two mods in one town
+
+Several mods may add **people, zones and chests** to the same room, if every one of them only adds: each one's people are numbered after the ones
+before it, so they cannot clash (at most 48 people from all mods together). Only **one** mod can give a room of the game pieces or entrances (their
+numbers and their collision would have to be built on each other's); the second is left out with a message. A mod that changes more than it adds
+keeps the old rule: it can not share a room with anybody.
 
 ## Saves and changed rooms
 The playthrough's setup file (next to the save) keeps a number for each room a mod gave a recipe or files (`room_recipes`). When you

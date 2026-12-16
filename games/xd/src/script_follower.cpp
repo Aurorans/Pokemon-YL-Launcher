@@ -1082,6 +1082,21 @@ void RoomReady() {
   if (sReadyFloor != sUseFloor) sUseFloor = sReadyFloor, sUseMask = 0;
   sTrail = Trail{};
   sBesideTrail.clear();
+  if (sRecalling) {
+    sRecalling = false;
+    const int to = sSwapTo;
+    sSwapTo = 0;
+    std::fprintf(stderr, "[follower] room change during the ball effect: the recall of species %d is finished here%s\n", sPokemon, to > 0 ? " (the swap goes on)" : "");
+    if (to > 0) {
+      sPokemon = to;
+      xd::puppet::Stop();
+      xd::puppet::Start(sPokemon);
+    } else if (sSlot != 0) {
+      xd::puppet::Stop();
+      LeaveSlot(sSlot);
+      SetAway(true);
+    }
+  }
   EnsureKeeper(true);
 }
 

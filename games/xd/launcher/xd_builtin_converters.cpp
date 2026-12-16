@@ -71,7 +71,8 @@ std::mutex sRunning;
 
 fs::path DataFolder() {
   static const char* const kFiles[] = {"usum_gen4_plan.json",      "gen57_forms.json",  "gen57_model_numbers.json", "gen57_cry_waves.json",
-                                       "gen57_speed_numbers.json", "usum_dex_map.json", "gen57_tables.json",        "gen4_tables.json"};
+                                       "gen57_speed_numbers.json", "usum_dex_map.json", "gen57_tables.json",        "gen4_tables.json",
+                                       "usum_changes.json",        "pbr_changes.json"};
   const char* internal = SDL_GetAndroidInternalStoragePath();
   const fs::path root = fs::path(internal != nullptr ? internal : "/data/data/net.pokemonxdpc.port/files");
   std::error_code ec;
@@ -342,6 +343,8 @@ int RunGame(const std::vector<std::string>& args, const std::map<std::string, st
 }
 
 }
+
+std::filesystem::path BuiltinListsFolder() { return DataFolder(); }
 
 void RegisterBuiltinConverters() {
   launcher::sys::BuiltinPrograms programs;
