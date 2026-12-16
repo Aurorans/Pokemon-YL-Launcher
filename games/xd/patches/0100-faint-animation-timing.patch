@@ -1,0 +1,40 @@
+--- a/src/game/pxdvs/app/wazaSequence/wazaSequence.cpp
++++ b/src/game/pxdvs/app/wazaSequence/wazaSequence.cpp
+@@ -568,29 +568,33 @@
+ bool WazaSequence::Update(f32 dt) {
+     SequenceEntry* e = m_entries;
+     int waiting = 0;
+     int running = 0;
+-    ModelSequence* ms;
++    ModelSequence* ms = AsModel(m_owner);
++
++    const bool waitFaintEnd =
++        (ms != 0 && ms->m_busy != 0 && ms->m_section == 10 && (ms->m_flags & 0x10) == 0);
+ 
+-    m_time += dt;
++    if (!waitFaintEnd) {
++        m_time += dt;
++    }
+     if (GetTime(3) > m_time) {
+         running = 1;
+     }
+-    ms = AsModel(m_owner);
+     if (ms != 0) {
+         u8 f = ms->m_flags;
+         if ((f & 8) != 8 && (f & 0x10) == 0x10) {
+             if (GetTime(2) < m_time) {
+                 return false;
+             }
+         }
+         if (ms->m_section != 0 && (ms->m_flags & 4) != 4) {
+             running++;
+         }
+     }
+     for (; e != 0; e = e->m_next) {
+         switch (e->m_state) {
+         case 0:
+-            if (e->m_start <= 0.00001f + m_time) {
++            if ((!waitFaintEnd || e->m_start <= 0.0f) && e->m_start <= 0.00001f + m_time) {
+                 if (e->Start()) {
+                     running++;
+                 } else {
