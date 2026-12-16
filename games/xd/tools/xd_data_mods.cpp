@@ -335,7 +335,8 @@ int list_fields(const em::DataCatalog& cat, const char* name) {
       continue;
     } */
 //Sleep-Turns Implementation
-// In list_fields() (around line 317):
+  std::printf("%s: %u entries of %u bytes\n", t->name.c_str(), t->count, t->entrySize);
+  for (const em::DataField& f : t->fields) {
     if (f.runtimeBool) {
       std::printf("  %-32s       %-18s %s\n", f.name.c_str(), "boolean", f.note.c_str());
       continue;
@@ -346,7 +347,6 @@ int list_fields(const em::DataCatalog& cat, const char* name) {
                   f.count > 1 ? (std::to_string(f.count) + " values  ").c_str() : "", f.note.c_str());
       continue;
     }
-//END
     std::string kind = f.bitWidth != 0 ? std::to_string(f.bitWidth) + " bit(s) of a byte" : std::to_string(f.size) + " byte(s)";
     std::printf("  %-32s @0x%02X %-18s %s%s%s%s\n", f.name.c_str(), f.offset, kind.c_str(),
                 f.count > 1 ? (std::to_string(f.count) + " values  ").c_str() : "",
