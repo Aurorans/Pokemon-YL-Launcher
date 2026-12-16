@@ -456,6 +456,94 @@ static void BuildNewRooms(em::RowsJob& job) {
   if (!newGroups.empty()) job.outFiles.push_back({tocPath, AddToc(toc, newGroups), mods});
 }
 
+void BuildPeopleModels(em::RowsJob& job) {
+  if (job.rows == nullptr) return;
+  std::vector<em::AddedRow>& rows = *job.rows;
+  const auto say = [&](em::Message::Level level, const std::string& text) { if (job.say) job.say(level, text); };
+  std::map<std::string, uint32_t> idByFile;
+  std::string tocPath = "GSfsys.toc";
+  for (const std::string& f : job.discFiles) {
+    if (Lower(f) == "gsfsys.toc") tocPath = f;
+  }
+  for (em::AddedRow& row : rows) {
+    if (row.table != "peopleInfoData") continue;
+    const auto it = row.assets.find("model");
+    const std::string what = "The mod \"" + row.mod + "\", the model of the person row \"" + row.key + "\" (" + row.where + ")";
+    if (it == row.assets.end() || row.bytes.size() < 8) continue;
+    const auto folder = job.modFolders.find(row.mod);
+    fs::path file;
+    if (folder == job.modFolders.end() || !em::ResolveLayoutFile(folder->second, job.gameId, it->second, file)) {
+      say(em::Message::Level::Problem, what + ": there is no file " + it->second + " in the mod; the row keeps the model of the row it copies.");
+      continue;
+    }
+    std::vector<uint8_t> model;
+    if (!ReadFileBytes(file, model) || model.size() < 0x40 || model.size() > 614400) {
+      say(em::Message::Level::Problem, what + ": " + it->second + " could not be read, or is not a model file (it must be 64 bytes to 614,400 bytes); the row keeps the model of the row it copies.");
+      continue;
+    }
+    uint32_t id = 0;
+    const auto known = idByFile.find(file.generic_string());
+    if (known != idByFile.end()) {
+      id = known->second;
+    } else {
+      std::vector<uint8_t> tocBytes;
+      Toc toc;
+      for (const em::RowsJob::OutFile& o : job.outFiles) {
+        if (o.discPath == tocPath) tocBytes = o.data;
+      }
+      if (tocBytes.empty()) job.readFile(tocPath, tocBytes);
+      std::string archiveFile = ReadToc(tocBytes, toc) ? TocName(tocBytes, toc, 0x9A) : std::string();
+      if (archiveFile.empty()) {
+        say(em::Message::Level::Problem, what + ": the game's shared people archive is not in its archive list; the row keeps the model of the row it copies.");
+        continue;
+      }
+      archiveFile += ".fsys";
+      for (const std::string& f : job.discFiles) {
+        if (Lower(f) == Lower(archiveFile)) archiveFile = f;
+      }
+      em::RowsJob::OutFile* made = nullptr;
+      for (em::RowsJob::OutFile& o : job.outFiles) {
+        if (Lower(o.discPath) == Lower(archiveFile)) made = &o;
+      }
+      std::vector<uint8_t> archive;
+      if (made != nullptr) archive = made->data;
+      else if (!job.readFile(archiveFile, archive)) {
+        say(em::Message::Level::Problem, what + ": " + archiveFile + " could not be read; the row keeps the model of the row it copies.");
+        continue;
+      }
+      FsysArchive fsys;
+      if (!Fsys_Open(archive.data(), archive.size(), &fsys)) {
+        say(em::Message::Level::Problem, what + ": " + archiveFile + " is not an archive the port can read; the row keeps the model of the row it copies.");
+        continue;
+      }
+      std::set<uint32_t> ids;
+      for (uint32_t i = 0; i < fsys.count; i++) {
+        FsysEntry e;
+        if (Fsys_Entry(&fsys, i, &e)) ids.insert(e.id);
+      }
+      id = 0x7C00;
+      while (ids.count(id) != 0 || (id & 0xFFFF) == 0) id++;
+      for (const auto& [f, used] : idByFile) {
+        if (used >= id) id = used + 1;
+      }
+      size_t size = 0;
+      uint8_t* built = Fsys_AddEntry(archive.data(), archive.size(), static_cast<uint16_t>(id), 2, "modperson", model.data(), static_cast<uint32_t>(model.size()), true, &size);
+      if (built == nullptr) {
+        say(em::Message::Level::Problem, what + ": the shared people archive could not be given a new model; the row keeps the model of the row it copies.");
+        continue;
+      }
+      std::vector<uint8_t> out(built, built + size);
+      std::free(built);
+      if (made != nullptr) made->data = std::move(out);
+      else job.outFiles.push_back({archiveFile, std::move(out), row.mod});
+      idByFile[file.generic_string()] = id;
+      say(em::Message::Level::Info, what + ": " + it->second + " is a new model (number " + std::to_string(id) + ") in " + archiveFile);
+    }
+    const uint32_t old = Be32(row.bytes.data() + 4);
+    PutBe32(row.bytes.data() + 4, (id << 16) | (old & 0xFFFF));
+  }
+}
+
 namespace {
 
 struct ObjectsRoom {
@@ -497,7 +585,11 @@ void BuildObjects(em::RowsJob& job) {
   }
   const em::NameList* floorNames = job.catalog != nullptr ? job.catalog->FindList("floor") : nullptr;
   const em::NameList* itemNames = job.catalog != nullptr ? job.catalog->FindList("item") : nullptr;
-  std::set<uint32_t> peopleRooms;
+  struct PeopleOwner {
+    bool additive = false;
+    uint32_t next = xd::objects::kModPeopleBase;
+  };
+  std::map<uint32_t, PeopleOwner> peopleOwners;
 
   for (const auto& [modId, folder] : job.modFolders) {
     std::vector<fs::path> files;
@@ -512,6 +604,8 @@ void BuildObjects(em::RowsJob& job) {
       if (!ReadFileBytes(file, raw)) { say(em::Message::Level::Problem, what + " could not be read; ignored."); continue; }
       xd::objects::Room spec;
       std::vector<std::string> problems;
+      std::string notAdditive;
+      const bool additiveFile = em::ObjectsAreAdditive(std::string(raw.begin(), raw.end()), &notAdditive);
       const auto report = [&] {
         for (const std::string& p : problems) say(em::Message::Level::Problem, what + ": " + p);
         problems.clear();
@@ -600,6 +694,25 @@ void BuildObjects(em::RowsJob& job) {
 
       xd::objects::Lookups ask;
       ask.floorId = r.floorId;
+      std::vector<std::string> luaNames, luaTexts;
+      std::vector<TigaLuaCall> luaCalls;
+      const uint32_t oldFunctions = script.empty() ? 0 : Tiga_FunctionCount(script.data(), script.size());
+      ask.luaFunction = [&](int kind, const std::string& lua, const long args[3]) {
+        if (script.empty()) return -1;
+        const size_t at = luaCalls.size();
+        luaNames.push_back("pxa_" + std::to_string(oldFunctions + at));
+        luaTexts.push_back(lua.find(':') != std::string::npos ? lua : modId + ":" + lua);
+        TigaLuaCall c{};
+        c.kind = kind, c.a = static_cast<int32_t>(args[0]), c.b = static_cast<int32_t>(args[1]), c.c = static_cast<int32_t>(args[2]);
+        luaCalls.push_back(c);
+        return static_cast<int>(oldFunctions + at);
+      };
+      ask.peopleRow = [&](const std::string& name, long& row) {
+        for (const em::AddedRow& pr : rows) {
+          if (pr.table == "peopleInfoData" && pr.mod == modId && Lower(pr.key) == Lower(name)) { row = static_cast<long>(pr.row); return true; }
+        }
+        return false;
+      };
       ask.function = [&](const std::string& fn) {
         return script.empty() ? -1 : static_cast<int>(Tiga_FindFunction(script.data(), script.size(), fn.c_str()));
       };
@@ -710,16 +823,50 @@ void BuildObjects(em::RowsJob& job) {
         say(em::Message::Level::Problem, what + ": the room has no readable script, so its people can not be listed in it (they would never talk); the people are left out.");
         built.people.clear(), built.personNames.clear();
       }
-      if ((!built.people.empty() || spec.replacePeople) && !peopleRooms.insert(r.floorId).second) {
-        say(em::Message::Level::Problem, what + ": another mod already adds people to this room; these people are left out.");
-        built.people.clear(), built.personNames.clear();
+      uint32_t peopleBase = xd::objects::kModPeopleBase;
+      if (!built.people.empty() || spec.replacePeople) {
+        const bool shareable = additiveFile && !r.isNew;
+        const auto owner = peopleOwners.find(r.floorId);
+        if (owner != peopleOwners.end() && !(shareable && owner->second.additive)) {
+          say(em::Message::Level::Problem, what + ": another mod already adds people to this room" +
+              (shareable ? std::string(" and that mod changes more than it adds, so the two can not share the room") : std::string()) + "; these people are left out.");
+          built.people.clear(), built.personNames.clear(), built.personTalks.clear();
+        } else {
+          if (owner != peopleOwners.end()) peopleBase = owner->second.next;
+          const uint32_t total = peopleBase + static_cast<uint32_t>(built.personNames.size()) - xd::objects::kModPeopleBase;
+          if (total > xd::objects::kMaxPeople) {
+            say(em::Message::Level::Problem, what + ": together the mods would add " + std::to_string(total) + " people to this room (at most " +
+                std::to_string(xd::objects::kMaxPeople) + "); these people are left out.");
+            built.people.clear(), built.personNames.clear(), built.personTalks.clear();
+          } else {
+            peopleOwners[r.floorId] = {shareable, peopleBase + static_cast<uint32_t>(built.personNames.size())};
+            if (peopleBase != xd::objects::kModPeopleBase) say(em::Message::Level::Info, what + ": its people are numbered from " + std::to_string(peopleBase) + " (another mod's people come first)");
+          }
+        }
+      }
+      if (!luaCalls.empty() && !script.empty()) {
+        for (size_t i = 0; i < luaCalls.size(); i++) luaCalls[i].name = luaNames[i].c_str(), luaCalls[i].lua = luaTexts[i].c_str();
+        std::vector<uint32_t> pairs;
+        for (size_t i = 0; i < built.personNames.size(); i++) {
+          if (i < built.personTalks.size() && built.personTalks[i]) pairs.push_back(r.group), pairs.push_back(peopleBase + static_cast<uint32_t>(i));
+        }
+        size_t grownSize = 0;
+        uint8_t* grown = Tiga_AppendLuaCalls(script.data(), script.size(), luaCalls.data(), luaCalls.size(), pairs.data(), pairs.size() / 2, &grownSize);
+        if (grown != nullptr) {
+          script.assign(grown, grown + grownSize);
+          std::free(grown);
+          say(em::Message::Level::Info, "Objects of the room \"" + room + "\": " + std::to_string(luaCalls.size()) + " function(s) added to the room's script for the mod's story functions");
+        } else {
+          say(em::Message::Level::Problem, what + ": the room's script could not be given the functions for the mod's story functions; they are left out.");
+          built.people.clear(), built.personNames.clear(), built.personTalks.clear(), built.areas.clear();
+        }
       }
 
       if (!script.empty()) {
         std::vector<uint32_t> from, to;
         for (size_t i = 0; i < built.personNames.size(); i++) {
           from.push_back(Tiga_PersonPlaceholder(built.personNames[i].c_str()));
-          to.push_back(xd::objects::kModPeopleBase + static_cast<uint32_t>(i));
+          to.push_back(peopleBase + static_cast<uint32_t>(i));
         }
         size_t remapped = from.empty() ? 0 : Tiga_RemapPeople(script.data(), script.size(), 1, from.data(), to.data(), from.size());
         std::vector<uint32_t> gfrom = {TIGA_THIS_ROOM}, gto = {r.group};
@@ -759,7 +906,7 @@ void BuildObjects(em::RowsJob& job) {
         }
       };
       if (!built.people.empty() || spec.replacePeople) {
-        addRow("floor_chars", xd::objects::kModPeopleBase, r.floorRow, spec.replacePeople ? 1 : 0, room + ".people", built.people);
+        addRow("floor_chars", peopleBase, r.floorRow, spec.replacePeople ? 1 : 0, room + "." + modId + ".people", built.people);
       }
       grow("floor_tresure_list", chestTable, built.chests, built.chestNames);
       grow("floor_event_list", eventTable, built.events, built.eventNames);
@@ -768,9 +915,13 @@ void BuildObjects(em::RowsJob& job) {
       for (size_t i = 0; i < built.music.size(); i++) musicNames.push_back("music" + std::to_string(i));
       grow("floorsoundTbl", soundTable, built.music, musicNames);
       for (const xd::objects::AreaZone& z : built.areas) {
-        std::vector<uint8_t> b(16);
+        std::vector<uint8_t> b(z.script != 0 ? 36 : 16);
         xd::objects::PutBeF32(b.data(), z.x), xd::objects::PutBeF32(b.data() + 4, z.y);
         xd::objects::PutBeF32(b.data() + 8, z.z), xd::objects::PutBeF32(b.data() + 12, z.radius);
+        if (z.script != 0) {
+          xd::objects::PutBe32(b.data() + 16, z.script);
+          for (int k = 0; k < 4; k++) xd::objects::PutBe32(b.data() + 20 + 4 * size_t(k), static_cast<uint32_t>(z.args[k]));
+        }
         addRow("floor_zone", r.floorId, CountRows(rows, "floor_zone"), 0, room + "." + z.name, std::move(b));
       }
       char line[320];
@@ -1029,7 +1180,8 @@ static void BuildDiscRooms(em::RowsJob& job) {
       if (archiveFile.empty()) continue;
       const std::string what = "The recipe rooms/" + name + "/room.json of the mod \"" + modId + "\"";
       if (!done.insert(Lower(name)).second) {
-        say(em::Message::Level::Problem, what + ": another mod already changes the room " + name + "; ignored.");
+        say(em::Message::Level::Problem, what + ": another mod already changes the room " + name + " (its pieces and entrances would have to be built on each other's); this one is ignored. "
+            "Only one mod can give a room of the game pieces or entrances; several mods can still add people, zones and chests to it.");
         continue;
       }
       std::vector<uint8_t> json;
@@ -1055,7 +1207,9 @@ static void BuildDiscRooms(em::RowsJob& job) {
           all += Lower(rel) + '\n' + std::to_string(bytes.size()) + '\n';
           all.append(bytes.begin(), bytes.end());
         }
-        xd::rooms::NoteRoomHash(name, engine::rooms::RoomSha1(reinterpret_cast<const uint8_t*>(all.data()), all.size()));
+        if (!em::RecipeIsAdditive(std::string(json.begin(), json.end()), nullptr)) {
+          xd::rooms::NoteRoomHash(name, engine::rooms::RoomSha1(reinterpret_cast<const uint8_t*>(all.data()), all.size()));
+        }
       }
       for (const std::string& line : room.report) say(em::Message::Level::Info, "Room recipe \"" + name + "\": " + line);
       if (room.recipe.cameraGiven) say(em::Message::Level::Info, what + ": 'camera' is not used for a room of the disc: it keeps its own.");
@@ -1085,6 +1239,7 @@ void BuildRooms(em::RowsJob& job) {
   xd::faces::BuildPictures(job);
   xd::species::BuildSpecies(job);
   xd::sound::BuildSounds(job);
+  BuildPeopleModels(job);
   BuildObjects(job);
   BuildRoomTexts(job);
 }

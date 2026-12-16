@@ -290,6 +290,7 @@ end)
   **returns** (the script command that called the function runs it). Afterwards `battle_result()` says how it went:
   `{battle, result, won, lost}` (`won` = 1 when the player's side won, `lost` = 1 when a must-win battle was lost and the player was
   sent back). `battle_id("name")` is the row number of one of your battles. A battle cannot be started from a field hook (below).
+- `enter_room(room, entrance)`: the hero goes into a room with the game's own room change **when the story function returns** (as `start_battle` starts a battle). `room` = the name of a room your mod adds, or a floor number of the game; `entrance` = the room's entrance number (0 if you leave it out). Only from a story function a person's talk or a zone's `run_lua` started ([story-objects.md](story-objects.md)); `true` when it will happen. The way back is your room's exit (a town recipe's entrance with `"exit_of"` puts the hero at a spot of the street, [rooms.md](rooms.md) "Adding to a room of the game").
 - `notice("text")`: from a story function (a person talks: the talk script's own thread), the words in the game's own field message window,
   letter by letter, read with A, as the person's own words. Anywhere else (a hook such as `on_room_ready`, a battle hook) a short note at the
   top of the screen.
@@ -614,7 +615,7 @@ local ok = lend_team({ { species = SPECIES.EEVEE, level = 50, moves = { MOVE.TAC
   uses; the row's own number comes back with the row when the battle ends). the example mod's Snag Machine parts raise it. Without it the row's own number counts.
 - **`shiny = true`** (a foe's member only; EXPERIMENTAL, branch climb): after the game has built the member (its own random numbers, as always) its personality is changed so the game's shiny test passes for
   the **player's** trainer id, and its trainer id becomes the player's (a snag gives it the player's id anyway, so a snagged shiny stays shiny). Gender (the personality's low byte), nature (personality mod 25) and
-  ability are kept, so its stats do not change. The battle shows it with the game's own shiny colours and sparkle. Log: `[teams] set_trainer_team: member N made shiny: yes`. The battle run's wild Shadows use it at 1 in 1024.
+  ability are kept, so its stats do not change. The battle shows it with the game's own shiny colours and sparkle. Log: `[teams] set_trainer_team: member N made shiny: yes`. The battle run's wild Shadows use it at 1 in 128.
 - **When**: call them before the battle starts (a story function before `start_battle`, or in `on_battle_start`, which runs before the game builds the trainers). The team lasts for **that one battle**:
   when it ends the call is forgotten, and the game's data was never changed for the next one.
 - **Slot**: the place in the battle row's list of trainers (the log line `[teams] set_trainer_team: trainer N (place P of battle B)` tells which place was used). The player's own place is 0; the opponent of a one-on-one or a plain double battle is 1 (proven in battle 225, a double battle against one trainer); battles with more trainers continue the list (2 and 3), not tried yet. The Pokémon the foe had beyond your team are left out. A battle with a Shadow Pokémon on the foe's side loses
@@ -774,6 +775,11 @@ mod_shop{ currency = "bp", title = "Prize counter", items = { { item = ITEM.LEFT
   Like SETTINGS itself this is off in replays and scripted runs, so its effects are not part of a recording: for anything that must replay (a tower run) start it from a story script (a person in a room), not from the menu.
   A PC or PDA screen entry is **not built**: those are the game's own screens with their own layout (a mod can add the field-menu entry only; `where = "field"` is the only value).
 
+### A full screen of your own: minigame
+
+A mod can put up a full 640 x 480 screen of its own (slots, roulette, cards) from a person's talk and come back to the same spot with a
+number: see [minigames.md](minigames.md).
+
 ### A box in the corner: mod_hud
 
 A few lines of your mod's own in the top right corner of the field while the player walks (a run's progress, a tower's streak). It is **drawn only**:
@@ -856,6 +862,7 @@ store_count("box")         -- how many records
 ```lua
 party()                         -- each member also has ivs (6 numbers: HP, Atk, Def, SpA, SpD, Spe), shiny (0/1), shadow_row (0 = not a Shadow) and,
                                 -- for a Shadow Pokemon's record, heart (its heart gauge) and purified (0/1)
+                                -- and pp (the PP of each move in `moves`, same order; 0.9.12)
 box_pokemon(box, place)         -- the same for a PC box place (1-based), nil when it is empty
 party_box_swap(slot, box, place) -- the party member and that box Pokemon change places: true, or false + a log line
 evolutions(species)             -- the species it evolves into (a list)
@@ -909,7 +916,7 @@ first_evolution(species)        -- the earliest species of its line (itself when
   first pad always 2), team size 2 growing by one every 25 pads (a boss one more, the final boss 6), levels from 8 at pad 1 in even steps to 100 at the final boss (a boss
   3 above its area). Prizes after pads 3, 6, 9 (1 of 3) and each boss (1 of 5); a healing prize asks USE NOW (which Pokémon: `heal_party_pokemon`) or KEEP FOR BATTLE (the bag).
   The only free heal: after a boss (and a lost climb) the room's script heals and revives the team (`Hero.recoveryPokemon`). A trainer's Shadow takes the first row of
-  its slot's range (slot 1: 84-97) no Pokémon holds, made "never met" again (`reset_shadow_row`), and is shiny at 1 in 1024.
+  its slot's range (slot 1: 84-97) no Pokémon holds, made "never met" again (`reset_shadow_row`), and is shiny at 1 in 128.
 - **the example mod step 9**: the player reads LEVELS (L1 .. L10 of an area), never "pads" (the code and its logs keep the old word). Snagging is
   20 % easier in the mode only: the mod's own Shadow rows 84-127 have catch rate 144 (was 120) in its data file, no port change. Every climb starts with at
   least 5 POKé BALLS (`item_count`, topped up). The look's variants wait for the pick as saved numbers (`lua ui_hud 1`, `ui_level`, `ui_stars`, `ui_snag`,
@@ -923,6 +930,8 @@ first_evolution(species)        -- the earliest species of its line (itself when
   bag_stash("slot1")          -- the bag's balls, items, berries, TMs and colognes put away, those pockets emptied: the number of slots put away
   bag_stash("slot1", { "balls", "items" })   -- only those pockets ("balls", "items", "berries", "tms", "key_items", "colognes")
   bag_restore("slot1")        -- those pockets emptied and filled from the stash again, slot for slot
+  bag_clear()                 -- those pockets emptied for good (no copy kept); `bag_clear({ "items", "tms" })` only those: the number of slots emptied (0.9.12)
+  set_money(0)                -- the player's money becomes that number, 0 to 9999999 (0.9.12; `on_money_changed` hears it)
   ```
 
   A stash keeps each party Pokémon's **whole record** and, for a Shadow Pokémon, its **Shadow row's save record** (heart gauge, purified, where it is), so
@@ -997,8 +1006,9 @@ mod_pick{look = "bag", title, text, choices, notes, chosen = {1, 3}, pick = 4, p
   `kinds[i]` / `infos[i]` are two small lines in that window for the chosen row (a move: its type beside "n / pick", then POW / ACC / PP).
 - A page asked for from `pc_pick`'s `on_choose` is shown over the PC screen before the box goes on (the answer's function runs on the PC's own game thread, which
   waits for the page as a story function does): the example mod opens the moves page there.
-- the example mod (step 14, review of step 13): the moves page lists only the POKeMON's OWN level-up moves up to its level; a SHINY also gets its egg moves;
-  no TMs. The row's note is the move's own description text (`move_info(m).description`, the text the summary shows; long ones turn their pages by
+- the example mod (2026-12-15): the moves page opens for EVERY picked POKeMON (normal or Shadow) and lists all the moves it can learn: every level-up move at any
+  level, its TM and tutor moves (`species_moves`), no egg moves; a SHINY line also gets its egg moves (the unlock). A Shadow has the Shadow moves too, first. A climb starts
+  with 0 money (`START_MONEY`) and the 5 balls. (Step 14, before that: only the level-up moves up to its level, no TMs.) The row's note is the move's own description text (`move_info(m).description`, the text the summary shows; long ones turn their pages by
   themselves in the bag's description box). The team plate in the PC has its words centred inside the window's broad sides. When L5's event is the seller, the
   booth's person is opened again with the PokeMart clerk's model (People.close, then People.floorReadCharacter with 0x17220400 = people_archive's shop_m_0000, as
   the game's own M6_out script does); the other three events keep the booth's own person. Typing the word TRYBOX on the RUN CODE keyboard puts four purified
@@ -1044,6 +1054,13 @@ leave_mode()      -- (a story function) start the game again on the player's own
   `"modes": [{"id": "run", "label": "MY MODE", "info": "One line.", "room": "my_room", "entrance": 0, "story": 25}]`
   (the same fields as `add_menu_entry{ where = "vs_mode" }`; `entrance` and `story` may be left out). The game shows the row whenever the mod is
   switched on, and loads the mod only when the mode starts. Keep the row in the script as well: the script's row is the one used while the mod is loaded.
+- **A mode's mod stays out of the story (0.9.12).** A mod that has `modes` in mod.json is for its mode only: NEW GAME on the title, and CONTINUE of a
+  story save, do not load it at all. None of its rooms, replaced files, data, scripts or story points are in that game, the New Game screen does not
+  offer it, and it is not written into the story's playthrough. A story save that listed such a mod before simply does not load it any more; the
+  save is not changed or broken. The game writes one plain line to its log (`[mods] <id> is a mode-only mod ... not loaded into the story`).
+  Only the mode's own start (VS MODE, then the row) loads the mod, as before. If your mod has `modes` and also adds things the story should
+  have (a new place on the map, story rows), write `"also_in_story": true` in mod.json: then the mod is loaded into the story as any other, and
+  into its mode too. A mod with no `modes` in mod.json (a mode made only by the script's `add_menu_entry`) is not affected.
 - How it is done (src/mod_mode.cpp): the mode is `XD_MOD_MODE=<mod>/<id>` in the environment of the restarted game (the restart intent of
   save_picker.cpp chooses NEW GAME or CONTINUE); `xd::CardRoot()` answers the mode's folder while it is set. The game hands only the VS MODE
   row 2 to the port (menuTop.cpp's PC hook), so an A on a later row is answered as row 2 by the controller filter, which remembers the real row.

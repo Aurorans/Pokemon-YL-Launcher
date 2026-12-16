@@ -12,6 +12,7 @@ struct SpeciesDiff {
   const char* name;
   uint16_t stat[6];
   uint8_t type[2];
+  uint8_t ev[6];
 };
 struct MoveDiff {
   uint16_t id;
@@ -20,6 +21,7 @@ struct MoveDiff {
   uint16_t power;
   uint8_t pp;
   uint8_t accuracy;
+  int8_t priority;
 };
 struct GenTable {
   int gen;

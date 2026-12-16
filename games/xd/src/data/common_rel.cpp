@@ -911,6 +911,34 @@ uint32_t read_be32_at(const void* p) {
   return static_cast<uint32_t>(b[0]) << 24 | static_cast<uint32_t>(b[1]) << 16 | static_cast<uint32_t>(b[2]) << 8 | b[3];
 }
 
+struct PendingPeople {
+  uint32_t holder, floor, capacity;
+  uint8_t* prefix;
+};
+std::vector<PendingPeople> pendingPeople;
+
+bool PeopleAddress(uint32_t a) {
+  return a >= 0x10000u && !(a >= 0x80000000u && a < 0x81800000u);
+}
+
+void FillDiscPeople() {
+  for (auto it = pendingPeople.begin(); it != pendingPeople.end();) {
+    const uint32_t list = read_be32_at(PortWin_Ptr(it->holder));
+    if (!PeopleAddress(list)) { ++it; continue; }
+    const uint32_t countAt = read_be32_at(PortWin_Ptr(list));
+    const uint32_t infoAt = read_be32_at(PortWin_Ptr(list + 4));
+    if (!PeopleAddress(countAt) || !PeopleAddress(infoAt)) { ++it; continue; }
+    const uint32_t n = read_be32_at(PortWin_Ptr(countAt));
+    if (n > it->capacity) {
+      std::fprintf(stderr, "[mods] floor %u: %u original people exceed %u reserved slots\n", it->floor, n, it->capacity);
+    } else {
+      std::memcpy(it->prefix, PortWin_Ptr(infoAt), size_t(n) * 0x24);
+      std::fprintf(stderr, "[mods] floor %u: restored %u original people after room link\n", it->floor, n);
+    }
+    it = pendingPeople.erase(it);
+  }
+}
+
 bool apply_floor_chars(XDCommonTables* out, std::string& problem) {
   XDRelGlobalValue* table = global_named(out, "floordata");
   XDRelGlobalValue* number = global_named(out, "floordata_number");
@@ -919,6 +947,12 @@ bool apply_floor_chars(XDCommonTables* out, std::string& problem) {
     return false;
   }
   constexpr uint32_t kEntry = 0x24;
+  const auto addedRoom = [](uint32_t room) {
+    for (const AddedRowCopy& a : sAddedRows) {
+      if (a.table == "floordata" && a.row == room) return true;
+    }
+    return false;
+  };
   for (const AddedRowCopy& r : sAddedRows) {
     if (r.table != "floor_chars") continue;
     if (r.row >= *static_cast<uint32_t*>(number->value) || r.bytes.size() % kEntry != 0) {
@@ -926,7 +960,8 @@ bool apply_floor_chars(XDCommonTables* out, std::string& problem) {
       return false;
     }
     auto* row = reinterpret_cast<FloorData*>(static_cast<uint8_t*>(table->value) + static_cast<size_t>(r.row) * sizeof(FloorData));
-    const auto readable = [](uint32_t a) { return a >= 0x10000u && !(a >= 0x80000000u && a < 0x81800000u); };
+    const auto readable = PeopleAddress;
+    uint32_t waiting = 0;
     const uint8_t* ownInfo = nullptr;
     uint32_t ownCount = 0;
     if (r.copyOf == 0 && row->chars != nullptr) {
@@ -936,6 +971,7 @@ bool apply_floor_chars(XDCommonTables* out, std::string& problem) {
       if (ok) {
         list = read_be32_at(PortWin_Ptr(holder));
         ok = readable(list) || list == 0;
+        if (list == 0 && !addedRoom(r.row)) waiting = holder;
       }
       if (ok && list != 0) {
         countAt = read_be32_at(PortWin_Ptr(list));
@@ -975,6 +1011,7 @@ bool apply_floor_chars(XDCommonTables* out, std::string& problem) {
     put_be32(mem + 8, PortWin_Off(mem + 0x20));
     put_be32(mem + 0x10, count);
     std::memcpy(mem + 0x20, entries.data(), entries.size());
+    if (waiting) pendingPeople.push_back({waiting, row->floorID, r.id, mem + 0x20});
     row->chars = reinterpret_cast<decltype(row->chars)>(mem);
     std::fprintf(stderr, "[mods] floor %u: %u people in the list (%zu of the mod, from #%u)\n", row->floorID, count, r.bytes.size() / kEntry, r.id);
     {
@@ -1079,6 +1116,7 @@ bool apply_added_rows(Loaded* l, XDCommonTables* out, const RelPrologStore* stor
     std::fprintf(stderr, "[mods] %s grown: %u -> %u rows\n", name, oldCount, newCount);
     return true;
   };
+  uint32_t peopleRows = 0;
   uint32_t sndFileRows = 0, sndDataRows = 0, faceRows = 0, species = 0, moves = 0, itemRows = 0, itemIds = 0, flags = 0, firstFlag = 0xFFFFFFFFu, floors = 0, doorRows = 0, chestRows = 0, eventRows = 0, soundRows = 0, battleRows = 0, battleFloorRows = 0;
   //PR Patch: Add Tutorial Teams New
   uint32_t deckVirtualRows = 0, tutorialRows = 0;
@@ -1088,6 +1126,7 @@ bool apply_added_rows(Loaded* l, XDCommonTables* out, const RelPrologStore* stor
       flags = std::max(flags, r.row + 1);
       firstFlag = std::min(firstFlag, r.row);
     } else if (r.table == "floordata") floors = std::max(floors, r.row + 1);
+    else if (r.table == "peopleInfoData") peopleRows = std::max(peopleRows, r.row + 1);
     else if (r.table == "floor_door_list") doorRows = std::max(doorRows, r.row + 1);
     else if (r.table == "floor_tresure_list") chestRows = std::max(chestRows, r.row + 1);
     else if (r.table == "floor_event_list") eventRows = std::max(eventRows, r.row + 1);
@@ -1123,6 +1162,7 @@ bool apply_added_rows(Loaded* l, XDCommonTables* out, const RelPrologStore* stor
     if (!grow("flag_data", flags, "flag_data", &AddedRowCopy::row)) return false;
   }
   if (floors != 0 && !grow("floordata", floors, "floordata", &AddedRowCopy::row)) return false;
+  if (peopleRows != 0 && !grow("peopleInfoData", peopleRows, "peopleInfoData", &AddedRowCopy::row)) return false;
   if (doorRows != 0 && !grow("floor_door_list", doorRows, "floor_door_list", &AddedRowCopy::row)) return false;
   if (chestRows != 0 && !grow("floor_tresure_list", chestRows, "floor_tresure_list", &AddedRowCopy::row)) return false;
   if (eventRows != 0 && !grow("floor_event_list", eventRows, "floor_event_list", &AddedRowCopy::row)) return false;
@@ -1346,6 +1386,7 @@ bool RoomsAppendEntrances(XDCommonTables* out) {
 }
 }
 extern "C" void PortXD_RoomsFrame(void) {
+  FillDiscPeople();
   static bool finished = false;
   if (finished || sLiveTables == nullptr || sAddedRows.empty()) return;
   finished = RoomsAppendEntrances(const_cast<XDCommonTables*>(sLiveTables));
@@ -1359,6 +1400,7 @@ extern "C" bool PortXD_CommonTableCounts(uint32_t* species, uint32_t* moves, uin
 }
 
 extern "C" void PortXD_SetAddedRows(const XDAddedRow* rows, size_t count) {
+  pendingPeople.clear();
   sAddedRows.clear();
   for (size_t i = 0; i < count; i++) {
     AddedRowCopy c;

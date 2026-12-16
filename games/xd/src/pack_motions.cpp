@@ -4,6 +4,8 @@
 #include <game/gcptr.h>
 #include <game/gsmodellayout.h>
 
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 extern "C" {
@@ -35,6 +37,8 @@ bool Find(_GSmodel* model, const char* kind, Found& out) {
   if (list == nullptr) return false;
   u32 n = 0;
   while (n < kMostSlots && gc_rd32(list + 4 * n) != 0) n++;
+  static const bool findLog = std::getenv("XD_PACK_FIND_LOG") != nullptr;
+  if (findLog) std::fprintf(stderr, "[pack motions] list %u words, game counted %u, marker %08X\n", n, static_cast<unsigned>(lay->animCount), gc_rd32(list + 4 * (n + 1)));
   if (n == 0 || n >= kMostSlots || n != lay->animCount) return false;
   if (gc_rd32(list + 4 * (n + 1)) != kMagic) return false;
   const u8* tab = static_cast<const u8*>(pc_ptr32(gc_rd32(list + 4 * (n + 2))));

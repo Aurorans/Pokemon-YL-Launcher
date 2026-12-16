@@ -41,6 +41,7 @@ std::vector<std::string> TestLegacyIds();
 void NewPlaythroughDefaults(engine::rulesets::Choice& choice);
 
 engine::rulesets::Choice LauncherDefaults(bool gen4Ready = true);
+engine::rulesets::Choice NewestForPacks(bool gen4Pack, bool gen57Pack, std::string& why);
 
 struct SourceFolder {
   std::string id;

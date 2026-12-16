@@ -40,6 +40,7 @@ std::map<uint32_t, std::vector<int16_t>> sCache;
 bool sLog = false;
 float sGain = 1.f;
 SDL_AudioStream* sStream = nullptr;
+SDL_AudioStream* sCueStream = nullptr;
 bool sNoOutput = false;
 
 const uint8_t* FindFx(uint16_t fxId) {
@@ -415,10 +416,32 @@ bool PortSfx_Play(uint16_t fxId, uint8_t vol, uint8_t pan) {
   return true;
 }
 
+bool PortSfx_PlayCue(const int16_t* stereo, uint32_t frames) {
+  if (stereo == nullptr || frames == 0) return false;
+  std::lock_guard<std::mutex> lock(sLock);
+  if (sCueStream == nullptr) {
+    if (sNoOutput || (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO))) return false;
+    PortAudio_PrepareDevice();
+    const SDL_AudioSpec spec{SDL_AUDIO_S16LE, 2, kRate};
+    sCueStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+    if (sCueStream == nullptr) {
+      std::fprintf(stderr, "[port sfx] no sound output for a mod's cues (%s)\n", SDL_GetError());
+      return false;
+    }
+    SDL_SetAudioStreamGain(sCueStream, sGain);
+    SDL_ResumeAudioStreamDevice(sCueStream);
+  }
+  SDL_ClearAudioStream(sCueStream);
+  SDL_SetAudioStreamGain(sCueStream, sGain);
+  SDL_PutAudioStreamData(sCueStream, stereo, static_cast<int>(frames * 4));
+  return true;
+}
+
 void PortSfx_SetVolume(float gain) {
   std::lock_guard<std::mutex> lock(sLock);
   sGain = std::clamp(gain, 0.f, 1.f);
   if (sStream != nullptr) SDL_SetAudioStreamGain(sStream, sGain);
+  if (sCueStream != nullptr) SDL_SetAudioStreamGain(sCueStream, sGain);
 }
 
 bool PortSfx_WriteWav(uint16_t fxId, uint8_t vol, uint8_t pan, const char* path) {

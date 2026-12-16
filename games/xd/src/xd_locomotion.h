@@ -54,6 +54,9 @@ class Walker {
   const char* who_ = "";
   float scale_ = 1.0f, height_ = 6.0f, hero_ = 17.0f, rootScale_ = 1.0f;
   bool upright_ = false, hover_ = false;
+  int national_ = 0;
+  int gait_ = -1;
+  float roll_ = 0.0f;
   float phase_ = 0.0f, move_ = 0.0f, speed_ = 0.0f, time_ = 0.0f, rate_ = 1.0f;
   bool hasWalk_ = false, hasRun_ = false;
   xd::motions::Info walk_, run_;

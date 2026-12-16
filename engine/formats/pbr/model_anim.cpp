@@ -161,4 +161,17 @@ double foot_stride(const std::vector<double>& pts, int frames, int n) {
   return s[s.size() / 2];
 }
 
+double body_stride(const std::vector<double>& pts, int frames, int n) {
+  if (frames < 1 || n <= 0 || pts.size() < (size_t)n * 3) return 0.0;
+  double lo[3] = {1e300, 1e300, 1e300}, hi[3] = {-1e300, -1e300, -1e300};
+  for (int i = 0; i < n; i++)
+    for (int k = 0; k < 3; k++) {
+      lo[k] = std::min(lo[k], pts[(size_t)i * 3 + k]);
+      hi[k] = std::max(hi[k], pts[(size_t)i * 3 + k]);
+    }
+  const double len = hi[2] - lo[2], height = hi[1] - lo[1];
+  const double s = std::max(len, 0.67 * height);
+  return s > 0 ? s : 0.0;
+}
+
 }

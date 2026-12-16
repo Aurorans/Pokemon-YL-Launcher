@@ -25,7 +25,7 @@ tools below allow.
 
 - `script`: the path of the `.luau` file inside the mod (at most 256 KB). The port's program is implied (`mod_make_script`); naming a `program`
   next to a `script` is an error, and so is `"from": "mod"` (a program inside the mod).
-- `make_api`: the make interface the script is written for (this port: 3; a script that uses only interface 1 or 2 says 1 or 2). A script that needs a newer one stops with "update the port".
+- `make_api`: the make interface the script is written for (this port: 5; a script that uses only interface 1 or 2 says 1 or 2). A script that needs a newer one stops with "update the port".
   A script can also say `need_make_api(n)` itself.
 - The other fields are the usual make step's (mods.h): the labels, `disc` for a step that reads another disc, `needs_game_disc`,
   `needs_plain_game_disc`, `required` (the game runs the step itself at start-up when the mod is on and its `made/` folder is missing).
@@ -94,6 +94,10 @@ budget of native work (about one unit per byte the call handles; a model call ch
 script that asks for endless work is stopped with "used more native work than a make script may". A time limit of 25 minutes for the whole run is
 a backstop (nothing the script makes depends on it). A normal run (More Player Models: four heroes, about 90 seconds) uses a small part of both.
 
+### Make interface 4: `model.graft_hair`
+
+`need_make_api(4)`, mod.json `"make_api": 4`. `model.graft_hair{...}` adds a donor model's hair as an optional piece to a person's or trainer's model: see [model-looks.md](model-looks.md).
+
 ### The plan language of `tiga.edit`
 
 A plan holds no game data: the instructions to put into a room's script and the new words. First line `plan 1`; then `text <name> <words>`,
@@ -103,6 +107,29 @@ Instruction lines: `func <name>`, `<label>:`, `push.int <n|@text name>`, `push.f
 `method <class> <method>`, `pop n`, `reserve n`, `cleartop n`, `return`, `expr <op>`, `jz|jmp <label>`, `call <function>`, `floor <room name>`.
 The Battle Tower's plans (`tools/story/examples/battle_tower.py write_plan`, `plan_ops`) are the worked example. A script that is not
 what the plan expects (another game's disc, a changed one) answers "wrong disc".
+
+### Make interface 5: listing the textures of an archive
+
+`need_make_api(5)`, mod.json `"make_api": 5`. `texture.list(archive_name, archive_bytes)` -> a list of `{stem, member, width, height}`, one per texture of
+that archive in its order (at most 4000): the names `texture.find` wants, for a script that does not know the hash in a stem. It is the same on every
+system (Android too: it needs no game program, unlike `render.pictures`).
+
+**Pictures for a minigame.** A script can write pictures into `made/minigame/`, where the minigame screen finds them ([minigames.md](minigames.md)).
+XD's Pokemon faces (the small pictures of the party, PC and summary screens) live in `poke_face.fsys`, one entry per face (`face001` ...;
+which face a Pokemon uses comes from the game's own table, `poke_face`; a face is one stacked texture, the normal colours on top and the
+shiny ones below):
+
+```lua
+need_make_api(5)
+local bytes = disc.read("poke_face.fsys")
+local first = texture.list("poke_face.fsys", bytes)[150]   -- face149: most are 42 x 84 (face001 and face002 are bigger)
+local pic = texture.find("poke_face.fsys", bytes, first.stem, first.width, first.height)
+local size = picture.size(pic)
+-- the top half only (a picture is "FAC1", width, height as 32-bit little endian numbers, then RGBA rows)
+local half = size.height // 2
+local le = function(n) return string.char(n % 256, n // 256 % 256, 0, 0) end
+out.write("minigame/face.png", picture.png("FAC1" .. le(size.width) .. le(half) .. string.sub(pic, 13, 12 + size.width * half * 4)))
+```
 
 ### Make interface 3: replacing whole functions
 

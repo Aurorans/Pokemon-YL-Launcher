@@ -155,12 +155,23 @@ bool Parse(const std::string& text, Room& out, std::vector<std::string>& problem
     if (!f.Ok()) return;
     p.line = v.line;
     bool good = nameOf(f, v, "person", p.name);
-    const bool hasModel = f.Whole("model", p.model, 0, 0xFFFE);
-    if (!hasModel && v.fields.find("model") == v.fields.end()) c.Say(v, "person \"" + p.name + "\" needs a \"model\" (a row of peopleInfoData)");
+    bool hasModel = false;
+    if (const auto mit = v.fields.find("model"); mit != v.fields.end() && mit->second.kind == js::Value::Kind::String) {
+      f.Text("model", p.modelName);
+      hasModel = !p.modelName.empty();
+      if (!hasModel) c.Say(v, "person \"" + p.name + "\": \"model\" is empty");
+    } else {
+      hasModel = f.Whole("model", p.model, 0, 0xFFFE);
+      if (!hasModel && mit == v.fields.end()) c.Say(v, "person \"" + p.name + "\" needs a \"model\" (a row of peopleInfoData, or the name of one your mod adds)");
+    }
     good &= hasModel;
     f.Number("x", p.x, -100000, 100000), f.Number("y", p.y, -100000, 100000), f.Number("z", p.z, -100000, 100000);
     f.Number("angle", p.angle, -360, 360);
-    f.Text("talk", p.talk), f.Text("move", p.move), f.Text("behavior", p.behavior);
+    f.Text("talk", p.talk), f.Text("move", p.move), f.Text("talk_lua", p.talkLua), f.Text("behavior", p.behavior);
+    if (!p.talk.empty() && !p.talkLua.empty()) {
+      c.Say(v, "person \"" + p.name + "\" has both \"talk\" and \"talk_lua\"; use one (\"talk_lua\" wins)");
+      p.talk.clear();
+    }
     f.Bool("solid", p.solid), f.Bool("visible", p.visible), f.Bool("look_at_hero", p.lookAtHero), f.Bool("talk_through_walls", p.talkThroughWalls);
     f.Bool("blend", p.blend), f.Whole("talk_start", p.talkStart, 0, 3), f.Whole("talk_end", p.talkEnd, 0, 1), f.Whole("name_text", p.nameText, 0, 0xFFFF), f.Whole("motion", p.motion, 0, 255);
     if (!OneOf(p.behavior, {"stand", "wander", "look"})) {
@@ -178,6 +189,35 @@ bool Parse(const std::string& text, Room& out, std::vector<std::string>& problem
     z.line = v.line;
     bool good = nameOf(f, v, "zone", z.name);
     const js::Value* area = f.Get("area");
+    const auto readArgs = [&]() {
+      if (const js::Value* a = f.Get("args")) {
+        if (a->kind != js::Value::Kind::Array || a->items.size() > 4) {
+          c.Say(*a, "zone \"args\" must be a list of up to 4 whole numbers");
+          good = false;
+        } else {
+          for (size_t i = 0; i < a->items.size(); i++) {
+            if (a->items[i].kind != js::Value::Kind::Number || a->items[i].number != std::floor(a->items[i].number)) {
+              c.Say(a->items[i], "zone \"args\" must be whole numbers");
+              good = false;
+            } else {
+              z.args[i] = static_cast<long>(a->items[i].number);
+            }
+          }
+        }
+      }
+    };
+    f.Text("run_lua", z.runLua);
+    if (area != nullptr) {
+      readArgs();
+      if (!z.runLua.empty()) {
+        std::string on = "walk";
+        f.Text("on", on);
+        if (on != "walk") {
+          c.Say(v, "zone \"" + z.name + "\": an area zone that runs a story function (\"run_lua\") starts it when the hero walks in: \"on\" is \"walk\"");
+          good = false;
+        }
+      }
+    }
     if (area != nullptr) {
       Fields a(*area, c, "a zone's area");
       z.area = true;
@@ -197,21 +237,7 @@ bool Parse(const std::string& text, Room& out, std::vector<std::string>& problem
       const bool hasEvent = f.Whole("event", z.event, 0, 0xFFFF);
       if (!hasEvent && v.fields.find("event") == v.fields.end()) c.Say(v, "zone \"" + z.name + "\" needs an \"event\" (the map's event number) or an \"area\"");
       good &= hasEvent;
-      if (const js::Value* a = f.Get("args")) {
-        if (a->kind != js::Value::Kind::Array || a->items.size() > 4) {
-          c.Say(*a, "zone \"args\" must be a list of up to 4 whole numbers");
-          good = false;
-        } else {
-          for (size_t i = 0; i < a->items.size(); i++) {
-            if (a->items[i].kind != js::Value::Kind::Number || a->items[i].number != std::floor(a->items[i].number)) {
-              c.Say(a->items[i], "zone \"args\" must be whole numbers");
-              good = false;
-            } else {
-              z.args[i] = static_cast<long>(a->items[i].number);
-            }
-          }
-        }
-      }
+      readArgs();
     }
     f.Finish();
     if (good) out.zones.push_back(std::move(z));
@@ -289,13 +315,32 @@ bool Parse(const std::string& text, Room& out, std::vector<std::string>& problem
 
 void Build(const Room& room, const Lookups& ask, Built& out, std::vector<std::string>& problems) {
   const auto say = [&](size_t line, const std::string& what) { problems.push_back("line " + std::to_string(line) + ": " + what); };
-  for (const Person& p : room.people) {
+  for (const Person& pr : room.people) {
+    Person p = pr;
     uint8_t e[kPersonSize] = {0};
     uint32_t moveId = 0, talkId = 0;
     bool ok = true;
+    if (!p.modelName.empty()) {
+      long row = -1;
+      if (!ask.peopleRow || !ask.peopleRow(p.modelName, row)) {
+        say(p.line, "person \"" + p.name + "\": \"" + p.modelName + "\" is not a row of peopleInfoData that a mod of yours adds (data/*.json \"add\": { \"peopleInfoData\": { \"" + p.modelName + "\": ... } })");
+        ok = false;
+      }
+      p.model = row;
+    }
+    if (!p.talkLua.empty()) {
+      const long none[3] = {0, 0, 0};
+      const int idx = ask.luaFunction ? ask.luaFunction(0, p.talkLua, none) : -1;
+      if (idx < 0) {
+        say(p.line, "person \"" + p.name + "\": \"talk_lua\" can not be added to this room's script");
+        ok = false;
+      } else {
+        talkId = 0x01000000u | static_cast<uint32_t>(idx);
+      }
+    }
     for (int which = 0; which < 2; which++) {
       const std::string& fn = which == 0 ? p.move : p.talk;
-      if (fn.empty()) continue;
+      if (fn.empty() || (which == 1 && !p.talkLua.empty())) continue;
       const int idx = ask.function ? ask.function(fn) : -1;
       if (idx < 0) {
         say(p.line, "person \"" + p.name + "\": the room's script has no function \"" + fn + "\"");
@@ -317,10 +362,22 @@ void Build(const Room& room, const Lookups& ask, Built& out, std::vector<std::st
     PutBeF32(e + 0x18, static_cast<float>(p.x)), PutBeF32(e + 0x1C, static_cast<float>(p.y)), PutBeF32(e + 0x20, static_cast<float>(p.z));
     out.people.insert(out.people.end(), e, e + kPersonSize);
     out.personNames.push_back(p.name);
+    out.personTalks.push_back(!p.talkLua.empty());
   }
   for (const Zone& z : room.zones) {
     if (z.area) {
-      out.areas.push_back({z.name, static_cast<float>(z.x), static_cast<float>(z.y), static_cast<float>(z.z), static_cast<float>(z.radius)});
+      AreaZone a{z.name, static_cast<float>(z.x), static_cast<float>(z.y), static_cast<float>(z.z), static_cast<float>(z.radius)};
+      if (!z.runLua.empty()) {
+        const long args[3] = {z.args[0], z.args[1], z.args[2]};
+        const int idx = ask.luaFunction ? ask.luaFunction(1, z.runLua, args) : -1;
+        if (idx < 0) {
+          say(z.line, "zone \"" + z.name + "\": \"run_lua\" can not be added to this room's script");
+          continue;
+        }
+        a.script = 0x01000000u | static_cast<uint32_t>(idx);
+        for (int i = 0; i < 4; i++) a.args[i] = z.args[i];
+      }
+      out.areas.push_back(std::move(a));
       continue;
     }
     uint32_t script = 0;

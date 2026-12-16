@@ -46,6 +46,8 @@ void fightTrainer_SetOkaneBai(void* trainer, uint8_t value);
 void* fightTrainerGetNamePtr(void* trainer);
 uint16_t pokemon_GetNimbleness(void* pokemon);
 uint8_t fightFloorIsLastActionFightOutPokemon(void* floor);
+uint32_t fightOutPokemon_GetMyselfDamageAtkValue(void* fop);
+uint32_t fightOutPokemon_GetMyselfDamageSpeValue(void* fop);
 uint16_t PortXD_Gen4GetType(void* fop, uint8_t index);
 uint8_t wazaDB_GetBouon(uint16_t waza);
 uint8_t wazaDB_GetMajikku(uint16_t waza);
@@ -303,6 +305,7 @@ int sLastTurn = -1;
 int32_t sDealt = 0;
 void* sDealtTo = nullptr;
 uint8_t sDropBefore[7] = {};  bool sDropCheck = false;
+void* sRepTarget = nullptr; uint8_t sRepBefore[7] = {};
 void* sDropReact = nullptr;
 const xb::AbilityDef* sAbsorbing = nullptr;
 const xb::Absorb* sAbsorbEntry = nullptr;
@@ -386,6 +389,7 @@ void Say(int id, void* mon, uint32_t frames = 0x60) {
     void* user = sSayUser != nullptr ? sSayUser : mon;
     Log("message names user=", NickText(user) + " target=" + NickText(mon));
   }
+  if (std::getenv("XD_MOD_MSG_LOG") != nullptr && static_cast<size_t>(id) < sMessages.size()) Log("mod line shown #", std::to_string(id) + " " + sMessages[static_cast<size_t>(id)]);
   fightSeqOpenMsg(kBank | (kMessageText + static_cast<uint32_t>(id)));
   if (ServerWork[7] == 1) {
     fightMainWaitFrame(frames);
@@ -734,7 +738,25 @@ void RunBlocks(const std::vector<xb::Block>& blocks, const Run& run, bool noChan
         const bool foeDrop = b.stages < 0 && t != run.user && run.user != nullptr && OnPlayersSide(run.user) != OnPlayersSide(t);
         uint8_t before[7] = {};
         if (foeDrop) SnapshotStages(t, before);
-        ChangeStat(t, b.stat == 8 ? BestStat(t) : b.stat, b.stages);
+        int stages = b.stages;
+        if (b.stat == 3 && stages == 2 && run.user != nullptr && AbilityOf(run.user) != nullptr && AbilityOf(run.user)->name == "Weak Armor" && xd::rulegen::Gen() >= 4 && xd::rulegen::Gen() <= 6) stages = 1;
+        if (b.stat == 1 && stages == 3 && xd::rulegen::Gen() == 6) {
+          const auto fm = sMoves.find(run.move);
+          if (fm != sMoves.end() && fm->second->name == "Fell Stinger") stages = 2;
+        }
+        uint8_t repBefore[7] = {};
+        void* const keepRepTarget = sRepTarget; uint8_t keepRepBefore[7]; std::memcpy(keepRepBefore, sRepBefore, 7);
+        if (b.messageReplaces) { SnapshotStages(t, repBefore); sRepTarget = t; std::memcpy(sRepBefore, repBefore, 7); }
+        ChangeStat(t, b.stat == 8 ? BestStat(t) : b.stat, stages);
+        sRepTarget = keepRepTarget; std::memcpy(sRepBefore, keepRepBefore, 7);
+        if (b.messageReplaces) {
+          uint8_t now[7]; SnapshotStages(t, now);
+          if (std::memcmp(now, repBefore, 7) == 0) {
+            Log("message_replaces: the stage did not change, the game's own line stands", "");
+            if (foeDrop) { if (sDropReact == t) sDropReact = nullptr; StatsMayHaveFallen(t, before, run.user); }
+            continue;
+          }
+        }
         if (foeDrop) { if (sDropReact == t) sDropReact = nullptr; StatsMayHaveFallen(t, before, run.user); }
         break;
       }
@@ -750,7 +772,9 @@ void RunBlocks(const std::vector<xb::Block>& blocks, const Run& run, bool noChan
         break;
       case xb::BlockKind::Hurt: {
         const auto it = sBlockScript.find(&b);
-        HurtWith(t, HealAmount(t, b.permille), it == sBlockScript.end() ? -1 : it->second, run.turnEnd);
+        int permille = b.permille;
+        if (permille == 125 && run.other != nullptr && AbilityOf(run.user) != nullptr && AbilityOf(run.user)->name == "Iron Barbs" && xd::rulegen::Gen() >= 4 && xd::rulegen::Gen() <= 6) permille = 63;
+        HurtWith(t, HealAmount(t, permille), it == sBlockScript.end() ? -1 : it->second, run.turnEnd);
         break;
       }
       case xb::BlockKind::Recoil: {
@@ -1527,7 +1551,12 @@ const xb::Convert* ConvertFor(void* attacker, uint16_t waza, uint16_t type) {
 int32_t AuraAndConvert(void* attacker, void* defender, uint16_t waza, uint16_t type, int32_t damage) {
   (void)defender;
   if (const xb::Convert* k = ConvertFor(attacker, waza, type); k != nullptr && wazaDB_GetIryoku(waza) > 0) {
-    damage = Scale(damage, k->percent);
+    int percent = k->percent;
+    if (percent == 120 && xd::rulegen::Gen() >= 4 && xd::rulegen::Gen() == 6) {
+      const xb::AbilityDef* ca = AbilityOf(attacker);
+      if (ca != nullptr && (ca->name == "Pixilate" || ca->name == "Aerilate" || ca->name == "Refrigerate")) percent = 130;
+    }
+    damage = Scale(damage, percent);
   }
   const uint16_t shownType = [&]() { const xb::Convert* k = ConvertFor(attacker, waza, type); return k != nullptr ? static_cast<uint16_t>(k->to) : type; }();
   AuraScan s{shownType, 133, false, false};
@@ -1587,7 +1616,7 @@ int32_t Damage(void* attacker, void* defender, uint16_t waza, uint16_t type, int
     }
   }
   damage = AuraAndConvert(attacker, defender, waza, type, damage);
-  if (sPbSecond) { const xb::AbilityDef* pb = AbilityOf(attacker); if (pb != nullptr && pb->parentalBond) damage = Scale(damage, 25); }
+  if (sPbSecond) { const xb::AbilityDef* pb = AbilityOf(attacker); if (pb != nullptr && pb->parentalBond) damage = Scale(damage, xd::rulegen::Gen() == 6 ? 50 : 25); }
   if (waza == 614 && xd::forms::AshGreninja(attacker)) { damage = Scale(damage, 133); Log("Battle Bond: Ash-Greninja's Water Shuriken is stronger", ""); }
   if (sVeilEnd[OnPlayersSide(defender) ? 0 : 1] >= sLastTurn && fightWaza_GetCritical(fightOutPokemon_GetFightWazaPtr(attacker)) != 2 &&
       !(sAnyInfiltrator && AbilityOf(attacker) != nullptr && AbilityOf(attacker)->infiltrator)) damage = Scale(damage, 67);
@@ -1756,7 +1785,18 @@ int PriorityOf(void* fop, uint16_t waza, int pri) {
   if (a == nullptr || waza == 0) return pri;
   Cx cx;
   cx.holder = fop; cx.move = waza;
-  for (const auto& r : a->priority) if (All(r.when, cx)) pri += r.add;
+  const bool galeWings = a->name == "Gale Wings" && xd::rulegen::Gen() == 6;
+  for (const auto& r : a->priority) {
+    if (galeWings) {
+      std::vector<xb::Condition> without;
+      for (const auto& c : r.when) if (c.kind != xb::Cond::FullHp) without.push_back(c);
+      if (All(without, cx)) {
+        pri += r.add;
+        static int told = 0;
+        if (told++ < 6) Log("Gale Wings (Gen 6 rules): the Flying move gets +1 priority at any HP: priority ", std::to_string(pri));
+      }
+    } else if (All(r.when, cx)) pri += r.add;
+  }
   return pri;
 }
 
@@ -1926,6 +1966,11 @@ void StrongStart(void* p, int kind) {
   Say(sMsgStrongStart[kind], p);
 }
 
+bool GameStatLineSkipped() {
+  if (sRepTarget == nullptr) return false;
+  uint8_t now[7]; SnapshotStages(sRepTarget, now);
+  return std::memcmp(now, sRepBefore, 7) != 0;
+}
 bool StrongWeatherRefuses(uint16_t row) {
   if (!sLoaded || sStrongWriting || (sStrong != 1 && sStrong != 2) || row < kRowSunLasting || row > 0x56 || !StrongRowOn(sStrong)) return false;
   static int told = 0;
@@ -2037,7 +2082,12 @@ int64_t VanishDonorOf(uint16_t waza) {
   return wazaDB_GetSeqId(static_cast<uint16_t>(it->second->chargeDonor)) == wazaDB_GetSeqId(19) ? it->second->chargeDonor : 0;
 }
 
-bool IgnoresSubstitute(void* attacker) {
+bool IgnoresSubstitute(void* attacker, uint16_t move = 0) {
+  if (move != 0 && xd::rulegen::AtLeast(6) && wazaDB_GetBouon(move) != 0) {
+    static int told = 0;
+    if (told++ < 6) Log("Gen 6 and later: the sound move goes past the Substitute", "");
+    return true;
+  }
   if (!sLoaded || !sAnyInfiltrator) return false;
   const xb::AbilityDef* a = AbilityOf(attacker);
   static int told = 0;
@@ -2136,6 +2186,7 @@ bool AbsorbHit(void* attacker, void* defender, uint16_t waza, uint8_t* result) {
   Tick();
   for (int m : d->immuneMoves) {
     if (m != waza) continue;
+    if (d->name == "Overcoat" && xd::rulegen::Gen() == 5) continue;
     EnsureInstalled();
     sImmune.messageId = sMsgImmune;
     sAbsorbing = d;
@@ -2372,6 +2423,125 @@ int32_t AiParentalBond(void* attacker, uint16_t move, int32_t damage) {
   static int told = 0;
   if (told++ < 6) Log("Parental Bond: the AI's damage guess counts the second hit: move ", std::to_string(move));
   return damage + damage / 4;
+}
+
+namespace {
+struct RuleMove { void* mon = nullptr; uint16_t move = 0; bool failed = false; };
+RuleMove sRuleMove;
+struct ProtectState { void* mon = nullptr; int chain = 0; int turn = -10; };
+ProtectState sProtect[8];
+int sProtectTurn = 0;
+int StageOf(void* fop, int stat) {
+  auto* p = static_cast<uint8_t*>(fop);
+  switch (stat) {
+  case 1: return fightOutPokemonBiosGetAbicntPhyAtk(p);
+  case 2: return fightOutPokemonBiosGetAbicntPhyDef(p);
+  case 3: return fightOutPokemonBiosGetAbicntNimbleness(p);
+  case 4: return fightOutPokemonBiosGetAbicntSpeAtk(p);
+  case 5: return fightOutPokemonBiosGetAbicntSpeDef(p);
+  case 6: return fightOutPokemonBiosGetAbicntAverage(p);
+  default: return fightOutPokemonBiosGetAbicntAvoid(p);
+  }
+}
+uint32_t RuleRoll(uint32_t modulo) {
+  uint32_t r = HSD_Rand() % modulo;
+  static const char* test = std::getenv("XD_RULES_TEST_ROLL");
+  if (test != nullptr && test[0] != 0) r = static_cast<uint32_t>(std::strtoul(test, nullptr, 0)) % modulo;
+  return r;
+}
+bool Landed(void* user, void* def) {
+  if (user == nullptr || def == nullptr || user == def || !Alive(def)) return false;
+  return fightWazaIsHit(fightOutPokemon_GetFightWazaPtr(user)) == 1 && (fightOutPokemon_GetMyselfDamageAtkValue(def) != 0 || fightOutPokemon_GetMyselfDamageSpeValue(def) != 0);
+}
+}
+
+void RulesMoveStart(void* mover, uint16_t used, bool failedScript) {
+  const int g = xd::rulegen::Gen();
+  if (g < 4) return;
+  sRuleMove.mon = mover; sRuleMove.move = used; sRuleMove.failed = failedScript;
+  static int told = 0;
+  if (mover != nullptr && told++ < 120) {
+    void* pk = fightOutPokemonGetPokemonPtr(mover);
+    std::fprintf(stderr, "[rules] gen %d: turn %d: %s uses move %u%s (HP %u/%u)\n", g, static_cast<int>(fightFloor_GetTurnCount(nullptr)), OnPlayersSide(mover) ? "ours" : "the foe", static_cast<unsigned>(used), failedScript ? " (fails)" : "",
+                 pk != nullptr ? static_cast<unsigned>(pokemon_GetHp(pk)) : 0u, pk != nullptr ? static_cast<unsigned>(pokemon_GetMaxHp(pk)) : 0u);
+  }
+}
+
+bool ProtectChain(void* mover, uint16_t used) {
+  if (mover == nullptr) return false;
+  const int turn = fightFloor_GetTurnCount(nullptr);
+  if (turn < sProtectTurn) for (auto& s : sProtect) s = ProtectState();
+  sProtectTurn = turn;
+  ProtectState* st = nullptr;
+  for (auto& s : sProtect) if (s.mon == mover) { st = &s; break; }
+  const bool guard = used == 182 || used == 197 || used == 203 || SharedGuard(used);
+  if (!guard) { if (st != nullptr) st->chain = 0; return false; }
+  if (st == nullptr) {
+    for (auto& s : sProtect) if (s.mon == nullptr) { st = &s; break; }
+    if (st == nullptr) st = &sProtect[0];
+    *st = ProtectState();
+    st->mon = mover;
+  }
+  if (turn - st->turn > 1) st->chain = 0;
+  st->turn = turn;
+  if (fightFloorIsLastActionFightOutPokemon(nullptr) == 1) { st->chain = 0; return true; }
+  int denom = 1;
+  for (int i = 0; i < st->chain && i < 6; i++) denom *= 3;
+  const bool ok = denom == 1 || RuleRoll(static_cast<uint32_t>(denom)) == 0;
+  Log("Gen 5 and later: Protect in a row, chance 1 in ", std::to_string(denom) + (ok ? ": it works" : ": it fails"));
+  st->chain = ok ? st->chain + 1 : 0;
+  return !ok;
+}
+bool ProtectForced(void* fop) {
+  if (xd::rulegen::Gen() < 5 || fop == nullptr) return false;
+  const uint16_t used = fightOutPokemon_GetUseWazaDataId(fop);
+  return used == 182 || used == 197 || used == 203 || SharedGuard(used);
+}
+
+void RulesMoveEnd() {
+  const int g = xd::rulegen::Gen();
+  const RuleMove m = sRuleMove;
+  sRuleMove = RuleMove();
+  if (g < 4 || m.mon == nullptr || m.failed) return;
+  void* user = Target(0x11);
+  if (user != m.mon || !Alive(user) || fightOutPokemon_GetUseWazaDataId(user) != m.move) return;
+  void* def = Target(0x12);
+  const bool hit = fightWazaIsHit(fightOutPokemon_GetFightWazaPtr(user)) == 1;
+  switch (m.move) {
+  case 74:
+    if (g >= 5) {
+      if (Weather() == 1) { Log("Gen 5 and later: Growth in sun: Sp. Atk +2 and Attack +2", ""); ChangeStat(user, 4, 1); ChangeStat(user, 1, 2); }
+      else { Log("Gen 5 and later: Growth raises Attack too", ""); ChangeStat(user, 1, 1); }
+    }
+    break;
+  case 107: if (g >= 5 && StageOf(user, 7) < 12) { Log("Gen 5 and later: Minimize raises evasion by two", ""); ChangeStat(user, 7, 1); } break;
+  case 294: if (g >= 5 && StageOf(user, 4) < 12) { Log("Gen 5 and later: Tail Glow raises Sp. Atk by three", ""); ChangeStat(user, 4, 1); } break;
+  case 81:
+  case 230:
+    if (g >= 6 && hit) {
+      void* foes[8] = {};
+      uint16_t n = 0;
+      Foes(user, foes, n);
+      for (uint16_t i = 0; i < n; i++) {
+        if (foes[i] == nullptr || !Alive(foes[i]) || fightOutPokemonIsJoutaiDataId(foes[i], 0x14) == 1) continue;
+        Log(m.move == 81 ? "Gen 6 and later: String Shot lowers Speed by two" : "Gen 6 and later: Sweet Scent lowers evasion by two", "");
+        ChangeStat(foes[i], m.move == 81 ? 3 : 7, -1);
+      }
+    }
+    break;
+  case 344:
+    if (Landed(user, def) && fightOutPokemonIsJoutaiDataId(def, 0x14) != 1) {
+      const uint32_t chance = fightOutPokemonGetTokuseiDataId(user) == 0x20 ? 20 : 10;
+      if (RuleRoll(100) < chance) { Log("Gen 4 and later: Volt Tackle paralyses (", std::to_string(chance) + " %)"); ApplyTo(def, 5); }
+    }
+    break;
+  default: break;
+  }
+  if (g >= 5 && fightOutPokemonGetTokuseiDataId(user) == 1 && Alive(user) && wazaDB_GetIryoku(m.move) > 0 && wazaDB_GetSeqId(m.move) != 31 && Landed(user, def) &&
+      fightOutPokemonIsJoutaiDataId(def, 0x14) != 1 && RuleRoll(10) == 0) {
+    Log("Gen 5 and later: Stench makes the target flinch", "");
+    ApplyTo(def, 8);
+  }
 }
 
 bool WazaEndHook() {
@@ -2827,6 +2997,13 @@ bool PriorityBlocked() {
   const uint16_t move = fightOutPokemon_GetUseWazaDataId(atk);
   if (move == 0 || PriorityOf(atk, move, wazaDB_GetPri(move)) <= 0) return false;
   const xb::AbilityDef* d = AbilityOf(def);
+  const xb::AbilityDef* mine = AbilityOf(atk);
+  if (mine != nullptr && mine->name == "Prankster" && xd::rulegen::AtLeast(7) && wazaDB_GetIryoku(move) == 0 && HasType(def, 17)) {
+    Log("Prankster: the status move fails against a Dark Pokemon (Gen 7 rules)", "");
+    EnsureInstalled();
+    fightSeq_JumpWazaSeq(PortXD_GameAddress(kFailedWithMessage));
+    return true;
+  }
   const bool ability = d != nullptr && d->blocksPriority;
   const bool terrain = TerrainNow() == 3 && Grounded(def);
   if (!ability && !terrain) return false;
@@ -2978,7 +3155,7 @@ bool SetRules(const std::string& name) {
 
 extern "C" {
 
-static int InfiltratorIgnoresSubstitute(void* attacker, void*, uint16_t) { return xd::modbattle::IgnoresSubstitute(attacker) ? 1 : 0; }
+static int InfiltratorIgnoresSubstitute(void* attacker, void*, uint16_t waza) { return xd::modbattle::IgnoresSubstitute(attacker, waza) ? 1 : 0; }
 void fightOutPokemonSetVisibility(void* fop, int visible);
 void fightSeqVanishOff(void* fop);
 extern "C" void* (*PortXD_StrongWindsBlockSeq)(void);
@@ -3071,16 +3248,16 @@ extern "C" int PortXD_NightmareAsleep(void* fop) {
   return xd::modbattle::Active() && fop != nullptr && xd::modbattle::Comatose(fop) ? 1 : 0;
 }
 extern "C" int PortXD_ExtraPastSubstitute(void* attacker, void* target) {
-  return xd::modbattle::Active() && attacker != nullptr && target != nullptr && attacker != target && xd::modbattle::IgnoresSubstitute(attacker) ? 1 : 0;
+  return attacker != nullptr && target != nullptr && attacker != target && xd::modbattle::IgnoresSubstitute(attacker, fightOutPokemon_GetUseWazaDataId(attacker)) ? 1 : 0;
 }
 static bool InfiltratorPastCheck(const uint8_t* c) {
-  if (c == nullptr || !xd::modbattle::Active() || c[5] != 0x14) return false;
+  if (c == nullptr || c[5] != 0x14) return false;
   void* p = fightTargetGetPtrAsNowFightType(c[1], 0);
   void* atk = fightTargetGetPtrAsNowFightType(0x11, 0);
-  return p != nullptr && atk != nullptr && p != atk && fightOutPokemonIsJoutaiDataId(p, 0x14) == 1 && xd::modbattle::IgnoresSubstitute(atk);
+  return p != nullptr && atk != nullptr && p != atk && fightOutPokemonIsJoutaiDataId(p, 0x14) == 1 && xd::modbattle::IgnoresSubstitute(atk, fightOutPokemon_GetUseWazaDataId(atk));
 }
 void PortXD_ModConditionCheck(void) {
-  if (xd::modbattle::Active()) {
+  if (xd::modbattle::Active() || xd::rulegen::AtLeast(6)) {
     const auto* c = static_cast<const uint8_t*>(fightSeq_GetWazaSeq());
     if (InfiltratorPastCheck(c)) { fightSeq_NextWazaSeq(10); return; }
     if (c != nullptr && c[5] == 8 && c[2] == 0 && c[3] == 0 && c[4] == 0) {
@@ -3113,6 +3290,12 @@ void PortXD_ModCondition2Check(void) {
     }
   }
   WS_CONDITION2_CHECK();
+}
+extern "C" void PortXD_ModOpenMsg(uint32_t msg) {
+  static const bool logAll = std::getenv("XD_MOD_MSG_LOG") != nullptr;
+  if (xd::modbattle::Active() && xd::modbattle::GameStatLineSkipped()) { std::fprintf(stderr, "[mod battle] game line skipped (message_replaces)\n"); return; }
+  if (logAll && xd::modbattle::Active()) std::fprintf(stderr, "[mod battle] game line shown 0x%08X\n", msg);
+  fightSeqOpenMsg(msg);
 }
 void PortXD_ModCondChg(void) {
   if (xd::modbattle::Active()) {
@@ -3178,6 +3361,7 @@ void PortXD_XgFixWazaEnd(void);
 void PortXD_ModWazaEnd(void) {
   PortXD_XgFixWazaEnd();
   if (xd::modbattle::WazaEndHook()) return;
+  xd::modbattle::RulesMoveEnd();
   WS_WAZAEND();
 }
 void PortXD_ModTsuikaCheck(void) {
@@ -3204,6 +3388,8 @@ uint16_t PortXD_ModCmpWaza(void* fop) {
 extern "C" uint16_t fightOutPokemon_GetLastUseWazaDataId(void* fop);
 extern "C" uint16_t PortXD_ModLastUse(void* fop) {
   const uint16_t last = fightOutPokemon_GetLastUseWazaDataId(fop);
+  if (xd::modbattle::SharedGuard(last) && xd::modbattle::ProtectForced(fop)) { static int told = 0; if (told++ < 6) std::fprintf(stderr, "[mod battle] Protect's roll counts the Wide Guard / Quick Guard before it as a Protect\n"); }
+  if (xd::modbattle::ProtectForced(fop)) { static int told = 0; if (told++ < 4) std::fprintf(stderr, "[rules] Protect's own roll is not used (the chain was rolled before the move)\n"); return 0; }
   if (xd::modbattle::SharedGuard(last)) { static int told = 0; if (told++ < 6) std::fprintf(stderr, "[mod battle] Protect's roll counts the Wide Guard / Quick Guard before it as a Protect\n"); return 0xB6; }
   return last;
 }

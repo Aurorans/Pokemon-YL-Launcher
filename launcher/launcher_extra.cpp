@@ -318,6 +318,145 @@ Status ComputeStatus(const fs::path& modFolder, const std::string& expectedModId
 }
 
 namespace {
+struct JvKv;
+struct Jv {
+  enum class T { Null, Bool, Num, Str, Arr, Obj } t = T::Null;
+  bool b = false;
+  std::string s;
+  std::vector<Jv> a;
+  std::vector<JvKv> o;
+  const Jv* Find(const std::string& k) const;
+};
+struct JvKv {
+  std::string first;
+  Jv second;
+};
+inline const Jv* Jv::Find(const std::string& k) const {
+  for (const auto& kv : o) if (kv.first == k) return &kv.second;
+  return nullptr;
+}
+struct JvReader {
+  const std::string& x;
+  size_t i = 0;
+  bool bad = false;
+  void Ws() { while (i < x.size() && std::isspace(static_cast<unsigned char>(x[i]))) i++; }
+  std::string Str() {
+    std::string r;
+    i++;
+    while (i < x.size() && x[i] != '"') {
+      if (x[i] == '\\' && i + 1 < x.size()) {
+        i++;
+        switch (x[i]) {
+          case 'n': r += '\n'; break;
+          case 't': r += '\t'; break;
+          case 'u': if (i + 4 < x.size()) { r += static_cast<char>(std::strtol(x.substr(i + 1, 4).c_str(), nullptr, 16)); i += 4; } break;
+          default: r += x[i]; break;
+        }
+      } else {
+        r += x[i];
+      }
+      i++;
+    }
+    if (i >= x.size()) bad = true;
+    i++;
+    return r;
+  }
+  Jv Value(int depth = 0) {
+    Jv v;
+    Ws();
+    if (i >= x.size() || depth > 8) { bad = true; return v; }
+    const char c = x[i];
+    if (c == '{') {
+      v.t = Jv::T::Obj;
+      i++;
+      for (;;) {
+        Ws();
+        if (i < x.size() && x[i] == '}') { i++; break; }
+        if (i >= x.size() || x[i] != '"') { bad = true; break; }
+        std::string k = Str();
+        Ws();
+        if (i >= x.size() || x[i] != ':') { bad = true; break; }
+        i++;
+        v.o.push_back(JvKv{std::move(k), Value(depth + 1)});
+        if (bad) break;
+        Ws();
+        if (i < x.size() && x[i] == ',') i++;
+      }
+    } else if (c == '[') {
+      v.t = Jv::T::Arr;
+      i++;
+      for (;;) {
+        Ws();
+        if (i < x.size() && x[i] == ']') { i++; break; }
+        if (i >= x.size()) { bad = true; break; }
+        v.a.push_back(Value(depth + 1));
+        if (bad) break;
+        Ws();
+        if (i < x.size() && x[i] == ',') i++;
+      }
+    } else if (c == '"') {
+      v.t = Jv::T::Str;
+      v.s = Str();
+    } else if (x.compare(i, 4, "true") == 0) {
+      v.t = Jv::T::Bool; v.b = true; i += 4;
+    } else if (x.compare(i, 5, "false") == 0) {
+      v.t = Jv::T::Bool; i += 5;
+    } else if (x.compare(i, 4, "null") == 0) {
+      i += 4;
+    } else if (c == '-' || std::isdigit(static_cast<unsigned char>(c))) {
+      v.t = Jv::T::Num;
+      while (i < x.size() && (std::isdigit(static_cast<unsigned char>(x[i])) || x[i] == '-' || x[i] == '+' || x[i] == '.' || x[i] == 'e' || x[i] == 'E')) i++;
+    } else {
+      bad = true;
+    }
+    return v;
+  }
+};
+}
+
+UpdatePlan PlanUpdate(const std::string& changesJson, const std::string& packVersion, const std::string& converterVersion) {
+  UpdatePlan plan;
+  plan.from = packVersion;
+  plan.to = converterVersion;
+  if (changesJson.empty() || packVersion.empty() || converterVersion.empty()) { plan.why = "no list or no version"; return plan; }
+  JvReader reader{changesJson};
+  const Jv top = reader.Value();
+  if (reader.bad || top.t != Jv::T::Obj) { plan.why = "the list can't be read"; return plan; }
+  if (!top.Find(packVersion)) { plan.why = "the list does not know the pack's version " + packVersion; return plan; }
+  if (!top.Find(converterVersion)) { plan.why = "the list does not know the converter's version " + converterVersion; return plan; }
+  std::vector<std::string> files, models;
+  int steps = 0;
+  for (const auto& kv : top.o) {
+    if (engine::mods::CompareVersions(kv.first, packVersion) <= 0 || engine::mods::CompareVersions(kv.first, converterVersion) > 0) continue;
+    steps++;
+    const Jv& e = kv.second;
+    const Jv* all = e.Find("all");
+    const Jv* list = e.Find("files");
+    if (e.t != Jv::T::Obj || (all && all->t == Jv::T::Bool && all->b) || !list || list->t != Jv::T::Arr) {
+      plan.why = "version " + kv.first + " changed everything or was not measured";
+      return plan;
+    }
+    for (const Jv& f : list->a) if (f.t == Jv::T::Str && !f.s.empty()) files.push_back(f.s);
+    if (const Jv* m = e.Find("models")) for (const Jv& f : m->a) if (f.t == Jv::T::Str) models.push_back(f.s);
+  }
+  if (steps == 0) { plan.why = "no version between the pack's and the converter's"; return plan; }
+  std::sort(files.begin(), files.end());
+  files.erase(std::unique(files.begin(), files.end()), files.end());
+  std::sort(models.begin(), models.end());
+  models.erase(std::unique(models.begin(), models.end()), models.end());
+  if (files.empty()) { plan.why = "the steps list no files"; return plan; }
+  plan.files = std::move(files);
+  plan.models = std::move(models);
+  plan.possible = true;
+  return plan;
+}
+
+int UpdateMinutes(int models, int baseSeconds, int perModelSeconds) {
+  const long long secs = static_cast<long long>(baseSeconds) + static_cast<long long>(models) * perModelSeconds;
+  return static_cast<int>(std::max<long long>(1, (secs + 59) / 60));
+}
+
+namespace {
 long long JsonNumber(const std::string& json, const std::string& key) {
   const size_t k = json.find("\"" + key + "\"");
   if (k == std::string::npos) return -1;

@@ -12,6 +12,8 @@ void PortSfx_NoteGroup(const void* project, uint16_t groupId, const void* sample
 
 bool PortSfx_Play(uint16_t fxId, uint8_t vol, uint8_t pan);
 
+bool PortSfx_PlayCue(const int16_t* stereo, uint32_t frames);
+
 void PortSfx_SetVolume(float gain);
 
 bool PortSfx_WriteWav(uint16_t fxId, uint8_t vol, uint8_t pan, const char* path);

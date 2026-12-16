@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "pbr_eval.h"
@@ -242,6 +243,16 @@ double brightness(const sdr::Texture& t) {
     v[i] = (p[0] * 0.3 + p[1] * 0.59) + p[2] * 0.11;
   }
   return pairwise_sum(v.data(), n) / (double)n / 255.0;
+}
+
+bool grey_solid(const sdr::Texture& t) {
+  Rgba px = gx_decode(t.format, t.width, t.height, t.data.data(), t.data.size());
+  size_t n = (size_t)px.w * px.h;
+  for (size_t i = 0; i < n; i++) {
+    const uint8_t* p = &px.px[i * 4];
+    if (p[3] < 250 || std::abs((int)p[0] - (int)p[1]) > 12 || std::abs((int)p[1] - (int)p[2]) > 12) return false;
+  }
+  return n > 0;
 }
 
 bool mid_sheet(const sdr::Texture& tl) {
@@ -720,7 +731,7 @@ std::optional<ConvertOut> convert_pass(const sdr::Sdr& sdr, const Pkx& xd_pkx, c
       if (raw[0x74] != 0xFF && pos.count(raw[0x74])) mk = pos[raw[0x74]];
       if (mk && *mk != *spec && layers[*mk].uv) {
         const auto& tm = sdr.textures[layers[*mk].texture];
-        if (tm.format == 0 || tm.format == 1) {
+        if (tm.format == 0 || tm.format == 1 || grey_solid(tm)) {
           spec_f *= brightness(tm);
           std::vector<int> no;
           for (int k : order)
@@ -1620,9 +1631,10 @@ std::optional<ConvertOut> convert_pass(const sdr::Sdr& sdr, const Pkx& xd_pkx, c
             for (int v = 0; v < s.nv * 3; v++) flat[o++] = s.pts[(size_t)f * s.nv * 3 + v];
         }
         em.stride = foot_stride(flat, po.frames, npts);
+        if (!(em.stride > 0.0)) em.stride = body_stride(flat, po.frames, npts);
       }
       log(sf("INFO: kept motion \"%s\" as %s for followers: %d frames, stride %.1f (%s)", sdr.actions[a].name.c_str(), want, frames, em.stride,
-             em.stride_measured ? "its own travel" : em.stride > 0 ? "from the feet" : "unknown"));
+             em.stride_measured ? "its own travel" : em.stride > 0 ? "estimated" : "unknown"));
       m.extra_motions.push_back(std::move(em));
     }
   } catch (const std::exception& e) {

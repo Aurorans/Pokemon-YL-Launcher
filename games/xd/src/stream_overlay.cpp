@@ -299,6 +299,7 @@ std::atomic<bool> sHelperStop{false};
 std::thread sHelperThread;
 std::atomic<int64_t> sHelperMs{0};
 std::atomic<int> sIdleGen{0};
+std::atomic<int> sHelperFailsInRow{0};
 std::atomic<bool> sMovingOn{true};
 
 bool HelperExe(fs::path& exe) {
@@ -392,7 +393,7 @@ int RunHelper(const std::string& items, bool packs) {
   STARTUPINFOW si{};
   si.cb = sizeof si;
   PROCESS_INFORMATION pi{};
-  const BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | BELOW_NORMAL_PRIORITY_CLASS, envBlock.data(),
+  const BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | IDLE_PRIORITY_CLASS, envBlock.data(),
                                  exe.parent_path().c_str(), &si, &pi);
   if (!ok) return -1;
   CloseHandle(pi.hThread);
@@ -417,7 +418,7 @@ int RunHelper(const std::string& items, bool packs) {
   char* argv[] = {const_cast<char*>(exeText.c_str()), discText.data(), nullptr};
   pid_t pid = 0;
   if (posix_spawn(&pid, exeText.c_str(), nullptr, nullptr, argv, envp.data()) != 0) return -1;
-  setpriority(PRIO_PROCESS, static_cast<id_t>(pid), 10);
+  setpriority(PRIO_PROCESS, static_cast<id_t>(pid), 19);
   int status = 0;
   for (int waited = 0;; waited += 250) {
     const pid_t r = waitpid(pid, &status, WNOHANG);
@@ -439,6 +440,7 @@ void HelperMain() {
       if (sHelperStop.load()) return;
       {
         std::lock_guard<std::mutex> g(sMu);
+        if (sHelperFailsInRow.load() >= 2) sStripQueue.clear();
         if (!sStripQueue.empty() && !sInBattle.load()) break;
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(300));
@@ -487,12 +489,19 @@ void HelperMain() {
         }
       }
     }
+    {
+      std::error_code ec;
+      bool any = false;
+      for (const StripWant& w : batch) any = any || fs::exists(sFolder / "faces" / (std::to_string(w.row) + (w.shiny ? "_idle_shiny" : "_idle") + ".txt"), ec);
+      if (any || code == 0) sHelperFailsInRow = 0;
+      else if (++sHelperFailsInRow >= 2) std::fprintf(stderr, "[stream overlay] moving pictures: two hidden starts in a row made nothing, no more are started in this session (the overlay keeps its still pictures)\n");
+    }
     sIdleGen++;
   }
 }
 
 void WantIdle(const Member& m) {
-  if (!sMovingOn || m.egg || m.idle.frames > 0) return;
+  if (!sMovingOn || sHelperFailsInRow.load() >= 2 || m.egg || m.idle.frames > 0) return;
   std::lock_guard<std::mutex> g(sMu);
   const StripWant w{m.row, m.shiny, false};
   const StripWant alone{m.row, m.shiny, true};

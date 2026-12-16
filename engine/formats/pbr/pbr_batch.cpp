@@ -334,8 +334,138 @@ void run_gen4_source(const RunArgs& a, const DiscOpener& open_disc, const std::f
 }
 }
 
+void run_update(const RunArgs& a, const DiscOpener& open_disc, const std::function<void(const std::string&)>& say, const XdTablesFactory& xd_tables) {
+  std::error_code ec;
+  std::vector<std::string> list;
+  {
+    std::ifstream in(fs::u8path(a.update_files), std::ios::binary);
+    if (!in) throw Fail("The update list cannot be read.");
+    std::string ln;
+    while (std::getline(in, ln)) {
+      while (!ln.empty() && (ln.back() == '\r' || ln.back() == ' ')) ln.pop_back();
+      if (!ln.empty() && ln[0] != '#') list.push_back(ln);
+    }
+  }
+  if (list.empty()) throw Fail("The update list is empty.");
+  const fs::path out = fs::absolute(fs::u8path(a.out));
+  const fs::path g4out = a.gen4_pack.empty() ? fs::path() : fs::absolute(fs::u8path(a.gen4_pack));
+  const std::string n_out = out.filename().string(), n_g4 = g4out.filename().string();
+  const fs::path scratch = fs::path(out.string() + ".upd");
+  std::set<std::string> want_rows, want_g4;
+  struct Copy { fs::path from, to; };
+  std::vector<Copy> copies;
+  for (const std::string& rel : list) {
+    if (starts(rel, (n_out + "/fsys/").c_str())) {
+      const std::string rest = rel.substr(n_out.size() + 6);
+      want_rows.insert(rest);
+      copies.push_back({scratch / "fsys" / fs::u8path(rest), out / "fsys" / fs::u8path(rest)});
+    } else if (!n_g4.empty() && starts(rel, (n_g4 + "/files/pkx_g4_").c_str()) && ends(rel, ".fsys") && rel.find('/', n_g4.size() + 7) == std::string::npos) {
+      const std::string f = rel.substr(n_g4.size() + 7 + 7);
+      std::string model = f.substr(0, f.size() - 5);
+      if (model.size() > 2 && model.compare(model.size() - 2, 2, "_s") == 0) model.resize(model.size() - 2);
+      want_g4.insert(model);
+      copies.push_back({scratch / "gen4" / "files" / fs::u8path(rel.substr(n_g4.size() + 7)), g4out / "files" / fs::u8path(rel.substr(n_g4.size() + 7))});
+    } else {
+      throw Fail("Not a file this update can make: " + rel);
+    }
+  }
+  if (!want_g4.empty() && !xd_tables) throw Fail("This program cannot make the Gen 4 pack (no reader for XD's tables).");
+  std::set<std::string> conv_names;
+  {
+    std::ifstream in(out / "conversion_log.txt", std::ios::binary);
+    std::string ln;
+    while (std::getline(in, ln)) {
+      if (ln.compare(0, 3, "== ") != 0) continue;
+      const size_t c = ln.find(": ");
+      if (c != std::string::npos && ln.compare(c + 2, 9, "converted") == 0) conv_names.insert(ln.substr(3, c - 3));
+    }
+    if (conv_names.empty()) throw Fail("This copy has no conversion log to update from: make it again.");
+  }
+  std::unique_ptr<DiscSource> pbr_disc = open_checked(open_disc, a.pbr_disc, PBR_ID, "Battle Revolution");
+  std::unique_ptr<DiscSource> xd_disc = open_checked(open_disc, a.xd_disc, XD_ID, "XD");
+  std::vector<PairRow> all_rows;
+  std::vector<PairRow> rows = read_pairs(*pbr_disc, *xd_disc, &all_rows);
+  fs::remove_all(scratch, ec);
+  fs::create_directories(scratch / "fsys");
+  int made = 0;
+  const int total_work = (int)(want_rows.size() + (want_g4.empty() ? 0 : 1));
+  for (PairRow& row : rows) {
+    const std::string key = row.arch + "/#" + std::to_string(row.idx);
+    if (!want_rows.count(key)) continue;
+    ConvertFileResult cr = convert_file(*row.sdr, *row.pkx, row.name, [](const std::string&) {});
+    fs::path dst = scratch / "fsys" / fs::u8path(row.arch);
+    fs::create_directories(dst);
+    write_file(dst / ("#" + std::to_string(row.idx)), cr.data.data(), cr.data.size());
+    say("progress " + std::to_string(++made) + " " + std::to_string(total_work) + " " + row.name);
+  }
+  if (!want_g4.empty()) {
+    std::vector<Gen4Source> src;
+    for (auto& r : all_rows) {
+      Gen4Source s;
+      s.archive = r.pbr_archive;
+      s.member = r.name;
+      s.has_xd = r.pkx != nullptr;
+      s.sdr = r.sdr;
+      s.xd_pkx = r.pkx;
+      src.push_back(std::move(s));
+    }
+    int jobs = a.jobs ? a.jobs : std::max(1, std::min(8, (int)std::thread::hardware_concurrency() - 1));
+    auto g4 = gen4_run(src, conv_names, jobs, [&](int, int, const std::string&) {});
+    std::map<std::string, int> dex_of;
+    for (auto& r : all_rows)
+      if (!r.pkx && r.pbr_archive.size() > 4 && r.pbr_archive.compare(0, 4, "pkx_") == 0) {
+        const int d = std::atoi(r.pbr_archive.c_str() + 4);
+        if (d >= 387 && d <= 493) dex_of[r.name.substr(0, r.name.find(':'))] = d;
+      }
+    std::vector<PackModel> models;
+    for (auto& r : g4) {
+      if (r.state != "converted" || !dex_of.count(r.name)) continue;
+      PackModel m;
+      m.dex = dex_of[r.name];
+      m.name = r.name;
+      m.standin = r.standin;
+      m.data = r.data;
+      models.push_back(std::move(m));
+    }
+    if (models.empty()) throw Fail("None of the listed Gen 4 models could be made.");
+    std::unique_ptr<XdTables> xdt = xd_tables(*xd_disc);
+    xd_disc->activate();
+    make_gen4_pack((scratch / "gen4").string(), *pbr_disc, *xd_disc, *xdt, models, rows, [](const std::string&) {});
+    say("progress " + std::to_string(++made) + " " + std::to_string(total_work) + " Gen 4 models");
+  }
+  for (const Copy& c : copies)
+    if (!fs::is_regular_file(c.from, ec)) throw Fail("The update did not make " + c.to.filename().string() + " (nothing was changed).");
+  long long nbytes = 0;
+  for (const Copy& c : copies) {
+    fs::create_directories(c.to.parent_path(), ec);
+    fs::path tmp = c.to;
+    tmp += ".upd";
+    fs::copy_file(c.from, tmp, fs::copy_options::overwrite_existing);
+    nbytes += (long long)fs::file_size(tmp);
+    fs::rename(tmp, c.to);
+  }
+  {
+    const fs::path mj = out / "mod.json";
+    std::ifstream in(mj, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    in.close();
+    const size_t k = text.find("\"version\"");
+    const size_t q1 = k == std::string::npos ? k : text.find('"', text.find(':', k) + 1);
+    const size_t q2 = q1 == std::string::npos ? q1 : text.find('"', q1 + 1);
+    if (q2 == std::string::npos) throw Fail("mod.json has no version to bring up to date.");
+    text = text.substr(0, q1 + 1) + CONVERTER_VERSION + text.substr(q2);
+    fs::path tmp = mj;
+    tmp += ".upd";
+    write_file(tmp, text.data(), text.size());
+    fs::rename(tmp, mj);
+  }
+  fs::remove_all(scratch, ec);
+  say("done " + std::to_string(copies.size()) + " 0 " + std::to_string(nbytes));
+}
+
 void run_models(const RunArgs& a, const DiscOpener& open_disc, const std::function<void(const std::string&)>& say,
                 const XdTablesFactory& xd_tables) {
+  if (!a.update_files.empty()) return run_update(a, open_disc, say, xd_tables);
   if (!a.gen4_source.empty()) return run_gen4_source(a, open_disc, say, xd_tables);
   if (!a.gen4_pack.empty() && !xd_tables) throw Fail("This program cannot make the Gen 4 pack (no reader for XD's tables).");
   fs::path out = fs::absolute(fs::u8path(a.out));
@@ -564,6 +694,7 @@ int pbr_models_main(const std::vector<std::string>& args, const DiscOpener& open
     else if (k == "--gen4-out") { bool f = false; take(a.gen4_out, f); }
     else if (k == "--gen4-source") { bool f = false; take(a.gen4_source, f); }
     else if (k == "--gen4-pack") { bool f = false; take(a.gen4_pack, f); }
+    else if (k == "--update-files") { bool f = false; take(a.update_files, f); }
     else if (k == "--jobs") {
       std::string js;
       bool f = false;

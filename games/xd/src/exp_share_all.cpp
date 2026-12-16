@@ -1,4 +1,5 @@
 #include "xd_exp_share.h"
+#include "xd_gen_rules.h"
 
 #include <settings.h>
 
@@ -47,7 +48,7 @@ void SetActive(const std::vector<std::string>& options, const char* why) {
   if (sOn) std::fprintf(stderr, "[exp share] %s: Pokemon that did not battle get half the experience\n", why);
 }
 
-bool Active() { return sOn || SettingOn(); }
+bool Active() { return sOn || SettingOn() || xd::rulegen::AtLeast(6); }
 
 }
 

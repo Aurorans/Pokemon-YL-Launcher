@@ -1,3 +1,4 @@
+#include "xd_long_texts.h"
 #include "xd_real_windows.h"
 #include "xd_port_window.h"
 #include "xd_safari.h"
@@ -47,6 +48,7 @@ bool sBankOpened = false;
 namespace xd::added {
 
 void Install(const engine::mods::LoadResult& result) {
+  xd::longtext::Install(result.longTexts);
   sRows = result.addedRows;
   sTexts = result.addedTexts;
   sDigests = engine::mods::AddedRowsDigests(sRows);
@@ -101,7 +103,7 @@ extern "C" void* PortXD_LanguageBank(void* bank);
 extern "C" const char* PortXD_GetLanguageCode(void);
 extern "C" int PortXD_FollowerMenuTexts(void);
 extern "C" void* PortXD_MsgOpen(void* bank) {
-  void* result = GSmsgOpen(PortXD_LanguageBank(bank));
+  void* result = GSmsgOpen(PortXD_LongTextBank(PortXD_LanguageBank(bank)));
   std::vector<std::pair<uint32_t, std::string>> extra;
   xd::gen4::AppendAbilityTexts(extra);
   xd::modbattle::AppendTexts(extra);

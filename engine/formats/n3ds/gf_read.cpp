@@ -213,7 +213,7 @@ GfModel parse_model(const Bytes& b) {
       r.u32();
       m.coords.push_back(std::move(co));
     }
-    for (size_t k = 101; k + 2 <= ln / 4 && start + 4 * (k + 2) <= r.b.size(); k++) {
+    for (size_t k = (r.p - start) / 4; k + 2 <= ln / 4 && start + 4 * (k + 2) <= r.b.size(); k++) {
       size_t at = start + 4 * (k + 1);
       uint32_t hdr = r.b[at] | r.b[at + 1] << 8 | r.b[at + 2] << 16 | (uint32_t)r.b[at + 3] << 24;
       if (((hdr >> 16) & 0xf) != 0xf || ((hdr >> 20) & 0x7ff) != 0) continue;

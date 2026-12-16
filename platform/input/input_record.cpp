@@ -1229,6 +1229,11 @@ int PortInput_DeliveredStickY(int port) {
   return port >= 0 && port < kPorts ? sDelivered[port].stickY : 0;
 }
 
+int PortInput_DeliveredStickX(int port) {
+  std::lock_guard<std::mutex> lock(sLock);
+  return port >= 0 && port < kPorts ? sDelivered[port].stickX : 0;
+}
+
 void PortInput_DeliveredSubstick(int port, int* x, int* y) {
   std::lock_guard<std::mutex> lock(sLock);
   const bool ok = port >= 0 && port < kPorts;

@@ -544,6 +544,62 @@ std::vector<ExtraMotion> thin_extra_motions(std::vector<ExtraMotion> v, double k
   return out;
 }
 
+std::vector<ExtraMotion> prune_extra_motions(std::vector<ExtraMotion> v, const Model& model, double k) {
+  const double p = std::max(1.0, std::sqrt(k / 10.0));
+  std::vector<std::set<std::pair<int, int>>> moves(v.size());
+  for (size_t m = 0; m < v.size(); m++)
+    for (const auto& jo : v[m].anim.joints)
+      for (const Track& t : jo.second.tracks) {
+        bool flat = true;
+        for (const Key& kk : t.keys) if (kk.op != OP_SLP && std::fabs(kk.value - t.keys[0].value) > 1e-4) flat = false;
+        if (!t.keys.empty() && !flat) moves[m].insert({jo.first, t.kind});
+      }
+  const Animation* wait = model.animations.empty() ? nullptr : &model.animations[0];
+  for (size_t m = 0; m < v.size(); m++) {
+    ExtraMotion& em = v[m];
+    for (auto& jo : em.anim.joints) {
+      if (jo.first < 0 || jo.first >= (int)model.joints.size()) continue;
+      const Joint& jt = model.joints[jo.first];
+      const AnimObj* wo = wait ? wait->joint(jo.first) : nullptr;
+      const int mend = (int)std::nearbyint(jo.second.end);
+      auto& tr = jo.second.tracks;
+      tr.erase(std::remove_if(tr.begin(), tr.end(), [&](const Track& t) {
+                 if (t.kind == 11 || t.kind == 40 || t.keys.empty()) return false;
+                 int ax = -1;
+                 double rest = 0.0, tol = 0.0;
+                 if (t.kind >= J_ROTX && t.kind <= J_ROTZ) ax = t.kind - J_ROTX, rest = jt.rot[ax], tol = 0.012 * p;
+                 else if (t.kind >= J_TRAX && t.kind <= J_TRAZ) ax = t.kind - J_TRAX, rest = jt.pos[ax], tol = 0.02 * p;
+                 else if (t.kind >= J_SCAX && t.kind <= J_SCAZ) ax = t.kind - J_SCAX, rest = jt.scale[ax], tol = 0.01 * p;
+                 if (ax < 0) return false;
+                 for (size_t o = 0; o < v.size(); o++)
+                   if (o != m && moves[o].count({jo.first, t.kind})) return false;
+                 const Track* wt = nullptr;
+                 if (wo)
+                   for (const Track& q : wo->tracks)
+                     if (q.kind == t.kind && !q.keys.empty()) wt = &q;
+                 double lo = rest, hi = rest;
+                 if (wt) {
+                   lo = 1e300, hi = -1e300;
+                   for (int f = 0; f <= (int)std::nearbyint(wo->end); f++) {
+                     const double x = track_value(*wt, (double)f);
+                     lo = std::min(lo, x), hi = std::max(hi, x);
+                   }
+                 }
+                 for (int f = 0; f <= mend; f++) {
+                   const double x = track_value(t, (double)f);
+                   lo = std::min(lo, x), hi = std::max(hi, x);
+                 }
+                 return hi - lo <= tol;
+               }),
+               tr.end());
+    }
+    em.anim.joints.erase(std::remove_if(em.anim.joints.begin(), em.anim.joints.end(),
+                                        [](const std::pair<int, AnimObj>& q) { return q.second.tracks.empty(); }),
+                         em.anim.joints.end());
+  }
+  return v;
+}
+
 ConvertFileResult convert_file(const std::vector<uint8_t>& sdr_bytes, const std::vector<uint8_t>& xd_bytes, const std::string& name,
                                const Logger& log, double step, const std::string& compensate, long long cap, const Gen4Info* gen4) {
   sdr::Sdr sdr(sdr_bytes);
@@ -594,6 +650,8 @@ ConvertFileResult convert_file(const std::vector<uint8_t>& sdr_bytes, const std:
       bool kept = false;
       for (const auto& tr : kThinTries) {
         model.extra_motions = thin_extra_motions(extras, tr.k, tr.walk_only);
+        model.share_extra_tails = tr.prune;
+        if (tr.prune) model.extra_motions = prune_extra_motions(std::move(model.extra_motions), model, tr.k);
         if (model.extra_motions.empty()) continue;
         WriteReport rep2;
         pkx.archive = hsd_write_archive(model, &rep2);

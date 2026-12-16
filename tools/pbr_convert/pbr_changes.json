@@ -1,0 +1,29 @@
+{
+  "1.6.2": {"models": ["booburn", "dohmirror", "elekible", "mikaruge", "mukuhawk", "roserade"],
+    "files": [
+      "pbr/fsys/pkx_amemoth.fsys/#0",
+      "pbr/fsys/pkx_cerebi.fsys/#0",
+      "pbr/fsys/pkx_coil.fsys/#0",
+      "pbr/fsys/pkx_groudon.fsys/#0",
+      "pbr/fsys/pkx_himanuts.fsys/#0",
+      "pbr/fsys/pkx_kusaihana.fsys/#0",
+      "pbr/fsys/pkx_marumine.fsys/#0",
+      "pbr/fsys/pkx_rougela.fsys/#0",
+      "pbr/fsys/pkx_tekkanin.fsys/#0",
+      "pbr_gen4/files/pkx_g4_booburn.fsys",
+      "pbr_gen4/files/pkx_g4_dohmirror.fsys",
+      "pbr_gen4/files/pkx_g4_elekible.fsys",
+      "pbr_gen4/files/pkx_g4_mikaruge.fsys",
+      "pbr_gen4/files/pkx_g4_mukuhawk.fsys",
+      "pbr_gen4/files/pkx_g4_roserade.fsys"
+    ]},
+  "1.6.1": {"models": ["Porygon-Z"], "note": "known from the earlier hand comparison (only Porygon-Z changed); its file name is as the 1.6.0 pack has it",
+    "files": [
+      "pbr_gen4/files/pkx_g4_porygon_Z.fsys"
+    ]},
+  "1.6.0": {"all": true, "note": "flames of the Infernape line: not measured per file"},
+  "1.5.0": {"all": true, "note": "keyed animation curves: changes every model"},
+  "1.4.0": {"all": true, "note": "not measured per file"},
+  "1.3.0": {"all": true, "note": "not measured per file"},
+  "1.2.2": {"all": true, "note": "not measured per file"}
+}

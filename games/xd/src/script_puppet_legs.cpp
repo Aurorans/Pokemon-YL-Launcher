@@ -692,8 +692,10 @@ using xd::puppet::legs::Rig;
 constexpr int kMaxRigs = 16;
 Rig* sRigs[kMaxRigs] = {};
 #ifdef XD_MODEL_AFTER_ANIM
+void (*sAlso)(_GSmodel*) = nullptr;
 void Hook(_GSmodel* model) {
   if (model == nullptr) return;
+  if (sAlso != nullptr) sAlso(model);
   for (Rig* r : sRigs) {
     if (r == nullptr || r->sTarget != model) continue;
     if (GSfloorGetCurrent() != r->sFloor || reinterpret_cast<ModelHead*>(model)->jobj != r->sRoot) {
@@ -723,6 +725,7 @@ void Register(Rig* r, bool on) {
 #ifdef XD_MODEL_AFTER_ANIM
   bool any = false;
   for (Rig* x : sRigs) any = any || x != nullptr;
+  any = any || sAlso != nullptr;
   if (any) PortXD_ModelAfterAnim = &Hook;
   else if (PortXD_ModelAfterAnim == &Hook) PortXD_ModelAfterAnim = nullptr;
 #endif
@@ -730,6 +733,14 @@ void Register(Rig* r, bool on) {
 }
 
 namespace xd::puppet::legs {
+void SetAlsoHook(void (*hook)(_GSmodel*)) {
+#ifdef XD_MODEL_AFTER_ANIM
+  sAlso = hook;
+  Register(nullptr, false);
+#else
+  (void)hook;
+#endif
+}
 Rig* Create() { return new Rig(); }
 void Destroy(Rig* r) {
   if (r == nullptr) return;

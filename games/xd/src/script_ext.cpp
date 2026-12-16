@@ -3,6 +3,7 @@
 #include "script_ext.h"
 #include "xd_rental_box.h"
 #include "xd_mod_mode.h"
+#include "minigame.h"
 
 #include "i18n.h"
 #include "xd_challenges.h"
@@ -120,7 +121,7 @@ StoryCaller sCaller = nullptr;
 bool sInStory = false;
 std::thread::id sStoryThread;
 bool sArming = false;
-bool InStory() { return sInStory && sStoryThread == std::this_thread::get_id(); }
+bool InStory() { return sInStory && sStoryThread == std::this_thread::get_id() && !xd::minigame::Running(); }
 int sNumbers[2] = {0, 0};
 std::string sTexts[2];
 
@@ -1951,6 +1952,7 @@ std::atomic<int> sModLevelCap{100};
 bool sModCapWrote = false;
 
 void Reset() {
+  xd::minigame::Reset();
   PickOff();
   sPending.clear();
   sEntries.clear();
@@ -2059,6 +2061,7 @@ void RegisterApis(engine::script::Host& host) {
   host.SetApi("mod_pick", ApiModPick);
   host.SetApi("mod_shop", ApiModShop);
   host.SetApi("mod_hud", ApiModHud);
+  xd::minigame::RegisterApis(host);
   host.SetApi("exp_rules", ApiExpRules);
   host.SetApi("add_menu_entry", ApiAddMenuEntry);
   host.SetApi("save_game", ApiSaveGame);
@@ -2074,7 +2077,12 @@ void AppendNameEntryTexts(std::vector<std::pair<uint32_t, std::string>>& out) {
 }
 
 void SetStoryCaller(StoryCaller caller) { sCaller = caller; }
+bool CallStory(const std::string& mod, const std::string& name, const std::vector<Value>& args) { return sCaller != nullptr && sCaller(mod, name, args); }
 void SetIntCaller(IntCaller caller) { sIntCaller = caller; }
+bool CallStoryInt(const std::string& mod, const std::string& name, int64_t& out) {
+  out = 0;
+  return sIntCaller != nullptr && !name.empty() && sIntCaller(mod, name, {}, out);
+}
 void SetInStoryCall(bool on) { sInStory = on, sStoryThread = std::this_thread::get_id(); }
 void SetArming(bool on) { sArming = on; }
 
@@ -2085,6 +2093,10 @@ bool TalkStrip() { return TalkStripOn(); }
 void RunPending() {
   struct Done { ~Done() { sInStory = false; } } done;
   for (int guard = 0; guard < 32; guard++) {
+    if (xd::minigame::Queued()) {
+      xd::minigame::Run();
+      continue;
+    }
     Page p;
     if (!TakePending(p)) return;
     ShowBlocking(p);
@@ -2094,6 +2106,7 @@ void RunPending() {
 }
 
 void DrawPage() {
+  xd::minigame::Draw();
   DrawPcPick();
   std::unique_ptr<Runner> copy;
   {
@@ -2112,7 +2125,7 @@ void DrawHud(bool gameWindowUp) {
   Hud h;
   {
     std::lock_guard<std::mutex> lock(sUiLock);
-    if (!sHud.on || sActive) return;
+    if (!sHud.on || sActive || xd::minigame::Running()) return;
     h = sHud;
   }
   if (gameWindowUp || sHub.runner != nullptr || PortMenu_Active() || PortMenu_Pending() || fightIsFight() != 0) return;

@@ -12,11 +12,14 @@ struct FullArgs {
   std::string rom, xd_disc, out, gen4_pack, gen57_pack, xd_exe, data_folder, pictures_out, data_mods_exe, pbr_models, usum_models_py, data_dir, gen57_only, gen57_skip, only, gen4_values = "on";
   int jobs = 0;
   bool eol_crlf = false;
+  bool update = false, update_faces = false;
+  std::set<std::string> update_pictures;
+  std::string update_files;
 };
 
 const int kUsumGen4Recipe = 5;
 const int GEN57_MAKE_VERSION = 16;
-const char* kConverterVersion = "0.2.19";
+const char* kConverterVersion = "0.2.21";
 
 int run_process(const std::string& exe, const std::vector<std::string>& args, const std::map<std::string, std::string>* env, const std::string& logfile,
                 const std::function<void(const std::string&)>& on_line = nullptr) {
@@ -198,6 +201,12 @@ void make_pictures(const FullArgs& a, const std::string& pack, const std::string
     items.push_back("row:" + std::to_string(r) + ":shiny");
     names.push_back("pokemon_" + std::to_string(r) + ".png");
     names.push_back("pokemon_" + std::to_string(r) + "_shiny.png");
+  }
+  if (!a.update_pictures.empty()) {
+    std::vector<std::string> n2, i2;
+    for (size_t i = 0; i < names.size(); i++) if (a.update_pictures.count(names[i])) { n2.push_back(names[i]); i2.push_back(items[i]); }
+    names = n2;
+    items = i2;
   }
   for (auto& e : fs::directory_iterator(out)) {
     if (e.path().extension() == ".png" && !whole_png(e.path())) fs::remove(e.path());
@@ -413,8 +422,8 @@ int run_full(FullArgs& a) {
   const std::set<int> only57 = [&] { std::set<int> s; std::stringstream os(a.gen57_only); std::string x; while (std::getline(os, x, ',')) if (!x.empty()) s.insert(atoi(x.c_str())); return s; }();
   const bool want57 = !a.gen57_pack.empty();
 
-  bool base_done = false;
-  if (want57) {
+  bool base_done = a.update;
+  if (want57 && !a.update) {
     try {
       Json m = Json::parse(read_all(fs::path(out) / "mod.json"));
       Json g4 = Json::parse(read_all(fs::path(a.gen4_pack) / "gen4.json"));
@@ -682,7 +691,7 @@ int run_full(FullArgs& a) {
   check_cancel();
   if (!is_done("faces")) {
     say("stage faces 55 76");
-    if (skip.count("faces")) log("faces skipped (test run)");
+    if (skip.count("faces") || (a.update && !a.update_faces)) log("faces skipped (test run or update)");
     else {
       FacesArgs fa;
       fa.xd_exe = a.xd_exe; fa.xd_disc = a.xd_disc; fa.pack = pack_f.string(); fa.gen4_pack = fs::absolute(a.gen4_pack).string(); fa.work = (work / "faces").string();
@@ -691,7 +700,7 @@ int run_full(FullArgs& a) {
       for (int n = 494; n <= 807; n++) if (only57.empty() || only57.count(n)) fa.nats.insert(n);
       Json gen4species;
       const fs::path gen4json = fs::path(a.gen4_pack) / "data" / "02_species.json";
-      const bool gen4_from_dump = [&] {
+      const bool gen4_from_dump = !a.update && [&] {
         try { return Json::parse(read_all(fs::path(a.gen4_pack) / "gen4.json")).find("generated_from")->s.compare(0, 6, "CTR-P-") == 0; } catch (const std::exception&) { return false; }
       }();
       if (gen4_from_dump) {
@@ -826,7 +835,7 @@ int run_full(FullArgs& a) {
   }
   const fs::path ent = work / "entries";
   check_cancel();
-  if (!is_done("entries")) {
+  if (!is_done("entries") && !a.update) {
     say("stage entries 76 78");
     wipe(ent);
     fs::create_directories(ent);
@@ -838,7 +847,7 @@ int run_full(FullArgs& a) {
   check_cancel();
   if (!is_done("pictures")) {
     say("stage pictures 78 95");
-    if (skip.count("pictures")) log("pictures skipped (test run)");
+    if (skip.count("pictures") || a.update) log("pictures skipped (test run or update)");
     else make_pictures(a, pack_f.string(), fs::absolute(a.gen4_pack).string(), pics.string(), 1, [](int dn, int tt, const std::string& w) { say("progress " + std::to_string(dn) + " " + std::to_string(tt) + " " + w); }, log);
     check_cancel();
     mark("pictures");
@@ -871,7 +880,7 @@ int run_full(FullArgs& a) {
     fs::rename(pack_f, pack_out);
     wipe(old);
   }
-  for (auto& e : fs::directory_iterator(ent)) {
+  if (!a.update) for (auto& e : fs::directory_iterator(ent)) {
     const fs::path dst = fs::path(pack_out).parent_path() / "pokedex";
     fs::create_directories(dst);
     fs::rename(e.path(), dst / e.path().filename());
@@ -888,6 +897,178 @@ int run_full(FullArgs& a) {
   log("done: " + std::to_string(sp_n) + " species, " + std::to_string(fo_n) + " forms, " + std::to_string(size) + " bytes, " + std::to_string(n_pics) + " pictures");
   lg.close();
   wipe(work);
-  say("done " + std::to_string(sp_n) + " " + std::to_string(fo_n) + " " + std::to_string(size));
+  if (!a.update) say("done " + std::to_string(sp_n) + " " + std::to_string(fo_n) + " " + std::to_string(size));
+  return 0;
+}
+
+int run_update(FullArgs& a) {
+  using pbr::Json;
+  const auto t_all = std::chrono::steady_clock::now();
+  std::vector<std::string> list;
+  {
+    std::istringstream is(read_all(a.update_files));
+    std::string ln;
+    while (std::getline(is, ln)) {
+      while (!ln.empty() && (ln.back() == '\r' || ln.back() == ' ')) ln.pop_back();
+      if (!ln.empty() && ln[0] != '#') list.push_back(ln);
+    }
+  }
+  if (list.empty()) throw Fail("The update list is empty.");
+  const std::string out = fs::absolute(a.out).string();
+  const std::string g57 = fs::absolute(a.gen57_pack).string();
+  const std::string n_usum = fs::path(out).filename().string(), n_g57 = fs::path(g57).filename().string();
+  const std::string n_g4 = a.gen4_pack.empty() ? std::string() : fs::path(fs::absolute(a.gen4_pack)).filename().string();
+  const fs::path scratch = fs::path(out + ".upd");
+  const fs::path s_usum = scratch / "usum", s_g57 = scratch / "gen57", s_pics = scratch / "pictures";
+  std::set<std::string> layer_models;
+  std::set<std::string> layer_arch;
+  std::set<int> nats;
+  struct Copy { fs::path from, to; };
+  struct G4Wrap { std::string model; fs::path pack_file; };
+  std::vector<G4Wrap> g4wraps;
+  std::vector<Copy> copies, pic_copies;
+  auto starts = [](const std::string& x, const std::string& p) { return x.compare(0, p.size(), p) == 0; };
+  for (const std::string& rel : list) {
+    const std::string path = rel;
+    if (starts(path, n_usum + "/fsys/pkx_g4_")) {
+      const size_t pre = n_usum.size() + 13;
+      const size_t e = path.find(".fsys/", pre);
+      if (e == std::string::npos) throw Fail("Not a file this update can make: " + rel);
+      layer_models.insert("g4:" + path.substr(pre, e - pre));
+      copies.push_back({s_usum / path.substr(n_usum.size() + 1), fs::path(out) / path.substr(n_usum.size() + 1)});
+    } else if (starts(path, n_usum + "/files/pkx_g4_") && path.size() > 20 && path.compare(path.size() - 7, 7, "_s.fsys") == 0) {
+      const std::string base = path.substr(n_usum.size() + 1 + 6 + 7);
+      layer_models.insert("g4:" + base.substr(0, base.size() - 7));
+      copies.push_back({s_usum / path.substr(n_usum.size() + 1), fs::path(out) / path.substr(n_usum.size() + 1)});
+    } else if (!n_g4.empty() && starts(path, n_g4 + "/files/pkx_g4_") && path.size() > 11 && path.compare(path.size() - 5, 5, ".fsys") == 0 && path.find('/', n_g4.size() + 7) == std::string::npos) {
+      const size_t pre = n_g4.size() + 7 + 7;
+      const std::string m = path.substr(pre, path.size() - pre - 5);
+      layer_models.insert("g4:" + m);
+      g4wraps.push_back({m, fs::path(a.gen4_pack) / "files" / ("pkx_g4_" + m + ".fsys")});
+      copies.push_back({scratch / "g4pack" / ("pkx_g4_" + m + ".fsys"), g4wraps.back().pack_file});
+    } else if (starts(path, n_usum + "/fsys/")) {
+      const std::string rest = path.substr(n_usum.size() + 6);
+      layer_arch.insert(rest);
+      copies.push_back({s_usum / "fsys" / rest, fs::path(out) / "fsys" / rest});
+    } else if (starts(path, n_g57 + "/files/pkx_n3")) {
+      const std::string f = path.substr(n_g57.size() + 7 + 4);
+      const int nat = atoi(f.c_str() + f.find('_') + 1);
+      if (nat < 494 && f.compare(0, 4, "n3f_") != 0) throw Fail("Not a file this update can make: " + rel);
+      nats.insert(nat);
+      copies.push_back({s_g57 / path.substr(n_g57.size() + 1), fs::path(g57) / path.substr(n_g57.size() + 1)});
+    } else if (starts(path, n_g57 + "/textures/faces/") || starts(path, n_g57 + "/textures/icons/")) {
+      const std::string f = path.substr(path.rfind('/') + 1);
+      const int nat = atoi(f.c_str() + (f[0] == 'f' ? 1 : 0));
+      if (nat < 494 && f[0] != 'f') throw Fail("Not a file this update can make: " + rel);
+      nats.insert(nat);
+      a.update_faces = true;
+      copies.push_back({s_g57 / path.substr(n_g57.size() + 1), fs::path(g57) / path.substr(n_g57.size() + 1)});
+    } else if (starts(path, "pokedex_pictures/")) {
+      const std::string f = path.substr(17);
+      a.update_pictures.insert(f);
+      fs::path real = fs::path(a.data_folder) / "icons" / "pokedex" / f;
+      pic_copies.push_back({s_pics / f, real});
+    } else {
+      throw Fail("Not a file this update can make: " + rel);
+    }
+  }
+  a.update = true;
+  wipe(scratch);
+  fs::create_directories(scratch);
+  const std::string fp = dump_fingerprint(a.rom);
+  if (!layer_models.empty() || !layer_arch.empty()) {
+    RomFs r = open_dump(a.rom);
+    Detected d = detect(r);
+    Garc g = garc_at(r, d.models);
+    std::unique_ptr<pbr::DiscSource> disc = open_iso(a.xd_disc);
+    if (disc->game_id() != "GXXE01") throw Fail("the XD image is not the XD disc (GXXE01)", 2);
+    XdSide xd(*disc);
+    PlanOptions po;
+    po.rom = a.rom;
+    po.data_dir = a.data_dir;
+    po.packs = {"usum", "gen4"};
+    Plan plan = make_plan(r, d, g, *disc, po);
+    Ctx c{&g, &xd, scratch.string(), false, fp, s_usum.string(), "", (scratch / "g4src").string(), (scratch / "rep").string()};
+    std::vector<const PlanItem*> todo;
+    for (auto& it : plan.items) {
+      bool want = false;
+      if (it.pack == "gen4") want = layer_models.count("g4:" + it.model) > 0;
+      else want = layer_arch.count(it.arch + "/#" + std::to_string(it.idx)) > 0;
+      if (want) todo.push_back(&it);
+    }
+    if (todo.empty()) throw Fail("None of the listed models is in this converter's plan.");
+    say("stage models 0 40");
+    size_t done = 0;
+    for (const PlanItem* it : todo) {
+      check_cancel();
+      make_one(c, *it);
+      say("progress " + std::to_string(++done) + " " + std::to_string(todo.size()) + " " + it->name);
+    }
+  }
+  for (const G4Wrap& w : g4wraps) {
+    const fs::path model = s_usum / "fsys" / ("pkx_g4_" + w.model + ".fsys") / "#0";
+    if (!fs::is_regular_file(model) || !fs::is_regular_file(w.pack_file)) throw Fail("The update did not make the Gen 4 pack's " + w.model + " (nothing was changed).");
+    const std::string o_s = read_all(w.pack_file), d_s = read_all(model);
+    const std::vector<uint8_t> old(o_s.begin(), o_s.end()), data(d_s.begin(), d_s.end());
+    std::vector<pbr::FsMember> mem = pbr::pack_read_members(old);
+    if (mem.size() != 1) throw Fail("The Gen 4 pack's " + w.model + " is not a one-model file: make it again.");
+    mem[0].data = data, mem[0].size = (uint32_t)data.size(), mem[0].packed = false;
+    const std::vector<uint8_t> neu = pbr::pack_build_fsys(pbr::pack_fsys_group(old), mem);
+    fs::create_directories(scratch / "g4pack");
+    write_all(scratch / "g4pack" / ("pkx_g4_" + w.model + ".fsys"), std::string(neu.begin(), neu.end()));
+  }
+  if (!nats.empty()) {
+    FullArgs b = a;
+    std::string nl;
+    for (int n : nats) nl += (nl.empty() ? "" : ",") + std::to_string(n);
+    b.gen57_only = nl;
+    b.gen57_pack = s_g57.string();
+    b.pictures_out = s_pics.string();
+    b.out = out;
+    run_full(b);
+    check_cancel();
+  }
+  long long nbytes = 0;
+  for (const Copy& c : copies) {
+    std::error_code ec;
+    if (!fs::is_regular_file(c.from, ec)) throw Fail("The update did not make " + c.to.filename().string() + " (nothing was changed).");
+  }
+  say("stage pack 80 90");
+  size_t n = 0;
+  auto copy_all = [&](const std::vector<Copy>& v) {
+    for (const Copy& c : v) {
+      fs::create_directories(c.to.parent_path());
+      fs::path tmp = c.to;
+      tmp += ".upd";
+      fs::copy_file(c.from, tmp, fs::copy_options::overwrite_existing);
+      nbytes += (long long)fs::file_size(tmp);
+      fs::rename(tmp, c.to);
+      say("progress " + std::to_string(++n) + " " + std::to_string(copies.size() + pic_copies.size()) + " " + c.to.filename().string());
+    }
+  };
+  copy_all(copies);
+  if (!pic_copies.empty()) {
+    check_cancel();
+    say("stage pictures 90 99");
+    fs::create_directories(s_pics);
+    make_pictures(a, g57, fs::absolute(a.gen4_pack).string(), s_pics.string(), 1, [](int dn, int tt, const std::string& w) { say("progress " + std::to_string(dn) + " " + std::to_string(tt) + " " + w); }, [](const std::string&) {});
+    for (const Copy& c : pic_copies)
+      if (!fs::is_regular_file(c.from)) throw Fail("The update did not draw " + c.to.filename().string() + ": the pack's models are updated, make the update again.");
+    copy_all(pic_copies);
+  }
+  const std::pair<fs::path, const char*> records[] = {{fs::path(out) / "mod.json", "version"}, {fs::path(g57) / "gen57.json", "converter"}};
+  for (const auto& rec : records) {
+    if (!fs::is_regular_file(rec.first)) continue;
+    const std::string before = read_all(rec.first);
+    Json j = Json::parse(before);
+    j.set(rec.second, Json(kConverterVersion));
+    const fs::path tmp = rec.first.string() + ".upd";
+    write_all(tmp, eolfix(j.dump(rec.first.filename() == "mod.json" ? 2 : 1, true), a.eol_crlf));
+    fs::rename(tmp, rec.first);
+  }
+  wipe(scratch);
+  const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_all).count();
+  fprintf(stderr, "update: %zu files in %.0f s\n", copies.size() + pic_copies.size(), secs);
+  say("done " + std::to_string(copies.size() + pic_copies.size()) + " 0 " + std::to_string(nbytes));
   return 0;
 }
