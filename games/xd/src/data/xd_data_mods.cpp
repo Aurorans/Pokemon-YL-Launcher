@@ -1249,6 +1249,9 @@ bool BuildDataCatalog(const em::EntryReader& read, em::DataCatalog& out, std::st
 	} else if (t.name == "deckdata_virtual") {
 		  t.addable = true;
 		  t.addMax = 64;
+//Tutorial Sim Text Additions: Add New Data Rows
+             t.textFields = {"title", "explanetion1", "explanetion2"};
+//END
 		} else if (t.name == "tutorialdata") {
 		  t.addable = true;
 		  t.addMax = 64;

@@ -10,6 +10,9 @@ char16_t* GSmsgGetGSchar(uint32_t key);
 void PortXD_RealMsgctrlSetValue(int32_t id, uintptr_t value);
 uint32_t PortXD_RealMsgctrlFont(void* ctrl);
 char16_t* fightOutPokemonGetNicknamePtr(void* battler);
+extern uint32_t* deckdata_virtual_number;
+extern void* deckdata_virtual;
+int32_t GSfloorGetCurrent(void);
 }
 
 namespace {
@@ -113,7 +116,51 @@ const char16_t* Whole(const char16_t* s, char16_t* out, bool narrow) {
 
 }
 
+//Tutorial Sim Text Additions: Populate {4D} for added tutorials on floor 141 (M5_labo_2F)
+constexpr int32_t kLabo2FFloor = 141;
+constexpr uint32_t kVanillaTutorialCount = 12;
+constexpr uint32_t kDeckVirtualStride = 60;
+constexpr uint32_t kDeckVirtualTitleOffset = 0x10;
+uint32_t sAddedTutorSlot = 0;
+
+uint32_t ReadBe32(const uint8_t* ptr) {
+  return (static_cast<uint32_t>(ptr[0]) << 24) |
+         (static_cast<uint32_t>(ptr[1]) << 16) |
+         (static_cast<uint32_t>(ptr[2]) << 8) |
+         static_cast<uint32_t>(ptr[3]);
+}
+
+const char16_t* AddedTutorialTitle(uint32_t slotIndex) {
+  static char16_t buf[128];
+  if (deckdata_virtual == nullptr || deckdata_virtual_number == nullptr) return nullptr;
+  const uint32_t totalRows = *deckdata_virtual_number;
+  if (totalRows <= kVanillaTutorialCount) return nullptr;
+  const uint32_t addedCount = totalRows - kVanillaTutorialCount;
+  const uint32_t row = kVanillaTutorialCount + (slotIndex % addedCount);
+  const auto* entry = static_cast<const uint8_t*>(deckdata_virtual) + static_cast<size_t>(row) * kDeckVirtualStride;
+  const uint32_t titleId = ReadBe32(entry + kDeckVirtualTitleOffset);
+  if (titleId == 0) return nullptr;
+  const char16_t* raw = GSmsgGetGSchar(titleId);
+  if (raw == nullptr || raw[0] == 0) return nullptr;
+  if (raw[0] == 0x07 && raw[1] == 0x01) raw += 2;
+  size_t i = 0;
+  for (; raw[i] != 0 && i < (sizeof(buf) / sizeof(buf[0])) - 1; i++) buf[i] = raw[i];
+  buf[i] = 0;
+  return buf;
+}
+//END
+
 extern "C" void msgctrlSetValue(int32_t id, uintptr_t value) {
+//Tutorial Sim Text Additions
+  if (id == 0x4D && GSfloorGetCurrent() == kLabo2FFloor) {
+    const auto* str = reinterpret_cast<const char16_t*>(value);
+    if (value == 0 || str == nullptr || str[0] == 0) {
+      if (const char16_t* fallback = AddedTutorialTitle(sAddedTutorSlot++)) {
+        value = reinterpret_cast<uintptr_t>(fallback);
+      }
+    }
+  }
+//END
   if (value > 0x10000 && id >= 0 && id < 0x80 && IsNameValue(id))
     value = reinterpret_cast<uintptr_t>(Whole(reinterpret_cast<const char16_t*>(value), sPlace[id], IsNarrowWindow(id)));
   PortXD_RealMsgctrlSetValue(id, value);

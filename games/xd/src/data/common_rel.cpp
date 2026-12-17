@@ -544,7 +544,16 @@ const FieldDesc kDeckVirtualFields[] = {
     {"unk0..unk3", FIELD_U8, 4, 0x00, DV(unk0)},
     {"fightFloorDataId", FIELD_U16, 1, 0x04, DV(fightFloorDataId)},
     {"unk6", FIELD_U8, 2, 0x06, DV(unk6)},
-    {"allyDeck..flag", FIELD_U32, 6, 0x08, DV(allyDeck)},
+//Original
+//    {"allyDeck..flag", FIELD_U32, 6, 0x08, DV(allyDeck)},
+//Tutorial Sim Text Additions: Add New Data Rows
+    {"allyDeck", FIELD_U32, 1, 0x08, DV(allyDeck)},
+    {"enemyDeck", FIELD_U32, 1, 0x0C, DV(allyDeck) + 4},
+    {"title", FIELD_U32, 1, 0x10, DV(allyDeck) + 8},
+    {"explanetion1", FIELD_U32, 1, 0x14, DV(allyDeck) + 12},
+    {"explanetion2", FIELD_U32, 1, 0x18, DV(allyDeck) + 16},
+    {"flag", FIELD_U32, 1, 0x1C, DV(flag)},
+//END
     {"allyJoutai, enemyJoutai", FIELD_U8, 12, 0x20, DV(allyJoutai)},
     {"items.num", FIELD_U8, 4, 0x2C, DV(items) + offsetof(DeckDataVirtualItem, num), 4, sizeof(DeckDataVirtualItem)},
     {"items.unk1", FIELD_U8, 4, 0x2D, DV(items) + offsetof(DeckDataVirtualItem, unk1), 4, sizeof(DeckDataVirtualItem)},
