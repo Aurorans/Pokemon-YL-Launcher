@@ -18,11 +18,16 @@ bool SourceReady(const std::string& id) {
   return false;
 }
 bool Gen4Ready() { return s.gen4Why.empty() && xd::xg::Off(xd::xg::Feature::Gen4Pokemon) == nullptr; }
+bool RulesReady() { return Gen4Ready() && xd::xg::Off(xd::xg::Feature::Gen4) == nullptr; }
 bool Gen57Ready() { return Gen4Ready() && xd::gen57::PackPresent(); }
 std::string Gen57Why() { return Tr("Needs the Gen 5-7 pack: add your Ultra Sun / Ultra Moon dump in the launcher."); }
 std::string Gen4Why() {
   if (const char* xg = xd::xg::Off(xd::xg::Feature::Gen4Pokemon)) return Tr(xg);
   return Fmt(Tr("Needs the Gen 4 pack: add your Battle Revolution disc in the launcher (Extra assets page). (%s)"), s.gen4Why.c_str());
+}
+std::string RulesWhy() {
+  if (const char* xg = xd::xg::Off(xd::xg::Feature::Gen4)) return Tr(xg);
+  return Gen4Why();
 }
 
 const char* const kStyles[] = {"original_xd", "most_modern", "br_first", "custom"};
@@ -54,7 +59,10 @@ void SetStyle(const std::string& id) {
 void SetRuleSet(const std::string& id) {
   const er::RuleSet* r = xd::rulesets::Registry().FindRuleSet(id);
   if (r == nullptr || !r->available) return;
-  if (id != "xd" && !Gen4Ready()) return;
+  if (id != "xd" && !RulesReady()) {
+    if (id != "xd" && xd::xg::On()) std::fprintf(stderr, "[rule set] %s refused: %s\n", id.c_str(), RulesWhy().c_str());
+    return;
+  }
   s.choice.ruleSet = id;
   s.choice.mechanics.clear();
   if (id != "xd" && !s.choice.HasGen(4)) s.choice.gens = {3, 4};
@@ -169,7 +177,7 @@ std::vector<int> DetailRows() {
   std::vector<int> v;
   if (!kSplitFairyAsDetailRows) return v;
   if (s.choice.ruleSet == "xd" && s.engine == engine::playthrough::Engine::Enhanced) v.push_back(5);
-  if (s.choice.ruleSet == "xd" || s.choice.ruleSet == "gen4" || s.choice.ruleSet == "gen5") v.push_back(6);
+  if ((s.choice.ruleSet == "xd" || s.choice.ruleSet == "gen4" || s.choice.ruleSet == "gen5") && xd::xg::Off(xd::xg::Feature::ModernTypes) == nullptr) v.push_back(6);
   return v;
 }
 std::vector<std::string> RuleSetIds() { std::vector<std::string> v; for (const auto& r : xd::rulesets::Registry().RuleSets()) v.push_back(r.id); return v; }
@@ -190,14 +198,14 @@ void DrawRuleSet(ImDrawList* dl, const Screen& sc) {
   const std::vector<std::string> ids = RuleSetIds();
   for (size_t i = 0; i < ids.size(); i++) {
     const er::RuleSet* r = xd::rulesets::Registry().FindRuleSet(ids[i]);
-    const bool ok = r->available && (ids[i] == "xd" || Gen4Ready());
+    const bool ok = r->available && (ids[i] == "xd" || RulesReady());
     const float y = 92.f + 26.f * static_cast<float>(i);
     const bool cur = vCur == static_cast<int>(i);
     if (cur) kit::RowSel(dl, sc, 50.f, 590.f, y - 2.f, 24.f, false);
     Radio(dl, sc, 92.f, y + 11.f, s.choice.ruleSet == ids[i], ok);
     kit::Text(dl, sc, 110.f, y + 3.f, tx::RuleSetName(ids[i]), ok ? kit::kText : kit::kDim, 0.8f, 290.f, 1);
     std::string right = tx::RuleSetBlurb(ids[i]);
-    if (ids[i] != "xd" && r->available && !Gen4Ready()) right = Tr("needs the Gen 4 pack");
+    if (ids[i] != "xd" && r->available && !RulesReady()) right = Gen4Ready() ? Tr("not on XG") : Tr("needs the Gen 4 pack");
     const float w = kit::Width(right, 0.66f);
     kit::Text(dl, sc, 566.f - std::min(w, 175.f), y + 5.f, right, kit::kDim, 0.62f, 175.f);
     if (cur) kit::Cursor(dl, sc, 62.f, y + 11.f, 0.8f);
@@ -226,7 +234,8 @@ void DrawRuleSet(ImDrawList* dl, const Screen& sc) {
     const std::string& id = v[static_cast<size_t>(vCur)];
     head = tx::RuleSetName(id);
     body = tx::RuleSetInfo(id);
-    if (id != "xd" && !Gen4Ready()) warn = Gen4Why();
+    if (tx::RuleSetExpShare(id)[0] != '\0') body += std::string(" ") + tx::RuleSetExpShare(id);
+    if (id != "xd" && !RulesReady()) warn = RulesWhy();
   } else if (vCur - 5 < static_cast<int>(details.size()) && details[static_cast<size_t>(vCur - 5)] == 5) {
     head = Tr("Physical/special split");
     body = Tr("Moves are physical or special by the move, not by its type (Gen 4 and later). Free with XD original; part of Gen 4.");

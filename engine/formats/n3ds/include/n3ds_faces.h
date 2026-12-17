@@ -38,6 +38,13 @@ struct FacesArgs {
   RunProcessFn run;
   std::function<void(int, int, const std::string&)> progress;
   std::function<void(const std::string&)> log;
+  std::function<bool()> cancelled;
+#ifdef __ANDROID__
+  int draw_rounds = 400;
+#else
+  int draw_rounds = 1;
+#endif
+  std::function<void(int forms, int species)> left_out;
 };
 void make_faces(const FacesArgs& a);
 

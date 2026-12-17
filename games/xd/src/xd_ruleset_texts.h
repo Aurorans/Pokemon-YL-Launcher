@@ -33,6 +33,10 @@ inline const char* RuleSetBlurb(const std::string& id) {
   if (id == "gen7") return Tr("Milder paralysis and burn");
   return Tr("later");
 }
+inline const char* RuleSetExpShare(const std::string& id) {
+  if (id == "gen6" || id == "gen7") return Tr("Team Exp. Share is on; switch it off in Settings.");
+  return "";
+}
 inline const char* RuleSetInfo(const std::string& id) {
   if (id == "xd") return Tr("XD original (Gen 3): the GameCube game's own battle rules.");
   if (id == "gen4") return Tr("Gen 4: abilities and moves work as in the Gen 4 games. Physical and special moves are split.");

@@ -10,6 +10,12 @@ constexpr bool kPerformanceDefault = true;
 constexpr bool kPerformanceDefault = false;
 #endif
 
+#if defined(_WIN32) || defined(__ANDROID__) || defined(__linux__)
+constexpr bool kGraphicsModesToPick = true;
+#else
+constexpr bool kGraphicsModesToPick = false;
+#endif
+
 std::vector<Definition> StandardSettings() {
   using D = Definition;
   using C = Category;
@@ -51,6 +57,31 @@ std::vector<Definition> StandardSettings() {
               {{"original", "Original"}, {"2x", "2x"}, {"4x", "4x"}, {"8x", "8x"}, {"16x", "16x"}}, "original", "original")
           .OriginalNote("the filtering the game itself asks for, as on the console.")
           .Implemented(),
+      D::Enum("video.graphics_mode", C::Video, "Graphics mode",
+              "Which graphics system the game draws with. Takes effect the next time the game starts. Automatic "
+              "picks the best one for this computer and is right for nearly everyone. If the picture stutters or "
+              "flickers, or the game does not start, try another mode. If the mode you choose does not work on "
+              "this computer, the game says so once and starts in Automatic instead."
+#ifdef __APPLE__
+              " (This Mac always uses Metal, so there is nothing to choose.)"
+#endif
+              ,
+              {{"auto", "Automatic"}
+#if defined(_WIN32)
+               ,
+               {"d3d12", "DirectX 12"},
+               {"vulkan", "Vulkan"},
+               {"d3d11", "DirectX 11"}
+#elif defined(__ANDROID__) || defined(__linux__)
+               ,
+               {"vulkan", "Vulkan"},
+               {"opengles", "OpenGL ES"}
+#endif
+              },
+              "auto", "auto")
+          .Preference()
+          .OriginalNote("not part of the game; the picture is the same in every mode.")
+          .Implemented(kGraphicsModesToPick),
       D::Bool("video.battle_revolution_models", C::Video, "Battle Revolution models",
               "Shows Pokemon Battle Revolution's models for the Pokemon in battle instead of XD's, where there is one "
               "(from the models you made on the launcher's Extra assets page, with your own Battle Revolution disc; built in, not a mod). "
@@ -116,6 +147,15 @@ std::vector<Definition> StandardSettings() {
           .Implemented(),
       D::Bool("video.original_fog_bloom", C::Video, "Original fog and glow",
               "Keeps the game's fog and bloom (glow) effects as on the GameCube.", true, true),
+      D::Bool("video.cutscene_glow", C::Video, "Glow in cutscenes",
+              "The soft, hazy glow the game puts over some cutscenes (the opening on the ship, for one): the "
+              "picture is drawn again a few times, a little shifted, which makes bright lights and edges look "
+              "doubled or tripled. On: as the game does it. Off: no glow, a sharper picture that is easier on the "
+              "eyes. Only how the picture is drawn changes: the story, the timing and the battles stay the same. "
+              "Takes effect from the next scene.",
+              true, true)
+          .Preference()
+          .Implemented(),
       D::Bool("video.photo_mode", C::Video, "Photo mode",
               "A key (Photo mode key, F8 at first) pauses the game and lets you move the camera freely, hide the "
               "menus and text, and save pictures (PNG, in the photos folder) at full or higher resolution. The game "
@@ -391,6 +431,13 @@ std::vector<Definition> StandardSettings() {
               "battle plays out the same.",
               false, false)
           .FormerIds({"gameplay.skip_animations"})
+          .Implemented(),
+      D::Bool("gameplay.skip_opening", C::Gameplay, "Speed up the opening",
+              "Hold START for a second during the opening cutscene on the ship (right after the name entry) and the "
+              "scene plays at the Fast-forward speed until you let go. The scene is not cut: every part of it still "
+              "happens, in the same order, only sooner, so the story and your save are the same as if you had "
+              "watched it all.",
+              false, true)
           .Implemented(),
       D::Bool("gameplay.physical_special_split", C::Gameplay, "Physical/special split",
               "Whether a move hits with Attack or Sp. Atk follows the move itself, as from Pokemon Diamond and "

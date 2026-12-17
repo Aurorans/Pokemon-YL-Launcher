@@ -31,6 +31,7 @@ struct RecipePiece {
   std::string gltf;
   float scale = 1;
   bool mirror = false;
+  std::vector<std::pair<std::string, std::array<float, 2>>> scroll;
 };
 struct RecipePatch {
   std::string from, hash;

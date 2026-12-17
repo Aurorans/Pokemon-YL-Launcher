@@ -35,6 +35,7 @@ extern u32* flag_etc_number;
 
 namespace xd::scripts {
 int OwnFloor(const std::string& mod, const std::string& room);
+bool IsOwnFloor(const std::string& mod, int floor);
 }
 
 namespace xd::modmode {
@@ -213,9 +214,9 @@ void Frame() {
     return;
   }
   if (++sStable < 60) return;
-  if (cur == room) {
+  if (cur == room || xd::scripts::IsOwnFloor(e->mod, cur)) {
     sSeenRoom = true;
-    if (sNewGame && !sStoryDone) {
+    if (cur == room && sNewGame && !sStoryDone) {
       sStoryDone = true;
       if (e->story > 0 && flag_etc_number != nullptr && static_cast<u32>(e->story) < *flag_etc_number) {
         StartThread(e->story, room, e->entrance);

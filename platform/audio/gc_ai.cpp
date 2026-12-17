@@ -155,6 +155,7 @@ constexpr int kSampleRate = 32028;
 constexpr int64_t kTimerClock = 40500000;
 constexpr int kTargetQueuedMs = 40;
 constexpr int kMaxQueuedMs = 200;
+constexpr double kOneOffWaitMs = 1000.0;
 constexpr int kMaxReserveMs = 300;
 
 AIDCallback sCallback = nullptr;
@@ -183,6 +184,7 @@ std::atomic<uint32_t> sPullLate{0};
 std::atomic<uint32_t> sPullLongestMs{0};
 std::atomic<bool> sPullSkip{true};
 std::atomic<uint32_t> sTrouble{0};
+std::atomic<uint32_t> sTroubleMs10{0};
 std::atomic<uint64_t> sUnfrozenNs{0};
 
 #ifdef __ANDROID__
@@ -375,6 +377,7 @@ void SDLCALL on_device_wants(void*, SDL_AudioStream*, int additional, int total)
       if (bufMs > 0.5 && gapMs > bufMs * 2.0 + 2.0) {
         sPullLate.fetch_add(1, std::memory_order_relaxed);
         sTrouble.fetch_add(1, std::memory_order_relaxed);
+        sTroubleMs10.fetch_add(static_cast<uint32_t>((gapMs - bufMs) * 10.0), std::memory_order_relaxed);
       }
       if (gapMs > sPullLongestMs.load(std::memory_order_relaxed)) sPullLongestMs.store(static_cast<uint32_t>(gapMs), std::memory_order_relaxed);
     }
@@ -386,7 +389,10 @@ void SDLCALL on_device_wants(void*, SDL_AudioStream*, int additional, int total)
     }
     sStarved++;
     sStarvedBytes += static_cast<uint32_t>(additional);
-    if (SDL_GetTicksNS() - sUnfrozenNs.load(std::memory_order_relaxed) > 500'000'000ull) sTrouble.fetch_add(1, std::memory_order_relaxed);
+    if (SDL_GetTicksNS() - sUnfrozenNs.load(std::memory_order_relaxed) > 500'000'000ull) {
+      sTrouble.fetch_add(1, std::memory_order_relaxed);
+      sTroubleMs10.fetch_add(static_cast<uint32_t>(additional / 4.0 * 10000.0 / kSampleRate), std::memory_order_relaxed);
+    }
   }
 }
 
@@ -450,6 +456,7 @@ struct Reserve {
   double bucketMaxMs = 0, prevBucketMaxMs = 0;
   uint64_t lastUnderrunNs = 0, lastShrinkNs = 0;
   uint32_t starvedSeen = 0;
+  std::atomic<bool> afterFreeze{false};
   std::atomic<uint32_t> targetNow{kTargetQueuedMs}, longestWait{0}, grown{0};
 } sReserve;
 
@@ -519,13 +526,18 @@ int reserve_on_block(int queuedBytes, bool counted) {
   }
   const uint64_t now = SDL_GetTicksNS();
   double waitMs = 0;
+  const bool afterFreeze = r.afterFreeze.exchange(false, std::memory_order_relaxed);
+  if (afterFreeze) {
+    r.lastArrivalNs = 0;
+    r.starvedSeen = sStarved.load();
+  }
   if (r.lastArrivalNs != 0) waitMs = static_cast<double>(now - r.lastArrivalNs) / 1e6;
   r.lastArrivalNs = now;
   if (r.bucketStartNs == 0) r.bucketStartNs = now;
-  if (waitMs > r.bucketMaxMs) r.bucketMaxMs = waitMs;
+  if (waitMs > r.bucketMaxMs && waitMs <= kOneOffWaitMs) r.bucketMaxMs = waitMs;
   int padBytes = 0;
   const uint32_t starved = sStarved.load();
-  const bool ranDry = starved != r.starvedSeen || queuedBytes == 0;
+  const bool ranDry = !afterFreeze && (starved != r.starvedSeen || queuedBytes == 0);
   r.starvedSeen = starved;
   if (r.adaptive && counted && ranDry) {
     r.lastUnderrunNs = now;
@@ -767,6 +779,8 @@ void PortAudio_SetPeakLimiter(int on) {
 void PortAudio_SetFrozen(bool frozen) {
   sFrozen.store(frozen, std::memory_order_relaxed);
   if (!frozen) sUnfrozenNs.store(SDL_GetTicksNS(), std::memory_order_relaxed);
+  sReserve.afterFreeze.store(true, std::memory_order_relaxed);
+  sPullSkip.store(true, std::memory_order_relaxed);
 }
 
 void PortAudio_PrepareDevice(void) {
@@ -833,6 +847,8 @@ void PortAudio_GetStats(PortAudioStats* out) {
   out->reserveMs = sReserve.targetNow.load();
   out->reserveGrown = sReserve.grown.load();
   out->longestWaitMs = sReserve.longestWait.load();
+  out->cardLateTimes = sPullLate.load();
+  out->cardLongestMs = sPullLongestMs.exchange(0);
 }
 
 int PortAudio_QueuedMs(void) {
@@ -842,6 +858,8 @@ int PortAudio_QueuedMs(void) {
 }
 
 uint32_t PortAudio_TroubleCount(void) { return sTrouble.load(std::memory_order_relaxed); }
+
+uint32_t PortAudio_TroubleMs10(void) { return sTroubleMs10.load(std::memory_order_relaxed); }
 
 void PortAudio_SetSlowMotion(float speed) {
   sSlowMotion.store(speed < 0.25f ? 0.25f : speed > 1.0f ? 1.0f : speed, std::memory_order_relaxed);

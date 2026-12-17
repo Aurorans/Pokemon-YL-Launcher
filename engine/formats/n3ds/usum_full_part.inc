@@ -761,6 +761,8 @@ int run_full(FullArgs& a) {
       fa.run = [](const std::string& exe, const std::vector<std::string>& args, const std::map<std::string, std::string>* env, const std::string& lf) { return run_process(exe, args, env, lf); };
       fa.progress = [](int dn, int tt, const std::string& w) { say("progress " + std::to_string(dn) + " " + std::to_string(tt) + " " + w); };
       fa.log = log;
+      fa.cancelled = []() { return cancelled(); };
+      fa.left_out = [&](int forms, int species) { say("faces_left " + std::to_string(forms) + " " + std::to_string(species)); };
 #ifdef __ANDROID__
       const bool xd_found = a.xd_exe == "android:draw" && g_usum_game_run;
 #else
@@ -771,6 +773,7 @@ int run_full(FullArgs& a) {
         say("progress 1 1 faces (not drawn: xd was not found)");
       } else {
         try { make_faces(fa); } catch (const Fail&) { throw; } catch (const std::exception& e) { throw Fail(std::string("The faces could not be drawn (") + e.what() + ")."); }
+        check_cancel();
         if (!fa.forms.empty()) {
           const fs::path fj = pack_f / "data" / "03_forms.json";
           try {

@@ -1,4 +1,4 @@
-add_library(engine_n3ds STATIC n3ds_dump.cpp gf_read.cpp gf_pose.cpp decimate.cpp gf_pictures.cpp gf_match.cpp gf_to_xd.cpp gf_shiny.cpp usum_plan.cpp usum_text.cpp usum_data.cpp usum_pack.cpp usum_forms.cpp usum_gen4.cpp usum_image.cpp usum_faces.cpp usum_mega_fx.cpp)
+add_library(engine_n3ds STATIC n3ds_dump.cpp gf_read.cpp gf_pose.cpp decimate.cpp gf_pictures.cpp gf_match.cpp gf_to_xd.cpp gf_shiny.cpp usum_plan.cpp usum_text.cpp usum_data.cpp usum_pack.cpp usum_forms.cpp usum_gen4.cpp usum_image.cpp usum_faces.cpp usum_draw.cpp usum_mega_fx.cpp)
 target_include_directories(engine_n3ds PUBLIC include)
 target_compile_features(engine_n3ds PUBLIC cxx_std_17)
 find_package(Threads REQUIRED)
@@ -11,6 +11,12 @@ if (NOT MSVC)
   target_compile_options(engine_n3ds PRIVATE -ffp-contract=off)
 else ()
   target_compile_definitions(engine_n3ds PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif ()
+
+add_executable(usum_draw_test tests/usum_draw_test.cpp)
+target_link_libraries(usum_draw_test PRIVATE engine_n3ds)
+if (MSVC)
+  target_compile_definitions(usum_draw_test PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif ()
 
 add_executable(n3ds_tool tests/n3ds_tool.cpp)

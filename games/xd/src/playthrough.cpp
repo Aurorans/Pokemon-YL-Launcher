@@ -148,8 +148,14 @@ void KeepOutsideLooks(const fs::path& file, ep::Setup& stamped) {
   stamped.rules.looks.preset = onDisk.rules.looks.preset;
   if (stamped.rules.looks.overrides == was.overrides) stamped.rules.looks.overrides = onDisk.rules.looks.overrides;
 }
+std::vector<em::ModFolder> sFound;
 bool WriteSetup(const fs::path& file, const ep::Setup& setup) {
   ep::Setup stamped = setup;
+  {
+    std::string modeMod;
+    if (const char* v = std::getenv("XD_MOD_MODE")) { modeMod = v; modeMod = modeMod.substr(0, modeMod.find('/')); }
+    xp::LeaveOutModeOnlyMods(stamped, sFound, modeMod);
+  }
   KeepOutsideLooks(file, stamped);
   MergeCheats(stamped);
   xd::rulesets::Stamp(stamped);
@@ -199,7 +205,6 @@ bool sRestarted = false;
 ep::Setup sRestartSetup;
 fs::path sRestartFile;
 
-std::vector<em::ModFolder> sFound;
 std::vector<std::string> sLibraryOn;
 std::vector<std::pair<std::string, em::AppliesVerdict>> sVerdicts;
 std::vector<ep::ModUse> sLoaded;

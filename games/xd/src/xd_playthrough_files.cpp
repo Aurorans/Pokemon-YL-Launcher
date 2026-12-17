@@ -9,6 +9,8 @@
 #include <xd_save.h>
 
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <ctime>
 #include <playthrough.h>
 #include <cstdio>
@@ -300,6 +302,29 @@ bool KeepExtensionPaired(const std::vector<uint8_t>& oldFile, const std::vector<
   std::error_code ec;
   if (!fs::exists(engine::saveext::FileFor(folder, id.key), ec)) return true;
   return engine::saveext::Repair(folder, id.key, oldFile, newFile);
+}
+
+void LeaveOutModeOnlyMods(engine::playthrough::Setup& setup, const std::vector<engine::mods::ModFolder>& found, const std::string& modeMod) {
+  auto lower = [](std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+  };
+  for (auto it = setup.mods.begin(); it != setup.mods.end();) {
+    bool modeOnly = false;
+    for (const engine::mods::ModFolder& f : found) {
+      if (lower(f.manifest.id) == lower(it->id) && f.manifest.ModeOnly() && lower(f.manifest.id) != lower(modeMod)) modeOnly = true;
+    }
+    if (modeOnly && it->applies != engine::mods::Applies::Place) it = setup.mods.erase(it);
+    else ++it;
+  }
+}
+
+void LeaveOutModeOnlyMods(engine::playthrough::Setup& setup) {
+  if (setup.mods.empty()) return;
+  std::string modeMod;
+  if (const char* v = std::getenv("XD_MOD_MODE")) { modeMod = v; modeMod = modeMod.substr(0, modeMod.find('/')); }
+  std::vector<engine::mods::Message> messages;
+  LeaveOutModeOnlyMods(setup, engine::mods::FindMods(xd::SettingsFolder() / L"mods", messages), modeMod);
 }
 
 }

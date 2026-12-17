@@ -57,12 +57,16 @@ double sPerPictureMs = 0.0;
 constexpr uint32_t kPausePictures = 150;
 constexpr uint32_t kStrikePictures = 60;
 uint32_t sPause = 0;
+const char* sPauseWhy = nullptr;
 uint32_t sStrikeAge = kStrikePictures;
 
-bool Strike() {
+bool Strike(const char* why) {
   const bool again = sStrikeAge < kStrikePictures;
   sStrikeAge = 0;
-  if (again) sPause = kPausePictures;
+  if (again) {
+    sPause = kPausePictures;
+    sPauseWhy = why;
+  }
   return again;
 }
 struct Switch {
@@ -72,32 +76,87 @@ struct Switch {
 Switch sSwitches[8];
 int sSwitchCount = 0;
 bool sFastToo = false;
+bool sFastSound = false;
 
-constexpr uint32_t kSoundPauseMax = 1800, kSoundAgainPictures = 600;
-uint32_t sTroubleSeen = 0, sSoundPauseLen = 0, sSinceSoundPause = ~0u;
+constexpr uint32_t kSoundPauseFirst = 60, kSoundPauseMax = 900, kSoundAgainPictures = 600;
+constexpr uint32_t kSoundWindowPictures = 300, kSoundNeedEvents = 3, kSoundNeedMs10 = 300, kSoundBigMs10 = 1000;
+constexpr uint32_t kSoundDrawnWithin = 30, kSoundSettlePictures = 120, kSoundSettleFast = 120;
+constexpr uint32_t kNever = 1u << 30;
+uint32_t sTroubleSeen = 0, sMsSeen = 0, sSoundPauseLen = 0, sSinceSoundPause = ~0u;
+uint32_t sDrawnAge = kNever;
+uint32_t sSettle = kSoundSettlePictures;
+uint32_t sWinAge = 0, sWinEvents = 0, sWinMs10 = 0;
+uint32_t sTestSoundCount = 0, sTestSoundEvery = 0, sTestSoundMs10 = 0, sTestSoundEvents = 0, sTestSoundMs10Total = 0;
+uint32_t sSoundSaid[4] = {};
 bool sTroubleInit = false;
 int sSoundRule = -1;
+void SoundNote(int kind, const char* what, uint32_t events, uint32_t ms10) {
+  if (sSoundSaid[kind] >= 8) return;
+  sSoundSaid[kind]++;
+  std::fprintf(stderr, "[frame rate] sound trouble left alone: %u gap(s), %.1f ms lost; %s\n", events, ms10 / 10.0, what);
+}
 void SoundCheck(uint32_t fresh) {
   if (sSoundRule < 0) {
     const char* e = std::getenv("XD_FRAME_RATE_SOUND");
     sSoundRule = e != nullptr && e[0] == '0' ? 0 : 1;
+    if (const char* t = std::getenv("XD_FRAME_RATE_TEST_SOUND")) {
+      sTestSoundEvery = static_cast<uint32_t>(std::max(0, std::atoi(t)));
+      if (const char* colon = std::strchr(t, ':')) sTestSoundMs10 = static_cast<uint32_t>(std::atof(colon + 1) * 10.0);
+    }
   }
   if (sSinceSoundPause != ~0u) sSinceSoundPause += fresh;
-  const uint32_t trouble = PortAudio_TroubleCount();
-  if (!sTroubleInit || sSoundRule == 0 || sFastToo) {
+  if (sDrawnAge < kNever) sDrawnAge += fresh;
+  sWinAge += fresh;
+  uint32_t trouble = PortAudio_TroubleCount();
+  uint32_t ms10 = PortAudio_TroubleMs10();
+  if (sTestSoundEvery != 0) {
+    sTestSoundCount += fresh;
+    while (sTestSoundCount >= sTestSoundEvery) {
+      sTestSoundCount -= sTestSoundEvery;
+      sTestSoundEvents++;
+      sTestSoundMs10Total += sTestSoundMs10;
+    }
+    trouble = sTestSoundEvents;
+    ms10 = sTestSoundMs10Total;
+  }
+  if (!sTroubleInit || sSoundRule == 0 || (sFastToo && !sFastSound)) {
     sTroubleInit = true;
     sTroubleSeen = trouble;
+    sMsSeen = ms10;
     return;
   }
-  if (trouble == sTroubleSeen) return;
+  if (aurora::time::scale() > 1.5f && !sFastSound) sSettle = std::max(sSettle, kSoundSettleFast);
+  const uint32_t events = trouble - sTroubleSeen, lost = ms10 - sMsSeen;
   sTroubleSeen = trouble;
-  if (sPause > 0 && sSoundPauseLen > 0 && sSinceSoundPause < sSoundPauseLen) return;
+  sMsSeen = ms10;
+  if (sSettle > 0) {
+    sSettle = fresh >= sSettle ? 0 : sSettle - fresh;
+    if (events != 0) SoundNote(0, "fast-forward, or just after it or after the start", events, lost);
+    return;
+  }
+  if (events == 0) return;
+  if (sDrawnAge > kSoundDrawnWithin) {
+    SoundNote(1, sPause > 0 ? "the in-between pictures are paused" : "no in-between picture was drawn in the last second", events, lost);
+    return;
+  }
+  if (sWinAge > kSoundWindowPictures) sWinAge = sWinEvents = sWinMs10 = 0;
+  sWinEvents += events;
+  sWinMs10 += lost;
+  const bool big = lost >= kSoundBigMs10 || sWinMs10 >= kSoundBigMs10;
+  if (!big && (sWinEvents < kSoundNeedEvents || sWinMs10 < kSoundNeedMs10)) {
+    SoundNote(2, "too little to cut the in-between pictures (needs 3 gaps and 30 ms within 10 s, or 100 ms)", sWinEvents, sWinMs10);
+    return;
+  }
   const bool again = sSinceSoundPause != ~0u && sSinceSoundPause < sSoundPauseLen + kSoundAgainPictures;
-  sSoundPauseLen = again ? std::min<uint32_t>(sSoundPauseLen * 2, kSoundPauseMax) : kPausePictures;
+  sSoundPauseLen = again ? std::min<uint32_t>(sSoundPauseLen * 2, kSoundPauseMax) : kSoundPauseFirst;
   sSinceSoundPause = 0;
   sPause = std::max(sPause, sSoundPauseLen);
-  std::fprintf(stderr, "[frame rate] the sound broke: in-between pictures left out for %u game pictures (about %u s)\n", sSoundPauseLen,
-               sSoundPauseLen / 30);
+  sPauseWhy = "the sound broke";
+  std::fprintf(stderr,
+               "[frame rate] the sound broke while in-between pictures were drawn: %u gap(s), %.1f ms of sound lost within %.0f s; "
+               "in-between pictures left out for %u game pictures (about %u s)%s\n",
+               sWinEvents, sWinMs10 / 10.0, sWinAge / 30.0, sSoundPauseLen, sSoundPauseLen / 30, again ? " (again soon after the last cut: longer)" : "");
+  sWinAge = sWinEvents = sWinMs10 = 0;
 }
 
 struct Counts {
@@ -127,9 +186,19 @@ double NowMs() {
   return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+bool sQuietLog = false;
 void Log(uint32_t field) {
-  if (sLogFields == 0 || field - sLogField < sLogFields) return;
+  if (sLogFields == 0) {
+    sLogFields = 3600;
+    sQuietLog = true;
+  }
+  if (field - sLogField < sLogFields) return;
   const Counts& c = sCounts;
+  if (sQuietLog && c.slow + c.budgetHooks + c.full + c.busy == 0) {
+    sCounts = Counts{};
+    sLogField = field;
+    return;
+  }
   std::fprintf(stderr,
                "[frame rate] %u fields: %u game pictures, %u in-between pictures (%.0f%%); none because: rhythm %u, "
                "next picture begun %u, no match %u, fast-forward %u, frozen %u, no room %u, PC too slow %u; left out for the sound budget: %u pictures in %u hooks (%u hooks cut short while drawing); per in-between picture %.0f draws "
@@ -201,6 +270,9 @@ static void FollowSetting() {
   sHavePicture = false;
   sLastHadBetween = false;
   sPause = 0;
+  sPauseWhy = nullptr;
+  sSettle = kSoundSettlePictures;
+  sWinAge = sWinEvents = sWinMs10 = 0;
   sStrikeAge = kStrikePictures;
   if (sOn) {
     PortFreeze_Capture();
@@ -242,7 +314,10 @@ bool PortFrameRate_Init(uint32_t (*field)(void)) {
     sLogFields = static_cast<uint32_t>(std::atof(log) * 60.0);
   }
   if (const char* pics = std::getenv("XD_FRAME_RATE_LOG_PICTURES"); pics != nullptr) sLogPictures = std::atoi(pics);
-  if (const char* fast = std::getenv("XD_FRAME_RATE_FAST"); fast != nullptr && fast[0] == '1') sFastToo = true;
+  if (const char* fast = std::getenv("XD_FRAME_RATE_FAST"); fast != nullptr && (fast[0] == '1' || fast[0] == '2')) {
+    sFastToo = true;
+    sFastSound = fast[0] == '2';
+  }
   if (const char* at = std::getenv("XD_FRAME_RATE_AT"); at != nullptr) {
     for (const char* q = at; *q != '\0' && sSwitchCount < 8;) {
       char* end = nullptr;
@@ -278,7 +353,9 @@ void PortFrameRate_BeforePresent(void) {
   sCounts.use = std::max(sCounts.use, use);
   if (use > 0.6f && sPause < kPausePictures) {
     sPause = kPausePictures;
+    sPauseWhy = "a frame's buffers over 60 % full";
     sCounts.full++;
+    std::fprintf(stderr, "[frame rate] in-between pictures left out for %u game pictures: a frame's buffers were %.0f%% full\n", kPausePictures, use * 100.0);
   }
   size_t partial = 0;
   const uint32_t pictures = PortFreeze_PictureCount(&partial);
@@ -301,12 +378,17 @@ void PortFrameRate_BeforePresent(void) {
   SoundCheck(fresh);
   if (sPause > 0) {
     sPause = fresh >= sPause ? 0 : sPause - fresh;
+    if (sPause == 0 && sPauseWhy != nullptr) {
+      std::fprintf(stderr, "[frame rate] in-between pictures back (the pause because of: %s ended)\n", sPauseWhy);
+      sPauseWhy = nullptr;
+    }
     sCounts.slow++;
     Why("PC too slow: pause", field, fresh, gap, info);
     return;
   }
-  if (lastHadBetween && fresh == 1 && gap == 3 && Strike()) {
+  if (lastHadBetween && fresh == 1 && gap == 3 && Strike("the game's picture came a field late right after an in-between picture, twice within 60 pictures")) {
     sCounts.slow++;
+    std::fprintf(stderr, "[frame rate] in-between pictures left out for %u game pictures: the game's picture came a field late right after an in-between picture, twice within %u pictures\n", kPausePictures, kStrikePictures);
     Why("late picture, twice", field, fresh, gap, info);
     return;
   }
@@ -409,6 +491,7 @@ void PortFrameRate_BeforePresent(void) {
   sBetween = true;
   sBetweenShown = true;
   sLastHadBetween = true;
+  if (drawn > 0) sDrawnAge = 0;
   if (high && drawn > 0) sPerPictureMs = sPerPictureMs == 0.0 ? spent / drawn : sPerPictureMs * 0.7 + (spent / drawn) * 0.3;
   sBetweenStart = spent;
   sBetweenDraws = drawn;
@@ -430,7 +513,16 @@ void PortFrameRate_AfterBegin(void) {
   const double took = NowMs() - start;
   sCounts.ms += took;
   if (sLogPictures >= 1) std::fprintf(stderr, "[frame rate] cost: %.2f ms for %u in-between drawings (of it handing over %.2f), %.2f ms for the exact one\n", sBetweenStart, sBetweenDraws, sHandoverMs, took);
-  if (sBetweenStart + took > kSlowMs * 0.5 * static_cast<double>(sBetweenWanted + 1) && !sFastToo) Strike();
+  if (sBetweenStart + took > kSlowMs * 0.5 * static_cast<double>(sBetweenWanted + 1) && !sFastToo) {
+    static uint32_t said = 0;
+    const bool pausing = Strike("an in-between drawing took too long, twice within 60 pictures");
+    if (said < 30) {
+      said++;
+      std::fprintf(stderr, "[frame rate] too dear: %u in-between drawings took %.1f ms (of it handing over %.1f ms), the exact one %.1f ms; limit %.1f ms%s\n",
+                   sBetweenDraws, sBetweenStart, sHandoverMs, took, kSlowMs * 0.5 * static_cast<double>(sBetweenWanted + 1),
+                   pausing ? "; second time lately: in-between pictures pause for 150 game pictures" : "; first time: forgiven");
+    }
+  }
   sCounts.blended += blended;
   sCounts.plain += plain;
 }

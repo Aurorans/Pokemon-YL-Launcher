@@ -61,6 +61,7 @@ line. Things are drawn in the order you call them (the last on top). You draw th
 | `mg_text(x, y, "text" [, color [, scale [, font [, alpha]]]])` | text in the game's font. `font` 0 is the field menu's, 1 the bold title font. |
 | `mg_text_center(x, y, width, "text" [, color [, scale [, font [, alpha]]]])` | the same, centred inside `width`. |
 | `mg_window(x, y, w, h [, "title"])` | one of the game's own windows, as the settings screens draw them. |
+| `mg_button("A", x, y [, size])` | **Needs 0.9.13.** The picture of a GameCube button (`"A" "B" "X" "Y" "Z" "L" "R" "START"`) as the game's own screens show it now: the GameCube's, or the one of the controller or keyboard the player uses (the Button pictures setting and their controls). `x, y` is the **middle** of the picture; `size` is a percentage (100 = the size of a hint bar's button, 25 to 400). It follows the player's device live. Use `button_label` ([story-scripts.md](story-scripts.md), "Button names and pictures") when you want the words ("Enter", "Cross") instead. Drawing only: nothing in the game changes. |
 | `mg_menu_sound(1, 2 or 3)` | the game's menu sounds: 1 cursor, 2 chosen, 3 back. |
 | `mg_sound(id)` | any of the game's own sounds by its number (the game's own sound call, as its scripts make it). The numbers are the game's; the decomp's source lists the ones its screens use. |
 | `mg_cue("name.wav")` | a short sound of your own from the `minigame/` folder (see the rules below). One cue at a time: a new one cuts the old. |

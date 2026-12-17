@@ -53,6 +53,7 @@ const char* PortXD_ShadersPreparedReport(void);
 const char* PortXD_PlaythroughReport(void);
 const char* PortSpeedups_Report(void);
 int PortXD_ReportMap(char* out, int size);
+void PortVideo_Notice(const char* text, double seconds);
 int PortXD_ReportHero(char* out, int size);
 uint32_t PortVI_GetFlipCount(void);
 uint32_t VIGetRetraceCount(void);
@@ -354,10 +355,26 @@ bool WriteBundle(Press& p) {
   return zipped;
 }
 
+std::string NoteFolder() {
+  std::string folder = ReportsFolder().string();
+  const char* home = std::getenv("HOME");
+  if (home != nullptr && home[0] != 0) {
+    const std::string base = home;
+    if (folder.size() > base.size() && folder.compare(0, base.size(), base) == 0) folder = "~" + folder.substr(base.size());
+  }
+  return folder;
+}
+
 void Save(Press p) {
   const bool zipped = WriteBundle(p);
   sDoneText = " - " + TrFmt(Tr("Bug report saved: %s (in %s)"), (p.name + (zipped ? ".zip" : "")).c_str(),
                             ReportsFolder().string().c_str());
+  if (p.crash == nullptr) {
+    const std::string note = TrFmt(Tr("Bug report saved: %s (in %s)"), (p.name + (zipped ? ".zip" : "")).c_str(),
+                                   NoteFolder().c_str());
+    std::fprintf(stderr, "[bug report] on-screen note: %s\n", note.c_str());
+    PortVideo_Notice(note.c_str(), 15.0);
+  }
   sState = 2;
 }
 
@@ -586,6 +603,8 @@ void PortXD_BugReport(void*, uint32_t field, uint32_t gameFrame) {
     sNoticeShown = true;
     sNoticeUntil = 0;
   }
+  std::fprintf(stderr, "[bug report] on-screen note: saving\n");
+  PortVideo_Notice(Tr("Saving bug report..."), 5.0);
   sState = 1;
   std::thread(Save, std::move(p)).detach();
 }

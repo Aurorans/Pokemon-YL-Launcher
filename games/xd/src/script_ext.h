@@ -37,6 +37,7 @@ bool CallStoryInt(const std::string& mod, const std::string& name, int64_t& out)
 void SetInStoryCall(bool on);
 bool CallStory(const std::string& mod, const std::string& name, const std::vector<engine::script::Value>& args);
 bool TalkStrip();
+bool StoryRunning();
 bool InStoryThread();
 void SetArming(bool on);
 

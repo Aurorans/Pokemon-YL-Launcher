@@ -64,6 +64,11 @@ extern "C" void PortXD_SaveSettings(void) {
   }
 }
 
+extern "C" void PortXD_GraphicsModeBackToAutomatic(void) {
+  namespace es = engine::settings;
+  if (es::Global().SetEnum("video.graphics_mode", "auto")) PortXD_SaveSettings();
+}
+
 extern "C" const char* PortXD_TestRunSwitch(void) {
   return xd::TestRunSwitchSet([](const char* n) { return static_cast<const char*>(std::getenv(n)); });
 }

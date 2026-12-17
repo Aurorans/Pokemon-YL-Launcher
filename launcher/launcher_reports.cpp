@@ -1186,6 +1186,36 @@ std::vector<PhoneFile> PhoneReportFiles(const fs::path& logsFolder, const fs::pa
     add("pack_making/" + Utf8(f.filename()), f,
         "the pack maker's log (what the converter said while it ran; no \"done\" or \"error\" line = it did not finish)", kPhoneLogCap);
   }
+  {
+    std::error_code ec;
+    for (fs::directory_iterator it(extraFolder, ec), end; !ec && it != end; it.increment(ec)) {
+      const std::string dir = Utf8(it->path().filename());
+      if (dir.size() < 6 || dir.compare(dir.size() - 5, 5, ".work") != 0 || !it->is_directory(ec)) {
+        continue;
+      }
+      const fs::path faces = it->path() / "faces";
+      const std::string base = "pack_making/" + dir + "/faces/";
+      std::vector<std::pair<fs::file_time_type, fs::path>> logs;
+      std::error_code ec2;
+      for (fs::directory_iterator f(faces, ec2), fend; !ec2 && f != fend; f.increment(ec2)) {
+        const std::string n = Utf8(f->path().filename());
+        if (n.rfind("render_", 0) == 0 && f->path().extension() == ".log" && f->is_regular_file(ec2)) {
+          logs.push_back({fs::last_write_time(f->path(), ec2), f->path()});
+        }
+      }
+      std::sort(logs.begin(), logs.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+      if (logs.size() > 6) {
+        logs.resize(6);
+      }
+      for (const auto& l : logs) {
+        add(base + Utf8(l.second.filename()), l.second, "the game's output while it drew faces (one drawing process)", 256ull << 10);
+      }
+      add(base + "render_icon.txt", faces / "render" / "render_icon.txt", "what the drawing game made and which pictures failed", kPhoneLogCap);
+      add(base + "giveup.txt", faces / "giveup.txt", "pictures given up (1 = to try alone at the end, x = tried alone, left out)", kPhoneLogCap);
+      add(base + "draw_crash.txt", faces / "draw_crash.txt", "the drawing process ended badly: which picture it was drawing", kPhoneLogCap);
+      add(base + "draw.current", faces / "render" / "draw.current", "the picture the drawing game was on when it last started one", 0);
+    }
+  }
   add("settings.ini", settingsIni, "the settings as they are now", 0);
   add("mods.ini", modsIni, "the mod list as it is now", 0);
   return out;

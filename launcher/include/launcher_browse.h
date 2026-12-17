@@ -45,6 +45,8 @@ struct Host {
   const std::vector<engine::mods::ModFolder>* found = nullptr;
   std::function<void()> reload;
   std::function<void(const std::string&)> log;
+  std::filesystem::path logsFolder;
+  std::function<void(const std::filesystem::path&)> openFolder;
   std::function<void(const std::string& url)> openUrl;
   std::function<SDL_Renderer*()> renderer;
   std::function<std::vector<std::pair<std::string, std::filesystem::path>>()> cardRoots;
@@ -249,6 +251,10 @@ class Browser {
   std::string installTitle_;
   bool resultShown_ = false;
   std::string resultMessage_, resultDetail_;
+  std::string resultFile_;
+  std::string wrapped_;
+  float wrappedWidth_ = -1;
+  bool resultSized_ = false;
   bool resultOk_ = false;
   int scriptAnswer_ = 0;
   int startCheck_ = 0;

@@ -2,6 +2,8 @@
 
 #include "controls_tables.h"
 
+#include <cctype>
+
 namespace engine::controls {
 
 namespace {
@@ -132,6 +134,31 @@ ButtonLabel GcInputLabel(const PortMap& map, GcInput input, Device device) {
   }
   const std::vector<Input> inputs = PadInputs(map.gamepad, input, device);
   return inputs.empty() ? ButtonLabel{} : InputLabel(inputs.front(), device);
+}
+
+ButtonLabel GcOwnLabel(GcInput input) {
+  if (static_cast<size_t>(input) >= kGcInputCount) {
+    return {};
+  }
+  std::string text = GcInputName(input);
+  if (input <= GcInput::Start) {
+    text = GcInputId(input);
+    for (char& c : text) {
+      c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+  }
+  return ButtonLabel{text, std::string("gc_") + GcInputId(input)};
+}
+
+std::optional<GcInput> GcInputFromScriptName(std::string_view name) {
+  std::string low;
+  for (char c : name) {
+    low += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  }
+  if (low == "up" || low == "down" || low == "left" || low == "right") {
+    low = "dpad_" + low;
+  }
+  return GcInputFromId(low);
 }
 
 }

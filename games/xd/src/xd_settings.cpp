@@ -75,11 +75,12 @@ void Register(es::Registry& registry) {
                        false, false)
                    .ForGames({kGameId})
                    .Implemented());
-  registry.Add(D::Bool("gameplay.exp_share_all", C::Gameplay, "Exp. Share for the whole team",
+  registry.Add(D::Enum("gameplay.team_exp_share", C::Gameplay, "Exp. Share for the whole team",
                        "Pokemon of your party that did not battle get half of the experience a battling one gets, as in the later games. "
-                       "You can switch it on or off at any time; it changes only how much experience is given. Off: the game's own experience, "
-                       "byte for byte. Never in Original or a Faithful playthrough; a game started with the old New Game choice keeps it on.",
-                       false, false)
+                       "Automatic: on with the Gen 6 and Gen 7 rules (like the real games), off with the others. On: with every rule set. "
+                       "Off: never; the game's own experience. You can change it at any time; it changes only how much experience is given. "
+                       "A game started with the old New Game choice keeps it on in Automatic.",
+                       {{"off", "Off"}, {"auto", "Automatic"}, {"on", "On"}}, "off", "auto")
                    .ForGames({kGameId})
                    .Implemented());
   registry.Add(D::Bool("gameplay.replay_bar", C::Gameplay, "Replay bar",

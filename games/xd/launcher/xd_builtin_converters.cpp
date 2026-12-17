@@ -204,6 +204,27 @@ void NotificationFrom(const fs::path& file, std::string& text, int& percent) {
     percent = from;
     text = words;
   }
+  if (stage == "faces" || stage == "pictures") text += " - " + std::string(engine::i18n::Tr("keep the app open and the screen on"));
+}
+
+std::string LeftOutNote(const fs::path& file) {
+  std::ifstream in(file, std::ios::binary);
+  if (!in) return std::string();
+  std::string line, last;
+  while (std::getline(in, line)) if (line.compare(0, 11, "faces_left ") == 0) last = line;
+  int forms = 0, species = 0;
+  if (last.empty() || std::sscanf(last.c_str() + 11, "%d %d", &forms, &species) != 2) return std::string();
+  std::string note;
+  char buf[256];
+  if (forms > 0) {
+    std::snprintf(buf, sizeof buf, engine::i18n::Tr("%d form pictures could not be drawn; they use the species' picture."), forms);
+    note += std::string(" ") + buf;
+  }
+  if (species > 0) {
+    std::snprintf(buf, sizeof buf, engine::i18n::Tr("%d Pokemon pictures could not be drawn; they use the box icon."), species);
+    note += std::string(" ") + buf;
+  }
+  return note;
 }
 
 std::mutex sResolvedLock;
@@ -279,7 +300,7 @@ int Run(const std::string& name, const std::vector<std::string>& arguments, cons
     helperStop = true;
     helper.join();
     portandroid::ConvertEnd(g_usum_cancel ? engine::i18n::Tr("Stopped. Open the app and press Continue to go on.")
-                            : code == 0   ? engine::i18n::Tr("Finished: the packs are made.")
+                            : code == 0   ? std::string(engine::i18n::Tr("Finished: the packs are made.")) + LeftOutNote(outputFile)
                                           : engine::i18n::Tr("It stopped. Open the app to see why."));
   }
   for (int fd : openFds) PortAndroid_CloseResolved(fd);

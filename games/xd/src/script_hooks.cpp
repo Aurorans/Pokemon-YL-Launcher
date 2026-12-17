@@ -1,6 +1,7 @@
 #include "xd_safari.h"
 #include "xd_field_pokemon.h"
 #include <controls.h>
+#include "button_label.h"
 #include "xd_shiny.h"
 #include "xd_mod_mail.h"
 #include "i18n.h"
@@ -205,6 +206,7 @@ constexpr const char* kHookAbility = "battle.ability";
 constexpr const char* kHookAiSwitch = "battle.ai_switch";
 constexpr const char* kHookAiItem = "battle.ai_item";
 constexpr const char* kHookReplayKept = "field.replay_kept";
+constexpr const char* kHookInputDevice = "input.device_changed";
 constexpr const char* kHookFoeTeam = "field.foe_team";
 constexpr const char* kHookController = "battle.controller";
 
@@ -224,7 +226,8 @@ constexpr const char* kPrelude =
     "AI = {ALLOW = 0, VETO = 1}\n"
     "CONTROLLER = {ONE = 1, TWO = 2}\n"
     "function on_replay_kept(f) on('field.replay_kept', function(e) f(e.label, e.battle, e.won) end) end\n"
-    "function on_foe_team(f) on('field.foe_team', function(e) f(e.battle, e.trainer, e.members, e) end) end\n";
+    "function on_foe_team(f) on('field.foe_team', function(e) f(e.battle, e.trainer, e.members, e) end) end\n"
+    "function on_input_changed(f) on('input.device_changed', function(e) f(e.device, e.previous) end) end\n";
 
 struct LastBattle {
   bool known = false;
@@ -1095,6 +1098,17 @@ Value ApiFieldInView(const std::string&, const std::vector<Value>& args, std::st
 
 Value ApiShinyOdds(const std::string&, const std::vector<Value>&, std::string&) { return Value::Int(xd::shiny::Odds()); }
 
+Value ApiButtonLabel(const std::string&, const std::vector<Value>& args, std::string& error) {
+  if (args.size() != 1 || args[0].kind != Value::Kind::String) { error = "button_label(\"A\"): the GameCube button's name (A B X Y Z L R START UP DOWN LEFT RIGHT STICK_UP... C_UP...)"; return Value(); }
+  const auto input = xd::buttonlabel::InputFromName(args[0].text);
+  xd::buttonlabel::Info info;
+  if (!input || !xd::buttonlabel::Lookup(*input, info)) return Value();
+  Value v = Value::Table();
+  v.Set("device", Value::Text(info.device)).Set("label", Value::Text(info.text)).Set("icon", Value::Text(info.icon)).Set("bound", Value::Bool(info.bound));
+  if (!info.key.empty()) v.Set("key", Value::Text(info.key));
+  return v;
+}
+
 Value ApiSafariResult(const std::string&, const std::vector<Value>&, std::string&) {
   const xd::safari::Result r = xd::safari::Last();
   Value v = Value::Table();
@@ -1411,6 +1425,13 @@ int OwnFloor(const std::string& mod, const std::string& room) {
   return r != nullptr ? static_cast<int>(r->id) : -1;
 }
 
+bool IsOwnFloor(const std::string& mod, int floor) {
+  for (const engine::mods::AddedRow& r : xd::added::Rows()) {
+    if (r.mod == mod && r.table == "floordata" && static_cast<int>(r.id) == floor) return true;
+  }
+  return false;
+}
+
 namespace { std::string sLoadProblems; }
 
 bool sUsesSafari = false;
@@ -1456,7 +1477,7 @@ void Install(const engine::mods::LoadResult& result) {
   using engine::script::Value;
   sHost = std::make_unique<engine::script::Host>(
       std::vector<std::string>{kHookDamage, kHookPredict, kHookMoveUsed, kHookTurnStart, kHookTurnEnd, kHookBattleEnd, kHookFieldRoomReady, kHookFieldBattleStart,
-                               kHookFieldBattleEnd, kHookFieldItemUse, kHookFieldStep, kHookFieldFlag, kHookFieldMoney, kHookFieldCaught, kHookFieldMenu, kHookAbility, kHookAiSwitch, kHookAiItem, kHookReplayKept, kHookController, kHookFoeTeam},
+                               kHookFieldBattleEnd, kHookFieldItemUse, kHookFieldStep, kHookFieldFlag, kHookFieldMoney, kHookFieldCaught, kHookFieldMenu, kHookAbility, kHookAiSwitch, kHookAiItem, kHookReplayKept, kHookController, kHookFoeTeam, kHookInputDevice},
       engine::script::Limits{},
       [](const std::string& line) { std::fprintf(stderr, "%s\n", line.c_str()); });
   sHost->SetFrameClock([] { return static_cast<uint64_t>(static_cast<uint32_t>(pokecoloFrameCounter)); });
@@ -1504,6 +1525,7 @@ void Install(const engine::mods::LoadResult& result) {
   sHost->SetApi("field_in_view", ApiFieldInView);
   sHost->SetApi("play_cry", ApiPlayCry);
   sHost->SetApi("shiny_odds", ApiShinyOdds);
+  sHost->SetApi("button_label", ApiButtonLabel);
   sHost->SetApi("money", ApiMoney);
   sHost->SetApi("pay", ApiPay);
   sHost->SetApi("set_trainer_team", ApiSetTrainerTeam);
@@ -1559,6 +1581,18 @@ void NotifyReplayKept(const char* label, uint32_t battle, int won) {
   Value e = Value::Table();
   e.Set("label", Value::Text(label != nullptr ? label : "")).Set("battle", static_cast<int64_t>(battle)).Set("won", static_cast<int64_t>(won != 0 ? 1 : 0));
   sHost->CallInt(kHookReplayKept, e, "ignored", 0);
+  ReportFailures();
+}
+void NotifyInputChanged() {
+  static uint32_t seen = 0;
+  if (xd::buttonlabel::Neutral()) return;
+  const uint32_t now = xd::buttonlabel::Changes();
+  if (now == seen) return;
+  seen = now;
+  if (!sHost || !sHost->HasHandlers(kHookInputDevice)) return;
+  Value e = Value::Table();
+  e.Set("device", Value::Text(xd::buttonlabel::Device())).Set("previous", Value::Text(xd::buttonlabel::PreviousDevice()));
+  sHost->CallInt(kHookInputDevice, e, "ignored", 0);
   ReportFailures();
 }
 std::string LoadProblems() { return sLoadProblems; }

@@ -54,6 +54,7 @@ Unknown fields are reported, never silently ignored. Every list is optional.
 | `move` | moves a joint by `by` (x, y, z) and turns it about y by `turn` degrees (exact only for a joint that has no x / z turn). `collision` moves collision with it: `{"record": n}` moves the whole collision record n (turning about its middle), `{"area": [x0, z0, x1, z1]}` moves the wall and ground triangles that lie wholly inside the rectangle. Door planes and event triangles never move. |
 | `pieces` | copies a joint tree of **another room** of the disc (with its meshes and textures) into the room as a new model. `at` is where the piece's **bottom centre** stands (the middle of its meshes' box, its lowest point at height `at[1]`); `turn` turns it about y first. The first piece from a room brings that room's big shared blobs (vertex arrays and pictures: about 0.5 MB from the Pokémon Center hall); more pieces from the same room share them. `hash`: that room's map SHA-1 (optional). `collide`: `"none"`, `"box"` (a box round the piece's meshes, standing at `at`; height from the mesh or `height`) or `"mesh"` (only for your own models, below). Lights stay the room's, so the piece takes the room's light. |
 | `pieces` with `gltf` | your **own model**: `{ "gltf": "parts/ramp.glb", "at": [x, y, z], "turn": 90, "scale": 1, "collide": "mesh" }`. The file is in the room's folder in the mod (`rooms/<name>/parts/ramp.glb`) and is part of the recipe (a changed model file counts as a changed recipe for the save question). Not together with `from`, `model`, `joint`. See "Your own models" below. |
+| `scroll` (own models) | `{ "material name": [u, v] }`: that material's picture slides for ever, picture widths a second. See "Moving water" below (needs 0.9.13). |
 | `"mirror": true` (pieces of the game, patches) | the piece drawn mirrored: east and west swapped in its own frame, before its `turn` (its meshes' hidden sides are swapped with it, so it is not drawn inside out). A mirrored and turned piece of a room no longer looks like the place it came from. |
 | `base_transform` | `{ "mirror": true, "scale": 2.5, "turn": 90, "at": [x, y, z] }`: the **base room itself** (its models and its collision together) mirrored east-west, made `scale` times bigger, turned about y and moved, in that order, before anything else of the recipe. The room keeps the base's light, camera and script, and walks like it: its ground heights, banks and walls are transformed with it. Not together with `shape`. `hide` names the base's joints as before; `move` should not be used with it. Only for a base whose top joints turn about y alone (the report says so otherwise). The Safari Zone's garden is the Pre Gym basement this way. |
 | `solids` | **your own shapes drawn with the look of the game's meshes**: `{ "surfaces": { name: surface, ... }, "faces": [ { "surface": "thatch", "points": [[x, y, z], ...], "u": [x, y, z], "shade": 0.8 }, ... ] }`. Each face is flat (3 to 64 corners in order round it, counter-clockwise seen from the side that shows) and tiled by its surface as a shape's walls are (`surfaces` as in a shape; `size` = the units one picture rectangle covers on the face). `u` = the direction the picture's u runs along the face (default: the first edge); `shade` = the colour times this (the light painted in: darker for a roof's side away from the sun). All faces become one new model. No collision: add `walls` or `boxes`. Example: the Safari Zone's huts (thatch roof, plank walls) in `tools/story/examples/safari_zone/make_recipes.py`. |
@@ -156,7 +157,7 @@ What is read: one **.glb** (or a .gltf with its data inside as `data:` addresses
 transforms, `POSITION`, `TEXCOORD_0`, `COLOR_0` (optional), indices of any size, and per material the **base colour factor** and **base colour
 texture**. The pictures must be **PNG** (8 bits per colour: grey, RGB, palette, with or without alpha; not interlaced), inside the .glb. What is **not**
 read yet (said in words when a file needs it): other picture types, a second set of texture coordinates, normals (the model is lit by its vertex
-colours only: its colour is the base colour times `COLOR_0`; the room's lights do not shade it), animations, skins, morph targets, transparency
+colours only: its colour is the base colour times `COLOR_0`; the room's lights do not shade it), animations (but see "Moving water" below: a picture can slide), skins, morph targets, transparency
 (the alpha of the colour is ignored; a picture's alpha is kept in the picture but the model is drawn opaque), extensions (a file that *requires*
 one, such as compressed meshes, is refused).
 
@@ -172,6 +173,34 @@ the model's **own origin** stands (not its bottom centre as with a piece of the 
 **Which faces are drawn.** glTF's front faces are counter-clockwise seen from outside; the game's are clockwise. The importer turns every triangle
 round, so you write the model the way every glTF tool does and the outside is what you see. With `"doubleSided": true` on the material both sides
 are drawn.
+
+### Moving water (`"scroll"`, needs 0.9.13)
+
+A picture of your own model can **slide for ever**: a creek that flows, a conveyor, a waterfall, while everything else in the room stands still.
+Say it in the recipe, on the piece, by the **name of the material** in your .glb (in Blender: the material's name):
+
+```json
+{ "gltf": "parts/creek.glb", "at": [0, 0.3, -14], "scroll": { "water": [0, 0.5] } }
+```
+
+- `[u, v]` = how many **picture widths a second** the picture slides: `u` along the picture's u (left to right in the picture), `v` along its v (top to
+  bottom). `[0, 0.5]` = half a picture every second along v. The picture moves the way the numbers say: a positive `v` moves it towards bigger v on the
+  model. Use a minus sign for the other way. Up to 8 a second; `[0, 0]` is refused (leave the material out).
+- Only the materials named in `scroll` move. The other materials of the piece, the other pieces and the room stand still.
+- The material must have a **picture** (base colour texture). The picture must be **a power of two wide and high** (16, 32, 64, 128, 256, 512): the game
+  can only repeat such pictures, and a sliding picture is set to repeat by the builder, whatever the model file says. For another size the builder writes a
+  plain warning ("... can not repeat ...") and the picture smears at its edge instead of flowing. Draw the picture so that its left and right edges, and its
+  top and bottom edges, fit together, or the loop shows a seam.
+- The slide loops for ever, so the builder picks a loop length (1 to 120 seconds) in which the picture moves a **whole number of picture widths**: no jump
+  where the loop starts again. A speed such as 0.5 or 0.25 or 0.3 is exact; a speed like 0.37 is moved to the nearest speed that loops cleanly and the report
+  says which (`warning: "scroll" u of "water" is 0.37 a second; ... it flows at 0.375 a second`).
+- The speed is the same at 30 and 60 pictures a second (the in-between pictures only draw the slide in smaller steps), on any PC.
+- Without `scroll` nothing changes: a room is built byte for byte as before. Only your own models can slide: a piece of the game moves as the game made it
+  (animated pieces of the game are still not copied animated).
+- The build report says it: `the material "water" flows: 0 across, 0.5 along, a second (the loop lasts 2 seconds)`.
+- For a program: the model set gets a material animation (HSD: matanim joint, texture animation of texture 0, tracks "translate u" and "translate v", one loop
+  of `30 x seconds` frames); the game starts it by itself when it opens the room's model (rate 0.5, looping). The example is
+  `tools/examples/room_scroll` (`make_example.py --out <folder>` draws its own pictures).
 
 ### Collision of your own model (`"collide": "mesh"`)
 

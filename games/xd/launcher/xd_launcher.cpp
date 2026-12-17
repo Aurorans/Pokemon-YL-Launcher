@@ -20,6 +20,7 @@
 #include "xd_presence.h"
 #include "xd_settings.h"
 #include "xd_user_folder.h"
+#include "xd_mod_mode.h"
 #include "xd_playthrough_files.h"
 #include "xd_script_effects.h"
 #include "xd_rulesets.h"
@@ -313,6 +314,27 @@ std::string EditionRefusal(int answer) {
 }
 }
 
+std::vector<launcher::GameInfo::Saves::ModeSave> ModeSavesOf() {
+  std::vector<launcher::GameInfo::Saves::ModeSave> out;
+  namespace em = engine::mods;
+  std::vector<em::Message> messages;
+  const char* cardDir = std::getenv("XD_CARD_DIR");
+  const fs::path base = cardDir != nullptr && cardDir[0] != 0 ? fs::path(cardDir) : xd::SaveDataFolder(xd::UsingXGSaves());
+  for (const em::ModFolder& f : em::FindMods(xd::SettingsFolder() / L"mods", messages)) {
+    if (f.manifest.modes.empty()) continue;
+    launcher::GameInfo::Saves::ModeSave m;
+    m.id = f.manifest.id;
+    m.name = f.manifest.name.empty() ? f.manifest.id : f.manifest.name;
+    for (const em::ModeDef& d : f.manifest.modes) m.modes += (m.modes.empty() ? "" : ", ") + (d.label.empty() ? d.id : d.label);
+    m.folder = base / L"mod_modes" / fs::path(xd::modmode::FolderOf(f.manifest.id));
+    m.asideFolder = base / L"save_backups" / L"mode_saves";
+    std::error_code ec;
+    if (!fs::is_directory(m.folder, ec) || fs::is_empty(m.folder, ec)) continue;
+    out.push_back(std::move(m));
+  }
+  return out;
+}
+
 launcher::GameInfo::SaveRow SaveRowOf(const fs::path& cardRoot) {
   namespace ep = engine::playthrough;
   launcher::GameInfo::SaveRow row;
@@ -344,6 +366,7 @@ launcher::GameInfo::SaveRow SaveRowOf(const fs::path& cardRoot) {
   } else if (!ep::ReadFile(xd::playthrough::SetupFileFor(id), setup, error)) {
     row.setup = Tr("its setup file can't be read");
   } else {
+    xd::playthrough::LeaveOutModeOnlyMods(setup);
     row.setup = ep::Label(setup);
     if (setup.edition == "xg") row.edition = "XG";
     const std::string style = RandomizerStyle(setup.seed);
@@ -576,6 +599,7 @@ void ReadSetup(const std::vector<uint8_t>& data, SaveSummary& out) {
     out.setupNotes.push_back(Fmt(Tr("The setup file next to this save can't be read (%s): %s"), error.c_str(), Utf8(file).c_str()));
     return;
   }
+  xd::playthrough::LeaveOutModeOnlyMods(setup);
   out.setup.push_back({Tr("Game engine"),
                        setup.engineChanged.empty()
                            ? std::string(ep::EngineName(setup.engine))
@@ -1513,6 +1537,7 @@ int main(int argc, char** argv) {
   game.logsFolder = xd::UserFolder() / L"logs";
   game.recordingsFolder = xd::UserFolder() / L"recordings";
   game.saveBackupsFolder = engine::memcard::backups::FolderFor(xd::CardRoot());
+  game.saves.modeSaves = ModeSavesOf;
   game.cardFolder = [](const std::string& card) { return CardFolderOf(fs::path(), card); };
   game.saves.restored = NoteRestored;
   if (xd::SaveSlotsInUse()) {

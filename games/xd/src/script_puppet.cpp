@@ -109,6 +109,9 @@ float sHero = 17.0f, sLong = 6.0f;
 int sFitHold = 0;
 float sWantHist[30];
 int sWantAt = -1;
+bool sTrailBody = false;
+float sMidX = 0.0f, sMidZ = 0.0f, sZLen = 0.0f;
+std::vector<GSvec> sHeroTrail;
 float sRoomV = 0.0f;
 float sHeight = 6.0f;
 int sBall = 0;
@@ -191,6 +194,12 @@ int NationalOf(int species) {
   for (const engine::pokedex::Species& sp : xd::pokedex::All())
     if (static_cast<int>(sp.index) == species) return sp.national;
   return 0;
+}
+bool TrailSpecies(int species) {
+  static const int kTrail[] = {23, 24, 95, 130, 147, 148, 206, 208, 329, 336, 350, 367, 368, 384, 497, 718};
+  const int n = NationalOf(species);
+  for (int k : kTrail) if (n == k) return true;
+  return false;
 }
 bool LongBody(int species) {
   static const int kLong[] = {23, 24, 95, 147, 148, 206, 208, 329, 336, 350, 367, 368, 384, 497, 718};
@@ -303,6 +312,9 @@ bool LoadOnce() {
       if (sScale > 8.0f) sScale = 8.0f;
       sHeight = h * sScale;
       sHero = hero, sLong = std::fmax(wide, h) * sScale;
+      static const bool trailOn = [] { const char* e = std::getenv("XD_FOLLOWER_TRAIL"); return e == nullptr || e[0] != '0'; }();
+      sMidX = 0.5f * (hi.x + lo.x), sMidZ = 0.5f * (hi.z + lo.z), sZLen = hi.z - lo.z;
+      sTrailBody = trailOn && !sLying && TrailSpecies(sSpecies), sHeroTrail.clear();
       sUpright = h > 1.15f * zext;
       sHoverLift = sHover ? 0.2f * hero - lo.y * sScale : 0.0f;
       std::fprintf(stderr, "[puppet] species %d: model %d loaded, model height %.2f, long %.2f, hero %.2f, drawn %.2f = %.2f heroes (scale %.3f, %.1f m), lowest %.2f%s%s%s%s (front-back %.2f, side to side %.2f)\n", sSpecies, id, h, wide,
@@ -679,6 +691,67 @@ void Frame(const GSvec& pos, const GSvec& rot, bool shown) {
         std::fprintf(stderr, "[puppet] room: dist %.1f free %.1f%s -> fit %.2f (want %.2f), push %.1f\n", dist, free, wall ? " (wall)" : "", sRoomK, kWant, sPush);
     }
     s.x *= sRoomK, s.y *= sRoomK, s.z *= sRoomK;
+  }
+  if (sTrailBody && !CycleOn() && sBall == 0) {
+    GSvec h{0, 0, 0};
+    peopleGetPos(0, 0x64, &h);
+    if (!sHeroTrail.empty()) {
+      const GSvec& last = sHeroTrail.back();
+      const float jx = h.x - last.x, jz = h.z - last.z;
+      if (first || jx * jx + jz * jz > 80.0f * 80.0f) sHeroTrail.clear();
+    }
+    if (sHeroTrail.empty()) {
+      float ux = pos.x - h.x, uz = pos.z - h.z;
+      const float ul = std::sqrt(ux * ux + uz * uz);
+      if (ul > 1.0f) ux /= ul, uz /= ul;
+      else ux = -std::sin(rot.y), uz = -std::cos(rot.y);
+      for (int k = 200; k >= 1; k--) sHeroTrail.push_back({h.x + ux * static_cast<float>(k), h.y, h.z + uz * static_cast<float>(k)});
+      sHeroTrail.push_back(h);
+    } else {
+      const GSvec& last = sHeroTrail.back();
+      if ((h.x - last.x) * (h.x - last.x) + (h.z - last.z) * (h.z - last.z) >= 1.5f * 1.5f) {
+        sHeroTrail.push_back(h);
+        if (sHeroTrail.size() > 400) sHeroTrail.erase(sHeroTrail.begin(), sHeroTrail.begin() + 100);
+      }
+    }
+    auto back = [&](float dist) {
+      GSvec prev = h;
+      float left = dist;
+      float dx = 0.0f, dz = 0.0f;
+      for (size_t i = sHeroTrail.size(); i-- > 0;) {
+        const GSvec& q = sHeroTrail[i];
+        dx = q.x - prev.x, dz = q.z - prev.z;
+        const float seg = std::sqrt(dx * dx + dz * dz);
+        if (seg >= left && seg > 1e-4f) {
+          const float t = left / seg;
+          return GSvec{prev.x + dx * t, prev.y + (q.y - prev.y) * t, prev.z + dz * t};
+        }
+        left -= seg, prev = q;
+      }
+      const float dl = std::sqrt(dx * dx + dz * dz);
+      if (dl > 1e-4f) prev.x += dx / dl * left, prev.z += dz / dl * left;
+      return prev;
+    };
+    const float extra = 0.6f * std::fmax(0.0f, sHeight - 0.5f * sHero);
+    const float bodyScale = sScale * sRoomK;
+    const float boxLen = sZLen > 0.001f ? sZLen * bodyScale : sLong * sRoomK;
+    const float gap = (0.6f + 0.6f * std::fmin(1.0f, boxLen / sHero)) * sHero + extra * sRoomK, halfLen = 0.5f * boxLen;
+    const GSvec front = back(gap), mid = back(gap + halfLen);
+    p.y += mid.y - pos.y;
+    const float chord = std::hypot(front.x - mid.x, front.z - mid.z);
+    if (sReact <= 0 && chord > 0.6f * halfLen) {
+      const float yaw = std::atan2(front.x - mid.x, front.z - mid.z);
+      sYaw += std::remainder(yaw - sYaw, 6.2831853f) * 0.5f;
+      sYaw = std::remainder(sYaw, 6.2831853f);
+      r.y = sYaw;
+    }
+    const float mx = sMidX * bodyScale, mz = sMidZ * bodyScale, cy = std::cos(r.y), sy = std::sin(r.y);
+    p.x = mid.x - (mx * cy + mz * sy), p.z = mid.z - (-mx * sy + mz * cy);
+    static const bool tlog = std::getenv("XD_FOLLOWER_TRAIL_LOG") != nullptr;
+    static int tn = 0;
+    if (tlog && ++tn % 10 == 0)
+      std::fprintf(stderr, "[puppet] trail: hero %.1f %.1f, body middle %.1f %.1f (%.1f from him), front end %.1f %.1f (%.1f from him), long %.1f, yaw %.0f\n", h.x, h.z, mid.x, mid.z,
+                   std::hypot(mid.x - h.x, mid.z - h.z), front.x, front.z, std::hypot(front.x - h.x, front.z - h.z), sLong * sRoomK, r.y * 57.29578f);
   }
   if (CycleOn()) {
     GSvec h{0, 0, 0};

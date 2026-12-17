@@ -1,6 +1,7 @@
 #include "font_compose.h"
 
 #include <algorithm>
+#include <cmath>
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
@@ -180,6 +181,7 @@ const std::vector<char32_t> kChars = [] {
   std::vector<char32_t> v = {U';', U'"', U'\u00B7', U'\u00B0', U'\u2013', U'\u2014', U'\u2026', U'\u00BF', U'\u00A1', U'\u00AB', U'\u00BB', U'\u00DF', U'\u2039', U'\u203A'};
   for (const Accented& a : kAccented) v.push_back(a.c);
   for (char32_t c : {U'\u3001', U'\u301C', U'\uFF08', U'\uFF09'}) v.push_back(c);
+  for (char32_t c : {U'\u2605', U'\u2606', U'\u2665', U'\u25CF'}) v.push_back(c);
   return v;
 }();
 
@@ -210,6 +212,7 @@ class Maker {
       case U'\uFF09': return Wide(U')', false, out);
       default: break;
     }
+    if (c == U'\u2605' || c == U'\u2606' || c == U'\u2665' || c == U'\u25CF') return Symbol(c, out);
     if (const Accented* a = AccentedOf(c)) return AccentLetter(*a, out);
     return false;
   }
@@ -225,6 +228,49 @@ class Maker {
   }
   bool Done(const Canvas& cv, int advance, FontGlyph& out) const { return cv.Done(advance, f_.cellH, out); }
 
+  static bool InStar(double x, double y, double k) {
+    double px[10], py[10];
+    for (int i = 0; i < 10; i++) {
+      const double a = -3.14159265358979 / 2 + i * 3.14159265358979 / 5, r = (i % 2 == 0 ? 1.0 : 0.4) * k;
+      px[i] = r * std::cos(a), py[i] = r * std::sin(a);
+    }
+    bool in = false;
+    for (int i = 0, j = 9; i < 10; j = i++)
+      if ((py[i] > y) != (py[j] > y) && x < (px[j] - px[i]) * (y - py[i]) / (py[j] - py[i]) + px[i]) in = !in;
+    return in;
+  }
+  bool Symbol(char32_t c, FontGlyph& out) {
+    const FontGlyph* h = Get(U'H');
+    if (h == nullptr) h = Get(U'A');
+    if (h == nullptr) h = Get(U'0');
+    if (h == nullptr) return false;
+    const Ink k = InkOf(*h);
+    const int size = std::max(5, k.H());
+    const int bottom = k.y1;
+    const double half = size / 2.0;
+    Canvas cv;
+    for (int py = 0; py < size; py++)
+      for (int pxl = 0; pxl < size; pxl++) {
+        int hit = 0;
+        for (int sy = 0; sy < 4; sy++)
+          for (int sx = 0; sx < 4; sx++) {
+            const double x = (pxl + (sx + 0.5) / 4 - half) / half, y = (py + (sy + 0.5) / 4 - half) / half;
+            bool in = false;
+            if (c == U'\u2665') {
+              const double hx = x * 1.2, hy = 0.13 - y * 1.15;
+              const double t = hx * hx + hy * hy - 1;
+              in = t * t * t - hx * hx * hy * hy * hy <= 0;
+            } else if (c == U'\u25CF') {
+              in = x * x + y * y <= 0.6 * 0.6;
+            } else {
+              in = InStar(x, y + 0.08, 1.12) && (c == U'\u2605' || !InStar(x, y + 0.08, 0.52));
+            }
+            hit += in;
+          }
+        if (hit) cv.Put(pxl, bottom - size + 1 + py, uint8_t((hit * 15 + 8) / 16 ? (hit * 15 + 8) / 16 : 1));
+      }
+    return Done(cv, size + 1, out);
+  }
   bool Semicolon(FontGlyph& out) {
     const FontGlyph* colon = Get(U':');
     const FontGlyph* comma = Get(U',');

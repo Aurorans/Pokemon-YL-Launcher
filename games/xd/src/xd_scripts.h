@@ -20,6 +20,7 @@ bool UsesPages();
 std::string ActiveText();
 std::string LoadProblems();
 void NotifyReplayKept(const char* label, uint32_t battle, int won);
+void NotifyInputChanged();
 
 }
 

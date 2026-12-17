@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <map>
@@ -428,6 +429,7 @@ bool GltfRead(const uint8_t* bytes, size_t size, MeshModel& out, std::string& pr
   if (const json::Value* mats = Get(g.doc, "materials")) {
     for (const json::Value& m : mats->items) {
       MeshMaterial mm;
+      if (const json::Value* nm = Get(m, "name"); nm != nullptr && nm->kind == json::Value::Kind::String) mm.name = nm->text;
       if (const json::Value* ds = Get(m, "doubleSided")) mm.doubleSided = ds->boolean;
       if (const json::Value* pbr = Get(m, "pbrMetallicRoughness")) {
         if (const json::Value* f = Get(*pbr, "baseColorFactor"); f != nullptr && f->items.size() == 4) {
@@ -600,9 +602,80 @@ uint16_t Rgb565(const uint8_t* p) { return uint16_t(((p[0] >> 3) << 11) | ((p[1]
 
 }
 
-bool HsdAddMeshModel(HsdArchive& into, const MeshModel& m, float scale, float turn, float x, float y, float z, std::string& problem, uint32_t* newRoot, uint32_t* bytesAdded) {
+namespace {
+
+struct ScrollLoop { int frames = 0; float distance[2] = {0, 0}; float realSpeed[2] = {0, 0}; };
+ScrollLoop ChooseScrollLoop(float u, float v) {
+  const float speed[2] = {u, v};
+  ScrollLoop best;
+  double bestError = 1e30;
+  for (int seconds = 1; seconds <= 120; seconds++) {
+    double error = 0;
+    float dist[2] = {0, 0};
+    for (int k = 0; k < 2; k++) {
+      if (speed[k] == 0) continue;
+      const double want = double(speed[k]) * seconds;
+      double whole = std::floor(std::fabs(want) + 0.5);
+      if (whole < 1) whole = 1;
+      if (want < 0) whole = -whole;
+      dist[k] = float(whole);
+      error = std::max(error, std::fabs(whole - want) / std::fabs(want));
+    }
+    if (error < bestError - 1e-9) {
+      bestError = error;
+      best.frames = int(kScrollFramesPerSecond) * seconds;
+      for (int k = 0; k < 2; k++) best.distance[k] = dist[k], best.realSpeed[k] = dist[k] / float(seconds);
+      if (error <= 0.002) break;
+    }
+  }
+  return best;
+}
+
+std::vector<uint8_t> RampTrack(float distance, int frames) {
+  std::vector<uint8_t> out;
+  const auto putFloat = [&](float f) {
+    uint32_t u;
+    std::memcpy(&u, &f, 4);
+    for (int i = 0; i < 4; i++) out.push_back(uint8_t(u >> (8 * i)));
+  };
+  out.push_back(0x02);
+  putFloat(0.f);
+  for (uint32_t wait = uint32_t(frames);;) {
+    uint8_t b = wait & 0x7F;
+    wait >>= 7;
+    if (wait) b |= 0x80;
+    out.push_back(b);
+    if (!wait) break;
+  }
+  out.push_back(0x01);
+  putFloat(distance);
+  return out;
+}
+
+}
+
+bool HsdAddMeshModel(HsdArchive& into, const MeshModel& m, float scale, float turn, float x, float y, float z, std::string& problem, uint32_t* newRoot, uint32_t* bytesAdded,
+                     const std::vector<MeshScroll>* scroll, std::vector<std::string>* notes) {
   if (into.FindPublic("scene_data") < 0) { problem = "the room's map has no scene_data"; return false; }
   if (!(scale > 0) || scale > 1e4f) { problem = "\"scale\" must be a number above 0"; return false; }
+  std::vector<const MeshScroll*> scrollOf(m.materials.size(), nullptr);
+  if (scroll != nullptr) {
+    for (const MeshScroll& sc : *scroll) {
+      bool found = false;
+      for (size_t i = 0; i < m.materials.size(); i++) {
+        if (m.materials[i].name != sc.material) continue;
+        found = true;
+        if (m.materials[i].image < 0) { problem = "\"scroll\": the material \"" + sc.material + "\" has no picture to slide (give it a base colour texture)"; return false; }
+        scrollOf[i] = &sc;
+      }
+      if (!found) {
+        std::string names;
+        for (const MeshMaterial& mm : m.materials) names += (names.empty() ? "\"" : ", \"") + mm.name + "\"";
+        problem = "\"scroll\": the model has no material named \"" + sc.material + "\" (its materials: " + names + ")";
+        return false;
+      }
+    }
+  }
   const uint32_t startSize = uint32_t(into.data.size());
   const auto fail = [&](const std::string& why) {
     problem = why;
@@ -622,6 +695,7 @@ bool HsdAddMeshModel(HsdArchive& into, const MeshModel& m, float scale, float tu
   w.a.SetF32(root + 0x20, 1), w.a.SetF32(root + 0x24, 1), w.a.SetF32(root + 0x28, 1);
   w.a.SetF32(root + 0x2C, x), w.a.SetF32(root + 0x30, y), w.a.SetF32(root + 0x34, z);
   uint32_t lastDobj = 0;
+  std::vector<const MeshScroll*> dobjScroll;
   std::map<int, uint32_t> imageDesc;
   for (size_t mi = 0; mi < m.materials.size(); mi++) {
     if (byMaterial[mi].empty()) continue;
@@ -737,7 +811,11 @@ bool HsdAddMeshModel(HsdArchive& into, const MeshModel& m, float scale, float tu
       w.a.SetU32(tobj + 0xC, 4);
       w.a.SetF32(tobj + 0x1C, 1), w.a.SetF32(tobj + 0x20, 1), w.a.SetF32(tobj + 0x24, 1);
       const bool pow2 = (im.width & (im.width - 1)) == 0 && (im.height & (im.height - 1)) == 0 && im.width % 4 == 0 && im.height % 4 == 0;
-      const uint32_t wrap = (im.repeat && pow2) ? 1 : 0;
+      const bool sliding = scrollOf[mi] != nullptr;
+      const uint32_t wrap = ((im.repeat || sliding) && pow2) ? 1 : 0;
+      if (sliding && !pow2 && notes != nullptr)
+        notes->push_back("warning: the picture of the material \"" + mat.name + "\" is " + std::to_string(im.width) + " x " + std::to_string(im.height) +
+                         ", not a power of two (16, 32, 64, 128, 256, 512), so it can not repeat: it will smear at its edge instead of flowing. Make the picture 64 x 64, 128 x 128 ...");
       w.a.SetU32(tobj + 0x34, wrap), w.a.SetU32(tobj + 0x38, wrap);
       w.U8(tobj + 0x3C, 1), w.U8(tobj + 0x3D, 1);
       w.a.SetU32(tobj + 0x40, 0x00040010);
@@ -755,10 +833,62 @@ bool HsdAddMeshModel(HsdArchive& into, const MeshModel& m, float scale, float tu
     if (lastDobj == 0) w.Ptr(root + 0x10, dobj);
     else w.Ptr(lastDobj + 4, dobj);
     lastDobj = dobj;
+    dobjScroll.push_back(scrollOf[mi]);
   }
   if (lastDobj == 0) return fail("the model has no triangles");
+  uint32_t matAnimList = 0;
+  bool anyScroll = false;
+  for (const MeshScroll* sc : dobjScroll) anyScroll = anyScroll || sc != nullptr;
+  if (anyScroll) {
+    const uint32_t tree = w.Alloc(0x0C, 4);
+    uint32_t prev = 0;
+    for (size_t d = 0; d < dobjScroll.size(); d++) {
+      const uint32_t ma = w.Alloc(0x10, 4);
+      if (prev == 0) w.Ptr(tree + 8, ma);
+      else w.Ptr(prev, ma);
+      prev = ma;
+      const MeshScroll* sc = dobjScroll[d];
+      if (sc == nullptr) continue;
+      const ScrollLoop loop = ChooseScrollLoop(sc->u, sc->v);
+      if (notes != nullptr) {
+        for (int k = 0; k < 2; k++) {
+          const float want = k == 0 ? sc->u : sc->v;
+          if (want != 0 && std::fabs(loop.realSpeed[k] - want) > 0.02f * std::fabs(want)) {
+            char line[240];
+            std::snprintf(line, sizeof line, "warning: \"scroll\" %s of \"%s\" is %g a second; to loop without a jump it flows at %g a second", k == 0 ? "u" : "v", sc->material.c_str(), double(want), double(loop.realSpeed[k]));
+            notes->push_back(line);
+          }
+        }
+        char line[240];
+        std::snprintf(line, sizeof line, "the material \"%s\" flows: %g across, %g along, a second (the loop lasts %d seconds)", sc->material.c_str(), double(loop.realSpeed[0]), double(loop.realSpeed[1]), loop.frames / int(kScrollFramesPerSecond));
+        notes->push_back(line);
+      }
+      const uint32_t tex = w.Alloc(0x18, 4);
+      w.Ptr(ma + 8, tex);
+      const uint32_t ao = w.Alloc(0x10, 4);
+      w.Ptr(tex + 8, ao);
+      w.a.SetF32(ao + 4, float(loop.frames));
+      uint32_t lastTrack = 0;
+      for (int k = 0; k < 2; k++) {
+        if (loop.distance[k] == 0) continue;
+        const std::vector<uint8_t> bytes = RampTrack(loop.distance[k], loop.frames);
+        const uint32_t data = w.Alloc((bytes.size() + 3) / 4 * 4, 4);
+        std::memcpy(&w.a.data[data], bytes.data(), bytes.size());
+        const uint32_t fo = w.Alloc(0x14, 4);
+        w.a.SetU32(fo + 4, uint32_t(bytes.size()));
+        w.U8(fo + 0xC, uint8_t(2 + k));
+        w.Ptr(fo + 0x10, data);
+        if (lastTrack == 0) w.Ptr(ao + 8, fo);
+        else w.Ptr(lastTrack, fo);
+        lastTrack = fo;
+      }
+    }
+    const uint32_t list = w.Alloc(8, 4);
+    w.Ptr(list, tree);
+    matAnimList = list;
+  }
   w.a.data.resize((w.a.data.size() + 31) / 32 * 32, 0);
-  if (!HsdAddModelSet(into, root, problem)) {
+  if (!HsdAddModelSet(into, root, problem, matAnimList)) {
     into.data.resize(startSize);
     into.slots.erase(std::lower_bound(into.slots.begin(), into.slots.end(), startSize), into.slots.end());
     return false;

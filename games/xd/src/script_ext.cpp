@@ -241,6 +241,8 @@ struct Page {
   std::string needNote;
   int columns = 0;
   bool cancel = true;
+  bool confirmCancel = true;
+  std::string confirmText;
   bool real = true;
 };
 struct Runner {
@@ -248,7 +250,9 @@ struct Runner {
   int cursor = 0, top = 0, purchases = 0;
   int msgPage = 0;
   uint16_t lastBought = 0;
-  std::vector<bool> chosen;
+  std::vector<bool> chosen, startTicks;
+  bool confirming = false;
+  int confirmCursor = 0;
   std::string note;
   bool done = false, cancelled = false;
   int rows() const {
@@ -299,6 +303,7 @@ void Start(Runner& r, const Page& p) {
   r.page = p;
   r.chosen.assign(p.choices.size(), false);
   for (size_t i = 0; i < p.startChosen.size() && i < r.chosen.size(); i++) r.chosen[i] = p.startChosen[i];
+  r.startTicks = r.chosen;
   r.cursor = std::clamp(p.start, 0, std::max(0, static_cast<int>(p.choices.size()) - 1));
   for (std::string& c : r.page.choices) c = Fill(p.mod, c);
   for (std::string& c : r.page.notes) c = Fill(p.mod, c);
@@ -308,6 +313,18 @@ void Start(Runner& r, const Page& p) {
 
 void Step(Runner& r, uint16_t pressed, uint16_t repeat) {
   const int n = r.rows();
+  if (r.confirming) {
+    if (repeat & (kUp | kDown)) r.confirmCursor = 1 - r.confirmCursor;
+    if (pressed & kA) {
+      if (r.confirmCursor == 1) r.done = r.cancelled = true;
+      else r.confirming = false;
+      std::fprintf(stderr, "[script %s] pick: cancel asked: %s (%d ticked)\n", r.page.mod.c_str(), r.confirmCursor == 1 ? "Cancel (page closed)" : "Keep choosing", r.picked());
+    } else if (pressed & kB) {
+      r.confirming = false;
+      std::fprintf(stderr, "[script %s] pick: cancel asked: B = Keep choosing (%d ticked)\n", r.page.mod.c_str(), r.picked());
+    }
+    return;
+  }
   if (r.page.kind == Page::Kind::List && r.page.columns > 1) {
     const int c = r.page.columns;
     if (repeat & kLeft) r.cursor = (r.cursor % c == 0) ? std::min(n - 1, r.cursor + c - 1) : r.cursor - 1;
@@ -336,6 +353,12 @@ void Step(Runner& r, uint16_t pressed, uint16_t repeat) {
   if (r.cursor < r.top) r.top = r.cursor;
   if (r.cursor >= r.top + visible) r.top = r.cursor - visible + 1;
   if ((pressed & kB) && r.page.cancel) {
+    if (r.page.kind == Page::Kind::Pick && r.page.confirmCancel && r.chosen != r.startTicks) {
+      r.confirming = true, r.confirmCursor = 0;
+      std::fprintf(stderr, "[script %s] pick: B with changed ticks: asking \"keep choosing?\"\n", r.page.mod.c_str());
+      return;
+    }
+    if (r.page.kind == Page::Kind::Pick && r.page.confirmCancel) std::fprintf(stderr, "[script %s] pick: B with nothing changed: the page closes at once\n", r.page.mod.c_str());
     r.done = r.cancelled = true;
     return;
   }
@@ -403,7 +426,15 @@ void Step(Runner& r, uint16_t pressed, uint16_t repeat) {
   }
 }
 
+void DrawRunnerPage(const Runner& r);
 void DrawRunner(const Runner& r) {
+  DrawRunnerPage(r);
+  if (!r.confirming) return;
+  ImDrawList* dl = port_imgui::Foreground();
+  xd::ui::NpcMessage(dl, std::string(), r.page.confirmText.empty() ? std::string(Tr("Keep your choices?")) : r.page.confirmText, 0);
+  xd::ui::ChoiceBox(dl, {Tr("Keep choosing"), Tr("Cancel")}, r.confirmCursor, 0);
+}
+void DrawRunnerPage(const Runner& r) {
   ImDrawList* dl = port_imgui::Foreground();
   if (r.page.kind == Page::Kind::List && r.page.columns > 1) {
     xd::ui::Dim(dl, 150);
@@ -1293,6 +1324,7 @@ Value ApiFill(const std::string& mod, const std::vector<Value>& args, std::strin
   return Value::Text(Fill(mod, args[0].text));
 }
 
+constexpr int64_t kMaxChoices = 256;
 bool ReadPage(const std::string& mod, const Value& t, Page::Kind kind, Page& page, std::string& why) {
   if (t.kind != Value::Kind::Table) { why = "a table is needed: {title = ..., text = ..., choices = {...}, on_choice = \"story function\"}"; return false; }
   page = Page();
@@ -1306,8 +1338,10 @@ bool ReadPage(const std::string& mod, const Value& t, Page::Kind kind, Page& pag
   }
   Text(t, "on_choice", page.callback, 60);
   if (const Value* c = Field(t, "cancel"); c != nullptr && c->kind == Value::Kind::Bool) page.cancel = c->boolean;
+  if (const Value* c = Field(t, "confirm_cancel"); c != nullptr && c->kind == Value::Kind::Bool) page.confirmCancel = c->boolean;
+  Text(t, "confirm_text", page.confirmText, 60);
   if (const Value* ch = Field(t, "choices"); ch != nullptr && ch->kind != Value::Kind::Nil) {
-    if (ch->kind != Value::Kind::List || ch->fieldValues.size() > 64) { why = "choices is a list of up to 64 texts"; return false; }
+    if (ch->kind != Value::Kind::List || ch->fieldValues.size() > static_cast<size_t>(kMaxChoices)) { why = "choices is a list of up to 256 texts"; return false; }
     for (const Value& e : ch->fieldValues) {
       if (e.kind != Value::Kind::String) { why = "every choice is a text"; return false; }
       page.choices.push_back(e.text.substr(0, 60));
@@ -1320,7 +1354,7 @@ bool ReadPage(const std::string& mod, const Value& t, Page::Kind kind, Page& pag
       page.notes.push_back(e.text.substr(0, kind == Page::Kind::Pick ? 240 : 120));
     }
   }
-  if (const Value* st = Field(t, "start"); st != nullptr && st->kind == Value::Kind::Int) page.start = static_cast<int>(std::clamp<int64_t>(st->integer, 1, 64)) - 1;
+  if (const Value* st = Field(t, "start"); st != nullptr && st->kind == Value::Kind::Int) page.start = static_cast<int>(std::clamp<int64_t>(st->integer, 1, kMaxChoices)) - 1;
   if (const Value* co = Field(t, "columns"); co != nullptr && co->kind == Value::Kind::Int) {
     if (kind != Page::Kind::List || co->integer < 1 || co->integer > 8) { why = "columns is 1 to 8 (mod_page only)"; return false; }
     page.columns = static_cast<int>(co->integer);
@@ -1949,6 +1983,8 @@ Hud sHud;
 
 std::atomic<int> sExpPercent{100};
 std::atomic<int> sModLevelCap{100};
+std::atomic<int> sModFriendMult{1};
+std::atomic<int> sModTeamShare{0};
 bool sModCapWrote = false;
 
 void Reset() {
@@ -1965,6 +2001,8 @@ void Reset() {
   sHud = Hud();
   sExpPercent = 100;
   sModLevelCap = 100;
+  sModTeamShare = 0;
+  sModFriendMult = 1;
   if (sModCapWrote) xdExpLevelLimit = 100, sModCapWrote = false;
 }
 
@@ -2017,10 +2055,12 @@ Value ApiModHud(const std::string& mod, const std::vector<Value>& args, std::str
 }
 
 Value ApiExpRules(const std::string& mod, const std::vector<Value>& args, std::string& error) {
-  const char* usage = "exp_rules{percent = 100, level_cap = 100}";
+  const char* usage = "exp_rules{percent = 100, level_cap = 100, team_exp_share = false, friendship_gain = 1}";
   if (args.size() != 1 || args[0].kind != Value::Kind::Table) { error = usage; return Value(); }
   const Value* p = Field(args[0], "percent");
   const Value* c = Field(args[0], "level_cap");
+  const Value* t = Field(args[0], "team_exp_share");
+  const Value* fg = Field(args[0], "friendship_gain");
   if (p != nullptr && p->kind != Value::Kind::Nil) {
     if (p->kind != Value::Kind::Int || p->integer < 10 || p->integer > 1000) { error = std::string(usage) + ": percent is a whole number 10..1000"; return Value(); }
     if (sExpPercent.exchange(static_cast<int>(p->integer)) != p->integer)
@@ -2034,6 +2074,16 @@ Value ApiExpRules(const std::string& mod, const std::vector<Value>& args, std::s
       xdExpLevelLimit = static_cast<unsigned char>(cap);
       sModCapWrote = true;
     }
+  }
+  if (t != nullptr && t->kind != Value::Kind::Nil) {
+    if (t->kind != Value::Kind::Bool) { error = std::string(usage) + ": team_exp_share is true or false"; return Value(); }
+    const int on = t->boolean ? 1 : 0;
+    if (sModTeamShare.exchange(on) != on) std::fprintf(stderr, "[script %s] exp_rules: Exp. Share for the whole team %s\n", mod.c_str(), on ? "forced on" : "as the setting says");
+  }
+  if (fg != nullptr && fg->kind != Value::Kind::Nil) {
+    if (fg->kind != Value::Kind::Int || fg->integer < 1 || fg->integer > 4) { error = std::string(usage) + ": friendship_gain is a whole number 1..4"; return Value(); }
+    const int m = static_cast<int>(fg->integer);
+    if (sModFriendMult.exchange(m) != m) std::fprintf(stderr, "[script %s] exp_rules: friendship gains x%d\n", mod.c_str(), m);
   }
   return Value::Bool(true);
 }
@@ -2088,6 +2138,7 @@ void SetArming(bool on) { sArming = on; }
 
 void AppendTalkTexts(std::vector<std::pair<uint32_t, std::string>>& out) { AppendTalkTextsImpl(out); }
 bool InStoryThread() { return InStory(); }
+bool StoryRunning() { return sInStory; }
 bool TalkStrip() { return TalkStripOn(); }
 
 void RunPending() {
@@ -2275,6 +2326,22 @@ void BattleEnded() {
 }
 
 extern "C" int PortXD_ModExpPercent(void) { return xd::scriptext::sExpPercent.load(std::memory_order_relaxed); }
+extern "C" {
+void PortXD_RealFriendFilter(void* pokemon, uint16_t item, uint16_t filter);
+uint16_t pokemon_GetFriend(void* pokemon);
+uint16_t pokemon_GetPoolFriend(void* pokemon);
+void pokemon_SetFriend(void* pokemon, uint16_t value);
+void pokemonGetFriendFormPokemonFriendFilterId(void* pokemon, uint16_t item, uintptr_t filter) {
+  const int mult = xd::scriptext::sModFriendMult.load(std::memory_order_relaxed);
+  if (mult <= 1 || pokemon == nullptr) { PortXD_RealFriendFilter(pokemon, item, static_cast<uint16_t>(filter)); return; }
+  const int before = pokemon_GetFriend(pokemon), poolBefore = pokemon_GetPoolFriend(pokemon);
+  PortXD_RealFriendFilter(pokemon, item, static_cast<uint16_t>(filter));
+  const int after = pokemon_GetFriend(pokemon), poolAfter = pokemon_GetPoolFriend(pokemon);
+  if (after > before) pokemon_SetFriend(pokemon, static_cast<uint16_t>(std::min(255, before + (after - before) * mult)));
+  if (poolAfter > poolBefore) pokemon_SetPoolFriend(reinterpret_cast<Pokemon*>(pokemon), static_cast<uint16_t>(std::min(255, poolBefore + (poolAfter - poolBefore) * mult)));
+}
+}
+extern "C" int PortXD_ModTeamShare(void) { return xd::scriptext::sModTeamShare.load(std::memory_order_relaxed); }
 extern "C" int PortXD_ModLevelCap(void) { return xd::scriptext::sModLevelCap.load(std::memory_order_relaxed); }
 
 extern "C" void PortXD_ScriptRunPending(void) {

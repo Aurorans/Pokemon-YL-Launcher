@@ -16,6 +16,7 @@
 
 #include "detmath.h"
 #include "n3ds_assemble.h"
+#include "n3ds_draw.h"
 #include "n3ds_faces.h"
 #include "n3ds_image.h"
 #include "n3ds_plan.h"
@@ -447,7 +448,7 @@ struct Faces {
   }
   void unlink_(const fs::path& l) { std::error_code ec; fs::remove(l, ec); }
 
-  void run_renderer(const std::vector<std::string>& items, const std::string& tag) {
+  int run_renderer(const std::vector<std::string>& items, const std::string& tag) {
     const fs::path work = a.work, out = work / "render";
     const fs::path st = work / ("settings_" + tag), ad = work / ("appdata_" + tag);
     for (const fs::path& d : {out, st / "extra_assets", ad / "Pokemon XD", work / ("card_" + tag), work / ("cache_" + tag)}) fs::create_directories(d);
@@ -468,20 +469,20 @@ struct Faces {
     std::string list;
     for (size_t i = 0; i < items.size(); i++) list += (i ? "," : "") + items[i];
     env["XD_RENDER_ICON"] = list;
-    try { a.run(a.xd_exe, {a.xd_disc}, &env, (work / ("render_" + tag + ".log")).string()); } catch (...) {}
+    env["XD_RENDER_DRAW_CURRENT"] = "1";
+    int rc = -1;
+    try { rc = a.run(a.xd_exe, {a.xd_disc}, &env, (work / ("render_" + tag + ".log")).string()); } catch (...) {}
     unlink_(l1); unlink_(l2);
+    return rc;
   }
+
+  bool stopped() const { return a.cancelled && a.cancelled(); }
 
   std::vector<std::string> render_all(const std::vector<std::string>& items, const std::vector<std::string>& names, const std::string& tag, const char* label) {
     const fs::path out = fs::path(a.work) / "render";
     fs::create_directories(out);
     for (size_t i = 0; i < items.size(); i++) { const fs::path p = out / names[i]; if (fs::exists(p) && !whole_png_file(p)) fs::remove(p); }
-    std::vector<std::string> need;
-    for (size_t i = 0; i < items.size(); i++) if (!fs::exists(out / names[i])) need.push_back(items[i]);
     const int total = (int)items.size();
-    const int runs = std::max(1, std::min(a.xd_runs, (int)std::max<size_t>(need.size(), 1)));
-    std::vector<std::vector<std::string>> pieces((size_t)runs);
-    for (int k = 0; k < runs; k++) for (size_t i = need.size() * (size_t)k / (size_t)runs; i < need.size() * (size_t)(k + 1) / (size_t)runs; i++) pieces[(size_t)k].push_back(need[i]);
     std::atomic<bool> stop{false};
     std::thread watcher([&]() {
       while (!stop) {
@@ -491,54 +492,27 @@ struct Faces {
         for (int i = 0; i < 10 && !stop; i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
       }
     });
-    auto draw = [&](int k) {
-      int n = 0;
-      std::vector<std::string> part;
-      size_t size = 0;
-      auto flush = [&]() {
-        if (part.empty()) return;
-        const auto t0 = std::chrono::steady_clock::now();
-        run_renderer(part, tag + std::to_string(k) + "_" + std::to_string(n));
-        char b[160];
-        snprintf(b, sizeof b, "render %s%d.%d: %d pictures asked, %.0f s", tag.c_str(), k, n, (int)part.size(), std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
-        a.log(b);
-        n++;
-        part.clear();
-        size = 0;
-      };
-#ifdef __ANDROID__
-      std::map<std::string, std::string> name_of;
-      for (size_t i = 0; i < items.size(); i++) name_of[items[i]] = names[i];
-      std::set<std::string> given_up;
-      size_t last_missing = (size_t)-1;
-      for (int round = 0; round <= 600; round++) {
-        std::vector<std::string> miss;
-        for (auto& it : pieces[(size_t)k]) if (!given_up.count(it) && !fs::exists(out / name_of[it])) miss.push_back(it);
-        if (miss.empty()) break;
-        if (miss.size() == last_missing) { a.log("render: " + name_of[miss.front()] + " was not drawn twice: given up"); given_up.insert(miss.front()); last_missing = (size_t)-1; continue; }
-        last_missing = miss.size();
-        for (auto& it : miss) {
-          if (!part.empty() && size + it.size() + 1 > 24000) flush();
-          part.push_back(it);
-          size += it.size() + 1;
-        }
-        flush();
-      }
-#else
-      for (auto& it : pieces[(size_t)k]) {
-        if (!part.empty() && size + it.size() + 1 > 24000) flush();
-        part.push_back(it);
-        size += it.size() + 1;
-      }
-      flush();
-#endif
+    DrawArgs d;
+    d.out = out.string();
+    d.giveup_file = (fs::path(a.work) / "giveup.txt").string();
+    d.crash_note = (fs::path(a.work) / "draw_crash.txt").string();
+    d.max_rounds = a.draw_rounds;
+    d.cancelled = a.cancelled;
+    d.log = a.log;
+    d.run = [&](const std::vector<std::string>& part, const std::string& rtag) {
+      const auto t0 = std::chrono::steady_clock::now();
+      const int rc = run_renderer(part, rtag);
+      std::string shown = rtag;
+      for (char& c : shown) if (c == '_') c = '.';
+      char b[160];
+      snprintf(b, sizeof b, "render %s: %d pictures asked, %.0f s", shown.c_str(), (int)part.size(), std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+      a.log(b);
+      return rc;
     };
-    std::vector<std::thread> th;
-    for (int k = 0; k < runs; k++) if (!pieces[(size_t)k].empty()) th.emplace_back(draw, k);
-    for (auto& t : th) t.join();
+    draw_items(d, items, names, tag, a.xd_runs);
     stop = true;
     watcher.join();
-    a.progress(total, total, label);
+    if (!stopped()) a.progress(total, total, label);
     std::vector<std::string> missing;
     for (auto& nm : names) if (!fs::exists(out / nm)) missing.push_back(nm);
     return missing;
@@ -613,12 +587,14 @@ struct Faces {
       std::vector<std::string> items, names;
       for (int n : order) { items.push_back(face_item(n, views[n], std::to_string(n))); names.push_back(std::to_string(n) + ".png"); }
       auto missing = render_all(items, names, "f", "faces");
+      if (stopped()) return;
       if (!missing.empty()) { std::string s = "faces not drawn: ["; for (size_t i = 0; i < missing.size(); i++) s += (i ? ", " : "") + missing[i]; a.log(s + "]"); }
     }
     const fs::path out = work / "render";
     std::vector<int> bad;
     for (int n : order) {
       const int sp = species_of(n);
+      if (a.draw_rounds > 1 && !fs::exists(out / (std::to_string(n) + ".png"))) continue;
       bool b = hand_share(sp) != 0.0;
       double hs = 0, hd = 0;
       const bool handed = hand_framing(sp, &hs, &hd);
@@ -649,6 +625,7 @@ struct Faces {
         for (int n : wl) { items.push_back(face_item(n, wide[n], "w" + std::to_string(n))); names.push_back("w" + std::to_string(n) + ".png"); }
         render_all(items, names, "w", "faces (second look)");
       }
+      if (stopped()) return;
       Views nv;
       for (int n : wl) {
         const fs::path p = out / ("w" + std::to_string(n) + ".png");
@@ -659,19 +636,32 @@ struct Faces {
       const fs::path mf = work / "mended.json";
       std::set<int> done_m;
       if (fs::exists(mf)) { try { JV d = json_read_file(mf.string()); for (auto& x : d.arr) done_m.insert(x.as_int()); } catch (const std::exception&) {} }
-      for (auto& kv : nv) if (!done_m.count(kv.first) && fs::exists(out / (std::to_string(kv.first) + ".png"))) fs::remove(out / (std::to_string(kv.first) + ".png"));
+      for (auto& kv : nv) if (!done_m.count(kv.first) && fs::exists(out / (std::to_string(kv.first) + ".png"))) {
+        std::error_code ec;
+        fs::remove(out / (std::to_string(kv.first) + ".png.old"), ec);
+        fs::rename(out / (std::to_string(kv.first) + ".png"), out / (std::to_string(kv.first) + ".png.old"), ec);
+      }
       {
         std::vector<std::string> items, names;
         for (auto& kv : nv) { items.push_back(face_item(kv.first, kv.second, std::to_string(kv.first))); names.push_back(std::to_string(kv.first) + ".png"); }
         render_all(items, names, "m", "faces (second look)");
       }
+      for (auto& kv : nv) {
+        std::error_code ec;
+        const fs::path png = out / (std::to_string(kv.first) + ".png"), old = out / (std::to_string(kv.first) + ".png.old");
+        if (!fs::exists(old)) continue;
+        if (!fs::exists(png)) fs::rename(old, png, ec); else fs::remove(old, ec);
+      }
+      if (stopped()) return;
       std::string s = "[";
       bool first = true;
       for (auto& kv : nv) { s += (first ? "" : ", ") + std::to_string(kv.first); first = false; }
       write_text(mf, s + "]", false);
     }
+    if (stopped()) return;
     cut(nats, why);
     icons(nats);
+    report_left_out();
   }
 
   void icons(const std::vector<int>& nats) {
@@ -692,6 +682,7 @@ struct Faces {
       names.push_back("s" + std::to_string(nat) + ".png");
     }
     auto missing = render_all(items, names, "p", "box pictures");
+    if (stopped()) return;
     if (!missing.empty()) { std::string s = "box pictures not drawn: ["; for (size_t i = 0; i < missing.size(); i++) s += (i ? ", " : "") + missing[i]; a.log(s + "]"); }
     const fs::path out = fs::path(a.work) / "render";
     int done[2] = {0, 0};
@@ -722,6 +713,14 @@ struct Faces {
     a.log("box pictures: " + std::to_string(done[0]) + " species (Gen 5-7), " + std::to_string(done[1]) + " (Gen 4)" + (failed.empty() ? "" : "; not made: " + failed));
   }
 
+  int left_forms = 0, left_species = 0;
+  void report_left_out() {
+    if (left_forms == 0 && left_species == 0) return;
+    a.log("faces left out: " + std::to_string(left_forms) + " form pictures could not be drawn (they use the species' picture), " + std::to_string(left_species) +
+          " species pictures could not be drawn (they use the box icon)");
+    if (a.left_out) a.left_out(left_forms, left_species);
+  }
+
   void cut(const std::vector<int>& nats, const Why& why) {
     for (int part = 0; part < 2; part++) {
       const fs::path root = part == 0 ? fs::path(a.pack) : fs::path(a.extra_pack);
@@ -748,7 +747,8 @@ struct Faces {
           }
         }
         auto w = why.find(nat);
-        if (fm != a.forms.end()) continue;
+        if (fm != a.forms.end()) { left_forms++; continue; }
+        if (w == why.end() || w->second.empty()) left_species++;
         rep.push_back({nat, (part == 1 ? "not drawn (" : "box icon (") + (w != why.end() && !w->second.empty() ? w->second : std::string("render missing")) + ")"});
       }
       std::string s = rep.empty() ? "{}" : "{\n";

@@ -18,6 +18,7 @@ struct MeshImage {
 };
 
 struct MeshMaterial {
+  std::string name;
   float color[4] = {1, 1, 1, 1};
   int image = -1;
   bool doubleSided = false;
@@ -42,8 +43,14 @@ bool PngDecode(const uint8_t* bytes, size_t size, int& width, int& height, std::
 
 std::vector<std::array<float, 9>> MeshWorldTriangles(const MeshModel& m, float scale, float turnDegrees, float x, float y, float z);
 
+struct MeshScroll {
+  std::string material;
+  float u = 0, v = 0;
+};
+constexpr float kScrollFramesPerSecond = 30.f;
+
 bool HsdAddMeshModel(HsdArchive& into, const MeshModel& m, float scale, float turnDegrees, float x, float y, float z, std::string& problem, uint32_t* newRoot = nullptr,
-                     uint32_t* bytesAdded = nullptr);
+                     uint32_t* bytesAdded = nullptr, const std::vector<MeshScroll>* scroll = nullptr, std::vector<std::string>* notes = nullptr);
 
 bool HsdMakeModelArchive(const MeshModel& m, float scale, std::vector<uint8_t>& out, std::string& problem);
 

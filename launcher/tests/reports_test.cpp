@@ -649,6 +649,12 @@ static void TestPhoneReport(const fs::path& root) {
   for (int i = 0; i < 60000; i++) big += std::string(99, 'x') + "\n";
   big += "last line\n";
   Write(base / L"extra_assets" / L"big.log", big);
+  fs::create_directories(base / L"extra_assets" / L"usum_gen57.work" / L"faces" / L"render", ec);
+  Write(base / L"extra_assets" / L"usum_gen57.work" / L"faces" / L"render_f0_0.log", "game output\n");
+  Write(base / L"extra_assets" / L"usum_gen57.work" / L"faces" / L"giveup.txt", "12.png\t1\n");
+  Write(base / L"extra_assets" / L"usum_gen57.work" / L"faces" / L"draw_crash.txt", "render: the drawing process ended\n");
+  Write(base / L"extra_assets" / L"usum_gen57.work" / L"faces" / L"render" / L"render_icon.txt", "game GXXE01\n");
+  Write(base / L"extra_assets" / L"usum_gen57.work" / L"faces" / L"render" / L"draw.current", "12\n");
   const auto files = rp::PhoneReportFiles(base / L"logs", base / L"extra_assets", base / L"settings.ini", base / L"mods.ini");
   std::vector<std::string> names;
   for (const auto& f : files) names.push_back(f.name);
@@ -659,6 +665,9 @@ static void TestPhoneReport(const fs::path& root) {
   CHECK(!has("logs/test_2026-11-29_10-00-00_p4.log"));
   CHECK(has("pack_making/pbr.log") && !has("pack_making/pbr_version.txt"));
   CHECK(has("settings.ini") && !has("mods.ini"));
+  CHECK(has("pack_making/usum_gen57.work/faces/render_f0_0.log") && has("pack_making/usum_gen57.work/faces/giveup.txt") &&
+        has("pack_making/usum_gen57.work/faces/draw_crash.txt") && has("pack_making/usum_gen57.work/faces/render_icon.txt") &&
+        has("pack_making/usum_gen57.work/faces/draw.current"));
   rp::Identity who;
   who.userName = "sam";
   const fs::path zipPath = base / L"report.zip";

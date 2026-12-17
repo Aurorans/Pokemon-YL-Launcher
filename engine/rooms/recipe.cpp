@@ -235,9 +235,28 @@ bool ParseRecipe(const std::string& text, RoomRecipe& r, Problems& problems) {
     r.move.push_back(m);
   });
   list("pieces", doc, [&](const json::Value& o, Ctx& ic) {
-    Known(o, {"from", "model", "joint", "at", "turn", "hash", "collide", "height", "gltf", "scale", "mirror", "comment"}, ic);
+    Known(o, {"from", "model", "joint", "at", "turn", "hash", "collide", "height", "gltf", "scale", "mirror", "scroll", "comment"}, ic);
     RecipePiece p;
     Str(Field(o, "gltf"), p.gltf, ic, "gltf");
+    if (const json::Value* sc = Field(o, "scroll")) {
+      if (p.gltf.empty()) ic.Bad("\"scroll\" is for your own model (\"gltf\"): a piece of the game moves as the game made it");
+      if (!IsObject(*sc)) ic.Bad("\"scroll\" is { \"material name\": [u, v], ... }: picture widths a second across and along");
+      else {
+        for (const std::string& name : sc->order) {
+          const json::Value& uv = sc->fields.at(name);
+          std::array<float, 2> s = {0, 0};
+          if (name.empty() || !IsArray(uv) || uv.items.size() != 2 || uv.items[0].kind != json::Value::Kind::Number || uv.items[1].kind != json::Value::Kind::Number ||
+              !std::isfinite(uv.items[0].number) || !std::isfinite(uv.items[1].number)) {
+            ic.Bad("\"scroll\": \"" + name + "\" must be two numbers [u, v], picture widths a second across and along (0 = not that way)");
+            continue;
+          }
+          s = {float(uv.items[0].number), float(uv.items[1].number)};
+          if (std::fabs(s[0]) > 8 || std::fabs(s[1]) > 8) ic.Bad("\"scroll\": \"" + name + "\" is faster than 8 picture widths a second");
+          else if (s[0] == 0 && s[1] == 0) ic.Bad("\"scroll\": \"" + name + "\" is [0, 0]: leave the material out instead");
+          else p.scroll.push_back({name, s});
+        }
+      }
+    }
     if (const json::Value* m = Field(o, "mirror")) {
       if (m->kind != json::Value::Kind::Bool) ic.Bad("\"mirror\" is true or false");
       else p.mirror = m->boolean;
@@ -718,6 +737,11 @@ std::string RecipeToJson(const RoomRecipe& r) {
       else s += "{ \"from\": \"" + p.from + "\", \"model\": " + std::to_string(p.model) + ", \"joint\": " + std::to_string(p.joint) + ", \"at\": [" + f(p.at[0]) + ", " + f(p.at[1]) + ", " + f(p.at[2]) + "]" + (p.scale != 1 ? ", \"scale\": " + f(p.scale) : std::string());
       if (p.turn != 0) s += ", \"turn\": " + f(p.turn);
       if (p.mirror) s += ", \"mirror\": true";
+      if (!p.scroll.empty()) {
+        s += ", \"scroll\": {";
+        for (size_t i = 0; i < p.scroll.size(); i++) s += (i ? ", \"" : " \"") + p.scroll[i].first + "\": [" + f(p.scroll[i].second[0]) + ", " + f(p.scroll[i].second[1]) + "]";
+        s += " }";
+      }
       if (p.collide != "none") s += ", \"collide\": \"" + p.collide + "\", \"height\": " + f(p.height);
       if (!p.hash.empty()) s += ", \"hash\": \"" + p.hash + "\"";
       s += " }";
@@ -1191,7 +1215,12 @@ bool ApplyRecipe(const RoomRecipe& r, const RoomInputs& in, RoomOutputs& out, Pr
       }
       std::string problem;
       uint32_t added = 0;
-      if (!HsdAddMeshModel(map, pit->second, p.scale, p.turn, p.at[0], p.at[1], p.at[2], problem, nullptr, &added)) {
+      std::vector<MeshScroll> scrolls;
+      for (const auto& sc : p.scroll) scrolls.push_back(MeshScroll{sc.first, sc.second[0], sc.second[1]});
+      std::vector<std::string> notes;
+      const bool built = HsdAddMeshModel(map, pit->second, p.scale, p.turn, p.at[0], p.at[1], p.at[2], problem, nullptr, &added, scrolls.empty() ? nullptr : &scrolls, &notes);
+      for (const std::string& n : notes) out.report.push_back(what + ": " + n);
+      if (!built) {
         bad(what + ": " + problem);
         continue;
       }

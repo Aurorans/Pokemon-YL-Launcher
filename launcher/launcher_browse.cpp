@@ -95,6 +95,48 @@ std::string Count(uint64_t n) {
   return s;
 }
 
+std::string WrapToWidth(const std::string& text, float width) {
+  std::string out;
+  size_t pos = 0;
+  while (pos <= text.size()) {
+    size_t end = text.find('\n', pos);
+    if (end == std::string::npos) end = text.size();
+    std::string line = text.substr(pos, end - pos);
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    size_t indent = 0;
+    while (indent < line.size() && line[indent] == ' ') indent++;
+    const std::string pad(std::min<size_t>(indent, 8), ' ');
+    bool first = true;
+    while (!line.empty()) {
+      const std::string prefix = first ? std::string() : pad + "  ";
+      if (ImGui::CalcTextSize((prefix + line).c_str()).x <= width) {
+        out += prefix + line;
+        line.clear();
+        break;
+      }
+      size_t lo = 1, hi = line.size();
+      while (lo < hi) {
+        const size_t mid = (lo + hi + 1) / 2;
+        if (ImGui::CalcTextSize((prefix + line.substr(0, mid)).c_str()).x <= width) lo = mid;
+        else hi = mid - 1;
+      }
+      size_t cut = lo;
+      while (cut < line.size() && (static_cast<unsigned char>(line[cut]) & 0xC0) == 0x80) cut--;
+      if (cut == 0) cut = lo;
+      const size_t space = line.rfind(' ', cut);
+      if (space != std::string::npos && space > indent && cut < line.size()) cut = space + 1;
+      out += prefix + line.substr(0, cut) + "\n";
+      line.erase(0, cut);
+      first = false;
+    }
+    out += "\n";
+    if (end >= text.size()) break;
+    pos = end + 1;
+  }
+  while (!out.empty() && out.back() == '\n') out.pop_back();
+  return out;
+}
+
 std::string SafeName(const std::string& name) {
   std::string out;
   for (unsigned char c : name) {
@@ -1360,6 +1402,34 @@ void Browser::InstallDone(bool ok, const std::string& message, const std::string
   resultOk_ = ok;
   resultMessage_ = message;
   resultDetail_ = detail;
+  resultFile_.clear();
+  wrappedWidth_ = -1;
+  resultSized_ = false;
+  if (!detail.empty() && !host_.testRun) {
+    std::error_code ec;
+    fs::path folder = host_.logsFolder.empty() ? host_.stateFolder.parent_path() / "logs" : host_.logsFolder;
+    fs::create_directories(folder, ec);
+    char stamp[32] = {};
+    const std::time_t now = std::time(nullptr);
+    std::tm tmv{};
+#if defined(_WIN32)
+    localtime_s(&tmv, &now);
+#else
+    localtime_r(&now, &tmv);
+#endif
+    std::strftime(stamp, sizeof stamp, "%Y%m%d_%H%M%S", &tmv);
+    const fs::path file = folder / (std::string("mod_check_") + SafeName(installTitle_) + "_" + stamp + ".txt");
+    std::ofstream out(file, std::ios::binary);
+    if (out) {
+      out << installTitle_ << "\n" << message << "\n\n" << detail << "\n";
+      out.close();
+      if (out) {
+        const std::u8string u8 = file.u8string();
+        resultFile_.assign(reinterpret_cast<const char*>(u8.data()), u8.size());
+        Log("install: the check report is saved in " + resultFile_);
+      }
+    }
+  }
   resultShown_ = true;
   installOpen_ = true;
   Log(std::string("install: ") + (ok ? "done: " : "NOT installed: ") + message);
@@ -1916,8 +1986,17 @@ void Browser::DrawWindows(const Ui& ui) {
 
   if (installOpen_ && !ImGui::IsPopupOpen("###browseinstall")) ImGui::OpenPopup("###browseinstall");
   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-  if (ImGui::BeginPopupModal((Fmt(Tr("Installing %s"), installTitle_.c_str()) + "###browseinstall").c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-    ImGui::PushTextWrapPos(ui.W(540));
+  const bool bigResult = resultShown_ && !installBusy_ && !installAsk_ && !resultDetail_.empty();
+  if (bigResult) {
+    const ImVec2 vp = ImGui::GetMainViewport()->Size;
+    ImGui::SetNextWindowSizeConstraints(ImVec2(std::min(vp.x * 0.95f, 420 * ui.scale), std::min(vp.y * 0.95f, 320 * ui.scale)), ImVec2(vp.x * 0.98f, vp.y * 0.98f));
+    if (!resultSized_) {
+      resultSized_ = true;
+      ImGui::SetNextWindowSize(ImVec2(std::min(vp.x * 0.9f, 900 * ui.scale), std::min(vp.y * 0.9f, 600 * ui.scale)), ImGuiCond_Always);
+    }
+  }
+  if (ImGui::BeginPopupModal((Fmt(Tr("Installing %s"), installTitle_.c_str()) + "###browseinstall").c_str(), nullptr, bigResult ? ImGuiWindowFlags_None : ImGuiWindowFlags_AlwaysAutoResize)) {
+    ImGui::PushTextWrapPos(bigResult ? 0.0f : ui.W(540));
     if (installBusy_) {
       const int step = installStep_;
       const uint64_t done = installDone_, total = installTotal_;
@@ -1964,9 +2043,25 @@ void Browser::DrawWindows(const Ui& ui) {
     } else if (resultShown_) {
       ImGui::TextColored(resultOk_ ? ui.good : ui.bad, "%s", resultMessage_.c_str());
       if (!resultDetail_.empty()) {
-        ImGui::BeginChild("##installdetail", ImVec2(ui.W(520), 180 * ui.scale), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened);
-        ImGui::TextUnformatted(resultDetail_.c_str());
-        ImGui::EndChild();
+        const float footer = ImGui::GetFrameHeightWithSpacing() + ImGui::GetTextLineHeightWithSpacing() * (resultFile_.empty() ? 1 : 3) + 14 * ui.scale;
+        const ImVec2 box(-1, std::max(80 * ui.scale, ImGui::GetContentRegionAvail().y - footer));
+        const float textWidth = std::max(100.0f, box.x < 0 ? ImGui::GetContentRegionAvail().x : box.x) - 2 * ImGui::GetStyle().FramePadding.x - ImGui::GetStyle().ScrollbarSize - 4 * ui.scale;
+        if (std::abs(textWidth - wrappedWidth_) > 0.5f) {
+          wrapped_ = WrapToWidth(resultDetail_, textWidth);
+          wrappedWidth_ = textWidth;
+        }
+        ImGui::InputTextMultiline("##installdetail", wrapped_.data(), wrapped_.size() + 1, box, ImGuiInputTextFlags_ReadOnly);
+        if (!resultFile_.empty()) {
+          ImGui::PushStyleColor(ImGuiCol_Text, ui.dim);
+          ImGui::TextWrapped("%s", (std::string(Tr("The whole report is saved here: ")) + resultFile_).c_str());
+          ImGui::PopStyleColor();
+        }
+        if (ImGui::Button(Tr("Copy the report"))) ImGui::SetClipboardText(resultDetail_.c_str());
+        if (!resultFile_.empty() && host_.openFolder) {
+          ImGui::SameLine();
+          if (ImGui::Button(Tr("Open the folder"))) host_.openFolder(fs::path(std::u8string(reinterpret_cast<const char8_t*>(resultFile_.data()), resultFile_.size())).parent_path());
+        }
+        ImGui::Spacing();
       }
       bool close = false;
       if (resultOk_ && host_.showInstalled) {

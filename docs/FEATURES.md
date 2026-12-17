@@ -104,6 +104,7 @@ All of these are chosen on the **New Game setup screen** and kept with the save.
 | More Shadow Pokemon (10% to 100% of the possible ones) | All | | Enhanced |
 | Choose your starter (any Pokemon your playthrough has, or two) | All | | Enhanced |
 | Rule sets: XD, Gen 4, Gen 5, Gen 6, Gen 7; the physical / special split; modern types (Fairy) | All | | Enhanced |
+| Exp. Share for the whole team (Automatic: on with the Gen 6 and Gen 7 rules; or On / Off at any time in Settings) | All | | Enhanced |
 | Pokedex for all 807 Pokemon (in the P*DA's Strategy Memo) | All | entry texts: Ultra Sun / Ultra Moon dump | Enhanced |
 
 ## Extra Pokemon and forms
@@ -149,7 +150,7 @@ for the plain USA disc. On Android, mods that build pieces from your disc are no
 
 | Feature | Systems | Needs | Preset |
 |---|---|---|---|
-| Bug reports: F10 (screenshot, the input that led there, log, settings); automatic reports after a crash or a freeze; export as a zip from the Reports page. Nothing is ever sent by the program | All (Android: pause list, BUG REPORT) | | every preset |
+| Bug reports: F10 (screenshot, the input that led there, log, settings; a note over the picture says "Saving bug report..." and then where the zip is); automatic reports after a crash or a freeze; export as a zip from the Reports page. Nothing is ever sent by the program | All (Android: pause list, BUG REPORT) | | every preset |
 | Recordings of your input (replay them to find bugs), F11 marks, F12 screenshots | All | | every preset |
 | Battle replays: keep battles, watch them with pause, speed and a free camera; export as a video | PC; Android not checked | | every preset |
 | Photo mode (F8): pause, free camera, pictures at high resolution | All | | off in Original |

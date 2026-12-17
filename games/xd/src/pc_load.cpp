@@ -91,8 +91,48 @@ void run(HANDLE mainThread, double seconds) {
   const unsigned processors = si.dwNumberOfProcessors;
   Times before = read_times(mainThread);
   ULONGLONG t0 = GetTickCount64();
+  struct Watch {
+    bool stopped = false, held = false;
+    uint32_t frames = 0;
+    ULONGLONG since = 0;
+    uint64_t mainAt = 0, systemAt = 0, idleAt = 0, processAt = 0;
+  } w;
+  w.frames = PortVI_GetFlipCount();
+  w.since = GetTickCount64();
   for (;;) {
-    Sleep(static_cast<DWORD>(seconds * 1000.0));
+    ULONGLONG slept = 0;
+    while (static_cast<double>(slept) < seconds * 1000.0) {
+      Sleep(100);
+      slept += 100;
+      const uint32_t fr = PortVI_GetFlipCount();
+      const ULONGLONG tick = GetTickCount64();
+      if (PortAudio_QueuedMs() < 0) w.held = true;
+      if (fr != w.frames) {
+        if (w.stopped) {
+          const Times t = read_times(mainThread);
+          const double ms = static_cast<double>(tick - w.since);
+          const double all = static_cast<double>(t.system - w.systemAt);
+          const double busy = all - static_cast<double>(t.idle - w.idleAt);
+          std::fprintf(stderr,
+                       "[hitch] the game's pictures stood still for %.0f ms%s; since the first 400 ms of it the main thread computed %.0f ms, "
+                       "the game as a whole used %.0f ms of processor time, the PC was %.0f%% busy\n",
+                       ms, w.held ? " (a menu or pause held the game part of that time: not a fault)" : "",
+                       static_cast<double>(t.mainThread - w.mainAt) / 1e4, static_cast<double>(t.process - w.processAt) / 1e4,
+                       all > 0 ? busy / all * 100.0 : 0.0);
+        }
+        w.stopped = false;
+        w.held = PortAudio_QueuedMs() < 0;
+        w.frames = fr;
+        w.since = tick;
+      } else if (!w.stopped && tick - w.since >= 400) {
+        w.stopped = true;
+        const Times t = read_times(mainThread);
+        w.mainAt = t.mainThread;
+        w.systemAt = t.system;
+        w.idleAt = t.idle;
+        w.processAt = t.process;
+      }
+    }
     const Times now = read_times(mainThread);
     const ULONGLONG t1 = GetTickCount64();
     const double wall = static_cast<double>(t1 - t0) / 1000.0;
@@ -125,14 +165,14 @@ void run(HANDLE mainThread, double seconds) {
                  "game's main thread computed %.0f%% of the time; %s; %s; %.1f game frames a second; sound: %u pieces, "
                  "%u dropped, %u gaps heard (%.0f ms)%s, queue found empty %u times; making a piece (5 ms of sound) "
                  "took %.2f ms, of it the sound chip %.2f ms (%.0f of its instructions); pieces came up to %u ms "
-                 "apart; sound reserve %u ms (raised %u times)\n",
+                 "apart; sound reserve %u ms (raised %u times); the sound card's own thread woke late %u times (longest %u ms between two requests)\n",
                  wall, pcBusy, gameShare, others, processors, mainShare, speed, power,
                  static_cast<double>(now.frames - before.frames) / wall, pieces,
                  a.aiBlocksDropped - b.aiBlocksDropped, a.outShortTimes - b.outShortTimes, gapMs, frozen,
                  a.aiUnderruns - b.aiUnderruns, pieceMs, chipMs,
                  pieces > 0 ? static_cast<double>(a.dspInstructions - b.dspInstructions) / pieces : 0.0,
                  a.longestWaitMs, a.reserveMs,
-                 a.reserveGrown - b.reserveGrown);
+                 a.reserveGrown - b.reserveGrown, a.cardLateTimes - b.cardLateTimes, a.cardLongestMs);
     before = now;
     t0 = t1;
   }

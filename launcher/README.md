@@ -264,6 +264,10 @@ mod list.
   (`ExtraRunning`). Cancel (or closing the window) keeps `usum_gen57.work`; the card says "It was started and stopped" and the button says "Continue". Script: `extraconfirm:<id>`
   (Make with the question answered Yes; `extramake` opens the question only), `wait:extrastage=<stage>`. Controller: the question is a modal with `BackPressed()` and the focus on "Not now"
   (`test_launcher_pad.py --only extragen57`).
+- **Mods' "Make ..." rows while another make runs** (0.9.13): the rows of the mods that are on (Safari Zone, Battle Tower...) are added to the page
+  right away, also while a make job runs (`ExtraAddLateModRows`; rows are only appended into room reserved by `ExtraStart`, so the running job and
+  the look threads keep their rows). Such a row says "Waits for the current make to finish." instead of its Make button (`ExtraState::late`,
+  `OtherExtraJobRunning`; also no automatic make for it meanwhile). When the job ends, the rows are rebuilt as always. Test: `tools/test_launcher_polish0913.py`.
 - **Remove what was made** (every row, 2026-11-18): a small button under the card when a result exists, a question window (Remove it / Keep it;
   B = keep) and then `extra_assets\<id>` (and the second output, and any `.tmp` / `.old`) is deleted; the status goes back to "Not set up".
 - Per source: **Choose disc...** (the Disc page's file picker; .iso .rvz .wbfs .ciso .gcz), a quick check that the file
@@ -518,6 +522,13 @@ Save page > "Import from Dolphin / GameCube..." (docs/SAVE_TRANSFERS.md has the 
   nothing is lost), writes the backup next to the card file and renames it over it. The launcher refuses while it
   runs the game (the game has the card open); then reads the save again for the page.
 - xd_save_convert `--install`'s copies (`save_backups\<name>.<stamp>.gci`, loose files at the top) are left alone.
+- **A mod's own mode: "Start a new save"** (0.9.13; the Save page's card "Saves of mods' own modes", `DrawModeSaves`; `GameInfo::Saves::modeSaves`
+  = XD's `ModeSavesOf` in games/xd/launcher): a mod with `modes` keeps ONE save in `<data folder>\mod_modes\<mod>`. The card lists each such mod whose
+  folder holds something, with **Start a new save...**; a question follows (**Start a new save** / **Keep the old save**, B = keep), then the folder is
+  MOVED (never deleted) to `<data folder>\save_backups\mode_saves\<mod>_<date>_<time>` (a name the backups list does not read as a backup) and the
+  mode begins fresh the next time its row is chosen. It refuses while the game runs (`SlotsLocked`); a failed move says so and changes nothing.
+  Controller: the button is an ordinary button on the Save page, the question is a modal (`BackPressed()` = keep). Script: `modesave:ask:<mod id>` (opens the question), `modesave:new:<mod id>` (answers it). Test:
+  `python tools/test_launcher_polish0913.py --build <bin>` (scenarios laterows, modesave, modesave_pad, storylabel; the pad one walks the page with controller buttons only).
   The recorder's card copies and the launcher's card search skip the `save_backups` folder.
 - Code: `engine/memcard/save_backups.cpp` (game-neutral: list, add, prune, restore), `DrawBackups` in launcher_app.cpp,
   the folder from `GameInfo::saveBackupsFolder` / `cardFolder` (XD: `xd::CardRoot()\save_backups`). Script steps

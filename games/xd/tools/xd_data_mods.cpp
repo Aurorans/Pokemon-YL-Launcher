@@ -382,7 +382,7 @@ int show_names(const em::DataCatalog& cat, const char* name) {
 int show_text(const em::DataCatalog& cat, const char* fromText, const char* toText) {
   const uint32_t from = static_cast<uint32_t>(std::strtoul(fromText, nullptr, 0));
   const uint32_t to = toText != nullptr ? static_cast<uint32_t>(std::strtoul(toText, nullptr, 0)) : from;
-  if (cat.text.places.empty() || !cat.text.read) {
+  if ((cat.text.places.empty() && !cat.text.outsideTables) || !cat.text.read) {
     std::fprintf(stderr, "no message table that data files can change was found on this disc\n");
     return 1;
   }
@@ -399,6 +399,24 @@ int show_text(const em::DataCatalog& cat, const char* fromText, const char* toTe
         else shown.push_back(c);
       }
       std::printf("    \"#%u\": \"%s\"\n", id, shown.c_str());
+    }
+  }
+  if (cat.text.outsideTables) {
+    for (const auto& [archive, entry] : cat.text.outsideTables(read_disc_entry)) {
+      std::vector<uint8_t> bytes;
+      if (!read_disc_entry(archive, entry, bytes)) continue;
+      const std::string room = archive.size() > 5 && archive.compare(archive.size() - 5, 5, ".fsys") == 0 ? archive.substr(0, archive.size() - 5) : archive;
+      for (uint32_t id = from; id <= to && id >= from; id++) {
+        std::string text;
+        if (!cat.text.read(bytes.data(), bytes.size(), id, text)) continue;
+        std::string shown;
+        for (char c : text) {
+          if (c == '"' || c == '\\') shown.push_back('\\');
+          if (c == '\n') shown += "\\n";
+          else shown.push_back(c);
+        }
+        std::printf("    \"#%u\": \"%s\"    // room %s (%s)\n", id, shown.c_str(), room.c_str(), entry.c_str());
+      }
     }
   }
   return 0;
@@ -568,7 +586,7 @@ int selftest(const em::DataCatalog& cat) {
   std::set<std::tuple<std::string, uint32_t, uint32_t, uint8_t>> distinct;
   for (const em::DataTable& t : cat.tables) {
     std::vector<uint8_t> bytes;
-    if (!read_disc_entry(t.places[0].archive, t.places[0].entry, bytes)) continue;
+    if (t.places.empty() || !read_disc_entry(t.places[0].archive, t.places[0].entry, bytes)) continue;
     for (uint32_t i = 0; i < t.count; i++) {
       const uint8_t* e = bytes.data() + t.places[0].offset + static_cast<size_t>(i) * t.entrySize;
       for (const em::DataField& f : t.fields) {
@@ -597,7 +615,7 @@ int selftest(const em::DataCatalog& cat) {
   std::map<std::string, std::map<uint32_t, std::map<std::string, std::vector<uint32_t>>>> one;
   for (const em::DataTable& t : cat.tables) {
     std::vector<uint8_t> bytes;
-    if (t.count == 0 || !read_disc_entry(t.places[0].archive, t.places[0].entry, bytes)) continue;
+    if (t.count == 0 || t.places.empty() || !read_disc_entry(t.places[0].archive, t.places[0].entry, bytes)) continue;
     const uint32_t i = t.count - 1;
     const uint8_t* e = bytes.data() + t.places[0].offset + static_cast<size_t>(i) * t.entrySize;
     for (const em::DataField& f : t.fields) {

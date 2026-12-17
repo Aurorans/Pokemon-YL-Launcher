@@ -5,6 +5,12 @@
 #include <port_controls.h>
 #include <settings.h>
 
+#include "battle_replay.h"
+#include "button_label.h"
+#include "minigame.h"
+#include "script_ext.h"
+#include "xd_scripts.h"
+#include "online_battle.h"
 #include "texture_observers.h"
 
 #include <dolphin/gx/GXEnum.h>
@@ -343,7 +349,87 @@ void RunSwitches(engine::settings::Registry& reg) {
 
 }
 
+namespace xd::buttonlabel {
+namespace {
+std::mutex sViewMutex;
+struct View {
+  std::string device = "gamecube";
+  std::array<ec::ButtonLabel, ec::kGcInputCount> labels{};
+};
+View sView, sViewBefore;
+uint32_t sViewChanges = 0;
+bool sViewSeen = false;
+}
+
+void UpdateView(const std::optional<std::string>& device, const std::array<ec::ButtonLabel, ec::kGcInputCount>& labels) {
+  View now;
+  if (device) {
+    now.device = *device;
+    now.labels = labels;
+  }
+  std::lock_guard lk(sViewMutex);
+  if (sViewSeen && now.device == sView.device && now.labels == sView.labels) return;
+  if (sViewSeen) {
+    sViewBefore = sView;
+    sViewChanges++;
+  }
+  sViewSeen = true;
+  sView = std::move(now);
+}
+
+std::optional<ec::GcInput> InputFromName(const std::string& name) { return ec::GcInputFromScriptName(name); }
+
+bool Neutral() {
+  static const bool replaying = [] {
+    const char* replay = std::getenv("XD_REPLAY");
+    return replay != nullptr && replay[0] != '\0';
+  }();
+  return replaying || xd::online::Active() || xd::replay::Watching();
+}
+
+std::string Device() {
+  if (Neutral()) return "gamecube";
+  std::lock_guard lk(sViewMutex);
+  return sView.device;
+}
+
+bool Lookup(ec::GcInput input, Info& out) {
+  const size_t i = static_cast<size_t>(input);
+  if (i >= ec::kGcInputCount) return false;
+  out = Info{};
+  ec::ButtonLabel label;
+  {
+    std::lock_guard lk(sViewMutex);
+    out.device = Neutral() ? "gamecube" : sView.device;
+    if (out.device != "gamecube") label = sView.labels[i];
+  }
+  if (out.device == "gamecube") label = ec::GcOwnLabel(input);
+  out.text = label.text;
+  out.icon = label.glyph;
+  out.bound = !label.text.empty();
+  if (out.device == "keyboard" && label.glyph.compare(0, 4, "key_") == 0) out.key = label.glyph.substr(4);
+  return true;
+}
+
+uint32_t Changes() {
+  if (Neutral()) return 0;
+  std::lock_guard lk(sViewMutex);
+  return sViewChanges;
+}
+
+std::string PreviousDevice() {
+  std::lock_guard lk(sViewMutex);
+  return sViewBefore.device;
+}
+
+}
+
+static void ButtonIconsUpdate();
 extern "C" void PortXD_ButtonIconsUpdate(void) {
+  ButtonIconsUpdate();
+  if (!xd::scriptext::StoryRunning() && !xd::minigame::Running()) xd::scripts::NotifyInputChanged();
+}
+static void ButtonIconsUpdate() {
   engine::settings::Registry& reg = engine::settings::Global();
   if (reg.Find("controls.button_icons") == engine::settings::kNoSetting) return;
   RunSwitches(reg);
@@ -359,6 +445,7 @@ extern "C" void PortXD_ButtonIconsUpdate(void) {
       labels[i] = ec::GcInputLabel(map, static_cast<GcInput>(i), *device);
     }
   }
+  xd::buttonlabel::UpdateView(device ? std::optional<std::string>(ec::DeviceId(*device)) : std::nullopt, labels);
   bool setObserver = false, clearObserver = false;
   {
     std::lock_guard lk(sMutex);

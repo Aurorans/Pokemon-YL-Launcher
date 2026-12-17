@@ -86,6 +86,7 @@ struct TextStore {
   std::function<bool(std::vector<uint8_t>& entry, const std::map<uint32_t, std::string>& texts, std::vector<uint32_t>& written, std::string& error)>
       writeGrow;
   std::function<bool(const EntryReader& read, uint32_t id)> existsOutside;
+  std::function<std::vector<std::pair<std::string, std::string>>(const EntryReader& read)> outsideTables;
 };
 
 struct DataCatalog {
