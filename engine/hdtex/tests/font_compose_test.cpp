@@ -97,6 +97,20 @@ static void MadeUp() {
   CHECK(eh::ComposeLetter(font.data(), font.size(), 0, U'\u2013', dash));
   CHECK(Ink(dash) == 5);
 
+
+  {
+    const std::vector<uint8_t> hfont = MakeFont({{'H', 3, {"#...#", "#...#", "#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#", "#...#", "#...#", "#...#"}}});
+    eh::FontGlyph heart, full, empty, dot, noH;
+    CHECK(eh::ComposeLetter(hfont.data(), hfont.size(), 0, U'\u2665', heart));
+    CHECK(eh::ComposeLetter(hfont.data(), hfont.size(), 0, U'\u2605', full));
+    CHECK(eh::ComposeLetter(hfont.data(), hfont.size(), 0, U'\u2606', empty));
+    CHECK(eh::ComposeLetter(hfont.data(), hfont.size(), 0, U'\u25CF', dot));
+    CHECK(Ink(heart) > 12 && Ink(full) > 12 && Ink(dot) > 4);
+    CHECK(Ink(empty) > 4 && Ink(empty) < Ink(full));
+    CHECK(heart.h <= 12 && heart.yofs >= 3 && heart.yofs + heart.h <= 15);
+    CHECK(!eh::ComposeLetter(font.data(), font.size(), 0, U'\u2665', noH));
+  }
+
   eh::FontGlyph none;
   CHECK(!eh::ComposeLetter(font.data(), font.size(), 0, U'\u00E9', none));
   CHECK(!eh::ComposeLetter(font.data(), font.size(), 7, U';', none));

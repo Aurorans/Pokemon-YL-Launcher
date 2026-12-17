@@ -382,6 +382,7 @@ std::vector<NR> RowsOf(int page) {
       n.label = Tr("Battle rules");
       n.value = rp::tx::RuleSetShort(s.choice.ruleSet);
       n.desc = std::string(rp::tx::RuleSetInfo(s.choice.ruleSet)) +
+               (rp::tx::RuleSetExpShare(s.choice.ruleSet)[0] != '\0' ? std::string(" ") + rp::tx::RuleSetExpShare(s.choice.ruleSet) : std::string()) +
                (s.choice.ruleSet == "gen5" || s.choice.ruleSet == "gen6" || s.choice.ruleSet == "gen7" ? std::string(" ") + Tr("The Pokemon also learn their moves by level as in that generation.") : std::string());
       if (xgRules) {
         n.grey = true, n.why = rp::Gen4Why();

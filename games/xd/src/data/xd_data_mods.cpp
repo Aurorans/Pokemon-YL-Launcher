@@ -1095,6 +1095,37 @@ void add_flag_names(const em::EntryReader& read, const CommonRel& c, const std::
 
 void SetFlagRowsTaken(uint32_t count) { sFlagRowsTaken = count; }
 
+static std::vector<std::pair<std::string, std::string>> OutsideMessageTables(const em::EntryReader& read) {
+  std::vector<std::pair<std::string, std::string>> tables;
+  size_t tocSize = 0;
+  uint8_t* toc = PortDisc_ReadOriginalFile("GSfsys.toc", &tocSize);
+  std::vector<std::string> archives;
+  if (toc != nullptr && tocSize >= 0x20) {
+    const uint32_t groups = be32(toc + 8), go = be32(toc + 0x10);
+    for (uint32_t i = 0; i < groups && static_cast<uint64_t>(go) + 16ull * (i + 1) <= tocSize; i++) {
+      const uint32_t nameAt = be32(toc + go + i * 16 + 4);
+      if (nameAt >= tocSize) continue;
+      const std::string name = reinterpret_cast<const char*>(toc + nameAt);
+      const size_t n = name.size();
+      const bool languageCopy = n > 3 && name[n - 3] == '_' && (name.compare(n - 2, 2, "fr") == 0 || name.compare(n - 2, 2, "ge") == 0 ||
+                                                                 name.compare(n - 2, 2, "it") == 0 || name.compare(n - 2, 2, "sp") == 0);
+      if (!name.empty() && !languageCopy && std::find(archives.begin(), archives.end(), name) == archives.end()) archives.push_back(name);
+    }
+  }
+  if (toc != nullptr) PortDisc_Free(toc);
+  for (const std::string& stem : archives) {
+    const std::string archive = stem + ".fsys";
+    std::vector<uint8_t> types;
+    if (!read(archive, em::kEntryTypes, types)) continue;
+    for (size_t k = 0; k < types.size() / 4 && k < 64; k++) {
+      uint32_t type = 0;
+      std::memcpy(&type, types.data() + 4 * k, 4);
+      if (type == 5) tables.emplace_back(archive, "#" + std::to_string(k));
+    }
+  }
+  return tables;
+}
+
 bool BuildDataCatalog(const em::EntryReader& read, em::DataCatalog& out, std::string& error) {
   out = em::DataCatalog{};
   out.toolHint = "xd_data_mods <disc> --tables / --fields <table> / --names <list> show what there is";
@@ -1321,39 +1352,16 @@ bool BuildDataCatalog(const em::EntryReader& read, em::DataCatalog& out, std::st
     std::set<uint32_t> keys;
   };
   auto outside = std::make_shared<Outside>();
+  out.text.outsideTables = [](const em::EntryReader& read) { return OutsideMessageTables(read); };
   out.text.existsOutside = [outside](const em::EntryReader& read, uint32_t id) {
     if (!outside->done) {
       outside->done = true;
-      size_t tocSize = 0;
-      uint8_t* toc = PortDisc_ReadOriginalFile("GSfsys.toc", &tocSize);
-      std::vector<std::string> archives;
-      if (toc != nullptr && tocSize >= 0x20) {
-        const uint32_t groups = be32(toc + 8), go = be32(toc + 0x10);
-        for (uint32_t i = 0; i < groups && static_cast<uint64_t>(go) + 16ull * (i + 1) <= tocSize; i++) {
-          const uint32_t nameAt = be32(toc + go + i * 16 + 4);
-          if (nameAt >= tocSize) continue;
-          const std::string name = reinterpret_cast<const char*>(toc + nameAt);
-          const size_t n = name.size();
-          const bool languageCopy = n > 3 && name[n - 3] == '_' && (name.compare(n - 2, 2, "fr") == 0 || name.compare(n - 2, 2, "ge") == 0 ||
-                                                                     name.compare(n - 2, 2, "it") == 0 || name.compare(n - 2, 2, "sp") == 0);
-          if (!name.empty() && !languageCopy && std::find(archives.begin(), archives.end(), name) == archives.end()) archives.push_back(name);
-        }
-      }
-      if (toc != nullptr) PortDisc_Free(toc);
-      for (const std::string& stem : archives) {
-        const std::string archive = stem + ".fsys";
-        std::vector<uint8_t> types;
-        if (!read(archive, em::kEntryTypes, types)) continue;
-        for (size_t k = 0; k < types.size() / 4 && k < 64; k++) {
-          uint32_t type = 0;
-          std::memcpy(&type, types.data() + 4 * k, 4);
-          if (type != 5) continue;
-          std::vector<uint8_t> b;
-          if (!read(archive, "#" + std::to_string(k), b) || b.size() < 0x10 || be16(b.data()) != 0) continue;
-          const uint32_t count = be16(b.data() + 4);
-          if (0x10 + static_cast<size_t>(count) * 8 > b.size()) continue;
-          for (uint32_t i = 0; i < count; i++) outside->keys.insert(be32(b.data() + 0x10 + i * 8));
-        }
+      for (const auto& [archive, entry] : OutsideMessageTables(read)) {
+        std::vector<uint8_t> b;
+        if (!read(archive, entry, b) || b.size() < 0x10 || be16(b.data()) != 0) continue;
+        const uint32_t count = be16(b.data() + 4);
+        if (0x10 + static_cast<size_t>(count) * 8 > b.size()) continue;
+        for (uint32_t i = 0; i < count; i++) outside->keys.insert(be32(b.data() + 0x10 + i * 8));
       }
     }
     return outside->keys.count(id) != 0;

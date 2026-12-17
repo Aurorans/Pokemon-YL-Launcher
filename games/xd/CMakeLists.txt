@@ -654,6 +654,9 @@ foreach (_src ${XD_GAME_SOURCES})
       "fightSeqAttackPokemonJoutaiCheck=PortXD_RealAttackJoutaiCheck"
       "fightOutPokemonGetSoubiItemSoubiDataId=PortXD_Gen4GetSoubi")
   endif ()
+  if (_src MATCHES "/script/appScript[.]cpp$")
+    list(APPEND _defs "scriptGlowStart=PortXD_ScriptGlowStart")
+  endif ()
   if (_src MATCHES "/fightActionFlow[.]cpp$")
     list(APPEND _defs "fightOutPokemonCreate=PortXD_ModOutCreate" "fightOutPokemonDasuEffect=PortXD_ModDasu")   # 0.7.2 Illusion: the send-out asks the port, which calls the game's own function and then sets the disguise
   endif ()
@@ -828,6 +831,7 @@ foreach (_src ${XD_GAME_SOURCES})
     list(APPEND _defs "pokemonCreateRndFit=PortXD_RealCreateRndFit")
     list(APPEND _defs "pokemonGetTokuseiDataId=PortXD_RealPokemonTokusei")
     list(APPEND _defs "pokemonCheckSetMonohiroi=PortXD_RealMonohiroi")
+    list(APPEND _defs "pokemonGetFriendFormPokemonFriendFilterId=PortXD_RealFriendFilter")
     list(APPEND _defs "pokemonDoItemSoubi=PortXD_RealDoItemSoubi")
   elseif (_src MATCHES "/fight/fightTrainer\\.cpp$")
     list(APPEND _defs "pokemonCreateRndFit=PortXD_FitMaybeShadow")
@@ -976,6 +980,9 @@ foreach (_src ${XD_GAME_SOURCES})
     list(APPEND _defs "GSinputIsConnected=PortXD_WinIsConnected" "GSinputButtonsPressed=PortXD_WinButtons"
       "GSinputGetLeftStickXData=PortXD_WinStickLX" "GSinputGetLeftStickYData=PortXD_WinStickLY"
       "GSinputGetRightStickXData=PortXD_WinStickRX" "GSinputGetRightStickYData=PortXD_WinStickRY" "GSsndPlayNow=PortXD_WinSndPlayNow")
+  endif ()
+  if (_src MATCHES "/people/peopleSave\\.cpp$")
+    list(APPEND _defs "peopleClose=PortXD_RestoreClose")
   endif ()
   if (_src MATCHES "/script/objMenu\\.cpp$")
     list(APPEND _defs "msgctrlSetValue=PortXD_EeveeMsgValue")
@@ -1439,7 +1446,7 @@ set(XD_PROGRAM_PORT_SOURCES src/boot.c src/cli_boot.cpp src/disc_tables.cpp src/
   src/held_items.cpp
   src/choice_lock.cpp
   src/particle_check.cpp src/settings_menu.cpp src/ui_kit2.cpp src/speedups.cpp src/move_split.cpp src/gen4_moves.cpp src/xg_calc_harness.cpp src/xg_calc_questions.cpp src/gen4_abilities.cpp src/gen4_ability_effects.cpp src/mod_battle.cpp src/script_hooks.cpp src/field_pokemon.cpp src/script_global_ext.cpp src/script_gifts.cpp src/safari_battle.cpp src/script_events.cpp src/script_teams.cpp src/script_follower.cpp src/people_share.cpp src/follower_menu.cpp src/script_player2.cpp src/script_puppet.cpp src/script_puppet_legs.cpp src/mod_looks.cpp src/pack_locomotion.cpp src/script_ext.cpp src/minigame.cpp src/script_store.cpp src/common_script.cpp src/online_battle.cpp src/tables_file.cpp src/battle_replay.cpp src/trainer_card.cpp src/trainer_card_game.cpp src/trainer_card_page.cpp src/online_lobby.cpp src/online_setups.cpp src/online_mirror.cpp src/online_room.cpp src/online_team.cpp src/online_commit.cpp src/online_draft.cpp src/online_draft_game.cpp src/online_vs_row.cpp src/added_rows.cpp src/long_texts.cpp src/worldmap_places.cpp src/mod_mail.cpp src/species_tables.cpp src/gen4_pack.cpp src/gen57_pack.cpp src/xd_move_targets.cpp src/pack_match.cpp src/pack_tables.cpp src/gen4_machines.cpp src/gen4_xg.cpp src/replay_pacing.cpp src/audio_categories.cpp src/button_icons.cpp src/settings_switches.cpp src/hook_defaults.cpp src/menu_face_flush.cpp src/tm_names.cpp src/move_doc_fit.cpp src/shiny_odds.cpp src/hd_textures.cpp src/texture_observers.cpp src/type_icons.cpp src/modern_types.cpp src/speedrun.cpp src/mods_reload.cpp src/pokedex_data.cpp src/pokedex_decks.cpp src/pokedex_page.cpp src/memo_sprites.cpp src/trap_message.cpp src/mod_automake.cpp
-  src/widescreen.cpp src/field_orbit.cpp src/long_names.cpp src/menu_int_hook.cpp src/save_picker.cpp src/mod_mode.cpp src/title_job.cpp src/title_pcbox.cpp src/rental_box.cpp src/playthrough.cpp src/challenges.cpp src/level_caps.cpp src/battles_won.cpp src/discord_presence.cpp src/stream_overlay.cpp src/stream_overlay_assets.cpp src/walk_helper.cpp src/live_console.cpp src/gen4_evolutions.cpp src/gen4_eevee.cpp src/pc_trade.cpp src/starter.cpp src/save_ext.cpp src/memo_overflow.cpp src/xd_rulesets.cpp src/gen_rules.cpp src/forms.cpp src/forms_battle.cpp src/forms_shop.cpp src/forms_summary.cpp src/hidden_ability.cpp src/real_windows.cpp src/port_window.cpp src/xd_extra_shadows.cpp src/xd_shadow_capacity.cpp src/xd_pc_boxes.cpp src/online_edited.cpp src/exp_share_all.cpp src/savestate.cpp src/critical_capture.cpp src/forms_moves.cpp src/mega_fx.cpp src/auto_save.cpp src/people_rows.cpp src/sharp_text.cpp src/font_extra.cpp src/xg_battle_cds.cpp src/xg_restore.cpp src/forms_glass.cpp src/forms_catalog.cpp)
+  src/widescreen.cpp src/field_orbit.cpp src/long_names.cpp src/menu_int_hook.cpp src/save_picker.cpp src/mod_mode.cpp src/title_job.cpp src/title_pcbox.cpp src/rental_box.cpp src/playthrough.cpp src/challenges.cpp src/level_caps.cpp src/battles_won.cpp src/discord_presence.cpp src/stream_overlay.cpp src/stream_overlay_assets.cpp src/walk_helper.cpp src/live_console.cpp src/gen4_evolutions.cpp src/gen4_eevee.cpp src/pc_trade.cpp src/starter.cpp src/save_ext.cpp src/memo_overflow.cpp src/xd_rulesets.cpp src/gen_rules.cpp src/forms.cpp src/forms_battle.cpp src/forms_shop.cpp src/forms_summary.cpp src/hidden_ability.cpp src/real_windows.cpp src/port_window.cpp src/xd_extra_shadows.cpp src/xd_shadow_capacity.cpp src/xd_pc_boxes.cpp src/online_edited.cpp src/exp_share_all.cpp src/savestate.cpp src/critical_capture.cpp src/forms_moves.cpp src/mega_fx.cpp src/blur_option.cpp src/auto_save.cpp src/people_rows.cpp src/sharp_text.cpp src/font_extra.cpp src/xg_battle_cds.cpp src/xg_restore.cpp src/forms_glass.cpp src/forms_catalog.cpp src/continue_people.cpp)
 if (XD_HAVE_FIELD_MENU_FREE)
   set_source_files_properties(src/auto_save.cpp PROPERTIES COMPILE_DEFINITIONS "XD_HAVE_FIELD_MENU_FREE=1")
 endif ()

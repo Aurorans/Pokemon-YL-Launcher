@@ -169,6 +169,14 @@ struct GameInfo {
     std::function<std::string(const std::filesystem::path& gciFile)> wrongEdition;
     std::function<void(const std::filesystem::path& gciFile)> restored;
     std::function<SaveRow(const std::filesystem::path& cardRoot)> row;
+    struct ModeSave {
+      std::string id;
+      std::string name;
+      std::string modes;
+      std::filesystem::path folder;
+      std::filesystem::path asideFolder;
+    };
+    std::function<std::vector<ModeSave>()> modeSaves;
     std::function<SaveSummary(const std::filesystem::path& cardRoot, const std::string& discPath)> read;
     std::function<std::filesystem::path(const std::filesystem::path& cardRoot, const std::string& card)> cardFolder;
     std::function<std::filesystem::path(const std::filesystem::path& cardRoot)> saveFile;

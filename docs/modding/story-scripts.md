@@ -412,6 +412,7 @@ Lua file of the mod):
 | `on_flag_changed(function(flag, old, new) ... end)` | A story flag **changed value** (a flag set to the value it already has does not count). Fires for every flag, the game's and your own (a handler that sets a flag of its own does not start itself again). | the flag's number (`FLAG.NAME` names it), the old and the new value |
 | `on_money_changed(function(old, new) ... end)` | The player's money changed (shops, prizes, scripts, the dev menu) | the old and the new amount |
 | `on_pokemon_caught(function(species, level, slot, shadow) ... end)` | A Pokémon was caught in a battle (a ball; a Shadow Pokémon snag too). Not gifts (they are yours: you know about them) | species, level, `slot` 1-6 = the party place, 0 = it went to the PC box; `shadow` = 1 for a Shadow snag; a 5th argument `e` holds them all plus `box` / `box_slot` (where a Pokemon sent to the PC box landed), `ivs`, `shiny`, `shadow_row` ("Party and PC box") |
+| `on_input_changed(function(device, previous) ... end)` | **Needs 0.9.13.** What the player's buttons are called changed: they picked up another controller or went back to the keyboard (the Button pictures setting on "auto"), they changed that setting, or they changed their controls. Only to refresh what you show (see "Button names and pictures" below). | `device` = the new device ("xbox", "keyboard"...), `previous` = the one before |
 | `on_menu_open(function(menu) ... end)` | A menu is about to open. Today only the field menu (the Start button): `MENU.FIELD`. More menus come with their own names | `MENU.FIELD` |
 
 Rules: no clock, no random numbers, the same instruction limits as battle scripts. Everything in this step is for the US game (XD); the Pokémon XG disc does not take added rows, so new battles, trainers and room text are not used there (the log says so). A hook only exists when a mod has a function for it:
@@ -714,15 +715,20 @@ mod_shop{ currency = "bp", title = "Prize counter", items = { { item = ITEM.LEFT
 ```
 
 - A page answers by a story function of **your** mod (`story_function`). A callback may queue the next page: a chain (a list, then a pick, then a shop) is how a menu is built. At most 32 pages in a row.
+- **How many choices (0.9.13):** a page takes up to **256** choices (the list scrolls); 0.9.12 and older take only **64** and switch the mod off with "choices is a list of up to 64 texts" when a list is longer. A mod that must also run on those versions keeps a page to 64 choices and splits a longer list over several pages (a "MORE" choice that opens the next one). `start` goes up to 256 as well.
 - `cancel = false` takes the B button away. A list with no `choices` is a text page with "OK". A pick has an extra "Done" row that works when exactly `pick` are ticked (START also confirms).
+- **B on a pick page asks first (0.9.13):** if the player has ticked or un-ticked something since the page opened, B no longer throws the ticks away at once. A small game-style question comes up ("Keep your choices?") with two rows: **Keep choosing** (back to the page, every tick still there) and **Cancel** (the page closes as B did before: the callback gets an empty list). B on the question itself means Keep choosing. If nothing was changed, B closes the page at once as before. It is on for every `mod_pick` by default; `confirm_cancel = false` turns it off for a page, and `confirm_text = "Keep these moves?"` changes the question's words (up to 60 letters). 0.9.12 and older ignore both fields and close at once, so a mod can set them safely.
 - `real = false` (mod_page): the page keeps the port's own drawn look even where the game's message window could show it (a page with `notes` or `columns` always does). The example mod asks for it on all its pages for now (its checks and the reviews were made with that look).
 - `notes = { "...", ... }` (mod_page only): a line per choice. While the choices are up, the message window shows the title and the **chosen row's note**
   instead of `text` (the note alone, on two lines, when it does not fit beside the title). It follows the cursor, so a list can say what each row is
   and what A does with it. `text` still shows first when it is longer than one page. `start = n`: the cursor starts on choice n.
 - A choice written `"LABEL\tRIGHT"` (a tab in it) shows RIGHT at the row's right end, in gold: stars, a cost, a price.
-- **Stars and hearts in texts.** The game's fonts have no star, heart or filled dot, so the port draws these four itself, in the text's colour and with
-  the game's text shadow, wherever its pages, choice rows, notes and the `mod_hud` box draw text: `★` (U+2605), `☆` (U+2606), `♥` (U+2665), `●` (U+25CF).
-  The font's own `○` (U+25CB), `×`, `é` and arrows are drawn by the game's glyphs. A text without them draws exactly as before (draw only).
+- **Stars and hearts in texts.** The game's fonts have no star, heart or filled dot, so the port supplies these four: `★` (U+2605), `☆` (U+2606), `♥` (U+2665), `●` (U+25CF).
+  They show **everywhere your script writes text**: the game's own message windows (`say`, `notice`, `mod_page` text, the lines of a person's talk), pick lists and choice rows,
+  the port's own pages, notes and the `mod_hud` box, on Windows, Linux and Mac alike. In the game's windows they are small letters the port makes at start-up, as tall as a capital
+  and in the window's colour (a font that has no capital H gets none and shows the game's blank box); elsewhere the port draws them as shapes. Only the text your script writes
+  is changed: the game's own texts are drawn exactly as before. The font's own `○` (U+25CB), `×`, `é` and arrows are drawn by the game's glyphs. (Before 0.9.13 the game's windows
+  showed a white box for these four.)
 - The **shop** sells one item at a time for the currency, checks the money and the bag (a full bag sells nothing and takes no money), and logs each sale. It never touches the player's money.
 - **`currency = "money"`** (EXPERIMENTAL, branch climb): the shop sells for the player's **own money** instead (the game's P$, taken the way the
   game's own shops take it; the balance line says MONEY). No `define_currency` is needed for it. the example mod's travelling seller uses it (the
@@ -775,6 +781,35 @@ mod_shop{ currency = "bp", title = "Prize counter", items = { { item = ITEM.LEFT
   Like SETTINGS itself this is off in replays and scripted runs, so its effects are not part of a recording: for anything that must replay (a tower run) start it from a story script (a person in a room), not from the menu.
   A PC or PDA screen entry is **not built**: those are the game's own screens with their own layout (a mod can add the field-menu entry only; `where = "field"` is the only value).
 
+### Button names and pictures: `button_label` (needs 0.9.13)
+
+A prompt such as "Press A" should name the button the player really presses. `button_label("A")` tells you, the same way the game's own
+menus do (the Button pictures setting, "auto" = the controller or keyboard the player used last, and the player's own controls):
+
+```lua
+local b = button_label("A")
+-- on an Xbox controller:  { device = "xbox",        label = "A",     icon = "xbox_a",    bound = true }
+-- on a PlayStation pad:   { device = "playstation", label = "Cross", icon = "ps_cross",  bound = true }
+-- on the keyboard:        { device = "keyboard",    label = "Enter", icon = "key_enter", key = "enter", bound = true }
+-- GameCube pictures:      { device = "gamecube",    label = "A",     icon = "gc_a",      bound = true }
+notice("Press " .. b.label)
+```
+
+- The name you ask with is the GameCube button: `"A" "B" "X" "Y" "Z" "L" "R" "START"`, the D-pad `"UP" "DOWN" "LEFT" "RIGHT"`, the main stick
+  `"STICK_UP" "STICK_DOWN" "STICK_LEFT" "STICK_RIGHT"` and the C-stick `"C_UP" "C_DOWN" "C_LEFT" "C_RIGHT"` (capitals or not). An unknown name gives `nil`.
+- `device` is `"gamecube"`, `"xbox"`, `"playstation"`, `"switch"`, `"nso_gamecube"`, `"generic"` (any other controller, named like an Xbox one) or `"keyboard"`.
+- `label` is the short text on that button for that device. If the player has nothing bound to the button, `label` is `""` and `bound` is `false`.
+- `key` is only there for the keyboard: the key's name as the player's `settings.ini` writes it (`"enter"`, `"space"`, `"x"`, `"lshift"`).
+- `icon` is the name the port's own button pictures use. In a minigame, `mg_button` draws that picture for you ([minigames.md](minigames.md)).
+- `on_input_changed(function(device, previous) ... end)` tells you when the answers changed (a controller was picked up, the setting or the
+  controls were changed), so you can redraw your prompts. It never fires in the middle of another script of yours, and does not fire for
+  the start-up value: ask once when your room or screen opens as well.
+
+**For showing only.** The answer is not part of the game: what a button is called must never decide what your mod *does* (a prize, a
+battle, a flag). Two players on different devices have to get the same game. To make that safe, while a recording is played back, a
+battle replay is watched, or an online battle room is set up, `button_label` always answers with the GameCube's own buttons
+(`device = "gamecube"`) and `on_input_changed` stays quiet. Nothing happens in the game unless your mod calls it.
+
 ### A full screen of your own: minigame
 
 A mod can put up a full 640 x 480 screen of its own (slots, roulette, cards) from a person's talk and come back to the same spot with a
@@ -813,6 +848,7 @@ mod_hud()   -- takes your box away
 ```lua
 exp_rules{ percent = 250, level_cap = 42 }   -- every battle's experience x2.5, nobody gains past level 42
 exp_rules{ percent = 100, level_cap = 100 }  -- back to the game's own
+exp_rules{ team_exp_share = true, friendship_gain = 2 }   -- the whole team shares the experience, friendship grows twice as fast
 ```
 
 - `percent` (10 to 1000; 100 = the game as it is): every gain from a battle is that percent of what the game works out, and the game's own "gained N EXP. Points!" line
@@ -820,9 +856,22 @@ exp_rules{ percent = 100, level_cap = 100 }  -- back to the game's own
   never below the start of the Pokémon's level (nobody ever loses a level). A purified Shadow's stored experience is scaled the same way.
 - `level_cap` (1 to 100): no Pokémon gains experience past that level (and a RARE CANDY "has no effect" there), using the game's own limit, the one the level cap
   challenge uses; with both, the lower one wins. Pokémon already above it keep their levels.
+- `team_exp_share` (true / false): true makes the whole team share the experience (the bench gets half what a Pokémon that battled gets) **with every rule set**, whatever the
+  player's setting "Exp. Share for the whole team" says, while the mod's rules stand; false gives the player's setting back. The story game never changes.
+- `friendship_gain` (1 to 4; 1 = the game's own): every friendship GAIN (a level-up, a vitamin, a walk...) counts that many times, for a Pokémon's own friendship and a Shadow
+  Pokémon's pooled friendship. Losses stay as they are. It acts at the game's one friendship change (`pokemonGetFriendFormPokemonFriendFilterId`, renamed in `games/xd/CMakeLists.txt`).
 - Either field may be left out. The rules stay until changed, the script is switched off or the game starts again: set them again from `on_room_ready` after a CONTINUE.
 - Not in a save, not in a recording; a replay of a run made with them needs the same mod. A mod that never calls `exp_rules` changes nothing.
 - Example: the example mod (`tools/story/examples/battle_run/battle_run.lua`, its `EXP` table; `tools/story/examples/battle_run_exp_sim.py` works out the numbers).
+
+### What a Pokémon needs to evolve: `evolution_items`, `evolves_by_friendship`
+
+- `evolution_items(species)` gives the item numbers that make that species evolve **in the run's rules**, read from the game's own evolution record and, with the Gen 4 rules, the
+  Gen 4 list (stones, held items such as Metal Coat or King's Rock, the Linking Cord for trade evolutions), plus the species' Mega Stones where the run has Mega Evolution on.
+  A level, a sex or friendship is not looked at. Nothing is hard-coded: a mod or a rule set that changes the evolutions changes the list.
+- `evolves_by_friendship(species)`: true when one of its evolutions waits for friendship.
+- `give_party_pokemon{..., friendship = n}` (0 to 255): the friendship the new Pokémon starts with.
+- Example: the example mod's prize list adds the items its party needs (and a Soothe Bell for a friendship evolver) while someone needs them.
 
 ### Saving from a script
 
@@ -910,7 +959,7 @@ first_evolution(species)        -- the earliest species of its line (itself when
   last row HOW COSTS WORK explains it); taken as a Shadow 1 less, at least 1; a purified one taken as a normal Pokémon pays full price; a shiny costs
   nothing extra). Budget 10, +1 for every new boss beaten, at most 20. The first row (START RUN) takes the suggested team (the last run's team when it still fits, else the cheapest lines); choosing a line
   cycles it: not in the team -> Normal (purified only) -> Shadow -> not in the team; the row before the last switches the moves of normal ones between "as learned" and "strong attacks". In the mode the last run's party leaves
-  (release), the Shadow rows no Pokémon holds are reset, and the team is given with `give_party_pokemon` at level 10; each Shadow's heart gauge is written back to its box line at the run's end (purified at 0).
+  (release), the Shadow rows no Pokémon holds are reset, and the team is given with `give_party_pokemon` at level 5; each Shadow's heart gauge is written back to its box line at the run's end (purified at 0).
   A shiny line (step 6) is given with its hidden ability (else its second ability) and the egg move drawn when it was caught.
 - **the example mod's pads** (step 6): 10 areas of 10 pads in the one room; every pad is a trainer (a double battle) with 0-2 Shadows (a Cipher Peon when it has any; the climb's
   first pad always 2), team size 2 growing by one every 25 pads (a boss one more, the final boss 6), levels from 8 at pad 1 in even steps to 100 at the final boss (a boss
@@ -1042,6 +1091,8 @@ leave_mode()      -- (a story function) start the game again on the player's own
   so the game goes straight to NEW GAME (the game's own "start a new story?" and name entry stay); later it goes straight to CONTINUE. While the
   mode runs, the player's story save, its PC boxes and its playthrough files are not opened at all, and settings.ini / mods.ini are read but never
   written (changes made on the SETTINGS page last only for that run). Your mod's own storage (`store_*`, saved numbers) lives with the mode's save.
+  **Starting over (0.9.13):** the launcher's Save page has a card "Saves of mods' own modes" with **Start a new save...** for each such mod that has a save. After a
+  question it moves the mode's folder aside into `<data folder>\save_backups\mode_saves\` (never deletes it), so the next start of the mode goes to NEW GAME again.
 - **No story opening.** A New Game in the mode does not go to the story's first floor: the hero arrives in `room` (one of your mod's own rooms, by
   its name) at `entrance`; a second later the dev menu's story point `story` is set (0 = none; 25 = after the Snag Machine, as the battle run
   needs) and the hero is brought back into the room. Whenever the hero is on any other floor while the mode runs (a room exit, a story point's own

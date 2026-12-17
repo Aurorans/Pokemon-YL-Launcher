@@ -162,6 +162,7 @@ void PortXD_DevMenuFrame(void);
 bool PortXD_CtlInit(void);
 void PortXD_CtlFrame(void);
 void PortXD_FollowerKeyFrame(void);
+void PortXD_ContinuePeopleFrame(void);
 void PortXD_CheatsFrame(void);
 void PortXD_CheatTopUp(void);
 void PortXD_ModReloadKey(void);
@@ -384,6 +385,7 @@ static void frame_hook(void) {
   PortXD_CtlFrame();
   PortXD_CheatsFrame();
   PortXD_FollowerKeyFrame();
+  PortXD_ContinuePeopleFrame();
   PortXD_CheatTopUp();
   PortXD_ModReloadFrame();
   PortXD_PcTradeFrame();
@@ -1094,8 +1096,27 @@ int aurora_main(int argc, char** argv) {
   config.emulateXfb = true;
   config.mem1Size = MEM1_DEFAULT_SIZE;
   config.mem2Size = 0x01000000;
+  AuroraBackend askedBackend = BACKEND_AUTO;
+  char askedText[96] = "Automatic";
+  bool askedByEnv = false;
   {
     const char* backend = getenv("XD_GPU_BACKEND");
+    if (backend == NULL || backend[0] == '\0') {
+      static const struct { const char* id; AuroraBackend backend; const char* name; } modes[] = {
+        {"d3d12", BACKEND_D3D12, "DirectX 12"}, {"vulkan", BACKEND_VULKAN, "Vulkan"},
+        {"d3d11", BACKEND_D3D11, "DirectX 11"}, {"opengles", BACKEND_OPENGLES, "OpenGL ES"},
+      };
+      const int32_t* mode = EngineSettings_IntSlot("video.graphics_mode");
+      for (size_t i = 0; mode != NULL && i < sizeof modes / sizeof modes[0]; i++) {
+        if (*mode == EngineSettings_ChoiceIndex("video.graphics_mode", modes[i].id)) {
+          config.desiredBackend = askedBackend = modes[i].backend;
+          snprintf(askedText, sizeof askedText, "%s (setting Graphics mode)", modes[i].name);
+        }
+      }
+    } else {
+      askedByEnv = true;
+      snprintf(askedText, sizeof askedText, "XD_GPU_BACKEND=%s", backend);
+    }
     if (backend != NULL && backend[0] != '\0') {
       if (strcmp(backend, "d3d12") == 0) {
         config.desiredBackend = BACKEND_D3D12;
@@ -1166,6 +1187,26 @@ int aurora_main(int argc, char** argv) {
     PortInput_GcAdapterHints();
     PortInput_PadSetupHints(PortUser_FolderUtf8("Pokemon XD"));
     const AuroraInfo started = aurora_initialize(argc, argv, &config);
+    {
+      static const char* const names[] = {"Automatic", "DirectX 11", "DirectX 12", "Metal", "Vulkan", "OpenGL",
+                                          "OpenGL ES", "WebGPU", "none (no graphics device)"};
+      const char* running = (unsigned)started.backend < sizeof names / sizeof names[0] ? names[started.backend] : "unknown";
+      fprintf(stderr, "[video] graphics mode: asked for %s; running %s\n", askedText, running);
+      if (!askedByEnv && askedBackend != BACKEND_AUTO && started.backend != askedBackend) {
+        extern void PortXD_GraphicsModeBackToAutomatic(void);
+        extern bool PortXD_TestRun(void);
+        char note[600];
+        snprintf(note, sizeof note,
+                 Tr("The graphics mode you chose (%s) does not work on this computer, so the game started in Automatic "
+                    "mode (%s) instead. The Graphics mode setting is back on Automatic."),
+                 names[askedBackend], running);
+        fprintf(stderr, "[video] %s\n", note);
+        PortXD_GraphicsModeBackToAutomatic();
+        if (!testRun && !PortXD_TestRun() && getenv("XD_NO_MESSAGE_BOXES") == NULL) {
+          PortMessage_Show(PORT_MESSAGE_WARNING, "Pok\xC3\xA9mon XD", note);
+        }
+      }
+    }
     PortInput_GcAdapterLog();
     PortInput_PadSetupLog();
     const char* nullOk = getenv("XD_GPU_NULL_OK");

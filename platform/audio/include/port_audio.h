@@ -27,6 +27,8 @@ typedef struct {
   uint32_t reserveMs;
   uint32_t reserveGrown;
   uint32_t longestWaitMs;
+  uint32_t cardLateTimes;
+  uint32_t cardLongestMs;
 } PortAudioStats;
 
 void PortAudio_GetStats(PortAudioStats* out);
@@ -34,6 +36,7 @@ void PortAudio_GetStats(PortAudioStats* out);
 int PortAudio_QueuedMs(void);
 
 uint32_t PortAudio_TroubleCount(void);
+uint32_t PortAudio_TroubleMs10(void);
 
 void PortAudio_PrepareDevice(void);
 

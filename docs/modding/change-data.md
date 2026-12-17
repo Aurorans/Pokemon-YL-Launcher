@@ -313,7 +313,9 @@ A data file may have a `text` block that rewrites messages by number:
 ```
 
 (The number is only an example. Find the real one with `xd_data_mods <disc> --text <from> [to]`, which lists messages
-by number, written the way a `text` block writes them.)
+by number, written the way a `text` block writes them. It looks in the game's common tables, the menus' own tables and every
+room's own table; a message that lives in a room is followed by `// room <name>`, for example
+`"#57002": "..."    // room M5_labo_2F (#3)`. A number that several rooms use is listed once for each room.)
 
 - `{00}` is a line break. Other control codes are `{XX}` or `{XX aa bb}` (hex bytes, as `--text` shows them). `{{` is a
   plain `{`.

@@ -432,7 +432,7 @@ int HsdHideJoint(HsdArchive& a, uint32_t joint, bool children) {
   return changed;
 }
 
-bool HsdAddModelSet(HsdArchive& into, uint32_t root, std::string& problem) {
+bool HsdAddModelSet(HsdArchive& into, uint32_t root, std::string& problem, uint32_t matAnimList) {
   const int sd = into.FindPublic("scene_data");
   if (sd < 0) {
     problem = "the room's map has no scene_data";
@@ -443,6 +443,10 @@ bool HsdAddModelSet(HsdArchive& into, uint32_t root, std::string& problem) {
   into.data.resize(setAt + 16, 0);
   into.SetU32(setAt, r);
   into.AddSlot(setAt);
+  if (matAnimList != 0) {
+    into.SetU32(setAt + 8, matAnimList);
+    into.AddSlot(setAt + 8);
+  }
   const uint32_t scene = into.publics[size_t(sd)].second;
   const uint32_t oldList = into.U32(scene);
   std::vector<uint32_t> sets;

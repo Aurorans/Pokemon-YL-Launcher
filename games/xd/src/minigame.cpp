@@ -1,6 +1,7 @@
 #include "minigame.h"
 
 #include "script_ext.h"
+#include "xd_scripts.h"
 #include "xd_ui.h"
 
 #include <aurora/imgui.h>
@@ -65,7 +66,7 @@ std::vector<std::pair<std::string, fs::path>> sFolders;
 std::string sTarget;
 
 struct Cmd {
-  enum class Kind { Rect, Image, Text, TextC, Window } kind = Kind::Rect;
+  enum class Kind { Rect, Image, Text, TextC, Window, Button } kind = Kind::Rect;
   float x = 0, y = 0, w = 0, h = 0;
   uint32_t rgb = 0xFFFFFF;
   int alpha = 255;
@@ -329,6 +330,25 @@ Value ApiWindow(const std::string& mod, const std::vector<Value>& a, std::string
   if (a.size() > 4 && a[4].kind == Value::Kind::String) c.text = a[4].text.substr(0, 40);
   return Value::Bool(Push(mod, std::move(c)));
 }
+Value ApiButton(const std::string& mod, const std::vector<Value>& a, std::string&) {
+  if (!InFrame("mg_button", mod)) return Value::Bool(false);
+  int64_t x, y;
+  static const char* const kNames[] = {"A", "B", "X", "Y", "Z", "L", "R", "START"};
+  std::string name;
+  if (!a.empty() && a[0].kind == Value::Kind::String) {
+    for (char c : a[0].text) name += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+  }
+  bool known = false;
+  for (const char* n : kNames) known = known || name == n;
+  if (!known || !Num(a, 1, x) || !Num(a, 2, y)) {
+    std::fprintf(stderr, "[minigame %s] mg_button(\"A\" | \"B\" | \"X\" | \"Y\" | \"Z\" | \"L\" | \"R\" | \"START\", x, y [, size percent])\n", mod.c_str());
+    return Value::Bool(false);
+  }
+  Cmd c;
+  c.kind = Cmd::Kind::Button, c.text = name, c.x = static_cast<float>(x), c.y = static_cast<float>(y);
+  c.scale = static_cast<float>(std::clamp<int64_t>(NumOr(a, 3, 100), 25, 400)) / 100.f;
+  return Value::Bool(Push(mod, std::move(c)));
+}
 Value ApiSound(const std::string& mod, const std::vector<Value>& a, std::string&) {
   int64_t id;
   if (!Num(a, 0, id) || id < 1 || id > 0xFFFF) { std::fprintf(stderr, "[minigame %s] mg_sound(id): the game's own sound number (GSsnd)\n", mod.c_str()); return Value::Bool(false); }
@@ -400,6 +420,7 @@ void DrawCmds(ImDrawList* dl, const Shown& s) {
       else xd::ui::TextC(dl, c.x, c.y, c.w, c.text, rgba, c.scale, c.font);
       break;
     }
+    case Cmd::Kind::Button: xd::ui::Key(dl, c.x, c.y, c.text, c.scale); break;
     case Cmd::Kind::Window:
       if (c.text.empty()) xd::ui::Window(dl, c.x, c.y, c.x + c.w, c.y + c.h);
       else xd::ui::TitledWindow(dl, c.x, c.y, c.x + c.w, c.y + c.h, c.text);
@@ -419,6 +440,7 @@ void RegisterApis(engine::script::Host& host) {
   host.SetApi("mg_text", ApiText);
   host.SetApi("mg_text_center", ApiTextCenter);
   host.SetApi("mg_window", ApiWindow);
+  host.SetApi("mg_button", ApiButton);
   host.SetApi("mg_sound", ApiSound);
   host.SetApi("mg_menu_sound", ApiMenuSound);
   host.SetApi("mg_cue", ApiCue);
@@ -488,6 +510,7 @@ void Run() {
       std::fprintf(stderr, "[minigame %s] the player left with L + R + START\n", req.mod.c_str());
       result = -1, how = 1, endTicks = 0;
     }
+    xd::scripts::NotifyInputChanged();
     if (endTicks < 0) {
       Value input = Value::Table();
       input.Set("tick", static_cast<int64_t>(tick));

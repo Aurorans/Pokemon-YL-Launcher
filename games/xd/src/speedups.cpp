@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include <port_speedups.h>
 #include <settings.h>
 
@@ -23,11 +24,15 @@ int32_t GSgfxVideoGetLockFrameRate(void);
 uint8_t GSgfxVideoGetXFBCount(void);
 void PortVI_SetFramePeriodQuery(int (*query)(void));
 int floorGetFloorState(void);
+int32_t GSfloorGetCurrent(void);
+uint16_t PortInput_DeliveredButtons(int port);
+void PortVideo_Notice(const char* text, double seconds);
 }
 
 namespace {
 
 namespace es = engine::settings;
+using engine::i18n::Tr;
 
 constexpr uint32_t kInstant = 500;
 
@@ -116,6 +121,50 @@ uint32_t PortXD_MsgFrameTime(void) {
   return (frames == 0 ? 1 : frames) * m;
 }
 
+int32_t SafeFloorNumber() {
+  PORT_SEH_TRY {
+    return GSfloorGetCurrent();
+  } PORT_SEH_EXCEPT {
+    return -1;
+  }
+}
+
+bool OpeningSkipWants() {
+  static es::BoolSetting sSetting;
+  static bool sReady = false;
+  static int32_t sLastFloor = -2;
+  static uint32_t sHeld = 0;
+  static bool sNoted = false;
+  if (!sReady) {
+    sReady = true;
+    sSetting = es::Global().Bool("gameplay.skip_opening");
+  }
+  if (!sSetting.Get()) return false;
+  const int32_t floor = SafeFloorNumber();
+  if (floor != 0xB6) {
+    sLastFloor = floor;
+    sHeld = 0;
+    return false;
+  }
+  if (sLastFloor != 0xB6) {
+    sLastFloor = 0xB6;
+    sNoted = false;
+    PortVideo_Notice(Tr("Hold START to speed through this scene"), 7.0);
+  }
+  if (PortInput_DeliveredButtons(0) & 0x1000) {
+    if (sHeld < 100000) sHeld++;
+  } else {
+    sHeld = 0;
+  }
+  const bool fast = sHeld >= 60;
+  if (fast && !sNoted) {
+    sNoted = true;
+    PortSpeedups_Used("opening sped up with START");
+    std::fprintf(stderr, "[speedups] opening scene: START held, fast-forward on\n");
+  }
+  return fast;
+}
+
 void PortXD_SpeedupsFrame(void) {
   if (!sAnims.ready) {
     sAnims.ready = true;
@@ -123,7 +172,7 @@ void PortXD_SpeedupsFrame(void) {
     PortVI_SetFramePeriodQuery(FramePeriod);
   }
   const bool anim = sAnims.setting.Get() && SafeBattleAnimation() != 0;
-  PortSpeedups_Frame(anim);
+  PortSpeedups_Frame(anim || OpeningSkipWants());
 }
 
 }

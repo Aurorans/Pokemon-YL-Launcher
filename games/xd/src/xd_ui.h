@@ -37,6 +37,7 @@ void TextC(ImDrawList* dl, float x, float y, float w, const std::string& t, cons
 int Para(ImDrawList* dl, float x, float y, float w, const std::string& t, const uint8_t* col, float scale, float pitch, int maxLines);
 float Width(const std::string& t, float scale = 1.f, int font = 0);
 float Prompt(ImDrawList* dl, float x, float cy, std::initializer_list<const char*> keys, const std::string& word);
+float Key(ImDrawList* dl, float cx, float cy, const std::string& button, float size = 1.f);
 
 int NpcPages(const std::string& title, const std::string& text);
 bool NpcMessage(ImDrawList* dl, const std::string& title, const std::string& text, int page);

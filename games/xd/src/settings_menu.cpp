@@ -1087,10 +1087,12 @@ const Row kRows[] = {
     {"video.frame_pacing", [] { return Tr("Frame pacing"); }, 0, false, ""},
     {"video.anti_aliasing", [] { return Tr("Anti-aliasing"); }, 0, false, ""},
     {"video.texture_filtering", [] { return Tr("Texture filtering"); }, 0, false, ""},
+    {"video.graphics_mode", [] { return Tr("Graphics mode"); }, 0, false, ""},
     {"video.hd_textures", [] { return Tr("HD textures"); }, 0, true, ""},
     {"video.fps_counter", [] { return Tr("Frame rate counter"); }, 0, false, ""},
     {"video.photo_mode", [] { return Tr("Photo mode"); }, 0, true, ""},
     {"video.mega_effect", [] { return Tr("Mega light show"); }, 0, true, ""},
+    {"video.cutscene_glow", [] { return Tr("Cutscene glow"); }, 0, true, ""},
     {"x.looks", [] { return Tr("Looks"); }, 0, false, ""},
     {"x.mods", [] { return Tr("MODS"); }, 0, false, ""},
     {"x.speedrun_timer", [] { return Tr("Speedrun timer"); }, 0, false, ""},
@@ -1122,12 +1124,13 @@ const Row kRows[] = {
     {"gameplay.fast_forward_mode", [] { return Tr("Fast-forward key"); }, 0, true, ""},
     {"gameplay.fast_forward_speed", [] { return Tr("Fast-forward speed"); }, 1, true, "x"},
     {"gameplay.fast_battle_animations", [] { return Tr("Fast animations"); }, 0, true, ""},
-    {"gameplay.exp_share_all", [] { return Tr("Exp. Share for all"); }, 0, true, ""},
+    {"gameplay.team_exp_share", [] { return Tr("Exp. Share for all"); }, 0, true, ""},
     {"audio.ff_music", [] { return Tr("Music while fast-forwarding"); }, 0, true, ""},
     {"audio.ff_effects", [] { return Tr("Effects while fast-forwarding"); }, 0, true, ""},
     {"gameplay.physical_special_split", [] { return Tr("Physical/special split"); }, 0, true, ""},
     {"gameplay.tm_move_names", [] { return Tr("TMs show their move"); }, 0, true, ""},
     {"gameplay.random_forms", [] { return Tr("Random looks"); }, 0, true, ""},
+    {"gameplay.skip_opening", [] { return Tr("Speed up the opening"); }, 0, true, ""},
     {"gameplay.skip_intro_movies", [] { return Tr("Skip the logo movies"); }, 0, true, ""},
     {"gameplay.pokedex", [] { return Tr("Pokédex"); }, 0, true, ""},
     {"gameplay.pokedex_show_all", [] { return Tr("Pokédex shows all"); }, 0, false, ""},
@@ -3122,6 +3125,7 @@ std::string RowInfo(const SRow& r) {
            (s.choice.ruleSet == "gen5" || s.choice.ruleSet == "gen6" || s.choice.ruleSet == "gen7"
                 ? std::string(Tr("The Pokemon also learn their moves by level as in that generation.")) + " "
                 : std::string()) +
+           (rp::tx::RuleSetExpShare(s.choice.ruleSet)[0] != '\0' ? std::string(rp::tx::RuleSetExpShare(s.choice.ruleSet)) + " " : std::string()) +
            Tr("A: open the list and its detail rows.");
   case Kind::Pokemon: return std::string(rp::tx::PokemonInfo(rp::TopGen())) + (rp::FitNote().empty() ? "" : " " + rp::FitNote());
   case Kind::Looks: return rp::YouWillSee() + ". " + Tr("Only pictures change, never a battle. A: open the Looks page.");
@@ -3288,6 +3292,12 @@ void Open(void*) {
     }
     if (rp::TopGen() >= 5 && !rp::Gen57Ready()) rp::SetGens(rp::Gen4Ready() ? 4 : 3);
     if (rp::TopGen() >= 4 && !rp::Gen4Ready()) rp::SetGens(3);
+    if (s.choice.ruleSet != "xd" && !rp::RulesReady()) {
+      const auto kept = s.choice.mechanics;
+      rp::SetRuleSet("xd");
+      s.choice.mechanics = kept;
+      s.choice.mechanics.erase(xd::rulesets::kModernTypes);
+    }
   }
   const es::Registry& reg = es::Global();
   s.engineBefore = engine::playthrough::Engine::Faithful;
@@ -3559,13 +3569,13 @@ bool ViewRows(int view, std::vector<kit::NRow>& rows, std::string& desc, std::st
     const std::vector<std::string> ids = RuleSetIds();
     for (const std::string& id : ids) {
       const er::RuleSet* r = xd::rulesets::Registry().FindRuleSet(id);
-      const bool ok = r->available && (id != "gen4" || Gen4Ready());
+      const bool ok = r->available && (id == "xd" || RulesReady());
       kit::NRow n;
       n.label = std::string(tx::RuleSetName(id));
       n.mark = s.choice.ruleSet == id;
       n.grey = !ok;
       if (!r->available) n.value = Tr("later");
-      else if (id == "gen4" && !Gen4Ready()) n.value = Tr("needs the Gen 4 pack");
+      else if (id != "xd" && !RulesReady()) n.value = Gen4Ready() ? Tr("not on XG") : Tr("needs the Gen 4 pack");
       rows.push_back(n);
     }
     const std::vector<int> details = DetailRows();
@@ -3583,7 +3593,8 @@ bool ViewRows(int view, std::vector<kit::NRow>& rows, std::string& desc, std::st
     }
     if (vCur < static_cast<int>(ids.size())) {
       desc = std::string(tx::RuleSetInfo(ids[static_cast<size_t>(vCur)]));
-      if (ids[static_cast<size_t>(vCur)] == "gen4" && !Gen4Ready()) desc += " " + Gen4Why();
+      if (tx::RuleSetExpShare(ids[static_cast<size_t>(vCur)])[0] != '\0') desc += std::string(" ") + tx::RuleSetExpShare(ids[static_cast<size_t>(vCur)]);
+      if (ids[static_cast<size_t>(vCur)] != "xd" && !RulesReady()) desc += " " + RulesWhy();
     }
     else desc = Tr("Moves are physical or special by the move, not by its type (Gen 4 and later). Free with XD original; part of Gen 4.");
   } else if (view == kPokemon) {
@@ -3794,7 +3805,7 @@ int ActRow(SRow r, bool left, bool right, bool a, bool& close) {
       for (size_t k = 1; k < ids.size(); k++) {
         const std::string& id = ids[(at + (left ? ids.size() - k : k)) % ids.size()];
         const auto* rs = xd::rulesets::Registry().FindRuleSet(id);
-        if (rs != nullptr && rs->available && (id == "xd" || rp::Gen4Ready())) { rp::SetRuleSet(id); break; }
+        if (rs != nullptr && rs->available && (id == "xd" || rp::RulesReady())) { rp::SetRuleSet(id); break; }
       }
       event = kSoundMove;
     }
@@ -5668,6 +5679,7 @@ int Para(ImDrawList* dl, float x, float y, float w, const std::string& t, const 
 }
 float Width(const std::string& t, float scale, int font) { return kit::Width(t, scale, static_cast<uint16_t>(font)); }
 float Prompt(ImDrawList* dl, float x, float cy, std::initializer_list<const char*> keys, const std::string& word) { return kit::Prompt(dl, ScreenNow(), x, cy, keys, word); }
+float Key(ImDrawList* dl, float cx, float cy, const std::string& button, float size) { return kit::Key(dl, ScreenNow(), cx, cy, button, size); }
 int NpcPages(const std::string& title, const std::string& text) { return kit::NpcPages(title, text); }
 bool NpcMessage(ImDrawList* dl, const std::string& title, const std::string& text, int page) { return kit::NpcMessage(dl, ScreenNow(), title, text, page); }
 int ChoiceRowsFit() { return kit::ChoiceRowsFit(); }

@@ -272,6 +272,33 @@ void test_names() {
   check(allNamed, "every button of every controller has a name and a clean icon name");
 }
 
+void test_script_names() {
+  check(GcInputFromScriptName("A") == GcInput::A && GcInputFromScriptName("start") == GcInput::Start && GcInputFromScriptName("Z") == GcInput::Z,
+        "script names: A, start, Z");
+  check(GcInputFromScriptName("UP") == GcInput::DpadUp && GcInputFromScriptName("right") == GcInput::DpadRight && GcInputFromScriptName("DPAD_LEFT") == GcInput::DpadLeft,
+        "script names: the D-pad's UP / right / DPAD_LEFT");
+  check(GcInputFromScriptName("STICK_DOWN") == GcInput::StickDown && GcInputFromScriptName("c_up") == GcInput::CStickUp, "script names: sticks");
+  check(!GcInputFromScriptName("").has_value() && !GcInputFromScriptName("Q").has_value() && !GcInputFromScriptName("A ").has_value() &&
+            !GcInputFromScriptName("count").has_value(),
+        "script names: nothing for other words");
+  check(GcOwnLabel(GcInput::A) == ButtonLabel{"A", "gc_a"} && GcOwnLabel(GcInput::Start) == ButtonLabel{"START", "gc_start"} &&
+            GcOwnLabel(GcInput::DpadUp) == ButtonLabel{"D-pad up", "gc_dpad_up"} && GcOwnLabel(GcInput::CStickLeft).glyph == "gc_c_left",
+        "the GameCube's own labels");
+  bool all = true;
+  for (size_t i = 0; i < kGcInputCount; i++) {
+    const GcInput in = static_cast<GcInput>(i);
+    all &= GcInputFromScriptName(GcInputId(in)) == in && !GcOwnLabel(in).text.empty();
+  }
+  check(all, "every input's id is a script name and has a GameCube label");
+  PortMap map = DefaultPort(0);
+  check(GcInputLabel(map, GcInput::A, Device::Keyboard).glyph == "key_x", "default keyboard A: X");
+  map.keyboard.keys[static_cast<size_t>(GcInput::A)] = {Input::Key(44)};
+  map.keyboard.keys[static_cast<size_t>(GcInput::B)].clear();
+  const ButtonLabel a = GcInputLabel(map, GcInput::A, Device::Keyboard);
+  check(a.glyph == "key_space" && a.text == "Space", "remapped keyboard A: the space bar");
+  check(GcInputLabel(map, GcInput::B, Device::Keyboard).text.empty(), "unbound keyboard B: nothing");
+}
+
 void test_tokens() {
   bool ok = true;
   for (int b = 0; b < static_cast<int>(PadButton::Count); b++) {
@@ -530,6 +557,7 @@ int main(int argc, char** argv) {
   test_position_and_label();
   test_reading();
   test_names();
+  test_script_names();
   test_tokens();
   test_ports_and_presets();
   test_gamecube_adapter();

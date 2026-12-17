@@ -567,8 +567,23 @@ void MakeSky(Job& job, std::initializer_list<Figure> figures) {
     std::fprintf(stderr, "[render icon] wrote %s\n", file.c_str());
   }
 }
+void NoteCurrentPicture(const Job& job) {
+  static const bool on = [] { const char* v = std::getenv("XD_RENDER_DRAW_CURRENT"); return v != nullptr && v[0] == '1'; }();
+  if (!on) return;
+  const std::string path = sIconDir + kSep + "draw.current";
+#if defined(_WIN32)
+  FILE* f = _wfopen(Widen(path).c_str(), L"wb");
+#else
+  FILE* f = std::fopen(path.c_str(), "wb");
+#endif
+  if (f == nullptr) return;
+  std::fwrite(job.name.data(), 1, job.name.size(), f);
+  std::fputc('\n', f);
+  std::fclose(f);
+}
 void StartJob(uint32_t frame) {
   Job& job = sJobs[sCurrent];
+  NoteCurrentPicture(job);
   if ((job.kind != Kind::Logo && job.kind != Kind::Scene) || frame - sTitleSince >= 240) {
     std::fprintf(stderr, "[render icon] game frame %u: %s\n", frame, job.name.c_str());
   }

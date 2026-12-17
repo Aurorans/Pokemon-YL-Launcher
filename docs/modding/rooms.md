@@ -97,7 +97,8 @@ any other way is refused the same way: it never reaches the game's loading code.
 
 - Your own models (`"gltf"` pieces, a `.glb` from Blender) are drawn with vertex colours and one picture per material, **not lit** by the room's lights, **opaque** (no see-through),
   PNG pictures only (docs/modding/room-format.md "Your own models"). Collision from the model's mesh (`"collide": "mesh"`) works for your own models only, not for a piece of the game.
-- Animated pieces (doors, flickering lights) are not copied as animated.
+- Animated pieces (doors, flickering lights) of the game are not copied as animated. Your own models can have **flowing water**: `"scroll"` on the piece
+  slides one material's picture for ever (room-format.md "Moving water", needs 0.9.13; example `tools/examples/room_scroll`).
 - A `shape` builds flat floors with straight walls of one height (lower on the camera's side if you like); no stairs or second floors yet (a ramp of your own glTF model can be walked up). All walls of a room share one set of bands.
 
 ## Changing a room of the game
@@ -157,9 +158,11 @@ mod and back.
   The mod's door and person are simply not there when it is off.
 - An additive recipe is **not** pinned in the playthrough's setup file, so CONTINUE never asks "this room changed" because of it. (A recipe that
   hides, moves or replaces something is pinned and asked about, as below.)
-- **A person who is added while the hero stands in that room** (switching the mod on, then CONTINUE with the hero in the town) is not there yet: the game
-  brings back the people the save knew. The person is there the next time the room is entered (walk through any door and come back, or use your zone's way in
-  and out). The door piece, the zone and everything else are there at once.
+- **A person who is added while the hero stands in that room** (switching the mod on, then CONTINUE with the hero in the town): since 0.9.13 the person is
+  there at once, set up as on a fresh entry (the game used to bring back only the people the save knew; before 0.9.13 the person showed only after the room
+  was entered again, and a mod needed its own workaround). The same holds for a chest the mod added. A person the save DID list is brought back by the
+  game as always, never twice. One thing to know: a person of the mod that is taken out of the room for good (not just hidden) by a script comes back
+  after a CONTINUE; to make a person go away, hide it instead. The door piece, the zone and everything else are there at once.
 - A save whose hero stands inside your door piece (or where your person stands) when the mod is on has the hero there with the mod off too: the town
   has no door there, so he is simply standing in the street. Put pieces against a wall, not on the middle of a path.
 - If the save stands **inside your own room** and the mod is off, that is the same question as for any place: the launcher asks before taking a place out.

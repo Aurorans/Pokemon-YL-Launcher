@@ -205,6 +205,53 @@ static uint16_t Gen4EvolutionCheck(void* pokemon, int32_t mode, uint16_t item, u
   return FixSex(pokemon, askMode, result, info);
 }
 
+extern "C" int PortXD_EvolutionItems(uint16_t species, uint16_t* out, int max) {
+  int n = 0;
+  auto add = [&](int32_t item) {
+    if (item <= 0 || item > 0xFFFF || n >= max) return;
+    for (int i = 0; i < n; i++) if (out[i] == item) return;
+    out[n++] = static_cast<uint16_t>(item);
+  };
+  const bool gen4 = Gen4On();
+  const bool cord = gen4 && sCord >= 0;
+  if (void* data = pokemonDataBiosGetPtr(species)) {
+    for (uint16_t i = 0; i < 5; i++) {
+      const uint8_t kind = pokemonDataBiosGetSinkaKind(data, i);
+      if (kind == 7) add(pokemonDataBiosGetSinkaBuff(data, i));
+      else if (kind == 6) { add(pokemonDataBiosGetSinkaBuff(data, i)); if (cord) add(sCord); }
+      else if (kind == 5 && cord) add(sCord);
+    }
+  }
+  if (gen4) {
+    for (const xd::gen4::ExtraEvolution& e : sList) {
+      if (e.species != species) continue;
+      switch (e.kind) {
+      case 5: if (cord) add(sCord); break;
+      case 6: add(e.param); if (cord) add(sCord); break;
+      case 7: case kUseFemale: case kUseMale: case kLevelHolding: case kLevelHoldingLycan: add(e.param); break;
+      case kLevelHoldingRules: if (xd::rulegen::AtLeast(5)) add(e.param); break;
+      default: break;
+      }
+    }
+  }
+  if (xd::forms::MegaRule()) {
+    const uint32_t base = xd::forms::SpeciesBaseOf(species);
+    for (const xd::forms::Form& f : xd::forms::All())
+      if (f.kind == xd::forms::Kind::Mega && f.stone != 0 && f.base == base) add(static_cast<int32_t>(f.stone));
+  }
+  return n;
+}
+
+extern "C" int PortXD_EvolvesByFriendship(uint16_t species) {
+  if (void* data = pokemonDataBiosGetPtr(species)) {
+    for (uint16_t i = 0; i < 5; i++) {
+      const uint8_t kind = pokemonDataBiosGetSinkaKind(data, i);
+      if (kind >= 1 && kind <= 3) return 1;
+    }
+  }
+  return 0;
+}
+
 extern "C" uint16_t pokemonEvolutionCheck(void* pokemon, int32_t mode, uint16_t item, uint16_t* extra, void* infoPtr) {
   const uint16_t result = Gen4EvolutionCheck(pokemon, mode, item, extra, infoPtr);
   if (result == 0 || !xd::forms::Loaded()) return result;

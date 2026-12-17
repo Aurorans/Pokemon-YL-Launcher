@@ -1092,11 +1092,15 @@ class App {
     bool finishedShown = false;
     extra::MakeJob::Snapshot last;
     std::string note;
+    bool late = false;
   };
   std::vector<std::unique_ptr<ExtraState>> extras_;
   std::vector<GameInfo::ExtraSource> sources_;
   std::string modSourcesKey_;
   std::vector<GameInfo::ExtraSource> ModMakeSources(std::string* key) const;
+  void ExtraStartRows(int from);
+  void ExtraAddLateModRows(const std::vector<GameInfo::ExtraSource>& mine);
+  bool OtherExtraJobRunning(int index) const;
   void ExtraSyncModSources();
   std::string extraPicked_;
   int extraPickedFor_ = -1;
@@ -1293,6 +1297,13 @@ class App {
   void DrawSaveSummary();
   void DrawSaveContents(const SaveSummary& save);
   void DrawBackups(bool inBox);
+  void DrawModeSaves();
+  bool StartNewModeSave(const std::string& modId);
+  std::string modeSaveAsk_;
+  std::string modeSaveMessage_;
+  bool testBusy_ = false;
+  std::string slotRowsLog_;
+  bool modeSaveOk_ = false;
   void LookAtBackups(bool now);
   void RestoreBackup();
   fs::path BackupsFolder() const;
@@ -2142,6 +2153,8 @@ void App::DrawModUpdateWindows() {
 void App::InitModBrowser() {
   browse::Host host;
   host.stateFolder = game_.settingsFolder / L"mod_browser";
+  host.logsFolder = game_.logsFolder;
+  host.openFolder = [this](const fs::path& folder) { OpenInSystem(folder); };
   host.modsFolder = game_.modsFolder;
   host.updatesFolder = game_.settingsFolder / L"mod_updates";
   host.texturesRoot = game_.textureGameId.empty() ? fs::path() : game_.settingsFolder / "textures" / game_.textureGameId;
@@ -4483,6 +4496,18 @@ bool App::DoStep(const std::string& step) {
            : verb == "deleteslot" ? DeleteSlot()
            : verb == "importslot" ? ImportSlot(arg)
                                   : ExportSlot(arg);
+  } else if (verb == "extrabusy") {
+    testBusy_ = Lower(arg) == "on";
+    return true;
+  } else if (verb == "modesave") {
+    page_ = Page::Save;
+    const size_t c2 = arg.find(':');
+    const std::string what = Lower(arg.substr(0, c2)), id = c2 == std::string::npos ? std::string() : arg.substr(c2 + 1);
+    if (what == "ask") {
+      modeSaveAsk_ = id;
+      return true;
+    }
+    return what == "new" && StartNewModeSave(id);
   } else if (verb == "copycode") {
     page_ = Page::Save;
     std::string code;
@@ -5870,19 +5895,51 @@ std::vector<GameInfo::ExtraSource> App::ModMakeSources(std::string* key) const {
 void App::ExtraSyncModSources() {
   std::string key;
   std::vector<GameInfo::ExtraSource> mine = ModMakeSources(&key);
-  if (key == modSourcesKey_ || ExtraRunning()) return;
+  if (key == modSourcesKey_) return;
+  if (ExtraRunning()) {
+    ExtraAddLateModRows(mine);
+    return;
+  }
   Log("extra: the mods' make steps changed (" + (key.empty() ? std::string("none") : key) + ")");
   ExtraStop();
   ExtraStart();
+}
+
+bool App::OtherExtraJobRunning(int index) const {
+  if (hdJob_.Running() || testBusy_) return true;
+  for (int i = 0; i < static_cast<int>(extras_.size()); i++) {
+    if (i != index && extras_[i]->job.Running()) return true;
+  }
+  return false;
+}
+
+void App::ExtraAddLateModRows(const std::vector<GameInfo::ExtraSource>& mine) {
+  const int from = static_cast<int>(sources_.size());
+  for (const GameInfo::ExtraSource& m : mine) {
+    bool have = false;
+    for (const GameInfo::ExtraSource& s : sources_) have = have || (!s.modId.empty() && Lower(s.modId) == Lower(m.modId) && s.id == m.id);
+    if (have || sources_.size() >= sources_.capacity() || extras_.size() >= extras_.capacity()) continue;
+    sources_.push_back(m);
+    extras_.push_back(std::make_unique<ExtraState>());
+    extras_.back()->late = true;
+    Log("extra: " + m.id + ": a make is running: the mod's row is added now, its Make waits");
+  }
+  if (static_cast<int>(sources_.size()) > from) ExtraStartRows(from);
 }
 
 void App::ExtraStart() {
   sources_ = game_.extra.sources;
   modSourcesKey_.clear();
   for (GameInfo::ExtraSource& m : ModMakeSources(&modSourcesKey_)) sources_.push_back(std::move(m));
+  sources_.reserve(sources_.size() + 32);
+  extras_.reserve(sources_.capacity());
+  for (size_t i = 0; i < sources_.size(); i++) extras_.push_back(std::make_unique<ExtraState>());
+  ExtraStartRows(0);
+}
+
+void App::ExtraStartRows(int from) {
   const auto& sources = sources_;
-  for (int i = 0; i < static_cast<int>(sources.size()); i++) {
-    extras_.push_back(std::make_unique<ExtraState>());
+  for (int i = from; i < static_cast<int>(sources.size()); i++) {
     {
       const fs::path oldMod = game_.modsFolder / PathOf(sources[i].manifestId);
       std::error_code ec;
@@ -6061,6 +6118,10 @@ void App::ExtraMake(int index, bool confirmed, bool updateOnly) {
   ExtraState& st = *extras_[index];
   const GameInfo::ExtraSource& src = sources_[index];
   if (st.job.Running()) return;
+  if (st.late && OtherExtraJobRunning(index)) {
+    Log("extra: " + src.id + ": waits for the current make to finish");
+    return;
+  }
   std::string gameDisc = DiscPath();
   const std::string disc = src.gameDiscOnly ? std::string() : registry_.Text(src.discSetting);
   std::string why;
@@ -6213,6 +6274,7 @@ void App::ExtraPoll() {
     if (st.lookAgain && !st.looking) ExtraLook(i);
     const bool installingThis = !sources_[i].modId.empty() && installing_.count(Lower(sources_[i].modId)) != 0;
     if (!sources_[i].modId.empty() && st.looked && !st.looking && !st.job.Running() && !game_.playerFilesReadOnly &&
+        !(st.late && OtherExtraJobRunning(i)) &&
         (installingThis || std::getenv("XD_LAUNCHER_SCRIPT") == nullptr || std::getenv("XD_LAUNCHER_AUTOMAKE") != nullptr)) {
       extra::Status::Kind kind;
       bool found;
@@ -6255,7 +6317,7 @@ void App::ExtraPoll() {
 }
 
 bool App::ExtraRunning() const {
-  if (hdJob_.Running()) return true;
+  if (hdJob_.Running() || testBusy_) return true;
   for (const auto& st : extras_) {
     if (st->job.Running()) return true;
   }
@@ -6384,7 +6446,9 @@ void App::DrawExtraRow(int i) {
     }
 
     const bool running = st.job.Running();
-    if (!running) {
+    if (!running && st.late && OtherExtraJobRunning(i)) {
+      Dim(Tr("Waits for the current make to finish."));
+    } else if (!running) {
       const bool resume = workLeft && !src.thirdFolder.empty();
       extra::UpdatePlan update;
       int updateMinutes = 0;
@@ -8970,6 +9034,7 @@ void App::DrawSavePage() {
                 : Tr("What is saved on the game's memory card, and the backups the game keeps of it."));
   if (SlotsOn()) {
     DrawSlots();
+    DrawModeSaves();
     DrawDataCard();
     return;
   }
@@ -8978,7 +9043,95 @@ void App::DrawSavePage() {
     ImGui::Dummy(ImVec2(0, 8 * scale_));
     DrawBackups(false);
   }
+  DrawModeSaves();
   DrawDataCard();
+}
+
+bool App::StartNewModeSave(const std::string& modId) {
+  std::string why;
+  if (SlotsLocked(why)) {
+    modeSaveOk_ = false, modeSaveMessage_ = why;
+    return false;
+  }
+  if (!game_.saves.modeSaves) return false;
+  for (const GameInfo::Saves::ModeSave& m : game_.saves.modeSaves()) {
+    if (Lower(m.id) != Lower(modId)) continue;
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+#if defined(_WIN32)
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    char stamp[32];
+    std::strftime(stamp, sizeof stamp, "%Y-%m-%d_%H-%M-%S", &local);
+    std::error_code ec;
+    fs::create_directories(m.asideFolder, ec);
+    fs::path to = m.asideFolder / PathOf(m.folder.filename().string() + "_" + stamp);
+    for (int n = 2; fs::exists(to, ec) && n < 100; n++) to = m.asideFolder / PathOf(m.folder.filename().string() + "_" + stamp + "_" + std::to_string(n));
+    ec.clear();
+    fs::rename(m.folder, to, ec);
+    if (ec) {
+      modeSaveOk_ = false;
+      modeSaveMessage_ = Fmt(Tr("Couldn't move the old save aside (%s). Close the game and try again."), ec.message().c_str());
+      Log("mode save: " + m.id + ": " + modeSaveMessage_);
+      return false;
+    }
+    modeSaveOk_ = true;
+    modeSaveMessage_ = Fmt(Tr("Done. The old save of %s was moved to %s. The next time you start that mode, it begins fresh."), m.name.c_str(), Utf8(to).c_str());
+    Log("mode save: " + m.id + ": moved " + Utf8(m.folder) + " to " + Utf8(to));
+    return true;
+  }
+  modeSaveOk_ = false;
+  modeSaveMessage_ = Tr("That mode has no save yet.");
+  return false;
+}
+
+void App::DrawModeSaves() {
+  if (!game_.saves.modeSaves) return;
+  const std::vector<GameInfo::Saves::ModeSave> modes = game_.saves.modeSaves();
+  if (modes.empty() && modeSaveMessage_.empty()) return;
+  ImGui::Dummy(ImVec2(0, 8 * scale_));
+  Heading(Tr("Saves of mods' own modes"));
+  BeginCard("##modesaves");
+  Dim(Tr("A mod's own mode (the VS MODE list in the game) keeps one save of its own, apart from your story saves. Start a new save moves the old one aside into your save backups folder; nothing is deleted."));
+  std::string why;
+  const bool locked = SlotsLocked(why);
+  for (const GameInfo::Saves::ModeSave& m : modes) {
+    ImGui::PushID(m.id.c_str());
+    ImGui::TextUnformatted(m.name.c_str());
+    if (!m.modes.empty()) { ImGui::SameLine(); ImGui::TextColored(kDim, "(%s)", m.modes.c_str()); }
+    if (locked) ImGui::BeginDisabled();
+    if (ImGui::Button(Lbl(Tr("Start a new save..."), "Start a new save...").c_str())) modeSaveAsk_ = m.id;
+    if (locked) ImGui::EndDisabled();
+    ImGui::PopID();
+  }
+  if (locked && !modes.empty()) Dim(why);
+  if (!modeSaveMessage_.empty()) {
+    ImGui::PushStyleColor(ImGuiCol_Text, modeSaveOk_ ? kGood : kBad);
+    ImGui::TextWrapped("%s", modeSaveMessage_.c_str());
+    ImGui::PopStyleColor();
+  }
+  EndCard();
+  if (!modeSaveAsk_.empty() && !ImGui::IsPopupOpen("###modesavenew")) ImGui::OpenPopup("###modesavenew");
+  if (ImGui::BeginPopupModal(Lbl(Tr("Start a new save?"), "modesavenew").c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    std::string name = modeSaveAsk_;
+    for (const GameInfo::Saves::ModeSave& m : modes) if (Lower(m.id) == Lower(modeSaveAsk_)) name = m.name;
+    ImGui::TextWrapped("%s", Fmt(Tr("Start the %s mode again from the beginning?"), name.c_str()).c_str());
+    Dim(Tr("Its old save is moved aside into your save backups folder (not deleted), and the mode starts with no save the next time you open it."));
+    if (ImGui::Button(Lbl(Tr("Start a new save"), "Start a new save").c_str())) {
+      ImGui::CloseCurrentPopup();
+      StartNewModeSave(modeSaveAsk_);
+      modeSaveAsk_.clear();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(Lbl(Tr("Keep the old save"), "Keep the old save").c_str()) || BackPressed()) {
+      ImGui::CloseCurrentPopup();
+      modeSaveAsk_.clear();
+    }
+    ImGui::SetItemDefaultFocus();
+    ImGui::EndPopup();
+  }
 }
 
 void App::LookAtBackups(bool now) {
@@ -9234,6 +9387,14 @@ void App::LookAtSlots(bool now) {
   slotRows_.clear();
   for (const sl::Slot& s : slots_.slots) {
     slotRows_.push_back(game_.saves.row ? game_.saves.row(sl::RootOf(SavesFolder(), s.id)) : GameInfo::SaveRow());
+  }
+  {
+    std::string rowsLog;
+    for (size_t i = 0; i < slotRows_.size() && i < slots_.slots.size(); i++) rowsLog += "  [" + slots_.slots[i].name + "] " + slotRows_[i].setup + "\n";
+    if (rowsLog != slotRowsLog_) {
+      slotRowsLog_ = rowsLog;
+      Log("saves: rows:\n" + rowsLog);
+    }
   }
   if (!openSlotSet_) {
     openSlotSet_ = true;

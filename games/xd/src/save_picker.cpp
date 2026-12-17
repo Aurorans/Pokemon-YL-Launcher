@@ -322,6 +322,7 @@ bool ReadRow(const fs::path& root, Row& row) {
   } else if (!ep::ReadFile(xd::playthrough::SetupFileFor(id), setup, error)) {
     label = engine::i18n::Tr("its setup file can't be read");
   } else {
+    xd::playthrough::LeaveOutModeOnlyMods(setup);
     label = ep::Label(setup);
     const std::string style = RandomizerStyle(setup.seed);
     const size_t at = label.find("Randomizer ");

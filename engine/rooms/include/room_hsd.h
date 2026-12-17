@@ -78,7 +78,7 @@ bool HsdAddCopies(HsdArchive& into, const HsdArchive& from, uint32_t root, const
 bool HsdCopyObject(HsdArchive& into, const HsdArchive& from, uint32_t root, uint32_t skipSlot, uint32_t& newRoot, std::string& problem,
                    HsdPieceCache* cache = nullptr);
 
-bool HsdAddModelSet(HsdArchive& into, uint32_t root, std::string& problem);
+bool HsdAddModelSet(HsdArchive& into, uint32_t root, std::string& problem, uint32_t matAnimList = 0);
 
 struct HsdParticleJoint { int generator = 0; float x = 0, y = 0, z = 0, turnDegrees = 0; };
 bool HsdAddParticleModel(HsdArchive& into, const std::vector<HsdParticleJoint>& joints, std::string& problem, uint32_t* bytesAdded = nullptr,

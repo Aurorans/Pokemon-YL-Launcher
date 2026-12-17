@@ -217,6 +217,8 @@ struct ButtonLabel {
 
 ButtonLabel InputLabel(const Input& input, Device device);
 ButtonLabel GcInputLabel(const PortMap& map, GcInput input, Device device);
+ButtonLabel GcOwnLabel(GcInput input);
+std::optional<GcInput> GcInputFromScriptName(std::string_view name);
 
 void RegisterSettings(engine::settings::Registry& registry);
 PortMap ReadPort(const engine::settings::Registry& registry, int port);
